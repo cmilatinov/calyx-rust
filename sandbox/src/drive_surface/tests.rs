@@ -1,12 +1,11 @@
 use super::{aimed_surface_point, ComponentDriveSurface};
 use calyx_engine::component::{
-    ColliderShape, CollisionGroups, ComponentCollider, ComponentRigidBody,
+    ColliderShape, CollisionGroups, ComponentCollider, ComponentRigidBody, RigidBodyType,
 };
 use calyx_engine::math::Transform;
 use calyx_engine::render::Ray;
 use calyx_engine::scene::Scene;
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::dynamics::RigidBodyType;
 
 /// A fixed box collider in `groups`; a drive surface when `drive_surface`.
 fn fixed_box(

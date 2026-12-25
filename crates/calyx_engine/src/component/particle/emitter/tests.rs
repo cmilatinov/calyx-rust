@@ -1,15 +1,15 @@
 use super::*;
 use crate::component::{
-    ParticleEmission, ParticleForces, ParticleScalarRange, ParticleSizeOverLifetime,
-    ParticleVelocity,
+    ParticleEmission, ParticleForces, ParticleSizeOverLifetime, ParticleVelocity,
 };
+use crate::math::{Curve, ScalarValue};
 use nalgebra_glm::Vec3;
 
 /// A system that spawns still particles living `lifetime` seconds.
 fn system(emission: ParticleEmission, lifetime: f32) -> ComponentParticleSystem {
     ComponentParticleSystem {
         emission,
-        lifetime: ParticleScalarRange {
+        lifetime: ScalarValue::RandomBetween {
             min: lifetime,
             max: lifetime,
         },
@@ -33,7 +33,7 @@ fn emitter(system: &ComponentParticleSystem) -> EmitterState {
 fn a_step_spawns_the_burst_and_the_rate() {
     let system = system(
         ParticleEmission {
-            rate: 4.0,
+            rate: ScalarValue::Constant(4.0),
             burst_count: 2,
             max_particles: 16,
             ..Default::default()
@@ -52,7 +52,7 @@ fn a_step_spawns_the_burst_and_the_rate() {
 fn spawning_stops_at_max_particles() {
     let system = system(
         ParticleEmission {
-            rate: 100.0,
+            rate: ScalarValue::Constant(100.0),
             burst_count: 3,
             max_particles: 5,
             ..Default::default()
@@ -68,7 +68,7 @@ fn spawning_stops_at_max_particles() {
 fn an_inactive_system_keeps_aging_but_stops_spawning() {
     let mut system = system(
         ParticleEmission {
-            rate: 10.0,
+            rate: ScalarValue::Constant(10.0),
             ..Default::default()
         },
         1.0,
@@ -89,7 +89,7 @@ fn an_inactive_system_keeps_aging_but_stops_spawning() {
 fn a_spawn_takes_the_lowest_free_slot() {
     let system = system(
         ParticleEmission {
-            rate: 0.0,
+            rate: ScalarValue::Constant(0.0),
             burst_count: 3,
             max_particles: 4,
             duration: 1.0,
@@ -122,7 +122,7 @@ fn a_spawn_takes_the_lowest_free_slot() {
 fn a_slot_refilled_within_a_frame_keeps_only_its_latest_particle() {
     let system = system(
         ParticleEmission {
-            rate: 0.0,
+            rate: ScalarValue::Constant(0.0),
             burst_count: 1,
             max_particles: 1,
             duration: 0.2,
@@ -143,7 +143,7 @@ fn a_slot_refilled_within_a_frame_keeps_only_its_latest_particle() {
 fn shrinking_the_capacity_drops_the_particles_past_it() {
     let system = system(
         ParticleEmission {
-            rate: 0.0,
+            rate: ScalarValue::Constant(0.0),
             burst_count: 4,
             max_particles: 4,
             ..Default::default()
@@ -158,4 +158,69 @@ fn shrinking_the_capacity_drops_the_particles_past_it() {
     state.set_capacity(8);
     assert_eq!(state.capacity(), 8);
     assert_eq!(state.live_count(), 2);
+}
+
+/// A lifetime curve is sampled where the loop stands as each particle
+/// spawns, and starts over with the loop.
+#[test]
+fn a_lifetime_curve_runs_over_the_loop() {
+    let mut system = system(
+        ParticleEmission {
+            rate: ScalarValue::Constant(4.0),
+            duration: 1.0,
+            looping: true,
+            ..Default::default()
+        },
+        1.0,
+    );
+    system.lifetime = ScalarValue::Curve(Curve::linear(10.0, 20.0));
+    let mut state = emitter(&system);
+    for _ in 0..5 {
+        state.step(&system, 0.25, &Transform::default());
+    }
+    let lifetimes: Vec<f32> = state
+        .spawns()
+        .iter()
+        .map(|spawn| spawn.particle.lifetime)
+        .collect();
+    assert_eq!(lifetimes, [12.5, 15.0, 17.5, 10.0, 12.5]);
+}
+
+/// Without a duration there is no loop: the curve plays over the first
+/// second and holds its end.
+#[test]
+fn a_lifetime_curve_plays_once_in_an_unbounded_system() {
+    let mut system = system(
+        ParticleEmission {
+            rate: ScalarValue::Constant(2.0),
+            duration: 0.0,
+            ..Default::default()
+        },
+        1.0,
+    );
+    system.lifetime = ScalarValue::Curve(Curve::linear(10.0, 20.0));
+    let mut state = emitter(&system);
+    for _ in 0..4 {
+        state.step(&system, 0.5, &Transform::default());
+    }
+    let lifetimes: Vec<f32> = state
+        .spawns()
+        .iter()
+        .map(|spawn| spawn.particle.lifetime)
+        .collect();
+    assert_eq!(lifetimes, [15.0, 20.0, 20.0, 20.0]);
+}
+
+#[test]
+fn a_lifetime_is_never_shorter_than_the_minimum() {
+    let system = system(
+        ParticleEmission {
+            burst_count: 1,
+            ..Default::default()
+        },
+        0.0,
+    );
+    let mut state = emitter(&system);
+    state.step(&system, 0.0, &Transform::default());
+    assert_eq!(state.spawns()[0].particle.lifetime, MIN_PARTICLE_LIFETIME);
 }

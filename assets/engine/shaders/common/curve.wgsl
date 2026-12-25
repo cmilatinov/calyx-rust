@@ -1,5 +1,5 @@
 // Curve evaluation on the GPU, matching `Curve::evaluate` on the CPU
-// (`crates/calyx_engine/src/math/curve.rs`) and `GpuCurveKey` / `GpuCurveRange`
+// (`crates/calyx_core/src/math/curve.rs`) and `GpuCurveKey` / `GpuCurveRange`
 // (`crates/calyx_engine/src/render/gpu_curve.rs`).
 //
 // Include it with `//#include "engine/shaders/common/curve.wgsl"`. It declares no bindings:

@@ -13,6 +13,7 @@ mod depot;
 mod farmland;
 mod ground;
 mod layout;
+mod obstacles;
 mod orchard;
 
 use std::collections::BTreeMap;
@@ -22,15 +23,14 @@ use calyx_engine::component::{
     ColliderShape, ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom,
     ComponentCollider, ComponentColorGrading, ComponentDirectionalLight, ComponentID,
     ComponentRigidBody, ComponentSkyLight, ComponentTonemap, ComponentTransform, ComponentVignette,
-    FxaaQuality, TonemappingPreset,
+    FxaaQuality, RigidBodyType, TonemappingPreset,
 };
-use calyx_engine::math::Transform;
+use calyx_engine::math::{Color, Transform};
 use calyx_engine::scene::{GameObject, Prefab, Scene, SceneData};
 use calyx_engine::utils::{TypeUuid, Uuid};
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
-use rapier3d::dynamics::RigidBodyType;
+use obstacles::blocking_shells;
 use sandbox::{
     arena::ComponentArena, drive_surface::ComponentDriveSurface, game_state::ComponentGameState,
     tank_camera::ComponentTankCamera,
@@ -53,6 +53,30 @@ fn stable(name: &str) -> Uuid {
 
 fn read(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn read_prefab(prefab: &Value) -> Prefab {
+    Prefab {
+        data: serde_json::from_value(prefab["data"].clone()).unwrap(),
+        root: prefab["root"].as_str().unwrap().parse().unwrap(),
+    }
+}
+
+/// The `.meta` of the asset `name`, a path without its extension, as the
+/// kit's models' are written, so the editor keeps it.
+fn asset_meta(id: Uuid, name: &str, type_uuid: &str) -> String {
+    let display_name = name.rsplit('/').next().unwrap();
+    format!(
+        "{{
+  \"main\": {{
+    \"id\": \"{id}\",
+    \"name\": \"{name}\",
+    \"display_name\": \"{display_name}\",
+    \"type_uuid\": \"{type_uuid}\"
+  }},
+  \"inner\": []
+}}"
+    )
 }
 
 fn asset_id(path: &Path) -> Uuid {
@@ -81,6 +105,8 @@ struct Author {
     identity_bases: BTreeMap<Uuid, Value>,
     /// Every authored name, which seeds the object's stable id.
     names: std::collections::BTreeSet<String>,
+    /// The obstacle prefabs made so far, by file name.
+    obstacles: BTreeMap<String, obstacles::Obstacle>,
 }
 
 impl Author {
@@ -88,7 +114,34 @@ impl Author {
     /// walls, reached by a ramp continuing the east sand lane from the south
     /// and a ramp from the middle of the arena on the west.
     fn raised_area(&mut self) {
-        let platform = self.kit("platform", "Arena Platform", PLATFORM_CENTER, 0.0);
+        self.obstacle(
+            "platform",
+            "Arena Platform",
+            PLATFORM_CENTER,
+            0.0,
+            Self::platform,
+        );
+        for (name, x, z, yaw) in [("South", 20.0, 15.0, 0.0), ("West", 11.0, 24.0, 90.0)] {
+            let name = format!("Arena Ramp {name}");
+            self.obstacle("ramp", &name, vec3(x, 0.0, z), yaw, |author| {
+                let ramp = author.kit("ramp", "Arena Ramp", Vec3::zeros(), 0.0);
+                author.ramp_solids(ramp, "Arena Ramp");
+                ramp
+            });
+        }
+        // Cover on the deck, in its corner overlooking the middle of the
+        // arena, against the kerbs so no slot is left behind it.
+        self.prop_at(
+            "sandbag_stack",
+            "Arena Cover Platform Sandbags",
+            vec3(16.52, PLATFORM_HEIGHT, 19.77),
+            0.0,
+        );
+    }
+
+    /// The platform's prefab: its deck, the body under it and its kerbs.
+    fn platform(&mut self) -> GameObject {
+        let platform = self.kit("platform", "Arena Platform", Vec3::zeros(), 0.0);
         // The paved top is a drive surface, so a ramp's crest never catches
         // the hull; the block below it stops tanks and rounds at its sides.
         self.drive_surface(
@@ -124,19 +177,7 @@ impl Author {
                 vec3(width, KERB_HEIGHT, depth),
             );
         }
-        for (name, x, z, yaw) in [("South", 20.0, 15.0, 0.0), ("West", 11.0, 24.0, 90.0)] {
-            let name = format!("Arena Ramp {name}");
-            let ramp = self.kit("ramp", &name, vec3(x, 0.0, z), yaw);
-            self.ramp_solids(ramp, &name);
-        }
-        // Cover on the deck, in its corner overlooking the middle of the
-        // arena, against the kerbs so no slot is left behind it.
-        self.prop_at(
-            "sandbag_stack",
-            "Arena Cover Platform Sandbags",
-            vec3(16.52, PLATFORM_HEIGHT, 19.77),
-            0.0,
-        );
+        platform
     }
 
     /// An interior wall, `Arena Wall {name}`: the kit's wall modules joined
@@ -153,7 +194,7 @@ impl Author {
         yaw: f32,
         pieces: &[WallPiece],
         runs: &[(Vec2, Vec2)],
-    ) {
+    ) -> GameObject {
         let name = format!("Arena Wall {name}");
         let position = vec3(origin.x, 0.0, origin.y);
         let wall = self.object(&name, self.arena, position);
@@ -184,6 +225,7 @@ impl Author {
             let (center, size) = blocking_shells(vec3(center.x, WALL_HEIGHT * 0.5, center.y), size);
             self.collider(wall, &format!("{name} collision {i}"), center, size);
         }
+        wall
     }
 
     /// The ramp's slope, as a tilted slab tanks drive on, and its kerbs, as
@@ -256,21 +298,31 @@ impl Author {
         position: Vec3,
         yaw: f32,
     ) -> GameObject {
-        self.claim(name);
         let path = self.assets.join(format!(
             "generated/prefabs/{}/{model}.cxprefab",
             self.palette.folder()
         ));
-        let source = read(&path);
-        let prefab = Prefab {
-            data: serde_json::from_value(source["data"].clone()).unwrap(),
-            root: source["root"].as_str().unwrap().parse().unwrap(),
-        };
+        let prefab = read_prefab(&read(&path));
+        self.instantiate(parent, asset_id(&path), &prefab, name, position, yaw)
+    }
+
+    /// A linked instance, `name`, of the prefab asset `id` under `parent`,
+    /// at `position` turned `yaw` degrees in `parent`'s frame.
+    fn instantiate(
+        &mut self,
+        parent: GameObject,
+        id: Uuid,
+        prefab: &Prefab,
+        name: &str,
+        position: Vec3,
+        yaw: f32,
+    ) -> GameObject {
+        self.claim(name);
         let (object, dropped) = self
             .scene
-            .instantiate_linked_prefab(asset_id(&path), &prefab, Some(parent))
+            .instantiate_linked_prefab(id, prefab, Some(parent))
             .unwrap();
-        assert!(dropped.is_empty(), "{model} dropped components");
+        assert!(dropped.is_empty(), "{name} dropped components");
         let root_id = self.scene.uuid(object);
         for member in self.scene.objects() {
             let Some(link) = self.scene.prefab_link(member) else {
@@ -356,78 +408,8 @@ impl Author {
         let object = self.tilted_collider(parent, name, center, size, rotation);
         self.scene.add_component(object, ComponentDriveSurface {});
     }
-
-    fn prop(&mut self, model: &str, name: &str, x: f32, z: f32, yaw: f32) {
-        self.prop_at(model, name, vec3(x, 0.0, z), yaw);
-    }
-
-    /// A prop standing at `position`, which may be on a raised deck. Its
-    /// solids live in its own frame, so they rise to the shell-blocking top
-    /// above the ground it stands on.
-    fn prop_at(&mut self, model: &str, name: &str, position: Vec3, yaw: f32) {
-        let root = self.kit(model, name, position, yaw);
-        let bounds = |y, w, h, d| (vec3(0.0, y, 0.0), vec3(w, h, d));
-        let solids = match model {
-            "wall_long" => vec![bounds(0.8, 4.0, 1.6, 1.2)],
-            "wall_short" => vec![bounds(0.8, 2.0, 1.6, 1.2)],
-            "wall_corner" => vec![
-                (vec3(1.2, 0.8, 0.0), vec3(3.6, 1.6, 1.2)),
-                (vec3(0.0, 0.8, 1.2), vec3(1.2, 1.6, 3.6)),
-            ],
-            // The low foot and tapered body have separate narrow solids;
-            // lifting loops and paint are decorative, as in the kit handoff.
-            "barrier_hazard" | "barrier_plain" => vec![
-                bounds(0.08, 2.55, 0.16, 1.12),
-                bounds(0.25, 2.4, 0.26, 0.98),
-                bounds(0.52, 2.4, 0.28, 0.66),
-                bounds(0.85, 2.4, 0.38, 0.40),
-            ],
-            "crate_framed" => vec![bounds(0.55, 1.1, 1.1, 1.1)],
-            "crate_large" => vec![bounds(0.825, 1.65, 1.65, 1.65)],
-            "sandbag_stack" => vec![
-                bounds(0.23925, 1.94, 0.4785, 0.43),
-                (vec3(0.0, 0.63525, 0.03), vec3(1.32, 0.4785, 0.43)),
-                bounds(1.03125, 0.7, 0.4785, 0.43),
-            ],
-            "rock_small" | "rock_medium" | "rock_large" => rock_solids(
-                &self
-                    .assets
-                    .join(format!("generated/models/{model}__body.obj")),
-            ),
-            "tree" | "tree_small" | "tree_large" => vec![bounds(0.75, 0.6, 1.5, 0.6)],
-            "flag" | "lamp" => vec![bounds(0.75, 0.32, 1.5, 0.32)],
-            "berry_bush" => vec![bounds(0.25, 0.8, 0.5, 0.7)],
-            "grass_tuft" => vec![],
-            // The hedge's dense body; its outermost leaves are decorative.
-            "hedgerow" => vec![bounds(0.8, 4.4, 1.6, 1.3)],
-            // The tower's legs and footings, as one block: rounds and tanks
-            // stop at it, and its tank and roof stand high above both.
-            "water_tower" => vec![bounds(
-                1.0,
-                farmland::TOWER_SOLID,
-                2.0,
-                farmland::TOWER_SOLID,
-            )],
-            "hay_bale" => vec![bounds(0.62, 1.24, 1.24, 1.24)],
-            _ => panic!("no collision handoff for {model}"),
-        };
-        for (i, (center, size)) in solids.into_iter().enumerate() {
-            let (center, size) = blocking_shells(center, size);
-            self.collider(root, &format!("{name} collision {i}"), center, size);
-        }
-    }
 }
 
-/// Top of every obstacle collider above the ground the obstacle stands on.
-/// Rounds fly at the gun's height, about 1.6 m with a 0.18 m radius, above
-/// the ground under the shooter and under the aim point, so cover drawn
-/// lower than that would let them pass over it.
-const SHELL_BLOCKING_TOP: f32 = 2.0;
-
-/// Stretches a solid upward to [`SHELL_BLOCKING_TOP`] in its prop's frame,
-/// keeping its bottom and footprint, so rounds stop at the obstacle instead
-/// of flying over it. The frame's origin is the ground the prop stands on,
-/// so cover on a raised deck rises above the deck, not above the floor.
 /// The raised area's platform: centred in the arena's frame, as high as the
 /// perimeter walls, with 0.5 m kerbs round its rim and along its ramps.
 const PLATFORM_CENTER: Vec3 = Vec3::new(20.0, 0.0, 23.0);
@@ -445,68 +427,6 @@ const WALL_THICKNESS: f32 = 1.2;
 /// A wall module of an interior wall: the kit model, its root's `x` and `z`
 /// in the arena's frame and its yaw in degrees.
 type WallPiece = (&'static str, f32, f32, f32);
-
-fn blocking_shells(center: Vec3, size: Vec3) -> (Vec3, Vec3) {
-    let bottom = center.y - size.y * 0.5;
-    let top = (center.y + size.y * 0.5).max(SHELL_BLOCKING_TOP);
-    (
-        vec3(center.x, (bottom + top) * 0.5, center.z),
-        vec3(size.x, top - bottom, size.z),
-    )
-}
-
-// Clip the exported triangles to horizontal bands, keeping the rock's
-// asymmetric shoulder and crown. These are conservative primitive slabs,
-// not exact convex colliders; thin crown bands avoid a broad invisible cap.
-fn rock_solids(path: &Path) -> Vec<(Vec3, Vec3)> {
-    let mesh =
-        calyx_model_gen::obj::ObjMesh::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let (low, high) = mesh.bounds();
-    let mut bottom = low[1];
-    let mut solids = Vec::new();
-    while bottom < high[1] - 1e-6 {
-        let top = (bottom + if bottom >= high[1] - 0.3 { 0.05 } else { 0.2 }).min(high[1]);
-        let mut min = [f64::INFINITY; 3];
-        let mut max = [f64::NEG_INFINITY; 3];
-        let mut include = |point: [f64; 3]| {
-            for axis in 0..3 {
-                min[axis] = min[axis].min(point[axis]);
-                max[axis] = max[axis].max(point[axis]);
-            }
-        };
-        for triangle in &mesh.triangles {
-            let points = triangle.map(|corner| mesh.positions[corner.0]);
-            for point in points {
-                if (bottom..=top).contains(&point[1]) {
-                    include(point);
-                }
-            }
-            for edge in 0..3 {
-                let a = points[edge];
-                let b = points[(edge + 1) % 3];
-                for plane in [bottom, top] {
-                    if (a[1] < plane && b[1] > plane) || (b[1] < plane && a[1] > plane) {
-                        let t = (plane - a[1]) / (b[1] - a[1]);
-                        include(std::array::from_fn(|axis| {
-                            a[axis] + t * (b[axis] - a[axis])
-                        }));
-                    }
-                }
-            }
-        }
-        let center = Vec3::from_fn(|axis, _| ((min[axis] + max[axis]) * 0.5) as f32);
-        let size = Vec3::from_fn(|axis, _| (max[axis] - min[axis]) as f32);
-        assert!(size.iter().all(|value| value.is_finite() && *value > 0.0));
-        solids.push((center, size));
-        bottom = top;
-    }
-    assert!(
-        solids.len() <= 16,
-        "revisit the collision budget for {}",
-        path.display()
-    );
-    solids
-}
 
 fn remap(value: &mut Value, ids: &BTreeMap<String, String>) {
     match value {
@@ -548,7 +468,7 @@ fn light_and_post_process(scene: &mut Scene) -> [Uuid; 3] {
     scene.add_component(
         sun,
         ComponentDirectionalLight {
-            color: Color32::from_rgb(0xFF, 0xE3, 0xC2),
+            color: Color::from_rgb(0xFF, 0xE3, 0xC2),
             intensity: 4.8,
             cast_shadows: true,
             // Covers the Far framing's deepest view of the ground.
@@ -600,7 +520,7 @@ fn light_and_post_process(scene: &mut Scene) -> [Uuid; 3] {
         ComponentVignette {
             intensity: 0.12,
             smoothness: 0.45,
-            color: Color32::BLACK,
+            color: Color::BLACK,
         },
     );
     // High finds the dark, low-contrast edges fog of war leaves where a side
@@ -611,6 +531,7 @@ fn light_and_post_process(scene: &mut Scene) -> [Uuid; 3] {
             edge_threshold: 0.166,
             subpixel: 0.75,
             quality: FxaaQuality::High,
+            ..Default::default()
         },
     );
     [sun, sky, volume].map(|object| scene.uuid(object))
@@ -742,6 +663,7 @@ fn main() {
         remap: BTreeMap::new(),
         identity_bases: BTreeMap::new(),
         names: Default::default(),
+        obstacles: BTreeMap::new(),
     };
 
     let creek = farmland::Creek::new(&author.assets, palette);
@@ -907,11 +829,10 @@ fn main() {
             creek.beyond(vec2(x, z)) > 1.0 && border::beyond(vec2(x, z)) < -2.0,
             "tuft {i} at ({x}, {z}) is in the creek or past the border"
         );
-        author.prop(
+        author.kit(
             "grass_tuft",
             &format!("Arena Grass {i}"),
-            x,
-            z,
+            vec3(x, 0.0, z),
             (i * 37) as f32,
         );
     }

@@ -16,14 +16,15 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use legion::storage::ComponentTypeId;
 use legion::{Entity, IntoQuery};
 use nalgebra_glm::{vec2, vec4, Mat4, Vec2, Vec3};
-use rapier3d::dynamics::RigidBodyType;
 
 use super::ObjectIds;
 use crate::assets::material::{Material, MaterialBlendMode};
 use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, ResolvedRefs};
-use crate::component::{ComponentID, ComponentMesh, ComponentRigidBody, ComponentTransform};
+use crate::component::{
+    ComponentID, ComponentMesh, ComponentRigidBody, ComponentTransform, RigidBodyType,
+};
 use crate::registries::Registries;
 use crate::render::mesh_cache::{BuiltMesh, GeometrySignature};
 use crate::render::RenderContext;
@@ -183,6 +184,9 @@ pub(crate) struct StaticBatches {
     individual: Vec<Entity>,
     individual_set: HashSet<Entity>,
     batches: BTreeMap<BatchKey, Batch>,
+    /// The world transform each object and mesh that left its batch in the
+    /// last [`Self::update`] was merged with.
+    left: HashMap<(u32, AssetId), [[f32; 4]; 4]>,
     /// How many batches were merged since the collection was made.
     merges: usize,
 }
@@ -192,6 +196,7 @@ impl StaticBatches {
     /// for a scene other than the last one. Returns `true` when it made them
     /// from scratch.
     pub fn update(&mut self, scene: &Scene, context: &mut BatchContext) -> bool {
+        self.left.clear();
         let epoch = context.registries.assets().change_epoch();
         let journal = scene.change_journal();
         let changed = (self.scene == Some(scene.id()))
@@ -234,6 +239,12 @@ impl StaticBatches {
     /// The mesh objects drawn one by one, in the order they joined.
     pub fn individual(&self) -> &[Entity] {
         &self.individual
+    }
+
+    /// The world transform the object `object_id` was merged with, drawing
+    /// `mesh_id`, when it left its batch in the last [`Self::update`].
+    pub fn left(&self, object_id: u32, mesh_id: AssetId) -> Option<[[f32; 4]; 4]> {
+        self.left.get(&(object_id, mesh_id)).copied()
     }
 
     /// Whether `entity` is merged into a batch.
@@ -418,6 +429,10 @@ impl StaticBatches {
         let Some(member) = self.members.remove(&entity) else {
             return;
         };
+        self.left.insert(
+            (member.object_id, member.inputs.mesh),
+            member.inputs.transform,
+        );
         if let Some(batch) = self.batches.get_mut(&member.key) {
             batch.members.retain(|other| *other != entity);
             batch.dirty = true;

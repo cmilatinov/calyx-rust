@@ -266,7 +266,10 @@ fn post_process(render_settings: Option<&Value>) -> Vec<(String, Json)> {
             C_FXAA.into(),
             Json::object([
                 ("edge_threshold", f(0.063)),
+                ("feedback", f(0.95)),
+                ("method", Json::Str("Fxaa".into())),
                 ("quality", Json::Str("Low".into())),
+                ("sharpness", f(0.25)),
                 ("subpixel", f(1.0)),
             ]),
         ),

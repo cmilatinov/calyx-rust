@@ -1,8 +1,10 @@
-//! Command line client for the Calyx editor's remote control server.
+//! Command line client for the remote control server of the Calyx editor and
+//! the standalone player.
 //!
 //! Speaks the `calyx_remote_protocol` JSON-lines protocol over localhost TCP. The
-//! server port is discovered from `<project>/.calyx/remote.json`, written by
-//! an editor launched with `CALYX_REMOTE_PORT` set (see the `launch`
+//! server port is discovered from the file in `<project>/.calyx/` that an
+//! editor launched with `CALYX_REMOTE_PORT` set writes, or with `--headless` an
+//! editor without a window, or with `--player` a player (see the `launch`
 //! subcommand).
 //!
 //! Output contract (for scripting): the response payload is printed to stdout
@@ -10,12 +12,14 @@
 //! answered with an error, `2` transport/discovery/timeout failure or a
 //! response that does not match the protocol.
 
+mod args;
 mod client;
 mod launch;
 
 use std::path::PathBuf;
 use std::time::Duration;
 
+use calyx_remote_protocol as protocol;
 use calyx_remote_protocol::response::{
     ComponentEnabledResponse, CreateObjectResponse, CreatePostProcessProfileResponse,
     GetObjectResponse, InfoResponse, ListComponentTypesResponse, ListObjectsResponse,
@@ -24,22 +28,38 @@ use calyx_remote_protocol::response::{
     SelectionResponse, SetProfilerCaptureResponse, SetSceneViewResponse, TransformData,
     UpdatePrefabInstancesResponse, ViewportCameraResponse,
 };
-use calyx_remote_protocol::{
-    CaptureTarget, Command, CoordSpace, InputEventSpec, PackageBuild, PickTarget,
-    PointerButtonSpec, ResponsePayload, SceneView, TransformSpace, UnsavedSceneAnswer,
-};
+use calyx_remote_protocol::{Command, InputEventSpec, RemoteHost, ResponsePayload, TransformSpace};
 use clap::{Parser, Subcommand};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
+use args::{
+    CaptureTarget, CoordSpace, PackageBuild, PickTarget, PointerButtonSpec, SceneView,
+    UnsavedSceneAnswer,
+};
 use client::{discover, Client, CtlError};
 
 #[derive(Parser)]
-#[command(name = "calyx_ctl", about = "Drive a running Calyx editor remotely")]
+#[command(
+    name = "calyx_ctl",
+    about = "Drive a running Calyx editor or standalone player remotely"
+)]
 struct Cli {
     /// Project directory (used for discovery and by `launch`).
     #[arg(long, global = true, default_value = "./sandbox")]
     project: PathBuf,
+    /// Control the project's standalone player instead of the editor. It
+    /// supports ping, info, shutdown, play, pause, step, wait, objects,
+    /// object get, component get, input and screenshot.
+    #[arg(long, global = true)]
+    player: bool,
+    /// Control the project's editor that runs without a window, started by
+    /// `launch --headless`, instead of the one with a window. With `--player`
+    /// it changes only `launch`, which then starts the player without a
+    /// window. Both need a GPU, and only a command that waits for frames runs
+    /// any, each by 1/60 s.
+    #[arg(long, global = true)]
+    headless: bool,
     /// Connect to this port instead of reading the discovery file.
     #[arg(long, global = true)]
     port: Option<u16>,
@@ -50,28 +70,41 @@ struct Cli {
     action: Action,
 }
 
+impl Cli {
+    /// The program the commands are for.
+    fn host(&self) -> RemoteHost {
+        match (self.player, self.headless) {
+            (true, _) => RemoteHost::Player,
+            (false, true) => RemoteHost::HeadlessEditor,
+            (false, false) => RemoteHost::Editor,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Action {
-    /// Build and start the editor with remote control enabled, then wait for
-    /// readiness and print the discovery info.
+    /// Build and start the editor, or with `--player` the project's player,
+    /// with remote control enabled, then wait for readiness and print the
+    /// discovery info.
     ///
     /// A project with its own Cargo workspace runs its own editor binary,
     /// built in that workspace: the member package that depends on
     /// `calyx_editor` and has one binary. Any other project runs
     /// `calyx_editor` from this workspace. The editor runs in the current
-    /// directory, which must be the calyx-rust checkout.
+    /// directory, which must be the calyx-rust checkout, and so does the
+    /// player: the one binary of the project's own package.
     Launch {
         /// Build and run the release profile.
         #[arg(long)]
         release: bool,
         /// Skip `cargo build`: run the workspace editor with `cargo run`, or
-        /// the project's editor binary as last built.
+        /// the project's editor or player binary as last built.
         #[arg(long)]
         no_build: bool,
-        /// Port for the editor to bind (0 = ephemeral).
+        /// Port to bind (0 = ephemeral).
         #[arg(long, default_value_t = 0)]
         listen_port: u16,
-        /// Seconds to wait for the editor to become ready.
+        /// Seconds to wait until the server answers.
         #[arg(long, default_value_t = 120)]
         ready_timeout: u64,
     },
@@ -117,7 +150,7 @@ enum Action {
         out: Option<PathBuf>,
         /// `debug` has a console and logs at debug level. Both kinds are
         /// optimized.
-        #[arg(long, value_enum, default_value_t)]
+        #[arg(long, value_enum, default_value_t = protocol::PackageBuild::default().into())]
         build: PackageBuild,
     },
     /// Scene file operations.
@@ -198,13 +231,13 @@ enum Action {
     Screenshot {
         #[arg(long, value_enum, default_value_t = CaptureTarget::Window)]
         target: CaptureTarget,
-        /// Destination PNG path (relative paths resolve against the editor's
-        /// working directory, i.e. the repo root when using `launch`).
+        /// Destination PNG path (relative paths resolve against the working
+        /// directory of the editor or player, i.e. the repo root when using `launch`).
         #[arg(long)]
         out: PathBuf,
         /// Render the game view offscreen at WIDTHxHEIGHT pixels, such as
-        /// 1920x1080, with the HUD painted over it, instead of at the Game
-        /// tab's size. Only for `--target game`.
+        /// 1920x1080, with the HUD painted over it, instead of at the
+        /// size of the Game tab or the player's window. Only for `--target game`.
         #[arg(long, value_name = "WIDTHxHEIGHT", value_parser = parse_size)]
         size: Option<[u32; 2]>,
     },
@@ -283,7 +316,8 @@ enum AssetAction {
     /// Open an asset as a double-click in the content browser does.
     Open {
         path: PathBuf,
-        /// Answer the unsaved-scene prompt; without it the prompt stays open.
+        /// Answer the unsaved-scene prompt; without it the prompt stays
+        /// open, or a headless editor refuses the open.
         #[arg(long, value_enum)]
         unsaved: Option<UnsavedSceneAnswer>,
     },
@@ -397,6 +431,7 @@ fn main() {
 
 fn run(cli: Cli) -> i32 {
     let base_timeout = Duration::from_secs(cli.timeout);
+    let host = cli.host();
 
     if let Action::Launch {
         release,
@@ -406,10 +441,14 @@ fn run(cli: Cli) -> i32 {
     } = &cli.action
     {
         return match launch::launch(
+            host,
             &cli.project,
-            *listen_port,
-            *release,
-            *no_build,
+            launch::LaunchOptions {
+                port: *listen_port,
+                release: *release,
+                skip_build: *no_build,
+                headless: cli.headless,
+            },
             Duration::from_secs(*ready_timeout),
         ) {
             Ok(info) => {
@@ -425,7 +464,7 @@ fn run(cli: Cli) -> i32 {
 
     let port = match cli.port {
         Some(port) => port,
-        None => match discover(&cli.project) {
+        None => match discover(host, &cli.project) {
             Ok(info) => info.port,
             Err(error) => {
                 eprintln!("{error}");
@@ -439,7 +478,7 @@ fn run(cli: Cli) -> i32 {
         simulating: Some(expected),
     } = &cli.action
     {
-        return wait_for_simulation_state(port, *expected, base_timeout);
+        return wait_for_simulation_state(host, port, *expected, base_timeout);
     }
 
     let (command, timeout) = match build_command(&cli.action, base_timeout) {
@@ -450,14 +489,20 @@ fn run(cli: Cli) -> i32 {
         }
     };
 
-    let payload = Client::connect(port, base_timeout)
-        .and_then(|mut client| client.call(command.clone(), timeout));
+    let mut client = match Client::connect(port, base_timeout) {
+        Ok(client) => client,
+        Err(error) => {
+            eprintln!("cannot reach the {host}: {error}");
+            return 2;
+        }
+    };
+    let payload = client.call(command.clone(), timeout);
     match payload {
         Ok(payload) => {
             if let ResponsePayload::Ok { data } = &payload {
                 if let Err(error) = read_response(&command, data) {
                     eprintln!(
-                        "the editor's response does not match calyx_remote_protocol: {error}"
+                        "the {host}'s response does not match calyx_remote_protocol: {error}"
                     );
                     return 2;
                 }
@@ -477,12 +522,17 @@ fn run(cli: Cli) -> i32 {
 
 /// Polls `info` until `is_simulating` matches `expected` or the timeout
 /// elapses.
-fn wait_for_simulation_state(port: u16, expected: bool, timeout: Duration) -> i32 {
+fn wait_for_simulation_state(
+    host: RemoteHost,
+    port: u16,
+    expected: bool,
+    timeout: Duration,
+) -> i32 {
     let deadline = std::time::Instant::now() + timeout;
     let mut client = match Client::connect(port, timeout) {
         Ok(client) => client,
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("cannot reach the {host}: {error}");
             return 2;
         }
     };
@@ -492,9 +542,7 @@ fn wait_for_simulation_state(port: u16, expected: bool, timeout: Duration) -> i3
                 let info = match InfoResponse::deserialize(&data) {
                     Ok(info) => info,
                     Err(error) => {
-                        eprintln!(
-                            "the editor's info does not match calyx_remote_protocol: {error}"
-                        );
+                        eprintln!("the info does not match calyx_remote_protocol: {error}");
                         return 2;
                     }
                 };
@@ -635,7 +683,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         Action::Package { out, build } => Ok((
             Command::Package {
                 output: out.clone(),
-                build: *build,
+                build: (*build).into(),
             },
             base.max(PACKAGE_TIMEOUT),
         )),
@@ -668,7 +716,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         Action::Asset(asset) => match asset {
             AssetAction::Open { path, unsaved } => simple(Command::OpenAsset {
                 path: path.clone(),
-                unsaved_scene: *unsaved,
+                unsaved_scene: unsaved.map(Into::into),
             }),
             AssetAction::Save { path } => simple(Command::SaveAsset { path: path.clone() }),
         },
@@ -776,14 +824,16 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         } => simple(Command::Pick {
             x: *x,
             y: *y,
-            space: *space,
-            target: *target,
+            space: (*space).into(),
+            target: (*target).into(),
         }),
         Action::ViewportCamera { position, look_at } => simple(Command::ViewportCamera {
             position: triple(position),
             look_at: triple(look_at),
         }),
-        Action::View { view } => simple(Command::SetSceneView { view: *view }),
+        Action::View { view } => simple(Command::SetSceneView {
+            view: (*view).into(),
+        }),
         Action::FocusGame { release_grab } => simple(Command::FocusGame {
             grab: !release_grab,
         }),
@@ -801,13 +851,13 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
                 } => vec![InputEventSpec::Click {
                     x: *x,
                     y: *y,
-                    button: *button,
-                    space: *space,
+                    button: (*button).into(),
+                    space: (*space).into(),
                 }],
                 InputAction::Move { x, y, space } => vec![InputEventSpec::PointerMove {
                     x: *x,
                     y: *y,
-                    space: *space,
+                    space: (*space).into(),
                 }],
                 InputAction::Text { text } => vec![InputEventSpec::Text { text: text.clone() }],
                 InputAction::Raw { json } => serde_json::from_str(json)
@@ -828,7 +878,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
         }
         Action::Screenshot { target, out, size } => Ok((
             Command::Screenshot {
-                target: *target,
+                target: (*target).into(),
                 path: out.clone(),
                 size: *size,
             },

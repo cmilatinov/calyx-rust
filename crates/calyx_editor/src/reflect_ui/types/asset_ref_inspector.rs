@@ -4,6 +4,7 @@ use crate::reflect_ui::type_inspector::{
 use crate::reflect_ui::widgets::Widgets;
 use calyx_engine::assets::animation::Animation;
 use calyx_engine::assets::animation_graph::AnimationGraph;
+use calyx_engine::assets::audio_clip::AudioClip;
 use calyx_engine::assets::material::Material;
 use calyx_engine::assets::mesh::Mesh;
 use calyx_engine::assets::post_process_profile::PostProcessProfile;
@@ -32,6 +33,7 @@ impl TypeInspector for AssetRefInspector {
             AssetRef<Skybox>,
             AssetRef<Animation>,
             AssetRef<AnimationGraph>,
+            AssetRef<AudioClip>,
             AssetRef<Prefab>,
             AssetRef<PostProcessProfile>
         )

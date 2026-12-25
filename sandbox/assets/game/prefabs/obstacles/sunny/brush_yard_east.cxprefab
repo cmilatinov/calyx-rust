@@ -1,0 +1,528 @@
+{
+  "data": {
+    "components": {
+      "4a3e7d3f-868b-5fa5-63a6-ace54e44f470": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4a3e7d3f-868b-5fa5-63a6-ace54e44f470",
+          "name": "Arena Brush Yard East Grass 7",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              2.063825845718384,
+              0.0,
+              0.2638258934020996
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 776
+        }
+      },
+      "4a3e7d3f-878b-5fa5-63a6-ace54e44f5ab": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4a3e7d3f-878b-5fa5-63a6-ace54e44f5ab",
+          "name": "Arena Brush Yard East Grass 6",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              2.063825845718384,
+              0.0,
+              -0.6361739635467529
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 775
+        }
+      },
+      "4a3e7d3f-888b-5fa5-63a6-ace54e44f6e6": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4a3e7d3f-888b-5fa5-63a6-ace54e44f6e6",
+          "name": "Arena Brush Yard East Grass 5",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.1638257503509521,
+              0.0,
+              0.2638258934020996
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 774
+        }
+      },
+      "4a3e7d3f-898b-5fa5-63a6-ace54e44f821": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4a3e7d3f-898b-5fa5-63a6-ace54e44f821",
+          "name": "Arena Brush Yard East Grass 4",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.1638257503509521,
+              0.0,
+              -0.6361739635467529
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 773
+        }
+      },
+      "4a3e7d3f-8a8b-5fa5-63a6-ace54e44f95c": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4a3e7d3f-8a8b-5fa5-63a6-ace54e44f95c",
+          "name": "Arena Brush Yard East Grass 3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.2638258934020996,
+              0.0,
+              0.2638258934020996
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 772
+        }
+      },
+      "4a3e7d3f-8b8b-5fa5-63a6-ace54e44fa97": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4a3e7d3f-8b8b-5fa5-63a6-ace54e44fa97",
+          "name": "Arena Brush Yard East Grass 2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.6361739635467529,
+              0.0,
+              0.2638258934020996
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 771
+        }
+      },
+      "4a3e7d3f-8c8b-5fa5-63a6-ace54e44fbd2": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4a3e7d3f-8c8b-5fa5-63a6-ace54e44fbd2",
+          "name": "Arena Brush Yard East Grass 1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -1.5361740589141846,
+              0.0,
+              0.2638258934020996
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 770
+        }
+      },
+      "4a3e7d3f-8d8b-5fa5-63a6-ace54e44fd0d": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4a3e7d3f-8d8b-5fa5-63a6-ace54e44fd0d",
+          "name": "Arena Brush Yard East Grass 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -2.436173915863037,
+              0.0,
+              0.2638258934020996
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "e0ded3f3-5cc1-4412-a1ad-40db8a597735": {
+          "area": [
+            0.7199999690055847,
+            0.7199999690055847
+          ],
+          "cast_shadows": false,
+          "density": 2.025463104248047,
+          "prefabs": [
+            "6a6f14c7-2c46-5452-92a3-1f8ca55f6339"
+          ],
+          "rotation_range": [
+            0.0,
+            360.0
+          ],
+          "scale_range": [
+            0.8999999761581421,
+            1.100000023841858
+          ],
+          "seed": 769
+        }
+      },
+      "6890b33d-247e-b0db-bc4b-ae3f038fb9ac": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6890b33d-247e-b0db-bc4b-ae3f038fb9ac",
+          "name": "Arena Brush Yard East Volume 1",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Capsule": {
+              "height": 1.0,
+              "orientation": "Y",
+              "radius": 1.0
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              1.600000023841858,
+              1.0,
+              -0.6000000238418579
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "6890b33d-257e-b0db-bc4b-ae3f038fbae7": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6890b33d-257e-b0db-bc4b-ae3f038fbae7",
+          "name": "Arena Brush Yard East Volume 0",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "groups": {
+            "filter": 0,
+            "memberships": 8
+          },
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                2.799999952316284,
+                1.0,
+                0.699999988079071
+              ]
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "dbed253d-b206-8b4b-8853-c49abc764437": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "dbed253d-b206-8b4b-8853-c49abc764437",
+          "name": "Arena Brush Yard East",
+          "visible": true
+        },
+        "5b0f7c2e-93a4-4d61-8e0b-2c7a9f1d4e36": {
+          "reveal_time": 1.5
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "hierarchy": {
+      "dbed253d-b206-8b4b-8853-c49abc764437": [
+        "4a3e7d3f-8d8b-5fa5-63a6-ace54e44fd0d",
+        "4a3e7d3f-8c8b-5fa5-63a6-ace54e44fbd2",
+        "4a3e7d3f-8b8b-5fa5-63a6-ace54e44fa97",
+        "4a3e7d3f-8a8b-5fa5-63a6-ace54e44f95c",
+        "4a3e7d3f-898b-5fa5-63a6-ace54e44f821",
+        "4a3e7d3f-888b-5fa5-63a6-ace54e44f6e6",
+        "4a3e7d3f-878b-5fa5-63a6-ace54e44f5ab",
+        "4a3e7d3f-868b-5fa5-63a6-ace54e44f470",
+        "6890b33d-257e-b0db-bc4b-ae3f038fbae7",
+        "6890b33d-247e-b0db-bc4b-ae3f038fb9ac"
+      ]
+    },
+    "roots": [
+      "dbed253d-b206-8b4b-8853-c49abc764437"
+    ]
+  },
+  "root": "dbed253d-b206-8b4b-8853-c49abc764437"
+}

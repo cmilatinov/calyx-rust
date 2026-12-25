@@ -44,19 +44,22 @@ pub mod drive;
 pub mod gadgets;
 pub mod guns;
 pub mod hud;
+pub mod loadout;
 pub mod logic;
 pub(crate) mod nav;
 pub mod pickups;
+pub mod tally;
 pub mod well;
 
 use crate::hull::{hull_obstacles, level_rotation, rotation_yaw, sweep_hull};
 use crate::vision::flatten_xz;
 use calyx_engine::component::{
     component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentID,
-    ComponentRigidBody, ComponentTransform, ComponentUpdate, HookTarget,
+    ComponentRigidBody, ComponentTransform, ComponentUpdate, HookTarget, RigidBodyType,
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
+use calyx_engine::physics::PhysicsQuery;
 use calyx_engine::reflect::Reflect;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
@@ -68,7 +71,6 @@ use logic::{
 };
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::prelude::{Collider, ColliderHandle, RigidBodyType};
 use serde::{Deserialize, Serialize};
 
 /// This far out, a tank has left the map whatever its height.
@@ -181,6 +183,18 @@ pub struct ComponentKnockout {
     /// Share of its speed into a wall a tumbling tank bounces off with.
     #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
     pub slam_restitution: f32,
+    /// Seconds a full block shield can be held up.
+    #[reflect_attr(min = 0.0, speed = 0.05)]
+    pub block_time: f32,
+    /// Percent of damage a full block shield takes before it breaks.
+    #[reflect_attr(min = 0.0, speed = 0.5)]
+    pub block_strength: f32,
+    /// Seconds an empty block shield takes to be full again.
+    #[reflect_attr(min = 0.0, speed = 0.05)]
+    pub block_regrow: f32,
+    /// Seconds a broken block shield cannot be raised.
+    #[reflect_attr(min = 0.0, speed = 0.05)]
+    pub block_broken_time: f32,
     /// How fast camera shake dies away, in metres per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub shake_decay: f32,
@@ -275,6 +289,10 @@ impl Default for ComponentKnockout {
             slam_damage_per_speed: 0.8,
             slam_max_damage: 24.0,
             slam_restitution: 0.6,
+            block_time: 3.0,
+            block_strength: 45.0,
+            block_regrow: 8.0,
+            block_broken_time: 5.0,
             shake_decay: 3.0,
             state: MeterState::default(),
             knockback: Vec3::zeros(),
@@ -303,6 +321,16 @@ impl ComponentKnockout {
             immunity_time: self.immunity_time,
             respawn_delay: self.respawn_delay,
             respawn_invulnerability: self.respawn_invulnerability,
+            block: self.block(),
+        }
+    }
+
+    pub(crate) fn block(&self) -> logic::BlockTuning {
+        logic::BlockTuning {
+            time: self.block_time,
+            strength: self.block_strength,
+            regrow: self.block_regrow,
+            broken: self.block_broken_time,
         }
     }
 
@@ -530,7 +558,7 @@ impl ComponentUpdate for ComponentDummyDriver {
 pub enum TankControl {
     /// The player's input, as for every tank outside the prototype.
     Player,
-    /// Nobody: the tank is down, hooked, out or frozen by a hit. The camera
+    /// Nobody: the tank is down, hooked, blocking, out or frozen by a hit. The camera
     /// follows `camera_focus`.
     Locked { camera_focus: Vec3 },
     /// The dummy driver, with this throttle and steering.
@@ -554,6 +582,15 @@ pub fn tank_control(scene: &Scene, tank: GameObject) -> TankControl {
             (!knockout.state.is_upright() || knockout.hitstop > 0.0).then_some(knockout.rest_height)
         })
         .flatten();
+    // It holds still behind its shield.
+    let blocking = scene
+        .read_component::<ComponentKnockout, _, _>(tank, |knockout| knockout.state.is_blocking())
+        .unwrap_or(false);
+    if blocking {
+        return TankControl::Locked {
+            camera_focus: scene.world_transform(tank).position,
+        };
+    }
     let over = domination::winner(scene).is_some() && scene.has::<ComponentKnockout>(tank);
     if let Some(rest_height) = locked.or_else(|| over.then_some(0.0)) {
         // Everything holds still once a match is won, too.
@@ -763,7 +800,7 @@ pub fn shake_camera(scene: &mut Scene, tank: GameObject, camera: GameObjectRef) 
 }
 
 /// A hit on a tank's meter: what it adds and how hard it knocks back.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub(crate) struct Hit {
     /// Percent added to the meter.
     pub damage: f32,
@@ -781,6 +818,8 @@ pub(crate) struct Hit {
     pub hitstop: f32,
     /// Camera shake on the hit tank, in metres.
     pub shake: f32,
+    /// Whose hit it is, when it is somebody's.
+    pub attack: Option<tally::Attack>,
 }
 
 impl Default for Hit {
@@ -793,6 +832,7 @@ impl Default for Hit {
             launches: false,
             hitstop: 0.0,
             shake: 0.0,
+            attack: None,
         }
     }
 }
@@ -815,7 +855,7 @@ pub(crate) fn strike(scene: &mut Scene, target: GameObject, hit: Hit) -> Option<
                 knockout.launch_threshold
             };
             let reaction = knockout.state.hit(hit.damage, speed, threshold);
-            if reaction != Reaction::Ignored {
+            if !matches!(reaction, Reaction::Ignored | Reaction::Blocked) {
                 knockout.hitstop = knockout.hitstop.max(hit.hitstop);
                 knockout.shake = knockout.shake.max(hit.shake);
             }
@@ -833,6 +873,9 @@ pub(crate) fn strike(scene: &mut Scene, target: GameObject, hit: Hit) -> Option<
                 knockout.knockback_cap,
             )
         })?;
+    if let Some(attack) = hit.attack {
+        tally::record_hit(scene, target, attack, hit.damage.max(0.0), reaction);
+    }
     match reaction {
         Reaction::Launch(speed) => {
             let velocity = hit.direction * speed + Vec3::y() * rise;
@@ -850,7 +893,7 @@ pub(crate) fn strike(scene: &mut Scene, target: GameObject, hit: Hit) -> Option<
             let pushed = (velocity + push).cap_magnitude(cap);
             push_body(scene, target, pushed - velocity);
         }
-        Reaction::Shove(_) | Reaction::Ignored => {}
+        Reaction::Shove(_) | Reaction::Ignored | Reaction::Blocked => {}
     }
     Some(reaction)
 }
@@ -870,14 +913,15 @@ pub(crate) fn slam(scene: &mut Scene, tank: GameObject, speed: f32, point: Vec3)
                 knockout.slam_max_damage,
             );
             if touching || damage <= 0.0 {
-                return false;
+                return None;
             }
             knockout.state.percent += damage;
             knockout.since_slam = 0.0;
-            true
+            Some(damage)
         })
-        .unwrap_or(false);
-    if hurt {
+        .flatten();
+    if let Some(damage) = hurt {
+        tally::record_slam(scene, tank, damage);
         // Everyone near feels it, the less the further away they are.
         let near: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
         for other in near {
@@ -901,11 +945,7 @@ fn slam_tumbling(scene: &mut Scene, tank: GameObject, dt: f32) {
         return;
     }
     let obstacles = hull_obstacles(scene);
-    let is_obstacle = |collider: ColliderHandle, _: &Collider| {
-        scene
-            .collider_object(collider)
-            .is_some_and(|object| obstacles.contains(&object))
-    };
+    let is_obstacle = |object| obstacles.contains(&object);
     let pose = scene.world_transform(tank);
     let ahead = dt.max(1.0 / 60.0) * 1.5;
     let first = TANK_COLLIDERS
@@ -917,16 +957,14 @@ fn slam_tumbling(scene: &mut Scene, tank: GameObject, dt: f32) {
                 pose.rotation,
                 velocity,
                 ahead,
-                crate::collision::HULL
-                    .query_filter()
-                    .predicate(&is_obstacle),
+                PhysicsQuery::in_groups(crate::collision::HULL).filtered(&is_obstacle),
             )
         })
-        .min_by(|a, b| a.hit.time_of_impact.total_cmp(&b.hit.time_of_impact));
+        .min_by(|a, b| a.time_of_impact.total_cmp(&b.time_of_impact));
     let Some(hit) = first else {
         return;
     };
-    let normal = hit.hit.normal1.into_inner();
+    let normal = hit.normal;
     let speed = -velocity.dot(&normal);
     // Landing on top of cover is no slam into it.
     if speed <= 0.5 || normal.y.abs() > 0.6 {
@@ -936,7 +974,7 @@ fn slam_tumbling(scene: &mut Scene, tank: GameObject, dt: f32) {
         .read_component::<ComponentKnockout, _, _>(tank, |knockout| knockout.slam_restitution)
         .unwrap_or(0.0);
     ComponentRigidBody::set_linear_velocity(scene, tank, bounce(velocity, normal, restitution));
-    let point = hull_center(scene, tank) + velocity * hit.hit.time_of_impact - normal * 1.2;
+    let point = hull_center(scene, tank) + velocity * hit.time_of_impact - normal * 1.2;
     slam(scene, tank, speed, point);
 }
 
@@ -1015,18 +1053,31 @@ pub(crate) fn push_body(scene: &mut Scene, tank: GameObject, delta: Vec3) {
     if !is_dynamic(scene, tank) {
         return;
     }
-    let mass = scene
-        .physics()
-        .colliders
-        .iter()
-        .find_map(|(handle, collider)| {
-            let object = scene.collider_object(handle)?;
-            (object == tank || scene.is_descendant(tank, object))
-                .then(|| scene.physics().bodies.get(collider.parent()?))
-                .flatten()
-        })
-        .map_or(0.0, |body| body.mass());
+    let mass = body_mass(scene, tank);
     ComponentRigidBody::apply_impulse(scene, tank, delta * mass);
+}
+
+/// The mass of `tank`'s body: its own and that of the boxes on and under it,
+/// as the physics adds them up.
+fn body_mass(scene: &Scene, tank: GameObject) -> f32 {
+    let own = scene
+        .read_component::<ComponentRigidBody, _, _>(tank, |body| body.mass)
+        .unwrap_or(0.0);
+    let boxes: f32 = scene
+        .objects_with::<ComponentCollider>()
+        .filter(|&object| object == tank || scene.is_descendant(tank, object))
+        .filter_map(|object| {
+            scene.read_component::<ComponentCollider, _, _>(object, |collider| {
+                match collider.shape {
+                    ColliderShape::Cuboid { half_extents } => {
+                        collider.density * 8.0 * half_extents.product()
+                    }
+                    _ => 0.0,
+                }
+            })
+        })
+        .sum();
+    own + boxes
 }
 
 /// Whether the straight line from `from` to `to` is clear of every static
@@ -1041,11 +1092,7 @@ pub(crate) fn line_clear(scene: &Scene, from: Vec3, to: Vec3) -> bool {
 /// first static obstacle a hull would stop at is.
 pub(crate) fn wall_distance(scene: &Scene, from: Vec3, direction: Vec3, max: f32) -> Option<f32> {
     let obstacles = hull_obstacles(scene);
-    let is_obstacle = |collider: ColliderHandle, _: &Collider| {
-        scene
-            .collider_object(collider)
-            .is_some_and(|object| obstacles.contains(&object))
-    };
+    let is_obstacle = |object| obstacles.contains(&object);
     scene
         .physics()
         .cast_ray(
@@ -1053,11 +1100,9 @@ pub(crate) fn wall_distance(scene: &Scene, from: Vec3, direction: Vec3, max: f32
             direction,
             max,
             true,
-            crate::collision::HULL
-                .query_filter()
-                .predicate(&is_obstacle),
+            PhysicsQuery::in_groups(crate::collision::HULL).filtered(&is_obstacle),
         )
-        .map(|hit| hit.toi)
+        .map(|hit| hit.distance)
 }
 
 /// Places `object` at `position` and `rotation` in the world, keeping its
@@ -1122,11 +1167,7 @@ const FREE_SPOT_MARGIN: f32 = 0.05;
 /// box it tumbles with.
 pub(crate) fn hull_free(scene: &Scene, position: Vec3, rotation: UnitQuaternion<f32>) -> bool {
     let obstacles = hull_obstacles(scene);
-    let is_obstacle = |collider: ColliderHandle, _: &Collider| {
-        scene
-            .collider_object(collider)
-            .is_some_and(|object| obstacles.contains(&object))
-    };
+    let is_obstacle = |object| obstacles.contains(&object);
     let margin = Vec3::repeat(FREE_SPOT_MARGIN);
     let boxes = [
         (
@@ -1144,9 +1185,7 @@ pub(crate) fn hull_free(scene: &Scene, position: Vec3, rotation: UnitQuaternion<
                 },
                 position + rotation * offset,
                 rotation,
-                crate::collision::HULL
-                    .query_filter()
-                    .predicate(&is_obstacle),
+                PhysicsQuery::in_groups(crate::collision::HULL).filtered(&is_obstacle),
             )
             .is_none()
     })
@@ -1222,6 +1261,7 @@ fn knock_out(scene: &mut Scene, tank: GameObject, knockout: &mut ComponentKnocko
     knockout.shake = knockout.shake.max(0.4);
     set_body_type(scene, tank, RigidBodyType::KinematicPositionBased, knockout);
     show_model(scene, tank, false);
+    tally::record_knockout(scene, tank);
     // A picked-up gun goes with it.
     let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
     let splash = vec3(position.x, position.y.max(knockout.kill_height), position.z);
@@ -1411,6 +1451,7 @@ pub fn reset_round(scene: &mut Scene) {
     domination::reset(scene);
     pickups::reset(scene);
     for tank in tanks {
+        tally::reset(scene, tank);
         let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
         let Some(knockout) = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
             // Keep the tuning and the spawn; drop every runtime state.
@@ -1550,6 +1591,8 @@ fn impact_tanks(
                 knockback: speed * 0.35,
                 direction,
                 shake: 0.25,
+                // The hit that threw it is behind this one too.
+                attack: tally::last_attack(scene, tank),
                 ..Default::default()
             },
         );

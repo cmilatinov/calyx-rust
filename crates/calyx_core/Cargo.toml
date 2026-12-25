@@ -1,0 +1,25 @@
+[package]
+name = "calyx_core"
+version = "0.1.0"
+edition = "2021"
+description = "The base of the Calyx engine: reflection, math, shared references, resources and the plugin handoff."
+publish = false
+
+[dependencies]
+calyx_engine_derive = { path = "../calyx_engine_derive" }
+approx.workspace = true
+indexmap.workspace = true
+inventory.workspace = true
+lerp.workspace = true
+log.workspace = true
+mint.workspace = true
+nalgebra.workspace = true
+nalgebra-glm.workspace = true
+serde.workspace = true
+sha-1.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+# `Color` stores the bytes that `egui::Color32` wrote; its tests compare them.
+egui.workspace = true
+serde_json.workspace = true

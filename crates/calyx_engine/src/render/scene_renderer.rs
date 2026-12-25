@@ -5,7 +5,10 @@
 use super::RenderContext;
 use crate::assets::mesh::Instance;
 use crate::assets::{AssetId, AssetRegistry};
-use crate::component::{ComponentAmbientOcclusion, ComponentOutline, PostProcessSettings};
+use crate::component::{
+    AntiAliasingMethod, ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentOutline,
+    PostProcessSettings,
+};
 use crate::math::Transform;
 use crate::profiler::GpuScope;
 use crate::registries::Registries;
@@ -17,15 +20,17 @@ use crate::render::overlay::{
 };
 use crate::render::postprocess::{
     drawn_outline_styles, BloomPass, CameraPlanes, ChainPlan, ChainTargets, ColorGradingPass,
-    DepthOfFieldPass, FogPass, FxaaPass, InkOutlinePass, PostProcessChain, SceneInput, TonemapPass,
+    DepthOfFieldPass, FogPass, FxaaPass, InkOutlinePass, Jitter, PostProcessChain,
+    PostProcessPassRegistration, SceneInput, TaaPass, TonemapPass,
 };
 use crate::render::RenderTarget;
 use crate::render::{
     Camera, DeferredLightingRenderer, DrawBatch, GBufferRenderer, GBufferTargets, GBufferView,
     GizmoRenderer, GridRenderer, LightManager, MaterialCache, MeshRenderDefaults,
-    MeshRenderTargets, MeshRenderer, ParticleRenderer, ParticleSimulation, PipelineOptions,
-    RenderUtils, SceneRendererError, ShadowCamera, ShadowFrameStats, ShadowRenderer,
-    SkyboxRenderer, SsaoInputs, SsaoPass, TextureReadback, ViewInstances,
+    MeshRenderTargets, MeshRenderer, MotionVectorInputs, MotionVectorRenderer, ParticleRenderer,
+    ParticleSimulation, PipelineOptions, RenderUtils, SceneRendererError, ShadowCamera,
+    ShadowFrameStats, ShadowRenderer, SkyboxRenderer, SsaoInputs, SsaoPass, TextureReadback,
+    ViewInstances,
 };
 use crate::scene::Scene;
 use egui_wgpu::wgpu;
@@ -143,13 +148,22 @@ pub struct SceneRenderer {
     mesh_renderer: MeshRenderer,
     grid_renderer: GridRenderer,
     skybox_renderer: SkyboxRenderer,
+    /// The view's camera, which the object ids, the grid and the gizmos draw
+    /// through.
     camera_uniform_buffer: wgpu::Buffer,
+    /// The camera the scene draws through: the view's, with its projection
+    /// jittered while TAA runs.
+    scene_camera_buffer: wgpu::Buffer,
+    /// The frames TAA has jittered, which picks the next one's jitter.
+    jittered_frames: u32,
     light_manager: LightManager,
     shadow_renderer: ShadowRenderer,
     gbuffer_renderer: GBufferRenderer,
     /// Ambient occlusion from the G-buffer, read by the lighting pass.
     ssao: SsaoPass,
     deferred_lighting: DeferredLightingRenderer,
+    /// The view's motion vectors, written only while a chain pass reads them.
+    motion_vectors: MotionVectorRenderer,
     gizmo_renderer: GizmoRenderer,
     selection_outline: SelectionOutlineRenderer,
     particle_renderer: ParticleRenderer,
@@ -223,13 +237,17 @@ impl SceneRenderer {
         let gbuffer_renderer = GBufferRenderer::new(context)?;
         let ssao = SsaoPass::new(context)?;
         let deferred_lighting = DeferredLightingRenderer::new(context)?;
+        let motion_vectors = MotionVectorRenderer::new(context)?;
         let skybox_renderer = SkyboxRenderer::new(context)?;
 
-        let camera_uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("camera_uniform_buffer"),
-            contents: bytemuck::cast_slice(&[CameraUniform::default()]),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
+        let [camera_uniform_buffer, scene_camera_buffer] =
+            ["camera_uniform_buffer", "scene_camera_buffer"].map(|label| {
+                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some(label),
+                    contents: bytemuck::cast_slice(&[CameraUniform::default()]),
+                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                })
+            });
 
         let grid_renderer = GridRenderer::new(context, &camera_uniform_buffer)?;
 
@@ -247,10 +265,11 @@ impl SceneRenderer {
         post_process.push(Box::new(BloomPass::new(context)?));
         post_process.push(Box::new(ColorGradingPass::new(context)?));
         // Ink outlines draw on the graded image, so the ink shows as its
-        // colour, and before FXAA, which smooths their stair steps. A
-        // project's Ldr passes follow them, so FXAA smooths theirs too.
+        // colour, and before FXAA or TAA, which smooths their stair steps. A
+        // project's Ldr passes follow them, so theirs are smoothed too.
         post_process.push(Box::new(InkOutlinePass::new(context)?));
         post_process.push(Box::new(FxaaPass::new(context)?));
+        post_process.push(Box::new(TaaPass::new(context)?));
         let overlay = OverlayCompositor::new(context)?;
 
         let mut renderer = Self {
@@ -261,11 +280,14 @@ impl SceneRenderer {
             grid_renderer,
             skybox_renderer,
             camera_uniform_buffer,
+            scene_camera_buffer,
+            jittered_frames: 0,
             light_manager: Default::default(),
             shadow_renderer,
             gbuffer_renderer,
             ssao,
             deferred_lighting,
+            motion_vectors,
             gizmo_renderer,
             selection_outline,
             particle_renderer,
@@ -290,16 +312,14 @@ impl SceneRenderer {
     }
 
     /// Adds the post-process passes project code registered
-    /// ([`TypeRegistry::register_post_process_pass`]) to the chain, unless
-    /// they are there. A pass that fails to build is logged and left out.
-    ///
-    /// [`TypeRegistry::register_post_process_pass`]: crate::reflect::type_registry::TypeRegistry::register_post_process_pass
+    /// ([`PostProcessPassRegistration`]) to the chain, unless they are there.
+    /// A pass that fails to build is logged and left out.
     fn add_project_passes(&mut self) {
         if self.project_passes {
             return;
         }
         self.project_passes = true;
-        let factories = self.asset_context.types().post_process_passes.clone();
+        let factories = self.asset_context.types().post_process_passes();
         for factory in factories {
             match factory(&self.asset_context) {
                 Ok(pass) => self.post_process.push_project(pass),
@@ -445,15 +465,13 @@ impl SceneRenderer {
         let queue = render_context.queue();
         let device = render_context.device();
 
-        self.load_camera_uniforms(queue, camera, camera_transform);
         let camera_planes = CameraPlanes {
             near: camera.near_plane,
             far: camera.far_plane,
             tan_half_fov: CameraPlanes::tan_half_fov_of(&camera.projection),
         };
         self.post_process.set_camera(camera_planes);
-        self.post_process
-            .set_view_to_world(camera_transform.matrix());
+        self.post_process.set_scene(draws.scene());
 
         let mut frame_encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("encoder"),
@@ -481,6 +499,12 @@ impl SceneRenderer {
                 &camera_transform.position,
             );
         }
+        let jitter = self.prepare_jitter(view);
+        self.load_camera_uniforms(queue, camera, camera_transform, jitter);
+        self.post_process.set_view_to_world(match jitter {
+            Some(jitter) => camera_transform.matrix() * jitter.remove_from_view(&camera_planes),
+            None => camera_transform.matrix(),
+        });
         if let Some(gizmo_options) = &view.gizmos {
             crate::profile_scope!("Gizmos");
             let picker = &mut self.picker;
@@ -599,7 +623,7 @@ impl SceneRenderer {
                 },
                 &self.light_manager,
                 &self.shadow_renderer.bindings(),
-                &self.camera_uniform_buffer,
+                &self.scene_camera_buffer,
                 self.skybox_renderer.skybox_id(),
                 self.sky_light_intensity,
                 self.light_manager.ambient_light(),
@@ -633,7 +657,7 @@ impl SceneRenderer {
                 &self.instances,
                 &material_bind_groups,
                 &view_draw_list,
-                &self.camera_uniform_buffer,
+                &self.scene_camera_buffer,
                 &self.targets.scene_depth_texture,
                 self.options.mesh_cull_mode,
                 &grass,
@@ -749,7 +773,7 @@ impl SceneRenderer {
             &self.sky_assets,
             &self.targets.scene_texture_msaa,
             &self.targets.scene_depth_texture,
-            &self.camera_uniform_buffer,
+            &self.scene_camera_buffer,
             self.options.samples,
         );
         if !blended_draw_list.is_empty() {
@@ -795,13 +819,37 @@ impl SceneRenderer {
             &draws.particles,
             particles,
             &camera_transform.position,
-            &self.camera_uniform_buffer,
+            &self.scene_camera_buffer,
             &self.targets.scene_texture_msaa,
             &self.targets.scene_depth_texture,
             self.options.samples,
             self.post_process
                 .reads(&self.post_process_settings, SceneInput::ParticleDepth),
         );
+        // Last, so the vectors belong to the surfaces of the finished depth.
+        if self
+            .post_process
+            .reads(&self.post_process_settings, SceneInput::Velocity)
+        {
+            crate::profile_scope!("Motion vectors");
+            self.motion_vectors.render(
+                &render_context,
+                &mut encoder.scope("Motion vectors"),
+                draws,
+                &draw_list,
+                &self.instances,
+                MotionVectorInputs {
+                    camera,
+                    camera_transform,
+                    camera_uniform_buffer: &self.scene_camera_buffer,
+                    scene_depth: &self.targets.scene_depth_texture,
+                    cull_mode: self.options.mesh_cull_mode,
+                    sky_assets: &self.sky_assets,
+                },
+            );
+        } else {
+            self.motion_vectors.release();
+        }
         drop(encoder);
         queue.submit(Some(frame_encoder.finish()));
         if own_draws.is_some() {
@@ -823,6 +871,8 @@ impl SceneRenderer {
     ///
     /// When that view shows a G-buffer target, the target replaces the
     /// post-processed image, and the chain does not run.
+    ///
+    /// [`SceneView::continuous`] says when TAA may run in it.
     pub fn finalize_scene(&mut self) {
         let profile_name = self.options.profile_name;
         crate::profile_scope!("Finalize scene", profile_name);
@@ -842,6 +892,7 @@ impl SceneRenderer {
                 &self.targets.scene_texture,
             ) {
                 self.last_post_process_plan = Default::default();
+                self.post_process.clear_targets();
                 self.render_overlays(&render_context, &mut encoder.scope("Overlays"));
                 drop(encoder);
                 queue.submit(Some(finalize_encoder.finish()));
@@ -878,6 +929,7 @@ impl SceneRenderer {
                     .and_then(GBufferTargets::own_depth)
                     .or(self.targets.gbuffer_depth_copy.as_ref()),
                 material: gbuffer.map(|gbuffer| &gbuffer.material),
+                velocity: self.motion_vectors.target(),
             },
         );
         drop(post_process);
@@ -887,7 +939,7 @@ impl SceneRenderer {
     }
 
     /// Drops resolved effects, those of the renderer's own collection and
-    /// the project's post-process passes before unloading an assembly that
+    /// the project's post-process passes before a reload replaces an assembly that
     /// may define them. The next render builds the passes again from the
     /// type registry published then. A shared [`DrawCollection`] clears its
     /// own effects with [`DrawCollection::clear_post_process_volumes`].
@@ -1055,10 +1107,10 @@ impl SceneRenderer {
         &self.targets.scene_texture
     }
 
-    /// Returns the egui texture handle for the scene color texture, when
+    /// Returns the egui texture that shows the scene color texture, when
     /// available.
-    pub fn scene_texture_handle(&self) -> Option<&egui::TextureHandle> {
-        self.targets.scene_texture.handle.as_ref()
+    pub fn scene_ui_texture_id(&self) -> Option<egui::TextureId> {
+        self.targets.scene_texture.ui_texture_id
     }
 
     /// Returns the current pixel size of the scene render target.
@@ -1111,26 +1163,49 @@ impl SceneRenderer {
         )
     }
 
+    /// The jitter of the frame that draws `view`, or `None` when its settings
+    /// do not ask for TAA. Where they do and the view cannot blend frames,
+    /// this turns them to FXAA.
+    fn prepare_jitter(&mut self, view: &SceneView) -> Option<Jitter> {
+        let anti_aliasing = self
+            .post_process_settings
+            .get_mut::<ComponentAntiAliasing>()
+            .filter(|settings| settings.method == AntiAliasingMethod::Taa)?;
+        if !view.continuous || view.gbuffer_view.is_some() {
+            anti_aliasing.method = AntiAliasingMethod::Fxaa;
+            return None;
+        }
+        let jitter = Jitter::of_frame(self.jittered_frames, self.targets.size());
+        self.jittered_frames = self.jittered_frames.wrapping_add(1);
+        Some(jitter)
+    }
+
+    /// Uploads the view's camera, and the one the scene draws through, which
+    /// is the same but for `jitter`.
     fn load_camera_uniforms(
         &self,
         queue: &wgpu::Queue,
         camera: &Camera,
         camera_transform: &Transform,
+        jitter: Option<Jitter>,
     ) {
-        let camera_uniform = CameraUniform::new(
-            &camera_transform.inverse_matrix(),
-            &camera.projection,
-            camera.near_plane,
-            camera.far_plane,
-            [
-                self.targets.scene_texture_msaa.descriptor.size.width as f32,
-                self.targets.scene_texture_msaa.descriptor.size.height as f32,
-            ],
-        );
-        queue.write_buffer(
-            &self.camera_uniform_buffer,
-            0,
-            bytemuck::cast_slice(&[camera_uniform]),
+        let (width, height) = self.targets.size();
+        let load = |buffer: &wgpu::Buffer, projection: &Mat4| {
+            let camera_uniform = CameraUniform::new(
+                &camera_transform.inverse_matrix(),
+                projection,
+                camera.near_plane,
+                camera.far_plane,
+                [width as f32, height as f32],
+            );
+            queue.write_buffer(buffer, 0, bytemuck::cast_slice(&[camera_uniform]));
+        };
+        load(&self.camera_uniform_buffer, &camera.projection);
+        load(
+            &self.scene_camera_buffer,
+            &jitter.map_or(camera.projection, |jitter| {
+                jitter.apply_to(&camera.projection)
+            }),
         );
     }
 

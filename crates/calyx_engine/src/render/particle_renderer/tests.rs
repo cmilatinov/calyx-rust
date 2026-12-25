@@ -6,7 +6,7 @@ use egui_wgpu::wgpu::TextureFormat;
 
 #[test]
 fn particle_renderer_builds_a_pipeline_per_blend_mode() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let context = assets.registries();
     let read_only_context = context;
     let renderer =
@@ -47,7 +47,7 @@ fn particle_renderer_builds_a_pipeline_per_blend_mode() {
 
 #[test]
 fn particle_renderer_uses_the_reloaded_shader_pipeline() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let context = assets.registries();
     let read_only_context = context;
     let renderer =

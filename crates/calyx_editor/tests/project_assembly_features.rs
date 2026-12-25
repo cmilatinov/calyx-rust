@@ -8,6 +8,9 @@
 //! dependency graph must be the same whether Cargo builds the editor or the
 //! project assembly.
 
+#[path = "support/workspace_tables.rs"]
+mod workspace_tables;
+
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
@@ -108,6 +111,12 @@ fn differences(
 /// engine: its own workspace root, so none of this workspace's manifest
 /// settings apply to it. It keeps this workspace's lockfile so it resolves the
 /// same versions.
+///
+/// It repeats this workspace's patches, as a real project has to, and its
+/// package profiles, so that only features and
+/// dependencies can differ. A real project needs no copy of them: it builds
+/// its editor in its own workspace, which gives both builds one profile, as
+/// `project_editor_engine_build.rs` checks.
 fn external_project(root: &Path) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("external_assembly_project");
     fs::create_dir_all(dir.join("src")).expect("creates the external project");
@@ -131,7 +140,11 @@ crate-type = ["cdylib"]
 calyx_engine = {{ path = "{engine}" }}
 
 [workspace]
-"#
+
+{}
+{}"#,
+            workspace_tables::patches(root),
+            workspace_tables::dev_package_profiles(root)
         ),
     )
     .expect("writes the external manifest");
@@ -163,12 +176,15 @@ fn project_assembly_links_the_editors_engine_build() {
     // The editor's own build: `calyx_ctl launch` and `cargo run -p calyx_editor`
     // build the editor alone, a plain `cargo build` builds the workspace.
     let editor = engine_units(root, &["-p", "calyx_editor"]);
-    assert!(
-        editor
-            .iter()
-            .any(|unit| unit.contains("\"name\":\"legion\"")),
-        "engine's dependency graph holds legion"
-    );
+    // Engine exports the types of its UI crates, so they cross the boundary too.
+    for name in ["legion", "calyx_ui", "calyx_ui_egui"] {
+        assert!(
+            editor
+                .iter()
+                .any(|unit| unit.contains(&format!("\"name\":\"{name}\""))),
+            "engine's dependency graph holds {name}"
+        );
+    }
     let builds = [
         (
             "cargo build --workspace",
@@ -214,4 +230,31 @@ fn project_assembly_links_the_editors_engine_build() {
          crates/calyx_engine_feature_pins/Cargo.toml:\n{}",
         mismatches.join("\n")
     );
+}
+
+/// A project with Steam support turns the feature on for its editor and its
+/// assembly.
+#[test]
+fn project_assembly_links_the_editors_engine_build_with_steam() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("the editor sits inside the workspace's crates folder");
+    let steam = ["--features", "calyx_engine/steam"];
+    let editor = engine_units(root, &["-p", "calyx_editor", steam[0], steam[1]]);
+    let assembly = assembly_units(&root.join("sandbox"), &steam);
+
+    assert!(
+        editor
+            .iter()
+            .any(|unit| unit.contains("\"name\":\"steamworks\"")),
+        "engine's dependency graph holds steamworks"
+    );
+    let mismatches = differences(
+        "the editor with Steam",
+        &editor,
+        "the sandbox assembly build with Steam",
+        &assembly,
+    );
+    assert!(mismatches.is_empty(), "{}", mismatches.join("\n"));
 }

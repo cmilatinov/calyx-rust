@@ -123,7 +123,7 @@ impl Asset for Shader {
         // A writer that truncates the file before writing its new contents
         // leaves it empty for a moment. Empty WGSL parses, into a shader with
         // no entry points, so it is refused as a write in progress.
-        let raw = std::fs::read(path).map_err(|err| {
+        let raw = game.assets().source().read(path).map_err(|err| {
             AssetError::LoadError
                 .with_path(path)
                 .with_type(Self::asset_name())

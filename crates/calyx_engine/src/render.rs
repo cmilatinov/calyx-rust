@@ -1,8 +1,9 @@
 pub(crate) use asset_render_state::*;
-pub(crate) use bind_group_cache::*;
+pub use bind_group_cache::CachedBindGroup;
 pub use camera::*;
 pub(crate) use deferred_lighting::DeferredLightingRenderer;
 pub(crate) use draw_collection::static_batch::touched_mesh_objects;
+pub use draw_collection::wait_for_skies;
 pub use draw_collection::DrawCollection;
 pub use error::SceneRendererError;
 pub(crate) use gbuffer::GBufferRenderer;
@@ -15,6 +16,7 @@ pub(crate) use grid_renderer::*;
 pub(crate) use light_manager::*;
 pub(crate) use material_cache::{MaterialBindGroups, MaterialCache};
 pub(crate) use mesh_renderer::*;
+pub(crate) use motion_vectors::{MotionVectorInputs, MotionVectorRenderer};
 pub(crate) use particle_renderer::*;
 #[cfg(test)]
 pub(crate) use particle_simulation::read_buffer;
@@ -60,6 +62,7 @@ mod light_manager;
 mod material_cache;
 pub(crate) mod mesh_cache;
 mod mesh_renderer;
+mod motion_vectors;
 /// Editor overlays composited over the post-processed scene.
 pub mod overlay;
 mod particle_renderer;

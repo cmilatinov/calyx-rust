@@ -66,19 +66,6 @@ fn velocity_randomness_varies_per_particle() {
     assert_ne!(first.velocity, second.velocity);
 }
 
-#[test]
-fn an_empty_lifetime_range_draws_no_random_value() {
-    let mut rng = ParticleRng::default();
-    let mut particle = particle();
-    ParticleScalarRange { min: 0.5, max: 0.5 }.init_lifetime(&mut particle, &mut rng);
-    assert_eq!(particle.lifetime, 0.5);
-    let mut untouched = ParticleRng::default();
-    assert_eq!(rng.scalar(), untouched.scalar());
-
-    ParticleScalarRange { min: 0.0, max: 0.0 }.init_lifetime(&mut particle, &mut rng);
-    assert_eq!(particle.lifetime, MIN_PARTICLE_LIFETIME);
-}
-
 /// Size at normalized age `t` as the start/end size module computed it
 /// before curves: each end offset and clamped, then interpolated.
 fn start_end_size(start: f32, end: f32, offset: f32, t: f32) -> f32 {
@@ -115,11 +102,11 @@ fn default_size_curve_reproduces_the_start_end_sizes() {
 #[test]
 fn size_offset_shifts_every_key_of_the_curve() {
     let size = ParticleSizeOverLifetime {
-        curve: Curve::new(vec![
+        size: ScalarValue::Curve(Curve::new(vec![
             CurveKey::new(0.0, 0.0).with_interpolation(CurveInterpolation::Smooth),
             CurveKey::new(0.5, 1.0),
             CurveKey::new(1.0, 0.2),
-        ]),
+        ])),
         randomness: 0.0,
     };
     let mut particle = particle();
@@ -134,11 +121,43 @@ fn size_offset_shifts_every_key_of_the_curve() {
     assert_eq!(size.evaluate(&particle, 1.0), 0.0);
 }
 
+/// A constant size and a random one hold for the particle's whole life, and
+/// the random one spans the range.
+#[test]
+fn constant_and_random_sizes_do_not_change_with_age() {
+    let mut rng = ParticleRng::default();
+    let mut particle = particle();
+    let constant = ParticleSizeOverLifetime {
+        size: ScalarValue::Constant(0.5),
+        randomness: 0.0,
+    };
+    constant.init(&mut particle, &mut rng);
+    for t in [0.0, 0.5, 1.0] {
+        assert_eq!(constant.evaluate(&particle, t), 0.5);
+    }
+
+    let random = ParticleSizeOverLifetime {
+        size: ScalarValue::RandomBetween { min: 1.0, max: 3.0 },
+        randomness: 0.0,
+    };
+    let sizes: Vec<f32> = (0..64)
+        .map(|_| {
+            random.init(&mut particle, &mut rng);
+            let size = random.evaluate(&particle, 0.0);
+            assert_eq!(random.evaluate(&particle, 1.0), size);
+            size
+        })
+        .collect();
+    assert!(sizes.iter().all(|size| (1.0..=3.0).contains(size)));
+    assert!(sizes.iter().any(|size| *size < 1.5));
+    assert!(sizes.iter().any(|size| *size > 2.5));
+}
+
 #[test]
 fn color_lerp_uses_unmultiplied_alpha() {
     let color = ParticleColorOverLifetime::linear(
-        Color32::from_rgba_unmultiplied(255, 169, 0, 84),
-        Color32::from_rgba_unmultiplied(255, 169, 0, 84),
+        Color::from_rgba_unmultiplied(255, 169, 0, 84),
+        Color::from_rgba_unmultiplied(255, 169, 0, 84),
     )
     .evaluate(0.5);
 
@@ -151,11 +170,11 @@ fn color_lerp_uses_unmultiplied_alpha() {
 #[test]
 fn default_color_gradient_reproduces_the_start_end_colors() {
     let color = ParticleColorOverLifetime::default();
-    // The start/end module stored premultiplied `Color32`s and the
+    // The start/end module stored premultiplied `Color`s and the
     // renderer interpolated their unmultiplied bytes.
-    let bytes = |color: Color32| color.to_srgba_unmultiplied().map(f32::from);
-    let start = bytes(Color32::from_rgba_unmultiplied(255, 4, 0, 255));
-    let end = bytes(Color32::from_rgba_unmultiplied(255, 169, 0, 84));
+    let bytes = |color: Color| color.to_unmultiplied().map(f32::from);
+    let start = bytes(Color::from_rgba_unmultiplied(255, 4, 0, 255));
+    let end = bytes(Color::from_rgba_unmultiplied(255, 169, 0, 84));
     assert_eq!(color.gradient.keys.len(), 2);
     for t in [0.0, 0.3, 0.5, 1.0] {
         let expected: [f32; 4] =
@@ -193,15 +212,15 @@ fn start_end_size_loads_as_a_linear_curve() {
 
 #[test]
 fn start_end_color_loads_as_a_two_key_gradient() {
-    // Color32 serializes its premultiplied bytes.
+    // `Color` serializes its premultiplied bytes.
     let color: ParticleColorOverLifetime =
         serde_json::from_str(r#"{"end":[90,42,0,90],"start":[255,215,30,255]}"#).unwrap();
-    let start = Color32::from_rgba_premultiplied(255, 215, 30, 255);
-    let end = Color32::from_rgba_premultiplied(90, 42, 0, 90);
+    let start = Color::from_rgba_premultiplied(255, 215, 30, 255);
+    let end = Color::from_rgba_premultiplied(90, 42, 0, 90);
     assert_eq!(color, ParticleColorOverLifetime::linear(start, end));
     let keys = &color.gradient.keys;
     assert_eq!((keys.len(), keys[0].time, keys[1].time), (2, 0.0, 1.0));
-    let unmultiplied = end.to_srgba_unmultiplied();
+    let unmultiplied = end.to_unmultiplied();
     assert!(unmultiplied[0] > 90, "the end red is unmultiplied");
     assert_eq!(keys[1].color.x, unmultiplied[0] as f32 / 255.0);
     assert_eq!(keys[1].color.w, 90.0 / 255.0);
@@ -212,11 +231,11 @@ fn start_end_color_loads_as_a_two_key_gradient() {
 #[test]
 fn curve_modules_round_trip_through_json() {
     let size = ParticleSizeOverLifetime {
-        curve: Curve::new(vec![
+        size: ScalarValue::Curve(Curve::new(vec![
             CurveKey::new(0.0, 0.2).with_interpolation(CurveInterpolation::Smooth),
             CurveKey::new(0.3, 1.0),
             CurveKey::new(1.0, 0.0),
-        ]),
+        ])),
         randomness: 0.1,
     };
     let json = serde_json::to_value(&size).unwrap();

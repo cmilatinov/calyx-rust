@@ -6,7 +6,7 @@ use super::*;
 use crate::assets::{Asset, AssetRef};
 use crate::component::PostProcessSettings;
 use crate::component::{
-    ComponentAntiAliasing, ComponentBloom, ComponentCamera, ComponentFog,
+    AntiAliasingMethod, ComponentAntiAliasing, ComponentBloom, ComponentCamera, ComponentFog,
     ComponentGlobalPostProcessVolume, ComponentLocalPostProcessVolume, ComponentOutline,
     ComponentTonemap, ComponentVignette, FogMode, FxaaQuality, TonemappingPreset,
 };
@@ -206,7 +206,7 @@ fn a_fog_entry_round_trips_and_switches_fog_on() {
     let path = root.path("fog.cxpostfx");
     let fog = ComponentFog {
         mode: FogMode::Exponential,
-        color: egui::Color32::from_rgb(120, 160, 200),
+        color: crate::math::Color::from_rgb(120, 160, 200),
         intensity: 1.5,
         start: 10.0,
         end: 400.0,
@@ -241,32 +241,68 @@ fn a_fog_entry_round_trips_and_switches_fog_on() {
 }
 
 #[test]
-fn an_anti_aliasing_entry_round_trips_its_quality() {
+fn an_anti_aliasing_entry_round_trips_its_method_and_settings() {
     let root = TempRoot::new();
     let path = root.path("fxaa.cxpostfx");
-    let fxaa = ComponentAntiAliasing {
+    let settings = ComponentAntiAliasing {
+        method: AntiAliasingMethod::Taa,
         edge_threshold: 0.063,
         subpixel: 1.0,
         quality: FxaaQuality::High,
+        feedback: 0.9,
+        sharpness: 0.5,
     };
-    let profile = PostProcessProfile::from_entries([ProfileEntry::new(fxaa)]);
+    let profile = PostProcessProfile::from_entries([ProfileEntry::new(settings)]);
     save(&profile, &path);
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(saved["entries"][0]["settings"]["method"], "Taa");
     assert_eq!(saved["entries"][0]["settings"]["quality"], "High");
 
     let (registries, id) = registries_with_profile(&root, &path);
     let loaded = load(&registries, id);
 
-    assert_eq!(loaded.read().effect::<ComponentAntiAliasing>(), Some(&fxaa));
+    assert_eq!(
+        loaded.read().effect::<ComponentAntiAliasing>(),
+        Some(&settings)
+    );
     let mut scene = registries.scene();
     spawn_global(&mut scene, id);
     assert_eq!(
         PostProcessSettings::resolve(&scene, &nalgebra_glm::Vec3::zeros())
             .get::<ComponentAntiAliasing>()
             .copied(),
-        Some(fxaa),
-        "a volume using the profile renders at its quality"
+        Some(settings),
+        "a volume using the profile renders with its settings"
+    );
+}
+
+#[test]
+fn a_profile_saved_before_taa_loads_as_fxaa() {
+    let root = TempRoot::new();
+    let path = root.path("old.cxpostfx");
+    let settings = ComponentAntiAliasing {
+        edge_threshold: 0.063,
+        quality: FxaaQuality::High,
+        ..Default::default()
+    };
+    save(
+        &PostProcessProfile::from_entries([ProfileEntry::new(settings)]),
+        &path,
+    );
+    let mut old: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let saved = old["entries"][0]["settings"].as_object_mut().unwrap();
+    for field in ["method", "feedback", "sharpness"] {
+        assert!(saved.remove(field).is_some(), "{field} is saved");
+    }
+    std::fs::write(&path, serde_json::to_string(&old).unwrap()).unwrap();
+
+    let (registries, id) = registries_with_profile(&root, &path);
+    let loaded = load(&registries, id);
+    assert_eq!(
+        loaded.read().effect::<ComponentAntiAliasing>(),
+        Some(&settings)
     );
 }
 
@@ -277,14 +313,14 @@ fn an_outline_entry_round_trips_and_switches_outlines_on() {
     let outline = crate::component::ComponentOutline {
         styles: vec![
             crate::component::OutlineStyle {
-                color: egui::Color32::from_rgb(0x12, 0x12, 0x12),
+                color: crate::math::Color::from_rgb(0x12, 0x12, 0x12),
                 width: 3.0,
                 inner_width: 1.0,
                 inner_opacity: 0.55,
                 opacity: 0.9,
             },
             crate::component::OutlineStyle {
-                color: egui::Color32::from_rgb(40, 20, 10),
+                color: crate::math::Color::from_rgb(40, 20, 10),
                 width: 2.0,
                 inner_width: 2.0,
                 inner_opacity: 0.25,
@@ -434,7 +470,6 @@ fn the_effect_types_are_the_registered_effect_components() {
         ComponentVignette::type_uuid(),
         crate::component::ComponentAntiAliasing::type_uuid(),
         ComponentFog::type_uuid(),
-        crate::component::ComponentFogOfWar::type_uuid(),
         crate::component::ComponentOutline::type_uuid(),
     ];
     expected.sort();

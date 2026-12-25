@@ -5,18 +5,18 @@
 use calyx_engine::component::ComponentParticleSystem;
 use calyx_engine::context::GameContext;
 use calyx_engine::math::Transform;
+use calyx_engine::physics::PhysicsQuery;
 use calyx_engine::scene::{Prefab, Scene, SceneHud};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
 use calyx_engine::utils::TypeUuid;
 use nalgebra_glm::{vec3, Vec3};
+use sandbox::collision::static_obstacles;
 use sandbox::health::ComponentHealth;
 use sandbox::spawn::ComponentRespawnState;
 use sandbox::tank::ComponentTankController;
 
-/// Sandbox assets over a temporary copy of the asset roots, so loading them
-/// never rewrites tracked `.meta` files. Keep the `TestAssets` alive while the
-/// context is in use.
+/// The game's assets with the sandbox's types registered.
 fn sandbox_assets() -> (TestAssets, calyx_engine::registries::Registries) {
     let copy = TestAssets::game();
     let assets = copy.registries();
@@ -241,14 +241,11 @@ fn sandbox_scene_draws_the_tank_hud() {
         .paint_commands
         .iter()
         .filter_map(|command| match command {
-            PaintCommand::Text { text, .. } => Some(text.as_str()),
-            PaintCommand::Label(label) => Some(label.text.as_str()),
+            PaintCommand::Text(text) => Some(text.text.as_str()),
             _ => None,
         })
         .collect();
-    for expected in ["N", "05:00"] {
-        assert!(text.contains(&expected), "{expected} in {text:?}");
-    }
+    assert!(text.contains(&"5:00"), "{text:?}");
 }
 
 /// Yaw in radians of a world rotation, measured from +Z towards +X.
@@ -523,21 +520,23 @@ fn the_arena_ground_is_one_surface_with_nothing_coplanar() {
 
 #[test]
 fn authored_arena_colliders_close_wall_joins_and_stop_shots_at_cover() {
-    use rapier3d::pipeline::QueryFilter;
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
     // What stops rounds: the farmland creek's blockers, which stop only
     // tanks, are not among it.
-    let rounds = QueryFilter::only_fixed().groups(sandbox::collision::ROUNDS.into());
+    let obstacles = static_obstacles(runner.scene());
+    let is_obstacle = |object| obstacles.contains(&object);
+    let fixed = PhysicsQuery::default().filtered(&is_obstacle);
+    let rounds = PhysicsQuery::in_groups(sandbox::collision::ROUNDS).filtered(&is_obstacle);
     let hit_distance = |origin, direction, length| {
         runner
             .scene()
             .physics()
             .cast_ray(origin, direction, length, true, rounds)
             .unwrap_or_else(|| panic!("missing collider from {origin:?} toward {direction:?}"))
-            .toi
+            .distance
     };
     // The border is closed: with only a 0.4 m round's half width of
     // clearance, no drive from outside it reaches the spawn, so no seam
@@ -579,13 +578,7 @@ fn authored_arena_colliders_close_wall_joins_and_stop_shots_at_cover() {
         runner
             .scene()
             .physics()
-            .cast_ray(
-                beside,
-                direction(vec3(-1.0, 0.0, 0.0)),
-                3.5,
-                true,
-                QueryFilter::only_fixed()
-            )
+            .cast_ray(beside, direction(vec3(-1.0, 0.0, 0.0)), 3.5, true, fixed)
             .is_none(),
         "invisible sandbag collision from {beside:?}"
     );
@@ -602,7 +595,6 @@ fn authored_arena_colliders_close_wall_joins_and_stop_shots_at_cover() {
 #[test]
 fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
     use calyx_engine::component::ColliderShape;
-    use rapier3d::pipeline::QueryFilter;
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);
     let boulder = object_named(&scene, "Arena Cover Spawn Boulder");
@@ -611,6 +603,9 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
     let direction = transform.rotation * vec3(0.0, 0.0, 1.0);
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
+    let obstacles = static_obstacles(runner.scene());
+    let is_obstacle = |object| obstacles.contains(&object);
+    let fixed = PhysicsQuery::default().filtered(&is_obstacle);
     // The exported body crosses this local line at Z=-.0415 and .2691.
     // A normal shell must hit that shoulder, even though it misses a
     // narrow, centred approximation of the rock's middle tier.
@@ -624,7 +619,7 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
                 nalgebra::UnitQuaternion::identity(),
                 direction,
                 1.0,
-                QueryFilter::only_fixed(),
+                fixed,
             )
             .is_some(),
         "shell passed through the visible rock shoulder"
@@ -641,7 +636,7 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
                 nalgebra::UnitQuaternion::identity(),
                 direction,
                 1.2,
-                QueryFilter::only_fixed(),
+                fixed,
             )
             .is_some(),
         "shell flew over the rock beside its crown"
@@ -656,7 +651,6 @@ fn authored_rock_shoulders_stop_shells_and_crowns_leave_air() {
 #[test]
 fn shells_at_gun_height_cannot_fly_over_any_obstacle() {
     use calyx_engine::component::ColliderShape;
-    use rapier3d::pipeline::QueryFilter;
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);
     let tank = object_named(&scene, "Tank");
@@ -677,6 +671,9 @@ fn shells_at_gun_height_cannot_fly_over_any_obstacle() {
     assert!(solids.len() > 80, "{} obstacle solids", solids.len());
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
+    let obstacles = static_obstacles(runner.scene());
+    let is_obstacle = |object| obstacles.contains(&object);
+    let fixed = PhysicsQuery::default().filtered(&is_obstacle);
     for solid in solids {
         let center = runner.scene().world_transform(solid).position;
         let ground = runner
@@ -694,7 +691,7 @@ fn shells_at_gun_height_cannot_fly_over_any_obstacle() {
                     nalgebra::UnitQuaternion::identity(),
                     vec3(1.0, 0.0, 0.0),
                     3.0,
-                    QueryFilter::only_fixed(),
+                    fixed,
                 )
                 .is_some(),
             "a shell at gun height flew over {}",
@@ -1193,8 +1190,7 @@ fn hud_text(scene: &Scene) -> Vec<String> {
         .paint_commands
         .iter()
         .filter_map(|command| match command {
-            PaintCommand::Text { text, .. } => Some(text.clone()),
-            PaintCommand::Label(label) => Some(label.text.clone()),
+            PaintCommand::Text(text) => Some(text.text.clone()),
             _ => None,
         })
         .collect()
@@ -1237,7 +1233,7 @@ fn the_arena_match_ends_at_its_kill_limit_with_the_final_scoreboard() {
     };
     assert_eq!(kills(&runner), 1);
     let text = hud_text(runner.scene());
-    for expected in ["SCOREBOARD", "VICTORY", "KILL LIMIT REACHED", "Tank"] {
+    for expected in ["Victory", "Kill limit reached", "You"] {
         assert!(text.iter().any(|t| t == expected), "{expected} in {text:?}");
     }
 
@@ -1528,11 +1524,13 @@ fn tank_on_the_ground_hits_a_target_on_the_platform() {
 #[test]
 fn platform_and_ramps_stop_level_shells_and_deck_cover_stops_shells_from_the_deck() {
     use calyx_engine::component::ColliderShape;
-    use rapier3d::pipeline::QueryFilter;
     let (copy, assets) = sandbox_assets();
     let scene = load_sandbox_scene(&copy, &assets);
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
+    let obstacles = static_obstacles(runner.scene());
+    let is_obstacle = |object| obstacles.contains(&object);
+    let fixed = PhysicsQuery::default().filtered(&is_obstacle);
     let shell_hits = |origin: Vec3, direction: Vec3, length: f32| {
         runner
             .scene()
@@ -1543,7 +1541,7 @@ fn platform_and_ramps_stop_level_shells_and_deck_cover_stops_shells_from_the_dec
                 nalgebra::UnitQuaternion::identity(),
                 direction * length,
                 1.0,
-                QueryFilter::only_fixed(),
+                fixed,
             )
             .is_some()
     };
@@ -1570,8 +1568,8 @@ fn platform_and_ramps_stop_level_shells_and_deck_cover_stops_shells_from_the_dec
 }
 
 /// The side's sight the renderer's fog of war draws this frame.
-fn fog_sight(scene: &Scene) -> calyx_engine::component::FogOfWarSight {
-    use calyx_engine::component::ComponentFogOfWar;
+fn fog_sight(scene: &Scene) -> sandbox::vision::fog_of_war::FogOfWarSight {
+    use sandbox::vision::fog_of_war::ComponentFogOfWar;
     scene
         .objects()
         .find_map(|object| {
@@ -1660,7 +1658,7 @@ fn interior_walls_stop_rounds_and_block_sight() {
 /// The ground footprint of a box collider: the convex hull, counterclockwise,
 /// of its eight corners seen from above.
 fn footprint(transform: &Transform, half_extents: Vec3) -> Vec<nalgebra_glm::Vec2> {
-    let mut points: Vec<_> = (0..8)
+    let points = (0..8)
         .map(|i| {
             let sign = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
             let corner = transform.transform_position(&vec3(
@@ -1671,6 +1669,43 @@ fn footprint(transform: &Transform, half_extents: Vec3) -> Vec<nalgebra_glm::Vec
             nalgebra_glm::vec2(corner.x, corner.z)
         })
         .collect();
+    convex_hull(points)
+}
+
+/// The pose, half extents and ground footprint of `object`'s collider, a box
+/// or an upright capsule, or `None` without a collider.
+fn solid(
+    scene: &Scene,
+    object: calyx_engine::scene::GameObject,
+) -> Option<(Transform, Vec3, Vec<nalgebra_glm::Vec2>)> {
+    use calyx_engine::component::{ColliderShape, ComponentCollider, Orientation};
+    let shape = scene.read_component::<ComponentCollider, _, _>(object, |c| c.shape.clone())?;
+    let pose = scene.world_transform(object);
+    match shape {
+        ColliderShape::Cuboid { half_extents } => {
+            let hull = footprint(&pose, half_extents);
+            Some((pose, half_extents, hull))
+        }
+        ColliderShape::Capsule {
+            orientation: Orientation::Y,
+            height,
+            radius,
+        } => {
+            let circle = (0..32)
+                .map(|i| {
+                    let (sin, cos) = (i as f32 / 32.0 * std::f32::consts::TAU).sin_cos();
+                    pose.position.xz() + nalgebra_glm::vec2(cos, sin) * radius
+                })
+                .collect();
+            let half = vec3(radius, height + radius, radius);
+            Some((pose, half, convex_hull(circle)))
+        }
+        _ => panic!("{} is no box or upright capsule", scene.name(object)),
+    }
+}
+
+/// The convex hull of `points`, counterclockwise.
+fn convex_hull(mut points: Vec<nalgebra_glm::Vec2>) -> Vec<nalgebra_glm::Vec2> {
     points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
     let cross = |o: nalgebra_glm::Vec2, a: nalgebra_glm::Vec2, b: nalgebra_glm::Vec2| {
         (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
@@ -1806,7 +1841,6 @@ fn opens_on_a_nook(
 /// between cover and the creek's banks or a bridge's rails. An opening onto
 /// a nook smaller than the `tank`'s footprint leads nowhere, and is none.
 fn narrow_openings(scene: &Scene, tank: f32, fits: f32) -> Vec<Opening> {
-    use calyx_engine::component::{ColliderShape, ComponentCollider};
     use sandbox::drive_surface::ComponentDriveSurface;
     struct Solid {
         piece: calyx_engine::scene::GameObject,
@@ -1817,15 +1851,7 @@ fn narrow_openings(scene: &Scene, tank: f32, fits: f32) -> Vec<Opening> {
         hull: Vec<nalgebra_glm::Vec2>,
     }
     let arena = object_named(scene, "Arena");
-    let cuboid = |object| {
-        let shape = scene.read_component::<ComponentCollider, _, _>(object, |c| c.shape.clone())?;
-        let ColliderShape::Cuboid { half_extents } = shape else {
-            return None;
-        };
-        Some((scene.world_transform(object), half_extents))
-    };
-    let (pose, half) = cuboid(object_named(scene, "Arena Platform deck")).unwrap();
-    let deck = footprint(&pose, half);
+    let (_, _, deck) = solid(scene, object_named(scene, "Arena Platform deck")).unwrap();
     let mut solids = Vec::new();
     for object in scene.descendants(arena) {
         if scene.has::<ComponentDriveSurface>(object)
@@ -1835,7 +1861,7 @@ fn narrow_openings(scene: &Scene, tank: f32, fits: f32) -> Vec<Opening> {
         {
             continue;
         }
-        let Some((pose, half)) = cuboid(object) else {
+        let Some((pose, half, hull)) = solid(scene, object) else {
             continue;
         };
         let bottom = pose.position.y - (pose.rotation.inverse() * Vec3::y()).abs().dot(&half);
@@ -1855,12 +1881,12 @@ fn narrow_openings(scene: &Scene, tank: f32, fits: f32) -> Vec<Opening> {
                 "Arena Wall Border",
                 "Arena Cover Border",
                 "Arena Creek Blocker",
-                "Arena Bridge Rail",
+                "Arena Prop Bridge",
             ]
             .iter()
             .any(|prefix| name.starts_with(prefix)),
             on_deck,
-            hull: footprint(&pose, half),
+            hull,
         });
     }
     let mut openings: Vec<Opening> = Vec::new();
@@ -1932,6 +1958,163 @@ fn every_opening_in_the_arena_fits_a_tank_or_is_closed() {
     );
 }
 
+/// The arena's obstacle prefabs, as `remake_arena` writes them: each one's
+/// file name and prefab.
+fn obstacle_prefabs(
+    copy: &TestAssets,
+    assets: &calyx_engine::registries::Registries,
+) -> Vec<(String, calyx_engine::assets::AssetHandle<Prefab>)> {
+    let folder = copy.sandbox_root().join("game/prefabs/obstacles/sunny");
+    let mut paths: Vec<_> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "cxprefab"))
+        .collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .map(|path| {
+            let prefab = assets.assets().reload_by_path::<Prefab>(&path).unwrap();
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            (name, prefab)
+        })
+        .collect()
+}
+
+/// Every obstacle prefab stops tanks with one collider, but for the ramp, the
+/// platform and the bridge, whose openings no one shape keeps.
+/// Its footprint and the outline of the model's solid parts, below the
+/// height rounds fly at, lie within [`CLOSED_GAP`] of each other: an unseen
+/// corner no wider than a gap that reads as closed.
+#[test]
+fn an_obstacle_prefab_has_one_collider_that_follows_its_outline() {
+    use calyx_engine::component::ComponentMesh;
+    /// The highest a round at gun height reaches, and a collider rises to.
+    const TOP: f32 = 2.0;
+    /// Parts tanks and rounds pass through.
+    const SOFT: [&str; 9] = [
+        "grass", "leaves", "crown", "fruit", "fork", "flag", "hose", "nozzle", "ladder",
+    ];
+    let (copy, assets) = sandbox_assets();
+    let mut checked = 0;
+    for (name, prefab) in obstacle_prefabs(&copy, &assets) {
+        let mut scene = Scene::new(assets.clone());
+        let root = scene.instantiate_prefab(&prefab.read(), None).unwrap();
+        if scene.has::<sandbox::brush::ComponentBrush>(root) {
+            continue;
+        }
+        let solids: Vec<_> = scene
+            .descendants(root)
+            .filter_map(|object| solid(&scene, object))
+            .collect();
+        let expected = match name.as_str() {
+            "ramp" => 3,
+            "platform" => 8,
+            "bridge" => 2,
+            _ => 1,
+        };
+        assert_eq!(solids.len(), expected, "{name}'s colliders");
+        if expected > 1 {
+            continue;
+        }
+        let mut points = Vec::new();
+        for part in scene.descendants(root) {
+            let part_name = scene.name(part).to_string();
+            let Some(mesh) = scene
+                .read_component::<ComponentMesh, _, _>(part, |mesh| mesh.mesh.get_ref(&assets))
+                .filter(|_| !SOFT.iter().any(|soft| part_name.starts_with(soft)))
+            else {
+                continue;
+            };
+            let pose = scene.world_transform(part);
+            let mesh = mesh.expect("every obstacle's mesh loads");
+            let mesh = mesh.read();
+            for triangle in mesh.indices.as_chunks::<3>().0 {
+                let corners = [0, 1, 2]
+                    .map(|i| pose.transform_position(&mesh.vertices[triangle[i] as usize]));
+                for i in 0..3 {
+                    let (a, b) = (corners[i], corners[(i + 1) % 3]);
+                    if a.y <= TOP {
+                        points.push(a.xz());
+                    }
+                    if (a.y > TOP) != (b.y > TOP) {
+                        points.push((a + (b - a) * ((TOP - a.y) / (b.y - a.y))).xz());
+                    }
+                }
+            }
+        }
+        let outline = convex_hull(points);
+        let (_, _, footprint) = &solids[0];
+        let farthest = |from: &[nalgebra_glm::Vec2], hull: &[nalgebra_glm::Vec2]| {
+            from.iter()
+                .map(|&p| distance_to_hull(p, hull))
+                .fold(0.0, f32::max)
+        };
+        let past = farthest(footprint, &outline);
+        let short = farthest(&outline, footprint);
+        println!("{name}: {past:.3} m past its outline, {short:.3} m short of it");
+        assert!(
+            past <= CLOSED_GAP && short <= CLOSED_GAP,
+            "{name}'s collider reaches {past} m past its outline and falls {short} m short of it"
+        );
+        checked += 1;
+    }
+    assert!(checked > 15, "{checked} obstacle prefabs");
+}
+
+/// The arena places its obstacles as linked instances of their prefabs, up
+/// to date with them, and gives no kit model colliders of its own: updating
+/// the instances changes nothing.
+#[test]
+fn the_arenas_obstacles_are_instances_of_their_prefabs() {
+    use calyx_engine::component::ComponentCollider;
+    use calyx_engine::scene::SceneData;
+    /// What the scene holds the colliders of: the floor, the outline of the
+    /// creek and of the border, and the farmhouse, placed once.
+    const PLACED_ONCE: [&str; 5] = [
+        "Arena Floor",
+        "Arena Creek Blocker",
+        "Arena Wall Border",
+        "Arena Cover Border Hedgerow",
+        "Arena Wall Farmhouse",
+    ];
+    let (copy, assets) = sandbox_assets();
+    let mut scene = load_sandbox_scene(&copy, &assets);
+    let prefabs = obstacle_prefabs(&copy, &assets);
+    let arena = object_named(&scene, "Arena");
+    for object in scene.descendants(arena) {
+        if !scene.has::<ComponentCollider>(object) {
+            continue;
+        }
+        let name = scene.name(object);
+        let Some(link) = scene.prefab_link(object) else {
+            assert!(
+                PLACED_ONCE.iter().any(|once| name.starts_with(once)),
+                "{name} belongs to no prefab"
+            );
+            continue;
+        };
+        assert!(
+            prefabs.iter().any(|(_, prefab)| prefab.id() == link.prefab),
+            "{name} comes from no obstacle prefab"
+        );
+    }
+    let before = serde_json::to_value(SceneData::from(&scene)).unwrap();
+    for (name, prefab) in &prefabs {
+        let update = scene
+            .update_prefab_instances(prefab.id(), &prefab.read())
+            .unwrap();
+        assert!(update.instances > 0, "the arena places no {name}");
+        assert_eq!(
+            (update.added, update.removed, update.unlinked),
+            (0, 0, 0),
+            "{name}"
+        );
+    }
+    let after = serde_json::to_value(SceneData::from(&scene)).unwrap();
+    assert!(before == after, "an obstacle's instances are out of date");
+}
+
 /// Where a tank fits in the pen, on a grid: every cell whose centre its
 /// hull's half width keeps clear of each solid that stops tanks on the
 /// ground (every arena collider but the drive surfaces, which tanks ride,
@@ -1960,7 +2143,6 @@ impl DriveGrid {
 
     /// The grid for a body `clearance` metres wide either side.
     fn with_clearance(scene: &Scene, clearance: f32) -> Self {
-        use calyx_engine::component::{ColliderShape, ComponentCollider};
         use sandbox::drive_surface::ComponentDriveSurface;
         let arena = object_named(scene, "Arena");
         let obstacles: Vec<_> = scene
@@ -1971,16 +2153,7 @@ impl DriveGrid {
                         .ancestor_with::<sandbox::brush::ComponentBrush>(object)
                         .is_none()
             })
-            .filter_map(|object| {
-                let shape = scene
-                    .read_component::<ComponentCollider, _, _>(object, |collider| {
-                        collider.shape.clone()
-                    })?;
-                let ColliderShape::Cuboid { half_extents } = shape else {
-                    panic!("{} is not a box", scene.name(object));
-                };
-                Some(footprint(&scene.world_transform(object), half_extents))
-            })
+            .filter_map(|object| Some(solid(scene, object)?.2))
             .collect();
         let columns = ((Self::MAX_X - Self::MIN_X) / Self::STEP) as usize;
         let rows = ((Self::MAX_Z - Self::MIN_Z) / Self::STEP) as usize;
@@ -2092,10 +2265,8 @@ fn the_whole_pen_is_one_drive_from_the_spawn() {
     let scene = load_sandbox_scene(&copy, &assets);
     assert!(
         scene
-            .descendants(object_named(&scene, "Arena"))
-            .any(|object| scene
-                .name(object)
-                .starts_with("Arena Wall Barn Yard collision")),
+            .descendants(object_named(&scene, "Arena Wall Barn Yard"))
+            .any(|object| solid(&scene, object).is_some()),
         "the arena has interior walls"
     );
     let grid = DriveGrid::new(&scene);
@@ -2541,4 +2712,37 @@ fn brush_grass_grows_only_inside_its_patchs_outline() {
         "{patches} patches, {clumps} clumps"
     );
     assert!(round > 0, "some patches have rounded outlines");
+}
+
+/// A tank placed at any of the arena's spawn points is clear of walls
+/// and clear of the tanks at the others.
+#[test]
+fn every_spawn_point_in_the_arena_has_room_for_a_tank() {
+    use calyx_engine::component::ColliderShape;
+    use sandbox::spawn::ComponentSpawnPoint;
+    let (copy, assets) = sandbox_assets();
+    let mut scene = load_sandbox_scene(&copy, &assets);
+    scene.prepare();
+    let points: Vec<_> = scene
+        .objects_with::<ComponentSpawnPoint>()
+        .map(|point| (scene.name(point), scene.world_transform(point)))
+        .collect();
+    assert_eq!(points.len(), 4);
+    let half = sandbox::hull::TANK_COLLIDER_HALF_EXTENTS;
+    for (name, at) in &points {
+        let blocker = scene.physics().intersect_shape(
+            ColliderShape::Cuboid { half_extents: half },
+            at.position + vec3(0.0, 0.75, 0.0),
+            at.rotation,
+            PhysicsQuery::in_groups(sandbox::collision::HULL),
+        );
+        assert!(blocker.is_none(), "{name} is blocked by {blocker:?}");
+        for (other, other_at) in points.iter().filter(|(other, _)| other != name) {
+            let apart = (at.position - other_at.position).norm();
+            assert!(
+                apart > 1.0 + half.z,
+                "{name} and {other} are {apart} m apart"
+            );
+        }
+    }
 }

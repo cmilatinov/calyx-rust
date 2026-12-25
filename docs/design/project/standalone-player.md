@@ -6,6 +6,7 @@ owns the standalone window, GPU setup, frame loop, input, HUD and scene
 rendering.
 
 Code: `crates/calyx_engine/src/runtime/player.rs` and `console.rs` beside it;
+`crates/calyx_engine/src/steam.rs` holds the Steam connection;
 the project file is read through `calyx_project::Project` and the package
 manifest through `calyx_project::package`.
 
@@ -23,7 +24,7 @@ manifest through `calyx_project::package`.
   assets the same way too, without relying on the working directory: see
   [Engine assets](project-assembly.md#engine-assets). A player on a
   machine without the calyx-rust checkout it was built from runs from a
-  [package folder](#package-folder).
+  [package folder](#package-folder), whose assets are in one file.
 - It clears the game view to the main camera's `clear_color` each frame, as
   the editor's Game panel does, so a scene without a sky light shows that
   color. Both get it from `ComponentCamera::camera`, whose render `Camera`
@@ -34,20 +35,146 @@ manifest through `calyx_project::package`.
   game's own crate is in it.
   `RUST_LOG` and `CALYX_LOG` [layer over it](../../process/agent-loop.md#pitfalls).
 - An error that stops it, a failed GPU device included, and every panic are
-  written to the log as well as to stderr.
+  written to the log as well as to stderr. A packaged game that opens a window
+  also shows the error in a message box, but not a panic.
 - Game code reaches the player through `runtime::HostCommand`; the player
   closes its window on `Quit`.
+- Its window opens before the game loads, and a scene's assets load before
+  its first frame; see [Loading a scene](#loading-a-scene).
+- With `CALYX_REMOTE_PORT` set, `calyx_ctl --player` can control it; see
+  [Controlling the standalone player](../../process/agent-loop.md#controlling-the-standalone-player).
+- With `CALYX_HEADLESS=1` as well, it opens no window and only remote
+  commands advance the game; see
+  [Without a window](../../process/agent-loop.md#without-a-window). It opens
+  no console either.
+
+## Loading a scene
+
+Code: `startup.rs`, `scene_assets.rs` and `game.rs` in
+`crates/calyx_engine/src/runtime/player/`.
+
+The window opens first and shows a plain dark color. The project's asset
+list, the startup scene and the renderer's shaders load on a thread of their
+own, and the scene's start hooks run when that is done.
+
+The player then loads the scene's assets on the asset registry's background
+threads and shows the scene once all of them are in. This happens whenever
+the current scene changes, so it covers the startup scene and one loaded
+during play. The first frame has the scene's meshes, textures and
+[sky](../rendering/skies.md#lighting-maps).
+
+- The assets are the ones the scene's components name by id, disabled
+  components included, and the ones that a material, prefab, animation graph
+  or post-processing profile among them names in turn. An asset that game
+  code or a HUD loads by name loads when it is first used.
+- An asset that is missing or fails to load is logged, and the scene starts
+  without it.
+- The scene does not update while its assets load. Time and the network go
+  on frame by frame, so a session stays connected, spawns and destroys from
+  other peers reach the scene, and game messages wait until the game reads
+  them. The first update is one frame long.
+- Remote commands wait until the scene runs, and frames that only wait for
+  assets do not count for `step` or `wait`.
+- The [headless player](../../process/agent-loop.md#without-a-window) has no
+  window to keep answering. It waits for the assets inside the frame, so the
+  load takes no game time and a script gives the same states on every run.
+
+An error in loading the game closes the window and stops the player.
+
+The editor does not wait: it draws a scene without its sky until the sky has
+loaded.
 
 ## Title and executable name
 
-Edit > Project Settings in the editor sets both, with the icon, window size
-and startup scene.
+Edit > Project Settings in the editor sets both, with the icon, window size,
+startup scene, [maximum sky size](#maximum-sky-size),
+[volumes](../engine/audio.md#volumes) and [packaged assets](#unused-assets).
 
 - `title` under `[runtime.window]` is the window's title. Unset, it is the
   project's `name`.
 - `executable_name` at the top level never holds an extension. Unset, it is
   the title in Pascal case without the characters Windows forbids: "My Game"
   gives `MyGame`. [Packaging](#making-a-package) names the executable after it.
+
+## Unused assets
+
+[Packaging](#making-a-package) leaves out the engine's assets that the game does
+not use, and keeps all of the project's. Two settings at the top level of
+`project.toml`, both in Project Settings and in the Package Game dialog, change
+that:
+
+```toml
+extra_assets = ["models/die", "cards/", "engine/meshes/teapot"]
+leave_out_unused_assets = true
+```
+
+- `extra_assets` names assets that only code loads, which the packager cannot
+  see. Each is packed with everything it uses. A name is the asset's path in
+  its asset folder without the extension, as `AssetRegistry::load` takes it. One
+  that ends in `/` is a folder and means everything below it. A name that no
+  asset has stops the packaging with an error.
+- `leave_out_unused_assets` leaves out the project's unused assets too. List
+  what the game's code loads by name first, such as the images of its HUD and
+  the scenes and prefabs it opens later.
+
+[Which assets are packed](../assets/asset-files.md#which-assets-are-packed) has
+the full rule. The dialog and the editor's log list every asset left out. When
+the game asks for one of them, its log has an error with the asset's name.
+
+## Maximum sky size
+
+`max_sky_width` at the top level of `project.toml` makes
+[packaging](#making-a-package) scale every wider sky, the engine's included,
+down to that width in pixels, keeping its proportions. It is unset by default,
+and then skies keep their size. Project Settings and the Package Game dialog
+show it as "Maximum sky size".
+
+- Skies are often the largest files in a package. Half the width is about a
+  quarter of the size and of the GPU memory, and looks blurrier; see
+  [Sharpness](../rendering/skies.md#sharpness).
+- Only the package changes. The files in the project keep their size, and so
+  does the sky in the editor and in a player outside a package.
+- Each pixel becomes the average light of the area it covers. The left and
+  right edges still meet, since no area reaches over them.
+
+## Steam
+
+A game connects to Steam when two things are set:
+
+1. The engine's Cargo feature `steam`, which is off by default. A project
+   turns it on in its own `Cargo.toml` and in its
+   [editor package](project-assembly.md#a-project-outside-the-workspace),
+   since both must link the same engine build:
+
+   ```toml
+   # Cargo.toml and editor/Cargo.toml
+   calyx_engine = { path = "../calyx-rust/crates/calyx_engine", features = ["steam"] }
+   ```
+
+   Give the path from each manifest's own folder.
+2. `steam_app_id` at the top level of `project.toml`. Valve's test ID is
+   `480`. The Project Settings window does not show it, and keeps it when it
+   saves.
+
+The player starts Steam before eframe creates the GPU device, because Steam's
+overlay hooks the device as it is created. It handles Steam's callbacks once
+a frame, before the game updates. Steam sees the app ID from the project
+file, so no `steam_appid.txt` is needed.
+
+Game code reads the connection from `Resources::steam`: `is_available()`, and
+`player_name()` for the player's Steam name. Both exist without the feature,
+and then report no Steam. [Steam sessions](../net/networking.md#steam-sessions)
+covers lobbies, invites and playing over Steam. When Steam does not start, the log has a warning
+with the reason and the game runs without it. An app ID without the feature
+gives such a warning too.
+
+The editor never starts Steam, so Steam is unavailable in play mode.
+
+With the feature on, the player needs `steam_api64.dll` to start, and the
+editor needs it to load the project assembly of a game that uses Steam or
+the network. `cargo run` and `calyx_ctl launch` add its folder to the
+library search path. [Packaging](#making-a-package) puts it
+beside the executable.
 
 ## Package folder
 
@@ -57,23 +184,43 @@ packaged game:
 | Path | Holds |
 | --- | --- |
 | `<game>.exe` | the project's player binary |
+| `steam_api64.dll` | Steam's library, only for a game with [Steam support](#steam) |
 | `calyx-package.toml` | the package manifest |
-| `project.toml`, `assets/` | the project file and the project's assets |
-| `assets/engine/` | the engine's assets, `assets/engine/` of calyx-rust |
+| `project.toml` | the project file |
+| `assets.cxassets` | the assets of the project and those of the engine it uses, in one [`.cxassets` file](../assets/asset-files.md#cxassets-files) |
+| `icon.<extension>` | the window icon, only when it is not among the project's textures |
 | `logs/` | the player's logs, created when it starts |
 
 The player then reads everything from that folder and ignores the project
-directory its binary passes, the checkout it was built from and
-`CALYX_ENGINE_ASSETS`. The working directory does not matter, and the player
-sets no environment variable.
+directory its binary passes and the checkout it was built from. The working
+directory does not matter.
+
+Two environment variables make a package of either kind read a folder in place
+of a part of its `.cxassets` file, to try a change without packaging again:
+
+- `CALYX_ASSETS=<folder>` replaces the project's assets. Name the project's
+  `assets` folder or a copy of it.
+- `CALYX_ENGINE_ASSETS=<folder>` replaces the engine's. Name the `assets`
+  folder of calyx-rust.
+
+Each works without the other. As in the editor, changes in the folder reload
+while the game runs, and an asset without a `.meta` gets one. A folder that does
+not exist stops the player with an error. A player outside a package ignores
+`CALYX_ASSETS`.
+
+A `.cxassets` file that is missing, damaged or in another format stops the
+player before its window opens, with an error that names the file.
 
 The manifest has one setting, `build`. Both kinds hold the same optimized
 executable:
 
-| `build` | Console | Default log level |
-| --- | --- | --- |
-| `"release"` | none | `info` |
-| `"debug"` | its own | `debug` |
+| `build` | Console | Default log level | Remote control |
+| --- | --- | --- | --- |
+| `"release"` | none | `info` | ignores `CALYX_REMOTE_PORT` and logs a warning, and stops with an error when `CALYX_HEADLESS` is set |
+| `"debug"` | its own | `debug` | with `CALYX_REMOTE_PORT` set |
+
+A packaged player writes its discovery file in the package folder, so
+`calyx_ctl --player --project <folder>` finds it.
 
 For more detail from either kind, name the targets:
 `CALYX_LOG=calyx_engine=trace,my_game=trace`. A manifest that cannot be read
@@ -89,10 +236,14 @@ directly, only for `cargo run`.
 
 ## Making a package
 
-`calyx_ctl package` has a running editor package its project, on Windows x64
-only. `--build debug` makes a debug package and `--out` names the folder,
-which is `dist/<game>-release` or `-debug` in the project by default. The
-command waits for the build and prints the folder, or the error.
+File > Package Game in the editor opens [a dialog](#the-package-game-dialog)
+that packages the project, on Windows x64 only.
+
+`calyx_ctl package` has a running editor do the same. `--build debug` makes a
+debug package and `--out` names the folder, which is `dist/<game>-release` or
+`-debug` in the project by default. The command waits for the build and prints
+the folder, or the error. The editor makes one package at a time, so the
+command is refused during another one.
 
 `package_project` in `crates/calyx_editor/src/packager.rs` does the work. It
 blocks for minutes, so callers run it on the background executor. It reads
@@ -100,16 +251,23 @@ the project's files from disk, so unsaved edits are not in the package.
 
 What goes in:
 
-- The project's `assets` and the engine's `assets/engine` are copied into one
-  `assets` folder, without Rust sources (`*.rs`) and hidden entries such as
-  `.git`. Nothing else in the project is copied.
-- A project with a file or folder called `engine` at the top of its assets, in
-  any letter case, is refused, since the engine's assets take that name.
-- The startup scene must be in the project's assets. A project without one,
-  or with one elsewhere, is refused.
-- A window icon outside the project's assets is copied to the package's root
-  as `icon.<extension>`, and the packaged `project.toml` names the copy. An
-  icon that does not exist is refused.
+- The assets of the project and those of the engine that the game
+  [uses](#unused-assets) go into `assets.cxassets`, with the other files they
+  use. [`.cxassets` files](../assets/asset-files.md#cxassets-files)
+  says which files those are. Nothing else in the project is packed: a Rust
+  source or a `.pdn` among the assets stays out.
+- Every model is imported for this. As in the editor, that writes `.meta` files
+  in the project's and the engine's folders: an asset without one gets one, and
+  a model whose sub-assets are out of date in its `.meta` gets it rewritten.
+- The startup scene must be a scene in the project's assets. A project without
+  one, or with one elsewhere, is refused.
+- A window icon that is not a texture in the project's assets is copied to the
+  package's root as `icon.<extension>`, and the packaged `project.toml` names
+  the copy. An icon that does not exist, or that is not a readable image, is
+  refused before the build.
+- `steam_api64.dll` is copied when the player binary links it, which the
+  `steam` feature decides and the app ID does not. It comes from the build
+  output of `steamworks-sys`, so its version matches the bindings.
 
 What it does to the output folder:
 
@@ -120,6 +278,33 @@ What it does to the output folder:
   was. Replacing a package removes everything in it, its `logs/` included.
 - Windows cannot rename the folder of a running game, so close the game
   before packaging over it.
+
+### The Package Game dialog
+
+Code: `crates/calyx_editor/src/package_dialog.rs`.
+
+- It shows the Project Settings fields, the output folder, Release or Debug,
+  and "Create zip". The target platform is always Windows. The output folder
+  is the default one until the user names another, relative to the project or
+  absolute.
+- Package is disabled while no startup scene is set and while another package
+  is being made, by `calyx_ctl` included. The dialog says which.
+- Package saves the settings to `project.toml`, then the open scene or prefab
+  as File > Save does. A scene with no file opens Save As, and cancelling that
+  cancels the package. During play this saves the scene being edited, not the
+  playing copy. With a prefab open, unsaved edits of the scene behind it are
+  not saved.
+- When the package is done, the dialog lists the
+  [assets it left out](#unused-assets).
+- The editor stays usable during the build. Closing the dialog leaves the
+  package going, and opening it again shows the progress or the result.
+- "Create zip" writes `<package folder>.zip` beside the package, holding the
+  folder itself without the `logs/` at its top. The zip replaces a previous
+  one only when it is complete. When it fails, the package is still there.
+- The output folder and build kind of the last package are remembered per
+  project path in the editor's `eframe` storage on the PC, not in the project.
+  `eframe` writes that file every 30 seconds and when the editor closes. Two
+  editors open at once overwrite each other's file.
 
 ### The release build
 
@@ -137,6 +322,26 @@ so the packager removes it from cargo's environment.
 
 The build uses `calyx-package/` in the project's target directory, so it
 neither rebuilds nor waits for the editor's builds.
+
+### The executable's icon
+
+The executable carries the project's window icon, or the Calyx icon when the
+project sets none, at 16, 24, 32, 48, 64 and 256 px. An image that is not
+square keeps its proportions, with transparent space around it. A project
+needs no build script for this.
+
+`packager/icon.rs` writes the icon as a Windows resource file (`.res`), and
+the build passes it to the player binary's link through `cargo rustc`. Two
+things follow:
+
+- Cargo does not track the contents of a file named in a linker argument. The
+  file's name is therefore a hash of its contents, so another icon changes the
+  arguments. Cargo then relinks the player and rebuilds no dependency.
+- A project whose own `build.rs` also embeds an icon fails to link, since both
+  use the same resource number. The error says to remove that icon.
+
+Only packages get the icon. A player built with `cargo build` shows the icon
+on its window and has none on its executable.
 
 ## Adding a player to a project
 

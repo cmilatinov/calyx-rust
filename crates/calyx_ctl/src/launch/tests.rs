@@ -86,7 +86,7 @@ fn a_project_with_its_own_workspace_runs_its_editor_package() {
     );
     assert_eq!(
         selected,
-        Ok(EditorBinary::Project(ProjectEditor {
+        Ok(EditorBinary::Project(ProjectBinary {
             workspace_root: project.clone(),
             target_directory: project.join("target"),
             package: "catan-editor".to_string(),
@@ -131,14 +131,14 @@ fn a_dev_dependency_on_the_editor_does_not_make_an_editor_package() {
 
 #[test]
 fn the_dev_editor_build_keeps_build_script_debug_info_like_the_assembly_build() {
-    let editor = ProjectEditor {
+    let editor = ProjectBinary {
         workspace_root: PathBuf::from("project"),
         target_directory: PathBuf::from("project/target"),
         package: "catan-editor".to_string(),
         binary: "catan-editor".to_string(),
     };
     assert_eq!(
-        project_editor_build_args(&editor, false),
+        project_build_args(&editor, false),
         [
             "build",
             "-p",
@@ -150,7 +150,7 @@ fn the_dev_editor_build_keeps_build_script_debug_info_like_the_assembly_build() 
         ]
     );
     assert_eq!(
-        project_editor_build_args(&editor, true),
+        project_build_args(&editor, true),
         [
             "build",
             "-p",
@@ -160,4 +160,67 @@ fn the_dev_editor_build_keeps_build_script_debug_info_like_the_assembly_build() 
             "--release"
         ]
     );
+}
+
+#[test]
+fn steams_library_is_searched_for_where_its_build_script_put_it() {
+    let profile = std::env::temp_dir().join(format!("calyx-ctl-steam-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&profile);
+    assert_eq!(steam_library_dirs(&profile), Vec::<PathBuf>::new());
+    let out = profile.join("build/steamworks-sys-1/out");
+    for folder in [
+        out.clone(),
+        // Cargo keeps the compiled build script in a folder of its own.
+        profile.join("build/steamworks-sys-2"),
+        profile.join("build/other-1/out"),
+    ] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+
+    assert_eq!(steam_library_dirs(&profile), [out]);
+    std::fs::remove_dir_all(profile).unwrap();
+}
+
+/// A project directory with a manifest, and the metadata of its package with
+/// the binaries `binaries` beside another package that has one too.
+fn project_with_binaries(name: &str, binaries: &[&str]) -> (PathBuf, serde_json::Value) {
+    let project = scratch_dir(name);
+    let manifest = project.join("Cargo.toml");
+    std::fs::write(&manifest, "").expect("writes the manifest");
+    let mut package = editor_package(binaries);
+    package["name"] = "catan".into();
+    package["manifest_path"] = manifest.display().to_string().into();
+    let mut other = editor_package(&["other"]);
+    other["manifest_path"] = project
+        .join("other/Cargo.toml")
+        .display()
+        .to_string()
+        .into();
+    let metadata = metadata(&project, serde_json::json!([other, package]));
+    (project, metadata)
+}
+
+#[test]
+fn the_player_is_the_only_binary_of_the_projects_own_package() {
+    let (project, metadata) = project_with_binaries("player", &["catan-game"]);
+    assert_eq!(
+        player_from_metadata(&metadata, &project),
+        Ok(ProjectBinary {
+            workspace_root: project.clone(),
+            target_directory: project.join("target"),
+            package: "catan".to_string(),
+            binary: "catan-game".to_string(),
+        })
+    );
+}
+
+#[test]
+fn a_project_without_exactly_one_binary_has_no_player_to_launch() {
+    let (project, metadata) = project_with_binaries("player_none", &[]);
+    let error = player_from_metadata(&metadata, &project).unwrap_err();
+    assert!(error.contains("no binary"), "{error}");
+
+    let (project, metadata) = project_with_binaries("player_two", &["a", "b"]);
+    let error = player_from_metadata(&metadata, &project).unwrap_err();
+    assert!(error.contains("several binaries (a, b)"), "{error}");
 }

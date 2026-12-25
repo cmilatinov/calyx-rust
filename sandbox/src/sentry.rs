@@ -59,7 +59,8 @@ impl ComponentUpdate for ComponentSentry {
 }
 
 fn update_sentry(scene: &mut Scene, game_object: GameObject, dt: f32) {
-    if crate::game_state::combat_paused(scene) {
+    // On a client only the host's rounds count.
+    if crate::game_state::combat_paused(scene) || crate::session::follows_host(scene) {
         return;
     }
     let Some(mut sentry) =
@@ -132,6 +133,7 @@ fn fire_at_target(scene: &mut Scene, game_object: GameObject, sentry: &mut Compo
             lifetime_remaining: sentry.projectile_lifetime,
             radius: sentry.projectile_radius,
             shooter: GameObjectRef::new(scene.uuid(game_object)),
+            ..Default::default()
         },
     );
     sentry.fire_cooldown_remaining = sentry.fire_interval;

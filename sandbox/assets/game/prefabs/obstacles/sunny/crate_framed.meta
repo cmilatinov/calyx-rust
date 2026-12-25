@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "88e2d0f4-f377-c37c-91d4-a6d840ccf4a5",
+    "name": "game/prefabs/obstacles/sunny/crate_framed",
+    "display_name": "crate_framed",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

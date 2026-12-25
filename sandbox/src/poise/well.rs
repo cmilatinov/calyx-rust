@@ -1,6 +1,8 @@
 //! PROTOTYPE (#610): the gravity well, thrown at the cursor. It pulls enemy
 //! tanks and rounds in for a moment, then bursts outward.
 
+use super::loadout::Ability;
+use super::tally::{Attack, Cause};
 use super::{are_enemies, enemies_of, flash, push_body, strike, ComponentKnockout, FlashKind, Hit};
 use crate::vision::flatten_xz;
 use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
@@ -94,6 +96,7 @@ impl ComponentUpdate for ComponentGravityWell {
             return;
         }
         let burst = well.age >= well.flight + well.pull_time;
+        let attack = Attack::new(scene, owner, Cause::Ability(Ability::Well));
         for tank in enemies_of(scene, owner) {
             let offset = scene.world_transform(tank).position - well.to;
             let distance = offset.xz().magnitude();
@@ -111,6 +114,7 @@ impl ComponentUpdate for ComponentGravityWell {
                         direction: if out == Vec3::zeros() { Vec3::x() } else { out },
                         lift: Some(0.6),
                         shake: 0.4,
+                        attack: Some(attack),
                         ..Default::default()
                     },
                 );
@@ -119,7 +123,7 @@ impl ComponentUpdate for ComponentGravityWell {
                 let upright = scene
                     .write_component::<ComponentKnockout, _>(tank, |knockout| {
                         let held =
-                            knockout.state().is_anchored() || knockout.state().is_invulnerable();
+                            knockout.state().is_blocking() || knockout.state().is_invulnerable();
                         let upright = knockout.state().is_upright();
                         if upright && !held {
                             let speed = 12.0f32.max(knockout.knockback.magnitude());

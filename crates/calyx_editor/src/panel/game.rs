@@ -1,12 +1,27 @@
 use super::Panel;
 use crate::{icons, EditorAppState};
+use calyx_engine::context::GameContext;
 use calyx_engine::math::fit_aspect;
 use calyx_engine::scene::SceneHud;
+use calyx_engine::ui::{UiCursor, UiHost};
 use egui::emath::GuiRounding;
 use egui::{
-    Color32, EventFilter, Key, Modifiers, PointerButton, Rect, Response, Sense, TextureId, Ui,
+    Color32, EventFilter, Key, Modifiers, Painter, PointerButton, Rect, Response, Sense, TextureId,
+    Ui,
 };
 use re_ui::Icon;
+
+/// Where the editor's storage keeps whether the game is muted.
+const MUTED_KEY: &str = "game muted";
+
+/// Whether the game was muted when the editor last closed.
+pub(crate) fn stored_mute(storage: Option<&dyn eframe::Storage>) -> bool {
+    storage.and_then(|storage| storage.get_string(MUTED_KEY)) == Some(true.to_string())
+}
+
+pub(crate) fn store_mute(storage: &mut dyn eframe::Storage, muted: bool) {
+    storage.set_string(MUTED_KEY, muted.to_string());
+}
 
 #[derive(Default)]
 pub struct PanelGame {
@@ -48,33 +63,26 @@ impl PanelGame {
                     ui.selectable_value(&mut app_state.view.game_aspect, Some((16, 9)), "16:9");
                     ui.selectable_value(&mut app_state.view.game_aspect, Some((21, 9)), "21:9");
                 });
+            ui.toggle_value(&mut app_state.session.game.audio.muted, "Mute")
+                .on_hover_text("Silence the game. Previews of audio clips are still heard.");
         });
         ui.add_space(-ui.style().spacing.item_spacing.y + padding);
     }
 
     fn viewport(&mut self, ui: &mut Ui, app_state: &mut EditorAppState) -> Response {
-        let texture_id = app_state
-            .view
-            .game_renderer
-            .scene_texture_handle()
-            .map(|handle| handle.id());
+        let texture_id = app_state.view.game_renderer.scene_ui_texture_id();
         let response = game_image(ui, texture_id, app_state.view.game_aspect);
         // The texture was rendered from the scene before this frame's
         // update, so the HUD reads the same state and occupies the image. Its
         // clicks reach this frame's game update, which runs after the panels.
-        let game = &mut app_state.session.game;
-        let hud_input = game
-            .resources
-            .input
-            .hud_input(hud_input(ui.ctx(), app_state.session.cursor_grabbed));
-        let hud_events = self.hud.paint(
-            game.scenes.simulation_scene(),
+        self.hud_captured_escape = show_hud(
+            &mut self.hud,
+            &mut app_state.session.game,
             ui.painter(),
             response.rect,
-            hud_input,
+            app_state.session.cursor_grabbed,
         );
-        self.hud_captured_escape = hud_events.keyboard_captured || hud_events.focus_keys_captured;
-        game.resources.input.set_hud_events(hud_events);
+        show_hud_cursor(&response, self.hud.cursor());
         response
     }
 
@@ -98,6 +106,33 @@ impl PanelGame {
         }
         app_state.view.game_size = res.rect.size();
         app_state.view.game_response = Some(res);
+    }
+}
+
+/// Paints the HUD of the scene the editor shows over the game view at `rect`,
+/// and hands what it reports to the next game update. The HUD gets the keys and
+/// the gamepad only while the game holds input focus, so typing in another panel
+/// does not edit a HUD text field. Returns whether a HUD element took Escape.
+pub(crate) fn show_hud(
+    hud: &mut SceneHud,
+    game: &mut GameContext,
+    painter: &Painter,
+    rect: Rect,
+    game_focused: bool,
+) -> bool {
+    let input = game.resources.input.hud_input(painter.ctx(), game_focused);
+    let events = hud.paint(game.scenes.simulation_scene(), painter, rect, input);
+    let captured_escape = events.keyboard_captured || events.focus_keys_captured;
+    game.resources.input.set_hud_events(events);
+    captured_escape
+}
+
+/// Shows the HUD's cursor while the pointer is on the game view or holds a press
+/// that began there. The HUD also sees the pointer while it is over a panel or a
+/// popup that covers the game.
+fn show_hud_cursor(view: &Response, cursor: Option<UiCursor>) {
+    if view.hovered() || view.is_pointer_button_down_on() {
+        UiHost::show_cursor(&view.ctx, cursor);
     }
 }
 
@@ -168,16 +203,6 @@ fn cursor_grabbed_after_input(
         return false;
     }
     was_grabbed
-}
-
-/// The HUD's input: its keys only while the game holds the keyboard, so
-/// typing in another panel does not edit a HUD text field.
-fn hud_input(ctx: &egui::Context, game_focused: bool) -> calyx_engine::ui::UiInput {
-    if game_focused {
-        SceneHud::input(ctx)
-    } else {
-        SceneHud::pointer_input(ctx)
-    }
 }
 
 #[cfg(test)]

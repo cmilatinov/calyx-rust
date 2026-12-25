@@ -5,9 +5,12 @@
 //! The bots do not use them yet.
 
 use super::abilities::{
-    aim_point, cube, spawn, BLACK_MATERIAL, METAL_MATERIAL, RESET_ACTION, YELLOW_MATERIAL,
+    aim_point, cube, spawn, ComponentTankAbilities, BLACK_MATERIAL, METAL_MATERIAL, RESET_ACTION,
+    YELLOW_MATERIAL,
 };
+use super::loadout::{Ability, SLOT_ACTIONS};
 use super::logic::{Evade, Stance};
+use super::tally::{Attack, Cause};
 use super::{
     are_enemies, body_velocity, drive, enemies_of, evade, flash, ground_height, has_ground,
     hull_center, is_player, knock_down, place, push_body, recovery_pose, set_body_type, strike,
@@ -18,14 +21,13 @@ use crate::projectile::first_obstacle_time;
 use crate::vision::flatten_xz;
 use calyx_engine::component::{
     component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentRigidBody,
-    ComponentUpdate, HookTarget,
+    ComponentUpdate, HookTarget, RigidBodyType,
 };
 use calyx_engine::input::Input;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::prelude::RigidBodyType;
 
 /// The abilities, in the order of the HUD.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,30 +49,6 @@ impl Gadget {
         Self::Tether,
         Self::Sticky,
     ];
-
-    /// The input action that uses it.
-    pub fn action(self) -> &'static str {
-        match self {
-            Self::Swap => "swap",
-            Self::Pad => "bounce_pad",
-            Self::Slam => "ground_slam",
-            Self::Wall => "raise_wall",
-            Self::Tether => "tether",
-            Self::Sticky => "sticky_bomb",
-        }
-    }
-
-    /// Its key and its name, for the HUD.
-    pub(crate) fn label(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Swap => ("G", "SWAP"),
-            Self::Pad => ("V", "PAD"),
-            Self::Slam => ("X", "SLAM"),
-            Self::Wall => ("B", "WALL"),
-            Self::Tether => ("5", "TETHER"),
-            Self::Sticky => ("6", "STICKY"),
-        }
-    }
 }
 
 /// How high above the ground an orb or a bomb flies, in metres.
@@ -287,9 +265,15 @@ impl ComponentUpdate for ComponentTankGadgets {
         }) else {
             return;
         };
-        for gadget in Gadget::ALL {
+        let slots = scene
+            .read_component::<ComponentTankAbilities, _, _>(game_object, |a| a.slots())
+            .unwrap_or_default();
+        for (ability, action) in slots.into_iter().zip(SLOT_ACTIONS) {
+            let Some(gadget) = ability.gadget() else {
+                continue;
+            };
             if gadgets.wait(gadget) <= 0.0
-                && input.action(gadget.action()).just_pressed()
+                && input.action(action).just_pressed()
                 && use_gadget(scene, game_object, &mut gadgets, gadget)
             {
                 gadgets.waits[gadget as usize] = gadgets.cooldown(gadget);
@@ -365,7 +349,7 @@ fn tanks_in_play(scene: &Scene) -> Vec<GameObject> {
 fn is_held(scene: &Scene, tank: GameObject) -> bool {
     scene
         .read_component::<ComponentKnockout, _, _>(tank, |k| {
-            k.state.is_anchored() || k.state.is_invulnerable()
+            k.state.is_blocking() || k.state.is_invulnerable()
         })
         .unwrap_or(true)
 }
@@ -731,6 +715,7 @@ pub(crate) fn advance_bomb(scene: &mut Scene, object: GameObject, dt: f32) {
         return;
     }
     scene.delete(object);
+    let attack = Attack::new(scene, owner, Cause::Ability(Ability::Sticky));
     for tank in tanks_in_play(scene) {
         let carries = Some(tank) == carrier;
         let offset = hull_center(scene, tank) - at;
@@ -760,6 +745,7 @@ pub(crate) fn advance_bomb(scene: &mut Scene, object: GameObject, dt: f32) {
                 launches: carries,
                 hitstop: 0.05,
                 shake: 0.6,
+                attack: Some(attack),
             },
         );
     }
@@ -975,6 +961,7 @@ pub(crate) fn update_slam(
     }
     gadgets.slam = None;
     let share = 1.0 + gadgets.slam_air_bonus * slam.air.min(SLAM_MOST_AIR);
+    let attack = Attack::new(scene, tank, Cause::Ability(Ability::Slam));
     for enemy in enemies_of(scene, tank) {
         let offset = hull_center(scene, enemy) - center;
         if offset.xz().magnitude() > gadgets.slam_radius || offset.y.abs() > 3.0 {
@@ -996,6 +983,7 @@ pub(crate) fn update_slam(
                 launches: true,
                 hitstop: 0.06,
                 shake: 0.6,
+                attack: Some(attack),
             },
         );
     }

@@ -2,11 +2,12 @@ use super::*;
 use crate::arena::ComponentArena;
 use crate::combat::ComponentCombatStats;
 use crate::projectile::spawn_round;
-use calyx_engine::component::ComponentRigidBody;
+use calyx_engine::component::{ComponentRigidBody, RigidBodyType};
+use calyx_engine::math::Transform;
+use calyx_engine::net::Network;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::HeadlessSceneRunner;
 use nalgebra::UnitQuaternion;
-use rapier3d::dynamics::RigidBodyType;
 
 fn viewer(x: f32, z: f32, range: f32) -> Viewer {
     Viewer {
@@ -50,7 +51,6 @@ fn visibility_needs_range_and_a_clear_line_from_any_viewer() {
     assert!(!vision.visible(vec2(6.0, 0.0)), "behind cover");
     assert!(vision.visible(vec2(6.0, 6.0)), "around cover");
     assert!(!vision.visible(vec2(0.0, 11.0)), "beyond range");
-    assert!((vision.sight_rays(4)[0].through[0] - 5.0).abs() < 1e-4);
 
     // A second tank on the side sees behind the wall from the far side.
     let vision = TeamVision {
@@ -85,19 +85,23 @@ fn units_on_touching_cover_are_seen_as_the_fog_lights_them() {
 }
 
 #[test]
-fn sight_rays_carry_through_touching_blocks_of_cover() {
-    let vision = TeamVision {
-        viewers: vec![viewer(0.0, 0.0, 10.0)],
-        cover: vec![
-            GroundRect::axis_aligned(vec2(4.0, 0.0), vec2(2.0, 2.0)),
-            GroundRect::axis_aligned(vec2(6.0, 0.0), vec2(2.0, 2.0)),
-        ],
-        ..Default::default()
+fn sight_reaches_through_touching_blocks_of_cover() {
+    let cover = [
+        GroundRect::axis_aligned(vec2(4.0, 0.0), vec2(2.0, 2.0)),
+        GroundRect::axis_aligned(vec2(6.0, 0.0), vec2(2.0, 2.0)),
+    ];
+    let reach = |direction| {
+        line_of_sight::reach(
+            &cover,
+            &SightBorder::default(),
+            Vec2::zeros(),
+            direction,
+            10.0,
+        )
     };
-    let rays = vision.sight_rays(8);
-    assert!((rays[0].through[0] - 7.0).abs() < 1e-4);
-    // Rays that meet no cover reach the full range.
-    assert_eq!(rays[0].through[2], 10.0);
+    assert!((reach(vec2(1.0, 0.0)) - 7.0).abs() < 1e-4);
+    // A ray that meets no cover reaches the full range.
+    assert_eq!(reach(vec2(0.0, 1.0)), 10.0);
 }
 
 fn tank(scene: &mut Scene, name: &str, x: f32, z: f32, team: u32) -> GameObject {
@@ -563,7 +567,7 @@ fn impacts_out_of_sight_stay_hidden_the_frame_they_spawn() {
     // The sentry's own rounds, fired at the player into the cover, are
     // out of sight too.
     for round in rounds(scene) {
-        crate::projectile::update_projectile(scene, round, 0.1);
+        crate::projectile::update_projectile(scene, &mut Network::default(), round, 0.1);
     }
     let named = |name: &str| {
         scene
@@ -615,18 +619,8 @@ fn the_arena_border_blocks_sight_along_its_whole_length() {
         border.inner.len(),
         border.outer.len()
     );
-    let sight = FogOfWarSight {
-        viewers: Vec::new(),
-        blockers: geometry
-            .sight_blockers
-            .iter()
-            .map(|rect| FogOfWarBlocker {
-                center: rect.center,
-                half_axes: rect.half_axes,
-            })
-            .collect(),
-        border: border.clone(),
-    };
+    let blockers = &geometry.sight_blockers;
+    let clear_line = |from, to| clear_line(blockers, border, from, to);
     // Whether `point` lies on the line of an edge of `ring` running along
     // `along`, a unit direction.
     let on_ring = |ring: &[Vec2], point: Vec2, along: Vec2| {
@@ -648,12 +642,11 @@ fn the_arena_border_blocks_sight_along_its_whole_length() {
         let across = ground(pose.rotation * vec3(0.0, 0.0, 3.0));
         let center = ground(pose.position);
         assert!(
-            !sight.clear_line(center - across, center + across),
+            !clear_line(center - across, center + across),
             "sight crosses {name}"
         );
         assert!(
-            !sight
-                .blockers
+            !blockers
                 .iter()
                 .any(|blocker| (blocker.center - center).norm() < 1e-3),
             "{name} blocks sight on its own"
@@ -700,8 +693,8 @@ fn the_arena_border_blocks_sight_along_its_whole_length() {
             world(-37.0, 2.0),
         ),
     ] {
-        assert!(sight.clear_line(from, near), "the {name} is seen inside");
-        assert!(!sight.clear_line(from, far), "past the {name} is seen");
+        assert!(clear_line(from, near), "the {name} is seen inside");
+        assert!(!clear_line(from, far), "past the {name} is seen");
     }
 }
 

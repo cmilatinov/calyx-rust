@@ -1,16 +1,12 @@
 use std::fs;
-use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::{Path, PathBuf};
 
 use super::{calyx_icon, decode_icon, player_icon, CALYX_ICON_PNG, CALYX_ICON_SIZE};
+use crate::assets::AssetFiles;
 use calyx_project::Project;
 
 fn temp_directory() -> PathBuf {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let root = std::env::temp_dir().join(format!("calyx-window-icon-{unique}"));
+    let root = std::env::temp_dir().join(format!("calyx-window-icon-{}", uuid::Uuid::new_v4()));
     fs::create_dir_all(&root).unwrap();
     root
 }
@@ -21,6 +17,12 @@ fn settings_with_icon(root: &PathBuf, icon: Option<&str>) -> Project {
         manifest.push_str(&format!("[runtime.window]\nicon = {icon:?}\n"));
     }
     Project::from_manifest(root, &manifest).unwrap()
+}
+
+/// The files of a project in `root`, an existing folder.
+fn files(root: &Path) -> AssetFiles {
+    fs::create_dir_all(root.join("assets")).unwrap();
+    AssetFiles::folders(&root.join("assets"), root).unwrap()
 }
 
 #[test]
@@ -63,10 +65,12 @@ fn calyx_ico_holds_every_windows_size() {
 
 #[test]
 fn player_uses_the_calyx_icon_when_the_project_sets_none() {
-    let settings = settings_with_icon(&PathBuf::from("root"), None);
+    let root = temp_directory();
+    let settings = settings_with_icon(&root, None);
 
     assert_eq!(settings.window().icon, None);
-    assert_eq!(player_icon(&settings), calyx_icon());
+    assert_eq!(player_icon(&settings, &files(&root)), calyx_icon());
+    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -74,7 +78,7 @@ fn player_uses_the_calyx_icon_when_the_project_icon_is_missing() {
     let root = temp_directory();
     let settings = settings_with_icon(&root, Some("assets/missing.png"));
 
-    assert_eq!(player_icon(&settings), calyx_icon());
+    assert_eq!(player_icon(&settings, &files(&root)), calyx_icon());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -84,7 +88,7 @@ fn player_uses_the_calyx_icon_when_the_project_icon_is_not_an_image() {
     fs::write(root.join("icon.png"), b"not an image").unwrap();
     let settings = settings_with_icon(&root, Some("icon.png"));
 
-    assert_eq!(player_icon(&settings), calyx_icon());
+    assert_eq!(player_icon(&settings, &files(&root)), calyx_icon());
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -96,7 +100,7 @@ fn player_uses_the_project_icon_it_names() {
     image.save(root.join("game_icon.png")).unwrap();
     let settings = settings_with_icon(&root, Some("game_icon.png"));
 
-    let icon = player_icon(&settings);
+    let icon = player_icon(&settings, &files(&root));
 
     assert_eq!((icon.width, icon.height), (32, 16));
     assert_eq!(&icon.rgba[..4], &[10, 20, 30, 255]);

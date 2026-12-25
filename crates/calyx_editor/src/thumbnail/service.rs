@@ -303,8 +303,7 @@ pub(super) fn thumbnail_texture_id(
     lock_thumbnail_state(shared)
         .textures
         .get(&key)
-        .and_then(|texture| texture.handle.as_ref())
-        .map(|handle| handle.id())
+        .and_then(|texture| texture.ui_texture_id)
 }
 
 fn lock_thumbnail_state(shared: &ThumbnailShared) -> MutexGuard<'_, ThumbnailState> {

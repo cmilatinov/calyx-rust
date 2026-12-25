@@ -15,10 +15,19 @@ use crate::resource::Resources;
 use crate::scene::Scene;
 use crate::test_support::{HeadlessSceneRunner, SceneBuilder, TestAssets};
 use crate::ui::{
-    render_commands, BackendOp, ElementId, PaintCommand, RecordingBackend, ScreenClass, ScrollArea,
-    StylePatch, TextField, UiArena, UiColor, UiFont, UiInput, UiLength, UiNodeHandle, UiPoint,
-    UiRect, UiSize,
+    button, column, container, image, render_commands, row, sized_box, standalone_ui_context, text,
+    ui_context_painted_by, Anchor, BackendOp, ColorRole, ColorRoles, Element, ElementId,
+    EventPhase, HudEvents, PaintCommand, PointerEventKind, RecordingBackend, ScrollArea,
+    StylePatch, TextField, Theme, UiColor, UiContext, UiEventRecord, UiFont, UiInput, UiLength,
+    UiPoint, UiRect, UiSize,
 };
+
+mod animations;
+mod controls;
+mod dialogs;
+mod lists;
+mod menus;
+mod value_fields;
 
 #[component(uuid = "4f0e8d55-6a7c-4b0e-9d61-2c7f6f1f3a10", hooks(Hud))]
 #[derive(Default, Clone, Copy)]
@@ -31,11 +40,11 @@ impl ComponentHud for TestHudCounter {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         let counter = this.read(ctx.scene, |counter| *counter)?;
-        (!counter.hidden).then(|| ui.text(format!("count {}", counter.value)))
+        (!counter.hidden).then(|| text(format!("count {}", counter.value)))
     }
 }
 
@@ -49,7 +58,7 @@ fn painted_text(scene: &Scene) -> Option<Vec<String>> {
         .paint_commands
         .iter()
         .filter_map(|command| match command {
-            PaintCommand::Text { text, .. } => Some(text.clone()),
+            PaintCommand::Text(text) => Some(text.text.clone()),
             _ => None,
         })
         .collect();
@@ -109,7 +118,7 @@ fn scene_without_hud_components_paints_nothing() {
 const HOVERED: UiColor = UiColor::rgba(1, 2, 3, 255);
 const PRESSED: UiColor = UiColor::rgba(4, 5, 6, 255);
 
-/// Two buttons in a row, further apart on compact screens, whose clicks its
+/// Two buttons in a row, further apart in a narrow viewport, whose clicks its
 /// update counts.
 #[component(uuid = "d4a7f0c2-8e31-4b6a-a5f9-3c2e1b7d9a64", hooks(Update, Hud))]
 #[derive(Default, Clone, Copy)]
@@ -137,24 +146,24 @@ impl ComponentHud for TestHudButtons {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
-        _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+        _ui: &UiContext,
+        viewport: UiRect,
+    ) -> Option<Element> {
         this.read(ctx.scene, |_| ())?;
         let buttons = ["left", "right"].map(|id| {
-            ui.button(id)
-                .id(ui, id)
-                .width(ui, UiLength::Px(100.0))
-                .height(ui, UiLength::Px(40.0))
-                .hover_style(ui, StylePatch::default().background(HOVERED))
-                .pressed_style(ui, StylePatch::default().background(PRESSED))
+            button(id)
+                .id(id)
+                .width(UiLength::Px(100.0))
+                .height(UiLength::Px(40.0))
+                .hover_style(StylePatch::default().background(HOVERED))
+                .pressed_style(StylePatch::default().background(PRESSED))
         });
-        Some(
-            ui.row()
-                .gap(ui, 20.0)
-                .when(ui, ScreenClass::Compact, StylePatch::default().gap(120.0))
-                .children(ui, buttons),
-        )
+        let gap = if viewport.width() < 640.0 {
+            120.0
+        } else {
+            20.0
+        };
+        Some(row().gap(gap).children(buttons))
     }
 }
 
@@ -211,27 +220,27 @@ fn fills(ops: &[BackendOp<String>], color: UiColor) -> Vec<UiRect> {
 }
 
 #[test]
-fn scene_hud_clicks_the_pressed_button_where_the_screen_class_lays_it_out() {
+fn scene_hud_clicks_the_pressed_button_where_the_viewport_lays_it_out() {
     let (scene, _) = button_scene();
     let mut hud = SceneHud::default();
-    // 640 points wide is a medium screen: the right button spans 120 to 220.
-    let medium = viewport();
-    let (ops, clicked) = click(&mut hud, &scene, medium, 170.0, 20.0);
+    // At 640 points wide the right button spans 120 to 220.
+    let wide = viewport();
+    let (ops, clicked) = click(&mut hud, &scene, wide, 170.0, 20.0);
     let right = UiRect::from_min_size(
-        UiPoint::new(medium.min.x + 120.0, medium.min.y),
+        UiPoint::new(wide.min.x + 120.0, wide.min.y),
         UiSize::new(100.0, 40.0),
     );
     assert_eq!(fills(&ops, PRESSED), vec![right]);
     assert_eq!(clicked, vec![ElementId::from("right")]);
 
-    // A compact screen moves the right button to 220 to 320, so the same
+    // A narrow viewport moves the right button to 220 to 320, so the same
     // point falls between the buttons.
-    let compact = UiRect::from_min_size(medium.min, UiSize::new(400.0, 360.0));
-    let (ops, clicked) = click(&mut hud, &scene, compact, 170.0, 20.0);
+    let narrow = UiRect::from_min_size(wide.min, UiSize::new(400.0, 360.0));
+    let (ops, clicked) = click(&mut hud, &scene, narrow, 170.0, 20.0);
     assert!(fills(&ops, PRESSED).is_empty());
     assert!(fills(&ops, HOVERED).is_empty());
     assert!(clicked.is_empty());
-    let (_, clicked) = click(&mut hud, &scene, compact, 270.0, 20.0);
+    let (_, clicked) = click(&mut hud, &scene, narrow, 270.0, 20.0);
     assert_eq!(clicked, vec![ElementId::from("right")]);
 }
 
@@ -259,8 +268,7 @@ fn the_update_after_a_hud_click_reads_it_once() {
             })
             .unwrap()
     };
-    // The runner's 1280 by 720 screen is wide: the right button spans 120 to
-    // 220.
+    // On the runner's 1280 by 720 screen the right button spans 120 to 220.
     let position = egui::pos2(170.0, 20.0);
     runner.move_pointer(position);
     runner.step();
@@ -288,19 +296,19 @@ impl ComponentHud for TestHudImage {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
-        let image = this.read(ctx.scene, |image| *image)?;
-        let key = if image.missing {
+    ) -> Option<Element> {
+        let missing = this.read(ctx.scene, |image| image.missing)?;
+        let key = if missing {
             "engine/textures/nope"
         } else {
             "engine/textures/red"
         };
         Some(
-            ui.image(key)
-                .width(ui, UiLength::Px(64.0))
-                .height(ui, UiLength::Px(64.0)),
+            image(key)
+                .width(UiLength::Px(64.0))
+                .height(UiLength::Px(64.0)),
         )
     }
 }
@@ -384,15 +392,15 @@ impl ComponentHud for TestHudMeasuredBar {
     fn build_hud(
         _this: HookTarget<Self>,
         _ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         let size = ui.measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT);
         Some(
-            ui.container()
-                .width(ui, UiLength::Px(size.width))
-                .height(ui, UiLength::Px(size.height))
-                .background(ui, UiColor::WHITE),
+            container()
+                .width(UiLength::Px(size.width))
+                .height(UiLength::Px(size.height))
+                .background(UiColor::WHITE),
         )
     }
 }
@@ -418,7 +426,7 @@ fn a_hud_hook_measures_text_at_the_pixel_density_it_is_painted_at() {
             let painter = ctx.layer_painter(egui::LayerId::background());
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0));
             hud.paint(&scene, &painter, rect, UiInput::default());
-            measured = UiArena::painted_by(ctx).measure_text(
+            measured = ui_context_painted_by(ctx).measure_text(
                 UiFont::Bold,
                 MEASURED_FONT_SIZE,
                 MEASURED_TEXT,
@@ -441,7 +449,7 @@ fn a_hud_hook_measures_text_at_the_pixel_density_it_is_painted_at() {
     assert_eq!(bar.width(), measured.width);
     assert_ne!(
         measured,
-        UiArena::default().measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT),
+        standalone_ui_context().measure_text(UiFont::Bold, MEASURED_FONT_SIZE, MEASURED_TEXT),
         "the pixel density changes the size"
     );
 }
@@ -482,14 +490,15 @@ impl ComponentHud for TestHudNameField {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         let name = this.read(ctx.scene, |field| field.name.clone())?;
         Some(
-            ui.text_field("name", name)
-                .width(ui, UiLength::Px(200.0))
-                .height(ui, UiLength::Px(40.0)),
+            TextField::new("name", name)
+                .build()
+                .width(UiLength::Px(200.0))
+                .height(UiLength::Px(40.0)),
         )
     }
 }
@@ -556,6 +565,113 @@ fn a_focused_text_field_takes_typed_keys_from_the_game_and_reports_its_value() {
     assert_eq!((after.name.as_str(), after.jumps), ("joe", 2));
 }
 
+/// Paints a scene's HUD in egui passes with real egui events, as the player and
+/// the editor's Game panel do, and keeps what each pass sends to the clipboard.
+struct PaintedHud {
+    ctx: egui::Context,
+    hud: SceneHud,
+    scene: Scene,
+    time: f64,
+}
+
+impl PaintedHud {
+    /// Runs one pass, and returns the text it copied and the HUD's events.
+    fn pass(&mut self, events: Vec<egui::Event>) -> (Option<String>, HudEvents) {
+        self.time += 1.0 / 60.0;
+        let raw = egui::RawInput {
+            time: Some(self.time),
+            events,
+            ..Default::default()
+        };
+        let mut hud_events = HudEvents::default();
+        let output = self.ctx.run(raw, |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 360.0));
+            hud_events = self
+                .hud
+                .paint(&self.scene, &painter, rect, SceneHud::input(ctx));
+        });
+        let commands = output.platform_output.commands;
+        let copied = commands.into_iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text),
+            _ => None,
+        });
+        (copied, hud_events)
+    }
+
+    fn click(&mut self, pos: egui::Pos2) {
+        for pressed in [true, false] {
+            self.pass(vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+        }
+    }
+
+    fn key(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
+        self.pass(vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }]);
+    }
+
+    fn copied(&mut self) -> Option<String> {
+        self.pass(vec![egui::Event::Copy]).0
+    }
+}
+
+#[test]
+fn copied_and_cut_text_goes_to_the_clipboard_of_the_painting_context() {
+    let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+    let object = builder.spawn("name");
+    let field = TestHudNameField {
+        name: "日本 été".into(),
+        ..Default::default()
+    };
+    builder.add_component(object, field);
+    let mut hud = PaintedHud {
+        ctx: egui::Context::default(),
+        hud: SceneHud::default(),
+        scene: builder.finish(),
+        time: 0.0,
+    };
+    let end = egui::pos2(190.0, 20.0);
+    hud.click(end);
+    assert_eq!(hud.copied(), None, "nothing is selected");
+
+    let (shift, command) = (egui::Modifiers::SHIFT, egui::Modifiers::COMMAND);
+    hud.key(egui::Key::ArrowLeft, shift);
+    hud.key(egui::Key::ArrowLeft, shift);
+    assert_eq!(hud.copied().as_deref(), Some("té"));
+    hud.key(egui::Key::Home, shift);
+    assert_eq!(hud.copied().as_deref(), Some("日本 été"));
+    hud.key(egui::Key::ArrowRight, shift);
+    assert_eq!(hud.copied().as_deref(), Some("本 été"));
+    hud.key(egui::Key::End, shift);
+    assert_eq!(hud.copied(), None);
+    hud.key(egui::Key::A, command | shift);
+    assert_eq!(hud.copied(), None);
+    hud.key(egui::Key::A, command);
+    assert_eq!(hud.copied().as_deref(), Some("日本 été"));
+
+    // The second of two quick clicks selects the word.
+    hud.time += 5.0;
+    hud.click(end);
+    hud.click(end);
+    assert_eq!(hud.copied().as_deref(), Some("été"));
+    let (copied, events) = hud.pass(vec![egui::Event::Cut]);
+    assert_eq!(copied.as_deref(), Some("été"));
+    assert_eq!(events.text[&ElementId::from("name")], "日本 ");
+}
+
 /// A chat whose field opens on the "open_chat" action and stays open, above a
 /// button, with a jump action it counts.
 #[component(uuid = "5d0c9a7e-2b41-4c6f-8e13-9f7a6b5c4d32", hooks(Update, Hud))]
@@ -602,21 +718,20 @@ impl ComponentHud for TestHudChat {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
+    ) -> Option<Element> {
         let chat = this.read(ctx.scene, |chat| chat.clone())?;
-        let sized = |ui: &mut UiArena, node: UiNodeHandle| {
-            node.width(ui, UiLength::Px(200.0))
-                .height(ui, UiLength::Px(40.0))
-        };
-        let button = ui.button("button").id(ui, "button");
-        let button = sized(ui, button);
-        let mut column = ui.column().child(ui, button);
+        let sized = |node: Element| node.width(UiLength::Px(200.0)).height(UiLength::Px(40.0));
+        let button = button("button").id("button");
+        let button = sized(button);
+        let mut column = column().child(button);
         if chat.open {
-            let field = ui.build(TextField::new("chat", chat.draft).keep_focus_on_submit());
-            let field = sized(ui, field);
-            column = column.child(ui, field);
+            let field = TextField::new("chat", chat.draft)
+                .keep_focus_on_submit()
+                .build();
+            let field = sized(field);
+            column = column.child(field);
         }
         Some(column)
     }
@@ -788,15 +903,15 @@ impl ComponentHud for TestHudList {
     fn build_hud(
         _this: HookTarget<Self>,
         _ctx: ComponentReadContext,
-        ui: &mut UiArena,
+        _ui: &UiContext,
         _viewport: UiRect,
-    ) -> Option<UiNodeHandle> {
-        let content = ui.sized_box().height(ui, UiLength::Px(5000.0));
-        let area = ui.build(ScrollArea::new("list"));
+    ) -> Option<Element> {
+        let content = sized_box().height(UiLength::Px(5000.0));
+        let area = ScrollArea::new("list").build();
         Some(
-            area.width(ui, UiLength::Px(200.0))
-                .height(ui, UiLength::Px(100.0))
-                .child(ui, content),
+            area.width(UiLength::Px(200.0))
+                .height(UiLength::Px(100.0))
+                .child(content),
         )
     }
 }
@@ -828,4 +943,372 @@ fn the_wheel_over_a_scroll_area_scrolls_it_and_not_the_game() {
     };
     assert_eq!(game_scroll_at(100.0), 0.0);
     assert!(game_scroll_at(300.0) < -30.0);
+}
+
+/// A row that spans 0 to 200 with a button over its first 100 points, and the
+/// pointer events its update read from both.
+#[component(uuid = "a6e2d9b4-51c7-4f3a-9b08-3d7c1e5f8a92", hooks(Update, Hud))]
+#[derive(Default, Clone)]
+struct TestHudClickableRow {
+    row_stops_down: bool,
+    button_stops_up: bool,
+    #[reflect_skip]
+    #[serde(skip)]
+    row: Vec<UiEventRecord>,
+    #[reflect_skip]
+    #[serde(skip)]
+    button: Vec<UiEventRecord>,
+    row_clicks: u32,
+    button_clicks: u32,
+}
+
+impl ComponentUpdate for TestHudClickableRow {
+    fn update(
+        this: HookTarget<Self>,
+        ctx: ComponentEventContext,
+        _resources: &mut Resources,
+        input: &Input,
+    ) {
+        this.write(ctx.scene, |list| {
+            list.row.extend(input.hud_pointer_events("row").cloned());
+            list.button
+                .extend(input.hud_pointer_events("button").cloned());
+            list.row_clicks += input.hud_clicked("row") as u32;
+            list.button_clicks += input.hud_clicked("button") as u32;
+        });
+    }
+}
+
+impl ComponentHud for TestHudClickableRow {
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        _ui: &UiContext,
+        _viewport: UiRect,
+    ) -> Option<Element> {
+        let (row_stops_down, button_stops_up) = this.read(ctx.scene, |list| {
+            (list.row_stops_down, list.button_stops_up)
+        })?;
+        let mut button = button("button")
+            .id("button")
+            .width(UiLength::Px(100.0))
+            .height(UiLength::Px(40.0));
+        if button_stops_up {
+            button = button.stop_going_up(PointerEventKind::Click);
+        }
+        let mut row = row()
+            .id("row")
+            .width(UiLength::Px(200.0))
+            .height(UiLength::Px(40.0))
+            .child(button);
+        if row_stops_down {
+            row = row.stop_going_down(PointerEventKind::Click);
+        }
+        Some(row)
+    }
+}
+
+const ON_BUTTON: egui::Pos2 = egui::pos2(50.0, 20.0);
+const ON_ROW: egui::Pos2 = egui::pos2(150.0, 20.0);
+
+struct RowRunner {
+    runner: HeadlessSceneRunner,
+    object: crate::scene::GameObject,
+}
+
+impl RowRunner {
+    fn new(row: TestHudClickableRow) -> Self {
+        let mut builder = SceneBuilder::new(crate::test_support::test_registries());
+        let object = builder.spawn("row");
+        builder.add_component(object, row);
+        let runner = HeadlessSceneRunner::from_scene(builder.finish());
+        Self { runner, object }
+    }
+
+    /// Runs the HUD frame of the input so far and the update that reads it,
+    /// and returns the component with only that update's events and clicks.
+    fn read(&mut self) -> TestHudClickableRow {
+        self.runner.step();
+        let clear = |list: &mut TestHudClickableRow| {
+            (list.row, list.button) = Default::default();
+            (list.row_clicks, list.button_clicks) = Default::default();
+        };
+        let _ = self
+            .runner
+            .scene_mut()
+            .write_component::<TestHudClickableRow, _>(self.object, clear);
+        self.runner.step();
+        self.runner
+            .scene()
+            .read_component::<TestHudClickableRow, _, _>(self.object, |list| list.clone())
+            .unwrap()
+    }
+
+    fn move_to(&mut self, position: egui::Pos2) -> TestHudClickableRow {
+        self.runner.move_pointer(position);
+        self.read()
+    }
+
+    fn press(&mut self, position: egui::Pos2) -> TestHudClickableRow {
+        self.runner
+            .press_pointer_button(position, egui::PointerButton::Primary);
+        self.read()
+    }
+
+    fn release(&mut self, position: egui::Pos2) -> TestHudClickableRow {
+        self.runner
+            .release_pointer_button(position, egui::PointerButton::Primary);
+        self.read()
+    }
+
+    /// Clicks at `position` with the pointer.
+    fn click(&mut self, position: egui::Pos2) -> TestHudClickableRow {
+        self.move_to(position);
+        self.press(position);
+        self.release(position)
+    }
+
+    /// Clicks the button with Tab and Enter. The row is the first tab stop.
+    fn click_button_with_keys(&mut self) -> TestHudClickableRow {
+        for _ in 0..2 {
+            self.runner.press_key(egui::Key::Tab);
+            self.read();
+            self.runner.release_key(egui::Key::Tab);
+            self.read();
+        }
+        self.runner.press_key(egui::Key::Enter);
+        self.read()
+    }
+}
+
+/// Each event's kind, phase and the element it started on.
+fn summary(events: &[UiEventRecord]) -> Vec<(PointerEventKind, EventPhase, &str)> {
+    events
+        .iter()
+        .map(|event| (event.kind, event.phase, event.target.as_str()))
+        .collect()
+}
+
+/// `kinds` as an element reads them that is around the button.
+fn around_button(kinds: &[PointerEventKind]) -> Vec<(PointerEventKind, EventPhase, &'static str)> {
+    let phases = [EventPhase::Capture, EventPhase::Bubble];
+    kinds
+        .iter()
+        .flat_map(|&kind| phases.map(|phase| (kind, phase, "button")))
+        .collect()
+}
+
+/// `kinds` as an element reads them that they started on.
+fn started_on<'a>(
+    id: &'a str,
+    kinds: &[PointerEventKind],
+) -> Vec<(PointerEventKind, EventPhase, &'a str)> {
+    kinds
+        .iter()
+        .map(|&kind| (kind, EventPhase::Target, id))
+        .collect()
+}
+
+#[test]
+fn an_update_reads_every_pointer_event_of_an_element_and_those_inside_it() {
+    use PointerEventKind::*;
+    let mut row = RowRunner::new(TestHudClickableRow::default());
+
+    // An enter or a leave is each element's own.
+    let read = row.move_to(ON_BUTTON);
+    assert_eq!(
+        summary(&read.button),
+        started_on("button", &[PointerEnter, PointerMove])
+    );
+    let mut entered = started_on("row", &[PointerEnter]);
+    entered.extend(around_button(&[PointerMove]));
+    assert_eq!(summary(&read.row), entered);
+
+    let read = row.press(ON_BUTTON);
+    assert_eq!(summary(&read.button), started_on("button", &[PointerDown]));
+    assert_eq!(summary(&read.row), around_button(&[PointerDown]));
+
+    let read = row.move_to(ON_BUTTON + egui::vec2(10.0, 0.0));
+    let kinds = [PointerMove, DragStart, Drag];
+    assert_eq!(summary(&read.button), started_on("button", &kinds));
+    assert_eq!(summary(&read.row), around_button(&kinds));
+
+    let read = row.release(ON_BUTTON + egui::vec2(10.0, 0.0));
+    let kinds = [PointerUp, Click, DragEnd];
+    assert_eq!(summary(&read.button), started_on("button", &kinds));
+    assert_eq!(summary(&read.row), around_button(&kinds));
+
+    let read = row.move_to(ON_ROW);
+    assert_eq!(summary(&read.button), started_on("button", &[PointerLeave]));
+    assert_eq!(summary(&read.row), started_on("row", &[PointerMove]));
+
+    let read = row.move_to(egui::pos2(300.0, 300.0));
+    assert!(read.button.is_empty());
+    assert_eq!(summary(&read.row), started_on("row", &[PointerLeave]));
+
+    // Each event is read once.
+    let read = row.read();
+    assert!(read.row.is_empty() && read.button.is_empty());
+}
+
+/// The clicks among `events`.
+fn clicks(events: &[UiEventRecord]) -> Vec<(PointerEventKind, EventPhase, &str)> {
+    let mut clicks = summary(events);
+    clicks.retain(|(kind, ..)| *kind == PointerEventKind::Click);
+    clicks
+}
+
+/// Clicks the button of a fresh `row`, once with the pointer and once with
+/// the keyboard.
+fn button_clicks(row: &TestHudClickableRow) -> [TestHudClickableRow; 2] {
+    [
+        RowRunner::new(row.clone()).click(ON_BUTTON),
+        RowRunner::new(row.clone()).click_button_with_keys(),
+    ]
+}
+
+#[test]
+fn a_click_on_a_button_reaches_the_clickable_row_around_it() {
+    for read in button_clicks(&TestHudClickableRow::default()) {
+        assert_eq!(
+            clicks(&read.button),
+            started_on("button", &[PointerEventKind::Click])
+        );
+        assert_eq!(clicks(&read.row), around_button(&[PointerEventKind::Click]));
+        assert_eq!((read.row_clicks, read.button_clicks), (0, 1));
+    }
+}
+
+#[test]
+fn a_button_that_stops_its_clicks_going_up_keeps_them_from_the_row() {
+    let stopping = TestHudClickableRow {
+        button_stops_up: true,
+        ..Default::default()
+    };
+    for read in button_clicks(&stopping) {
+        assert_eq!(
+            clicks(&read.button),
+            started_on("button", &[PointerEventKind::Click])
+        );
+        // The row saw the click only on its way down.
+        assert_eq!(
+            clicks(&read.row),
+            [(PointerEventKind::Click, EventPhase::Capture, "button")]
+        );
+        assert_eq!((read.row_clicks, read.button_clicks), (0, 1));
+    }
+
+    let read = RowRunner::new(stopping).click(ON_ROW);
+    assert_eq!(
+        clicks(&read.row),
+        started_on("row", &[PointerEventKind::Click])
+    );
+    assert_eq!((read.row_clicks, read.button_clicks), (1, 0));
+}
+
+#[test]
+fn a_row_that_stops_clicks_going_down_keeps_them_from_its_button() {
+    let stopping = TestHudClickableRow {
+        row_stops_down: true,
+        ..Default::default()
+    };
+    for read in button_clicks(&stopping) {
+        assert!(clicks(&read.button).is_empty());
+        assert_eq!(
+            clicks(&read.row),
+            [(PointerEventKind::Click, EventPhase::Capture, "button")]
+        );
+        assert_eq!((read.row_clicks, read.button_clicks), (0, 0));
+    }
+}
+
+/// A button in a theme with `accent`, scaled with the view when `scaled`.
+#[component(uuid = "5d1c0a7e-93b4-4e0f-8f0a-7c2b6e4d9a18", hooks(Hud))]
+#[derive(Default, Clone, Copy)]
+struct TestHudThemed {
+    accent: u8,
+    scaled: bool,
+}
+
+impl ComponentHud for TestHudThemed {
+    fn theme(this: HookTarget<Self>, ctx: ComponentReadContext) -> Theme {
+        let hud = this.read(ctx.scene, |hud| *hud).unwrap();
+        let accent = UiColor::rgba(hud.accent, 0, 0, 255);
+        let theme = Theme::new(ColorRoles {
+            primary: ColorRole::new(accent, UiColor::WHITE),
+            ..Default::default()
+        });
+        if hud.scaled {
+            theme.scaled_to(UiSize::new(1280.0, 720.0), 0.1)
+        } else {
+            theme
+        }
+    }
+
+    fn build_hud(
+        this: HookTarget<Self>,
+        ctx: ComponentReadContext,
+        ui: &UiContext,
+        viewport: UiRect,
+    ) -> Option<Element> {
+        let hud = this.read(ctx.scene, |hud| *hud)?;
+        let play = button("Play")
+            .id(format!("play-{}", hud.accent))
+            .look(ui.theme().buttons.primary)
+            .width(UiLength::Px(viewport.width() * 0.5))
+            .height(UiLength::Px(100.0));
+        let anchor = if hud.scaled {
+            Anchor::BottomRight
+        } else {
+            Anchor::TopLeft
+        };
+        Some(play.anchor(anchor))
+    }
+}
+
+#[test]
+fn each_component_has_its_own_theme_and_scale() {
+    let test_assets = TestAssets::engine();
+    let mut builder = SceneBuilder::new(test_assets.registries());
+    for (accent, scaled) in [(100, false), (200, true)] {
+        let object = builder.spawn("hud");
+        builder.add_component(object, TestHudThemed { accent, scaled });
+    }
+    let scene = builder.finish();
+    let mut hud = SceneHud::default();
+
+    let frame = hud
+        .frame(&scene, viewport(), UiInput::default())
+        .expect("both components draw");
+    let mut fills: Vec<_> = frame
+        .paint_commands
+        .iter()
+        .filter_map(|command| match command {
+            PaintCommand::FillRect { rect, color, .. } => Some((color.r, *rect)),
+            _ => None,
+        })
+        .collect();
+    fills.sort_by_key(|(accent, _)| *accent);
+    let rect = |x, y, w, h| UiRect::from_min_size(UiPoint::new(x, y), UiSize::new(w, h));
+    // The view starts at (10, 20) and is half the size the second theme is for.
+    let expected = [
+        (100, rect(10.0, 20.0, 320.0, 100.0)),
+        (200, rect(330.0, 330.0, 320.0, 50.0)),
+    ];
+    assert_eq!(fills, expected);
+
+    let mut click = |x, y| {
+        let [_, _, released] = [false, true, false].map(|pointer_down| {
+            let input = UiInput {
+                pointer_position: Some(UiPoint::new(x, y)),
+                pointer_down,
+                ..Default::default()
+            };
+            hud.frame(&scene, viewport(), input).unwrap()
+        });
+        released.hud_events().clicked
+    };
+    assert_eq!(click(12.0, 118.0), [ElementId::from("play-100")]);
+    assert_eq!(click(332.0, 332.0), [ElementId::from("play-200")]);
+    assert_eq!(click(332.0, 328.0), []);
 }

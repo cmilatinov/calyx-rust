@@ -1,5 +1,7 @@
 pub use ambient_light::*;
 pub use animator::*;
+pub use audio_listener::*;
+pub use audio_source::*;
 pub use bone::*;
 pub use camera::*;
 pub use camera_path::*;
@@ -23,6 +25,8 @@ pub use transform::*;
 
 mod ambient_light;
 mod animator;
+mod audio_listener;
+mod audio_source;
 mod bone;
 mod camera;
 mod camera_path;

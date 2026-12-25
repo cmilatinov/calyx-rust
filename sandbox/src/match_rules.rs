@@ -257,6 +257,10 @@ fn run_match_rules(
     dt: f32,
     may_start: bool,
 ) -> Option<MatchOutcome> {
+    // The host decides its clients' match.
+    if crate::session::follows_host(scene) {
+        return None;
+    }
     let phase = scene
         .objects_with::<ComponentGameState>()
         .find_map(|object| {
@@ -329,6 +333,15 @@ pub fn match_over(scene: &Scene) -> bool {
     scene
         .query::<ComponentMatchRules>()
         .any(|(_, rules)| rules.is_over())
+}
+
+/// Starts the match over: the clock from zero, no result and no totals.
+pub(crate) fn start_over(scene: &mut Scene) {
+    let rules: Vec<_> = scene.objects_with::<ComponentMatchRules>().collect();
+    for rules in rules {
+        let _ = scene.write_component::<ComponentMatchRules, _>(rules, ComponentMatchRules::reset);
+    }
+    reset_match_stats(scene);
 }
 
 /// Clears every tank's kills, deaths, assists, score and damage credit, so

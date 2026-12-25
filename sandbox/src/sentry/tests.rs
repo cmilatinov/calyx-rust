@@ -2,12 +2,13 @@ use super::ComponentSentry;
 use crate::health::ComponentHealth;
 use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::spawn::ComponentRespawnState;
-use calyx_engine::component::{ColliderShape, ComponentCollider, ComponentRigidBody};
+use calyx_engine::component::{
+    ColliderShape, ComponentCollider, ComponentRigidBody, RigidBodyType,
+};
 use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::test_support::HeadlessSceneRunner;
 use nalgebra_glm::vec3;
-use rapier3d::dynamics::RigidBodyType;
 
 /// A sentry at the origin aimed along nothing yet, and a tank `distance`
 /// metres down +Z.

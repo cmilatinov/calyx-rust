@@ -76,7 +76,7 @@ impl ComponentUpdate for ComponentThirdPersonCamera {
 
         let dt = resources.time.delta_time();
         let new_distance = distance - zoom_sensitivity * zoom_delta;
-        let rot = Vec2::new(delta.x, delta.y).scale(dt * sensitivity);
+        let rot = delta.scale(dt * sensitivity);
         let mut new_rotation = rotation + rot;
         new_rotation.y =
             nalgebra::clamp(new_rotation.y, -89.0f32.to_radians(), 89.0f32.to_radians());

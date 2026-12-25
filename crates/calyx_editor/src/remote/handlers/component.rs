@@ -1,8 +1,9 @@
-//! Components: the registered types, reading, setting, adding, and the
+//! Components: the registered types, setting, adding, and the
 //! enabled state.
 
 use calyx_engine::component::ComponentTypeRegistry;
 use calyx_engine::component::{Component, ComponentID};
+use calyx_engine::remote::{component_type_name, resolve_component_type, resolve_object};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::TypeUuid;
 use calyx_remote_protocol::response::{
@@ -11,15 +12,14 @@ use calyx_remote_protocol::response::{
 use calyx_remote_protocol::ErrorKind;
 use uuid::Uuid;
 
-use super::object::resolve_object;
 use super::{respond, CommandResult};
 use crate::commands;
-use crate::{EditorApp, EditorAppState};
+use crate::EditorAppState;
 
-impl EditorApp {
+impl EditorAppState {
     pub(super) fn remote_list_component_types(&self) -> ListComponentTypesResponse {
-        let components = self.state.session.game.registries.components();
-        let types = self.state.session.game.registries.types();
+        let components = self.session.game.registries.components();
+        let types = self.session.game.registries.types();
         let component_types = components
             .components()
             .map(|(uuid, _)| ComponentTypeEntry {
@@ -30,41 +30,16 @@ impl EditorApp {
         ListComponentTypesResponse { component_types }
     }
 
-    pub(super) fn remote_get_component(&self, object: &str, component: &str) -> CommandResult {
-        let type_uuid = resolve_component_type(&self.state, component)?;
-        let scene = self.state.session.game.scenes.simulation_scene();
-        let game_object = resolve_object(scene, object)?;
-        let registry = self.state.session.game.registries.components();
-        let prototype = registry.component(type_uuid).ok_or_else(|| {
-            (
-                ErrorKind::NotFound,
-                format!("unknown component {type_uuid}"),
-            )
-        })?;
-        let serialized = scene
-            .read_component_dyn(game_object, prototype, |instance| instance.serialize())
-            .ok_or_else(|| {
-                (
-                    ErrorKind::NotFound,
-                    format!("object has no {component} component"),
-                )
-            })?;
-        serialized
-            .map(Some)
-            .ok_or_else(|| (ErrorKind::Internal, "component is not serializable".into()))
-    }
-
     pub(super) fn remote_set_component(
         &mut self,
         object: &str,
         component: &str,
         value: &serde_json::Value,
     ) -> CommandResult {
-        let type_uuid = resolve_component_type(&self.state, component)?;
-        let game_object =
-            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
+        let type_uuid = resolve_component_type(&self.session.game.registries, component)?;
+        let game_object = resolve_object(self.session.game.scenes.simulation_scene(), object)?;
         // A handle of its own, so the prototype outlives the session's borrow.
-        let registries = self.state.session.game.registries.clone();
+        let registries = self.session.game.registries.clone();
         let registry = registries.components();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
@@ -72,16 +47,15 @@ impl EditorApp {
                 format!("unknown component {type_uuid}"),
             )
         })?;
-        commands::edit_scene(&mut self.state.session, "Set component", |scene| {
+        commands::edit_scene(&mut self.session, "Set component", |scene| {
             set_component_value(scene, game_object, type_uuid, prototype, value)
         })
     }
 
     pub(super) fn remote_add_component(&mut self, object: &str, component: &str) -> CommandResult {
-        let type_uuid = resolve_component_type(&self.state, component)?;
-        let game_object =
-            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
-        commands::add_component(&mut self.state.session, game_object, type_uuid)
+        let type_uuid = resolve_component_type(&self.session.game.registries, component)?;
+        let game_object = resolve_object(self.session.game.scenes.simulation_scene(), object)?;
+        commands::add_component(&mut self.session, game_object, type_uuid)
             .map_err(|error| (ErrorKind::BadRequest, error))?;
         Ok(Some(serde_json::Value::Null))
     }
@@ -91,10 +65,10 @@ impl EditorApp {
         object: &str,
         component: &str,
     ) -> CommandResult {
-        let type_uuid = resolve_component_type(&self.state, component)?;
-        let scene = self.state.session.game.scenes.simulation_scene();
+        let type_uuid = resolve_component_type(&self.session.game.registries, component)?;
+        let scene = self.session.game.scenes.simulation_scene();
         let game_object = resolve_object(scene, object)?;
-        let registry = self.state.session.game.registries.components();
+        let registry = self.session.game.registries.components();
         let prototype = registry.component(type_uuid).ok_or_else(|| {
             (
                 ErrorKind::NotFound,
@@ -121,20 +95,14 @@ impl EditorApp {
         component: &str,
         enabled: bool,
     ) -> CommandResult {
-        let type_uuid = resolve_component_type(&self.state, component)?;
+        let type_uuid = resolve_component_type(&self.session.game.registries, component)?;
         ensure_can_disable(
-            &self.state.session.game.registries.components(),
+            &self.session.game.registries.components(),
             type_uuid,
             component,
         )?;
-        let game_object =
-            resolve_object(self.state.session.game.scenes.simulation_scene(), object)?;
-        if !commands::set_component_enabled(
-            &mut self.state.session,
-            game_object,
-            type_uuid,
-            enabled,
-        ) {
+        let game_object = resolve_object(self.session.game.scenes.simulation_scene(), object)?;
+        if !commands::set_component_enabled(&mut self.session, game_object, type_uuid, enabled) {
             return Err((
                 ErrorKind::NotFound,
                 format!("object has no {component} component"),
@@ -185,91 +153,6 @@ fn set_component_value(
         ));
     }
     Ok(Some(serde_json::Value::Null))
-}
-
-/// Resolves a component-type selector (UUID or type name) against the
-/// component registry.
-pub(super) fn resolve_component_type(
-    state: &EditorAppState,
-    selector: &str,
-) -> Result<Uuid, (ErrorKind, String)> {
-    let components = state.session.game.registries.components();
-    if let Ok(uuid) = Uuid::parse_str(selector) {
-        if components.component(uuid).is_some() {
-            return Ok(uuid);
-        }
-        return Err((
-            ErrorKind::NotFound,
-            format!("no component type with uuid {uuid}"),
-        ));
-    }
-    let types = state.session.game.registries.types();
-    let mut matches = components.components().filter(|(uuid, _)| {
-        let name = component_type_name(&types, **uuid);
-        name == selector || name.rsplit("::").next() == Some(selector)
-    });
-    let Some((first, _)) = matches.next() else {
-        return Err((
-            ErrorKind::NotFound,
-            format!("no component type named {selector:?}"),
-        ));
-    };
-    let first = *first;
-    if matches.next().is_some() {
-        return Err((
-            ErrorKind::Ambiguous,
-            format!("multiple component types named {selector:?}; use a UUID"),
-        ));
-    }
-    Ok(first)
-}
-
-/// Returns the type names of the registered components on `game_object`.
-pub(super) fn object_component_names(
-    scene: &Scene,
-    components: &calyx_engine::component::ComponentTypeRegistry,
-    types: &calyx_engine::reflect::type_registry::TypeRegistry,
-    game_object: GameObject,
-) -> Vec<String> {
-    let component_types = scene.component_types(game_object);
-    components
-        .components()
-        .filter(|(_, component)| component_types.contains(&component.component_type_id()))
-        .map(|(uuid, _)| component_type_name(types, *uuid))
-        .collect()
-}
-
-/// Returns the type names of the registered components `game_object` holds
-/// disabled.
-pub(super) fn disabled_component_names(
-    scene: &Scene,
-    components: &calyx_engine::component::ComponentTypeRegistry,
-    types: &calyx_engine::reflect::type_registry::TypeRegistry,
-    game_object: GameObject,
-) -> Vec<String> {
-    let component_types = scene.component_types(game_object);
-    components
-        .components()
-        .filter(|(_, component)| {
-            component_types.contains(&component.component_type_id())
-                && !scene.is_component_enabled_dyn(game_object, component.as_ref())
-        })
-        .map(|(uuid, _)| component_type_name(types, *uuid))
-        .collect()
-}
-
-fn component_type_name(
-    types: &calyx_engine::reflect::type_registry::TypeRegistry,
-    uuid: Uuid,
-) -> String {
-    use calyx_engine::reflect::TypeInfo;
-    let name = types.type_info_by_id(uuid).and_then(|info| match info {
-        TypeInfo::Struct(info) => Some(info.type_name),
-        TypeInfo::Enum(info) => Some(info.type_name),
-        TypeInfo::List(info) => Some(info.type_name),
-        _ => None,
-    });
-    name.map(str::to_owned).unwrap_or_else(|| uuid.to_string())
 }
 
 /// Refuses, as a bad request, a component type `component` (type UUID

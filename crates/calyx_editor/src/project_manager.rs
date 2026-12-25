@@ -14,7 +14,6 @@ use rusty_pool::JoinHandle;
 use self::build::{assembly_artifact_path, assembly_build_target_dir, assembly_profile};
 use self::build::{build_and_snapshot, predates_editor, AssemblyBuildQueue};
 pub use self::build::{cargo_build_args, AssemblyLoad};
-use self::loader::LoadedAssembly;
 use self::shadow_copy::{remove_stale_shadow_copies_of, shadow_copy_assembly};
 use crate::background::Background;
 use crate::task_id::TaskId;
@@ -31,10 +30,9 @@ pub struct ProjectManager {
     registries: Registries,
     background: Shared<Background>,
     builds: AssemblyBuildQueue,
-    // Keep the dynamic assembly after the registries in field order so
-    // plugin-backed trait objects and scene components drop before the library
-    // is unloaded during editor shutdown.
-    assembly: Option<LoadedAssembly>,
+    /// Whether a project assembly was loaded. Assemblies stay loaded until the
+    /// process ends.
+    assemblies_loaded: bool,
 }
 
 impl ProjectManager {
@@ -59,7 +57,7 @@ impl ProjectManager {
             registries,
             background,
             builds: AssemblyBuildQueue::new(),
-            assembly: None,
+            assemblies_loaded: false,
         }
     }
 
@@ -72,7 +70,7 @@ impl ProjectManager {
         background: Shared<Background>,
     ) -> Self {
         let mut manager = Self::with_project(registries, project, background);
-        manager.assembly = Some(LoadedAssembly::this_process());
+        manager.assemblies_loaded = true;
         manager
     }
 
@@ -208,22 +206,20 @@ impl ProjectManager {
     }
 
     /// Loads a shadow copy prepared by [`shadow_copy_assembly`], replacing the
-    /// loaded assembly, if any, and rebuilding the scenes `scenes` reaches
-    /// through the new assembly's types.
+    /// types of the assembly loaded before, if any, and rebuilding the scenes
+    /// `scenes` reaches through the new assembly's types.
     fn load_shadow_copy(&mut self, target: &Path, scenes: &mut SceneManager) -> bool {
         // SAFETY: the shadow copy is a project assembly the editor built,
         // whose `plugin_main` has the `PluginMain` signature.
-        let (assembly, plugin_main) = match unsafe { LoadedAssembly::open(target) } {
-            Ok(opened) => opened,
+        let plugin_main = match unsafe { loader::load_assembly(target) } {
+            Ok(plugin_main) => plugin_main,
             Err(err) => {
                 log::error!("{err}");
                 return false;
             }
         };
-        // Open scenes hold storages and registrations hold trait objects
-        // whose code is in the loaded assembly, so take both apart while it
-        // is still loaded: the scenes here, the registrations as the reload
-        // replaces them.
+        // Open scenes hold components of the assembly loaded before, whose
+        // types the reload replaces, so take the scenes apart first.
         let suspended = self.assemblies_loaded().then(|| scenes.suspend_scenes());
         let project_name = self.project_name();
         log::info!(
@@ -233,9 +229,7 @@ impl ProjectManager {
         self.registries.reload_types(|registry| {
             loader::register_types(registry, plugin_main, target, &project_name)
         });
-        // Replacing the previous assembly unloads it, so its shadow copy is
-        // no longer in use.
-        self.assembly = Some(assembly);
+        self.assemblies_loaded = true;
         remove_stale_shadow_copies_of(target);
         if let Some(suspended) = suspended {
             scenes.resume_scenes(suspended);
@@ -248,7 +242,7 @@ impl ProjectManager {
     /// Whether a project assembly is loaded, without which project
     /// components would be dropped from an opened scene or prefab.
     pub fn assemblies_loaded(&self) -> bool {
-        self.assembly.is_some()
+        self.assemblies_loaded
     }
 }
 

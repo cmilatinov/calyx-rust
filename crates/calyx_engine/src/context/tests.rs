@@ -1,15 +1,15 @@
 use super::{GameContext, UpdatedScene};
+use crate::assets::AssetRef;
+use crate::audio::{AudioHold, Sound};
 use crate::component::{
-    ComponentID, ComponentParticleSystem, ParticleEmission, ParticleForces, ParticleScalarRange,
-    ParticleVelocity,
+    ComponentID, ComponentParticleSystem, ParticleEmission, ParticleForces, ParticleVelocity,
 };
 use crate::input::Input;
-use crate::math::{CurveKey, GradientKey, Transform};
+use crate::math::{Color, Curve, GradientKey, ScalarValue, Transform};
 use crate::render::{Camera, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::HostCommand;
 use crate::scene::GameObject;
 use crate::test_support::TestAssets;
-use egui::Color32;
 use nalgebra_glm::Vec3;
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -22,12 +22,12 @@ const RATE: f32 = 10.0;
 fn steady_emitter() -> ComponentParticleSystem {
     let mut system = ComponentParticleSystem::default();
     system.emission = ParticleEmission {
-        rate: RATE,
+        rate: ScalarValue::Constant(RATE),
         burst_count: 0,
         max_particles: 1000,
         ..Default::default()
     };
-    system.lifetime = ParticleScalarRange {
+    system.lifetime = ScalarValue::RandomBetween {
         min: 10.0,
         max: 10.0,
     };
@@ -71,7 +71,7 @@ fn editor_frame(game: &mut GameContext, preview_particles: bool, delta_time: f64
 /// The game objects whose particles `renderer` draws after rendering the
 /// scene the editor shows.
 fn drawn_systems(game: &GameContext, renderer: &mut SceneRenderer) -> HashSet<GameObject> {
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color32::BLACK);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color::BLACK);
     let transform = Transform::from_xyz(0.0, 0.0, 5.0);
     renderer.render_scene_base(
         &SceneView::new(&camera, &transform),
@@ -193,7 +193,7 @@ fn editing_the_edit_scene_in_place_keeps_the_preview_running() {
     // An inspector edit and a gizmo move write the scene in place.
     let scene = game.scenes.current_scene_mut();
     scene.write_component::<ComponentParticleSystem, _>(emitter, |system| {
-        system.emission.rate = 2.0 * RATE;
+        system.emission.rate = ScalarValue::Constant(2.0 * RATE);
     });
     scene.set_transform(emitter, &Transform::from_xyz(1.0, 2.0, 3.0).matrix());
     editor_frame(&mut game, true, 0.5);
@@ -219,8 +219,8 @@ fn preparing_the_editor_uploads_edit_scene_curve_and_gradient_edits_to_the_previ
                 .color
                 .gradient
                 .insert(GradientKey::rgba(0.5, [0.0, 1.0, 0.0, 0.5]));
-            system.size.curve.insert(CurveKey::new(0.5, 3.0));
-            (system.color.gradient.clone(), system.size.curve.clone())
+            system.size.size = ScalarValue::Curve(Curve::linear(3.0, 1.0));
+            (system.color.gradient.clone(), system.size.curve())
         })
         .expect("the emitter has a particle system");
 
@@ -273,4 +273,58 @@ fn every_host_command_of_a_frame_comes_back_in_order() {
         game.update_scene(UpdatedScene::Simulation, &input),
         [HostCommand::Quit]
     );
+}
+
+#[test]
+fn sounds_follow_the_simulation_and_the_players_scene() {
+    let assets = TestAssets::engine().copied();
+    let clip = assets.engine_root().join("tone.wav");
+    std::fs::write(
+        clip,
+        include_bytes!("../assets/audio_clip/fixtures/mono.wav"),
+    )
+    .unwrap();
+    let mut game = GameContext::new(assets.registries());
+    let clip = game.registries.assets().asset_id("tone").unwrap();
+    let sound = || Sound::new(&AssetRef::from_id(clip)).looped();
+    let editor = UpdatedScene::Editor {
+        preview_particles: false,
+    };
+    let frame = |game: &mut GameContext, target, hold| {
+        game.resources.time.advance_by(0.05);
+        game.update_audio(target, hold);
+        game.audio.loudness() > 0.0
+    };
+
+    // Without Play, nothing sounds.
+    let id = game.resources.audio.play(sound());
+    assert!(!frame(&mut game, editor, AudioHold::Nothing));
+    assert!(!game.resources.audio.is_playing(id));
+
+    game.scenes.start_simulation();
+    let id = game.resources.audio.play(sound());
+    assert!(frame(&mut game, editor, AudioHold::Nothing));
+    game.scenes.pause_simulation();
+    frame(&mut game, editor, AudioHold::Nothing);
+    assert!(!frame(&mut game, editor, AudioHold::Nothing));
+    assert!(game.resources.audio.is_playing(id));
+    game.scenes.start_simulation();
+    assert!(frame(&mut game, editor, AudioHold::Nothing));
+    game.scenes.stop_simulation();
+    frame(&mut game, editor, AudioHold::Nothing);
+    assert!(!frame(&mut game, editor, AudioHold::Nothing));
+    assert!(!game.resources.audio.is_playing(id));
+
+    let id = game.resources.audio.play(sound());
+    assert!(frame(&mut game, UpdatedScene::Current, AudioHold::Nothing));
+    frame(&mut game, UpdatedScene::Current, AudioHold::Everything);
+    assert!(!frame(
+        &mut game,
+        UpdatedScene::Current,
+        AudioHold::Everything
+    ));
+    assert!(game.resources.audio.is_playing(id));
+    game.scenes.load_empty_scene();
+    frame(&mut game, UpdatedScene::Current, AudioHold::Nothing);
+    assert!(!game.resources.audio.is_playing(id));
 }

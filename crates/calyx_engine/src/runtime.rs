@@ -4,10 +4,14 @@
 //! a linked project in the standalone player.
 
 mod console;
+mod headless;
 mod host_command;
 mod icon;
 mod player;
 
+pub use headless::{
+    headless_render_context, headless_requested, headless_view_size, HEADLESS_ENV, HEADLESS_STEP,
+};
 pub use host_command::{HostCommand, HostCommands};
 pub use icon::{
     calyx_icon, decode_icon, player_icon, set_window_icons, CALYX_ICON_PNG, CALYX_ICON_SIZE,

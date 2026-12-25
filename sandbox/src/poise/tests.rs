@@ -210,22 +210,20 @@ fn a_kick_hits_far_harder_than_a_round_and_waits_for_its_hit_stop() {
 }
 
 #[test]
-fn an_anchored_tank_takes_the_meter_but_no_knockback() {
+fn a_blocking_tank_takes_nothing() {
     let mut scene = calyx_engine::test_support::test_scene();
-    let anchored = tank(&mut scene, "Anchored", Vec3::zeros());
+    let blocking = tank(&mut scene, "Blocking", Vec3::zeros());
     scene.prepare();
-    scene.write_component::<ComponentKnockout, _>(anchored, |knockout| {
-        knockout.state.anchored = 1.0;
+    scene.write_component::<ComponentKnockout, _>(blocking, |knockout| {
+        knockout.state.shield.up = true;
         knockout.state.percent = 150.0;
     });
     let abilities = ComponentTankAbilities::default();
-    let reaction = strike(&mut scene, anchored, kick(&abilities, Vec3::z())).unwrap();
-    assert_eq!(reaction, Reaction::Ignored);
-    let (percent, shove) = meter(&scene, anchored);
-    assert_eq!(percent, 150.0 + abilities.boot_damage);
-    assert_eq!(shove, 0.0);
+    let reaction = strike(&mut scene, blocking, kick(&abilities, Vec3::z())).unwrap();
+    assert_eq!(reaction, Reaction::Blocked);
+    assert_eq!(meter(&scene, blocking), (150.0, 0.0));
     assert_eq!(
-        body_type(&scene, anchored),
+        body_type(&scene, blocking),
         RigidBodyType::KinematicPositionBased
     );
 }
@@ -236,18 +234,15 @@ fn the_sandbox_binds_every_prototype_ability() {
     let map: calyx_engine::input::ActionMap = serde_json::from_str(text).unwrap();
     let saved = serde_json::to_value(&map).unwrap();
     for action in [
-        abilities::BOOT_ACTION,
-        abilities::HOOK_ACTION,
         abilities::BOOST_ACTION,
-        abilities::ANCHOR_ACTION,
-        abilities::MINE_ACTION,
-        abilities::WELL_ACTION,
+        abilities::LEAVE_ACTION,
         abilities::RESET_ACTION,
         drive::DRIVE_ACTION,
     ]
     .into_iter()
     .chain(guns::GUN_ACTIONS)
-    .chain(gadgets::Gadget::ALL.map(gadgets::Gadget::action))
+    .chain(loadout::SLOT_ACTIONS)
+    .chain(loadout::CHANGE_ACTIONS)
     {
         assert!(
             saved["actions"].get(action).is_some(),
@@ -409,7 +404,12 @@ fn a_rocket_spares_teammates_and_throws_enemies_and_its_own_shooter() {
     }
     scene.prepare();
     let tuning = guns::ComponentTankGuns::default().rocket_launcher;
-    guns::explode(&mut scene, shooter, Vec3::y(), &tuning);
+    let attack = tally::Attack::new(
+        &scene,
+        shooter,
+        tally::Cause::Gun(guns::Gun::RocketLauncher),
+    );
+    guns::explode(&mut scene, attack, shooter, Vec3::y(), &tuning);
     assert_eq!(meter(&scene, mate), (0.0, 0.0));
     assert!(meter(&scene, enemy).0 > 10.0);
     assert_eq!(meter(&scene, shooter).0, tuning.self_damage);
@@ -535,6 +535,53 @@ fn game_scene(copy: &calyx_engine::test_support::TestAssets, name: &str) -> Scen
         .join(format!("game/scenes/{name}.cxscene"));
     let scene = registries.assets().reload_by_path::<Scene>(&path);
     scene.expect("the scene loads").read().clone()
+}
+
+/// The prototype's HUD keeps every word and icon inside the view and apart
+/// from the other corners' at a wide and a narrow size, in a match and after.
+#[test]
+fn the_hud_fits_the_view_in_a_match_and_after_it() {
+    use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
+    let copy = calyx_engine::test_support::TestAssets::game();
+    let mut scene = game_scene(&copy, "poise_domination");
+    let mut ended = false;
+    for expected in [
+        &["A", "B", "C", "5:00", "Dash", "Hook", "Boot", "Block"][..],
+        &["Defeat", "KOs", "Damage", "You", "Play again", "Leave"][..],
+    ] {
+        for (width, height) in [(1920.0, 1080.0), (1024.0, 768.0)] {
+            let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(width, height));
+            let frame = calyx_engine::scene::SceneHud::default()
+                .frame(&scene, view, UiInput::default())
+                .expect("the scene draws a HUD");
+            let words: Vec<_> = frame
+                .paint_commands
+                .iter()
+                .filter_map(|command| match command {
+                    PaintCommand::Text(text) => Some(text),
+                    _ => None,
+                })
+                .collect();
+            for word in expected {
+                let found = words.iter().find(|text| text.text == *word);
+                let at = found.unwrap_or_else(|| panic!("no {word}")).position;
+                assert!(
+                    (0.0..=width).contains(&at.x) && (0.0..=height).contains(&at.y),
+                    "{word} at {at:?} in {width}x{height}"
+                );
+            }
+        }
+        if !ended {
+            let game = scene
+                .objects_with::<domination::ComponentDomination>()
+                .next()
+                .unwrap();
+            scene.write_component::<domination::ComponentDomination, _>(game, |game| {
+                game.score.winner = Some(domination::TEAMS[1]);
+            });
+            ended = true;
+        }
+    }
 }
 
 #[test]

@@ -14,18 +14,17 @@ path = "src/game.rs"
 
 [dependencies]
 calyx_engine = { path = "../crates/calyx_engine" }
+bytemuck.workspace = true
+dirs.workspace = true
 serde.workspace = true
-egui.workspace = true
 eframe.workspace = true
 log.workspace = true
 nalgebra.workspace = true
-rapier3d.workspace = true
 nalgebra-glm.workspace = true
-
-[build-dependencies]
-embed-resource.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
+egui.workspace = true
 serde_json.workspace = true
 calyx_engine = { path = "../crates/calyx_engine", features = ["test-support"] }
 calyx_model_gen = { path = "../crates/calyx_model_gen" }

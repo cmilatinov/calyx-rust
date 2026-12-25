@@ -1,12 +1,15 @@
-use crate::assets::AssetRegistry;
+use crate::assets::{AssetHandle, AssetMetaData, AssetRegistry, AssetSource, FolderSource};
+use crate::audio::{AudioOutput, StartedSound};
 use crate::component::{Component, ComponentID};
 use crate::context::{update_scene, GameContext};
-use crate::input::Input;
+use crate::error::BoxedError;
+use crate::input::{GamepadState, Input};
 use crate::registries::Registries;
-use crate::render::{ParticleSimulation, RenderContext};
+use crate::render::{ParticleSimulation, RenderContext, Shader};
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene, SceneHud};
 use crate::ui::{UiPoint, UiRect, UiSize};
+use crate::utils::TypeUuid;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2};
 use egui_wgpu::wgpu;
 use nalgebra_glm::{distance, Mat4, Vec3};
@@ -15,11 +18,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Fixed viewport size used by headless test input helpers.
 const DEFAULT_TEST_SCREEN_SIZE: Vec2 = Vec2::new(1280.0, 720.0);
-const MAX_CONNECT_ITERS: usize = 100;
+/// Long enough for a busy computer that runs many tests at once.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Default fixed simulation step used by headless test runners.
 pub const FIXED_TEST_STEP_SECONDS: f64 = 1.0 / 60.0;
@@ -38,6 +42,7 @@ fn desired_test_features() -> wgpu::Features {
         | wgpu::Features::TEXTURE_BINDING_ARRAY
         | wgpu::Features::STORAGE_RESOURCE_BINDING_ARRAY
         | wgpu::Features::UNIFORM_BUFFER_AND_STORAGE_TEXTURE_ARRAY_NON_UNIFORM_INDEXING
+        | wgpu::Features::CLEAR_TEXTURE
         | wgpu::Features::FLOAT32_FILTERABLE
         | wgpu::Features::DEPTH_CLIP_CONTROL
         | wgpu::Features::TIMESTAMP_QUERY
@@ -119,106 +124,214 @@ pub fn test_registries() -> Registries {
     .registries()
 }
 
-/// Temporary copy of the repository asset roots for tests that load assets.
+/// Reads the tracked asset folders and never writes to them, so tests need no
+/// copy of them. A registry writes no `.meta` file and follows no file change
+/// under it.
+struct ReadOnlyFolders;
+
+impl AssetSource for ReadOnlyFolders {
+    fn paths(&self, root: &Path) -> Result<Vec<PathBuf>, BoxedError> {
+        FolderSource.paths(root)
+    }
+
+    fn meta(&self, file: &Path) -> Result<Option<AssetMetaData>, BoxedError> {
+        FolderSource.meta(file)
+    }
+
+    fn resolve(&self, path: &Path) -> Option<PathBuf> {
+        FolderSource.resolve(path)
+    }
+
+    fn open(&self, path: &Path) -> io::Result<Box<dyn io::Read>> {
+        FolderSource.open(path)
+    }
+
+    fn is_read_only(&self, _path: &Path) -> bool {
+        true
+    }
+}
+
+/// The repository's asset roots, for tests that load assets.
 ///
-/// The asset registry rewrites `.meta` files while scanning, so tests must never point it at the
-/// tracked asset directories. The copy is deleted when the value is dropped, so keep it alive for
-/// as long as the registry or context built over it is in use.
+/// Its registries read the tracked folders and leave them as they are. A test
+/// that writes, moves or deletes a file under a root, reloads a changed one,
+/// or opens the roots itself instead of through [`Self::registries`] needs its
+/// own files: see [`Self::copied`]. So does one that keeps something outside the
+/// roots by their path, as the editor's thumbnail cache is.
+///
+/// Those registries also share the engine's loaded shaders. A test that reloads
+/// one, or counts the pipelines it has built, needs a copy too.
 pub struct TestAssets {
-    dir: PathBuf,
+    /// The temporary folder that holds the roots once they are copied.
+    copy: Option<PathBuf>,
     engine_root: Option<PathBuf>,
     sandbox_root: Option<PathBuf>,
     fixtures_root: Option<PathBuf>,
+    /// The temporary root of the files a test adds.
+    added_root: Option<PathBuf>,
 }
 
 impl TestAssets {
-    /// Copies the engine asset root (`assets/`).
+    /// The engine asset root (`assets/`).
     pub fn engine() -> Self {
-        Self::copy(true, false, false)
+        Self::tracked(true, false, false)
     }
 
-    /// Copies the sandbox asset root (`sandbox/assets/`).
+    /// The sandbox asset root (`sandbox/assets/`).
     pub fn sandbox() -> Self {
-        Self::copy(false, true, false)
+        Self::tracked(false, true, false)
     }
 
-    /// Copies the engine and sandbox asset roots, which the sandbox game loads.
+    /// The engine and sandbox asset roots, which the sandbox game loads.
     pub fn game() -> Self {
-        Self::copy(true, true, false)
+        Self::tracked(true, true, false)
     }
 
-    /// Copies the engine and sandbox asset roots and the model fixtures
+    /// The engine and sandbox asset roots and the model fixtures
     /// (`crates/calyx_engine/tests/fixtures/models/`).
     pub fn models() -> Self {
-        Self::copy(true, true, true)
+        Self::tracked(true, true, true)
     }
 
-    fn copy(engine: bool, sandbox: bool, fixtures: bool) -> Self {
-        let dir = std::env::temp_dir().join(format!("calyx-test-assets-{}", uuid::Uuid::new_v4()));
+    fn tracked(engine: bool, sandbox: bool, fixtures: bool) -> Self {
         let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let copy_root = |source: &str, name: &str| {
-            let source = dunce::canonicalize(workspace.join(source))
-                .unwrap_or_else(|e| panic!("{source} dir not found: {e}"));
-            let target = dir.join(name);
-            copy_dir_all(&source, &target)
-                .unwrap_or_else(|e| panic!("failed to copy {}: {e}", source.display()));
-            target
+        let root = |used: bool, source: &str| {
+            used.then(|| {
+                dunce::canonicalize(workspace.join(source))
+                    .unwrap_or_else(|e| panic!("{source} dir not found: {e}"))
+            })
         };
-        let engine_root = engine.then(|| copy_root("assets", "assets"));
-        let sandbox_root = sandbox.then(|| copy_root("sandbox/assets", "sandbox_assets"));
-        let fixtures_root = fixtures.then(|| {
-            copy_root(
-                "crates/calyx_engine/tests/fixtures/models",
-                "fixture_assets",
-            )
-        });
         Self {
-            dir,
-            engine_root,
-            sandbox_root,
-            fixtures_root,
+            copy: None,
+            engine_root: root(engine, "assets"),
+            sandbox_root: root(sandbox, "sandbox/assets"),
+            fixtures_root: root(fixtures, "crates/calyx_engine/tests/fixtures/models"),
+            added_root: None,
         }
     }
 
-    /// Copied engine asset root.
+    /// Copies the roots to a temporary folder that the test may change. The
+    /// copy is deleted when the value is dropped, so keep it alive for as long
+    /// as the registry or context built over it is in use.
+    ///
+    /// The sandbox's assets take seconds to copy, so call it only when the
+    /// test needs it.
+    pub fn copied(mut self) -> Self {
+        let dir = std::env::temp_dir().join(format!("calyx-test-assets-{}", uuid::Uuid::new_v4()));
+        let copy_root = |source: &Option<PathBuf>, name: &str| {
+            source.as_ref().map(|source| {
+                let target = dir.join(name);
+                copy_dir_all(source, &target)
+                    .unwrap_or_else(|e| panic!("failed to copy {}: {e}", source.display()));
+                target
+            })
+        };
+        Self {
+            engine_root: copy_root(&self.engine_root, "assets"),
+            sandbox_root: copy_root(&self.sandbox_root, "sandbox_assets"),
+            fixtures_root: copy_root(&self.fixtures_root, "fixture_assets"),
+            added_root: self.added_root.take(),
+            copy: Some(dir),
+        }
+    }
+
+    /// Adds an asset file named `name` in the root of [`Self::added_path`].
+    pub fn with_file(mut self, name: &str, content: &str) -> Self {
+        let path = self.added_path(name);
+        fs::write(&path, content).unwrap_or_else(|e| panic!("failed to add {name}: {e}"));
+        self
+    }
+
+    /// The path at which to add an asset file named `name`, before
+    /// [`Self::registries`]. It is in a temporary root of its own, beside the
+    /// others, which stay uncopied. The root is deleted when the value is
+    /// dropped.
+    pub fn added_path(&mut self, name: &str) -> PathBuf {
+        let root = self.added_root.get_or_insert_with(|| {
+            std::env::temp_dir().join(format!("calyx-test-files-{}", uuid::Uuid::new_v4()))
+        });
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().expect("the file is in the root"))
+            .unwrap_or_else(|e| panic!("failed to add a folder for {name}: {e}"));
+        path
+    }
+
+    /// The engine asset root.
     pub fn engine_root(&self) -> &Path {
-        self.engine_root
-            .as_deref()
-            .expect("engine assets not copied")
+        self.engine_root.as_deref().expect("no engine assets")
     }
 
-    /// Copied sandbox asset root.
+    /// The sandbox asset root.
     pub fn sandbox_root(&self) -> &Path {
-        self.sandbox_root
-            .as_deref()
-            .expect("sandbox assets not copied")
+        self.sandbox_root.as_deref().expect("no sandbox assets")
     }
 
-    /// Copied model fixtures root.
+    /// The model fixtures root.
     pub fn fixtures_root(&self) -> &Path {
-        self.fixtures_root
-            .as_deref()
-            .expect("model fixtures not copied")
+        self.fixtures_root.as_deref().expect("no model fixtures")
     }
 
-    /// All copied asset roots, suitable for building a registry.
+    /// All asset roots.
     pub fn roots(&self) -> Vec<PathBuf> {
-        [&self.engine_root, &self.sandbox_root, &self.fixtures_root]
-            .into_iter()
-            .flatten()
-            .cloned()
-            .collect()
+        [
+            &self.engine_root,
+            &self.sandbox_root,
+            &self.fixtures_root,
+            &self.added_root,
+        ]
+        .into_iter()
+        .flatten()
+        .cloned()
+        .collect()
     }
 
-    /// Builds registries over the copied roots.
+    /// Builds registries over the roots.
     pub fn registries(&self) -> Registries {
-        test_registries_with_assets(self.roots())
+        let source: Arc<dyn AssetSource> = match self.copy {
+            Some(_) => Arc::new(FolderSource),
+            None => Arc::new(ReadOnlyFolders),
+        };
+        let registry = AssetRegistry::new_test_with_source(
+            self.roots(),
+            source,
+            test_render_context(),
+            Registries::host_types(),
+        );
+        if self.copy.is_none() && self.engine_root.is_some() {
+            for shader in tracked_shaders() {
+                registry.share_loaded(shader);
+            }
+        }
+        registry.registries()
     }
+}
+
+/// The engine's shaders, loaded once for every test that reads the tracked
+/// assets. Loading them takes most of the time a scene renderer takes to build.
+/// One that fails to load is left out, so the test that uses it reports why.
+fn tracked_shaders() -> &'static [AssetHandle<Shader>] {
+    static SHADERS: OnceLock<Vec<AssetHandle<Shader>>> = OnceLock::new();
+    SHADERS.get_or_init(|| {
+        let registry = AssetRegistry::new_test_with_source(
+            TestAssets::engine().roots(),
+            Arc::new(ReadOnlyFolders),
+            test_render_context(),
+            Registries::host_types(),
+        );
+        let mut shaders = Vec::new();
+        registry.search_assets("", Some(Shader::type_uuid()), &mut shaders);
+        shaders
+            .iter()
+            .filter_map(|meta| registry.load_by_id(meta.id).ok())
+            .collect()
+    })
 }
 
 impl Drop for TestAssets {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
+        for folder in [&self.copy, &self.added_root].into_iter().flatten() {
+            let _ = fs::remove_dir_all(folder);
+        }
     }
 }
 
@@ -244,6 +357,24 @@ pub fn test_registries_with_assets(asset_paths: Vec<PathBuf>) -> Registries {
         Registries::host_types(),
     )
     .registries()
+}
+
+/// Size and member offsets of the struct `name` in a shader's `module`, to
+/// check a Rust struct against.
+pub fn wgsl_layout(module: &naga::Module, name: &str) -> (u32, Vec<(String, u32)>) {
+    let (_, ty) = module
+        .types
+        .iter()
+        .find(|(_, ty)| ty.name.as_deref() == Some(name))
+        .unwrap_or_else(|| panic!("the module defines {name}"));
+    let naga::TypeInner::Struct { members, span } = &ty.inner else {
+        panic!("{name} is a struct");
+    };
+    let members = members
+        .iter()
+        .map(|member| (member.name.clone().unwrap_or_default(), member.offset))
+        .collect();
+    (*span, members)
 }
 
 /// Returns an empty test scene bound to default registries.
@@ -332,8 +463,10 @@ pub struct HeadlessSceneRunner {
     input_active: bool,
     pending_events: Vec<Event>,
     modifiers: Modifiers,
+    gamepad: GamepadState,
     screen_rect: Rect,
     step_seconds: f64,
+    audio: AudioOutput,
     particles: Option<ParticleSimulation>,
     /// The scene's HUD, laid out after each step so its clicks reach the
     /// next one, as in the player.
@@ -371,8 +504,10 @@ impl HeadlessSceneRunner {
             input_active: true,
             pending_events: Vec::new(),
             modifiers: Modifiers::default(),
+            gamepad: GamepadState::default(),
             screen_rect: Rect::from_min_size(Pos2::ZERO, DEFAULT_TEST_SCREEN_SIZE),
             step_seconds: FIXED_TEST_STEP_SECONDS,
+            audio: AudioOutput::silent(),
             particles: None,
             hud: SceneHud::default(),
         }
@@ -389,6 +524,11 @@ impl HeadlessSceneRunner {
     /// one.
     pub fn particles(&self) -> Option<&ParticleSimulation> {
         self.particles.as_ref()
+    }
+
+    /// The sounds the last step started. The runner opens no audio device.
+    pub fn started_sounds(&self) -> &[StartedSound] {
+        self.audio.started()
     }
 
     /// Replaces the currently loaded scene.
@@ -486,6 +626,12 @@ impl HeadlessSceneRunner {
         });
     }
 
+    /// The fake gamepad, which keeps its state between steps. Setting it to
+    /// its default disconnects it.
+    pub fn gamepad_mut(&mut self) -> &mut GamepadState {
+        &mut self.gamepad
+    }
+
     /// Runs scene preparation only.
     pub fn prepare(&mut self) {
         self.scene.prepare();
@@ -517,6 +663,7 @@ impl HeadlessSceneRunner {
                 ui.allocate_rect(ui.max_rect(), egui::Sense::hover())
             })
             .inner;
+        self.resources.input.set_gamepad(self.gamepad);
         let input = Input::from_ctx(
             &self.input_context,
             Some(&surface),
@@ -538,6 +685,13 @@ impl HeadlessSceneRunner {
                 self.resources.host_commands.drain()
             }
         };
+        self.audio.update(
+            &mut self.resources.audio,
+            &self.registries,
+            Some(&self.scene),
+            crate::audio::AudioHold::Nothing,
+            self.step_seconds as f32,
+        );
         // Lay out the HUD with this pass's pointer and keys after the update,
         // as a host paints it, and hand its events to the next step.
         let viewport = UiRect::from_min_size(
@@ -547,7 +701,7 @@ impl HeadlessSceneRunner {
         let hud_input = self
             .resources
             .input
-            .hud_input(SceneHud::input(&self.input_context));
+            .hud_input(&self.input_context, self.input_active);
         let hud_events = self
             .hud
             .frame(&self.scene, viewport, hud_input)
@@ -639,7 +793,8 @@ impl NetworkTestHarness {
 
     /// Pumps networking until all clients report connected or a timeout occurs.
     pub fn wait_connected(&mut self) -> bool {
-        for _ in 0..MAX_CONNECT_ITERS {
+        let start = Instant::now();
+        while start.elapsed() < CONNECT_TIMEOUT {
             self.pump();
             let all_connected = self.contexts[1..]
                 .iter()

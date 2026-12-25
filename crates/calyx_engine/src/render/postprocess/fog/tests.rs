@@ -7,7 +7,7 @@ use crate::assets::mesh::Mesh;
 use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::component::{ComponentFog, ComponentGlobalPostProcessVolume, ComponentMesh, FogMode};
-use crate::math::Transform;
+use crate::math::{Color, Transform};
 use crate::render::postprocess::{CameraPlanes, ChainTargets, PostProcessChain};
 use crate::render::readback::half_to_f32;
 use crate::render::RenderTarget;
@@ -15,7 +15,6 @@ use crate::render::{
     Camera, ReadbackPoll, RenderContext, SceneRenderer, SceneRendererOptions, SceneView,
 };
 use crate::test_support::{test_adapter, SceneBuilder, TestAssets};
-use egui::{Color32, Rgba};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{self as glm, vec3, vec4, Vec3};
 use std::sync::Arc;
@@ -46,7 +45,7 @@ fn planes() -> CameraPlanes {
 fn fog(mode: FogMode) -> ComponentFog {
     ComponentFog {
         mode,
-        color: Color32::from_rgb(64, 128, 255),
+        color: Color::from_rgb(64, 128, 255),
         intensity: 2.0,
         start: 4.0,
         end: 40.0,
@@ -57,8 +56,8 @@ fn fog(mode: FogMode) -> ComponentFog {
 
 /// The linear HDR colour `fog` mixes towards.
 fn fog_color(fog: &ComponentFog) -> [f32; 3] {
-    let color = Rgba::from(fog.color);
-    [color.r(), color.g(), color.b()].map(|channel| channel * fog.intensity)
+    let [r, g, b, _] = fog.color.to_linear();
+    [r, g, b].map(|channel| channel * fog.intensity)
 }
 
 fn texture(render_context: &Arc<RenderContext>, format: wgpu::TextureFormat) -> RenderTarget {
@@ -175,6 +174,7 @@ fn run_fog(context: &Registries, fog: ComponentFog, depth: f32) -> Vec<[f32; 4]>
             albedo: None,
             gbuffer_depth: None,
             material: None,
+            velocity: None,
         },
     );
     assert_eq!(plan.passes.len(), 1, "fog runs");
@@ -411,7 +411,7 @@ fn render_two_cubes(context: &Registries, samples: u32, fog: Option<ComponentFog
         builder.add_component(volume, fog);
     }
     let scene = builder.finish();
-    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color32::BLACK);
+    let camera = Camera::new(1.0, 60f32.to_radians(), 0.1, 200.0).with_clear_color(Color::BLACK);
     let transform = Transform::from_components(
         vec3(0.0, 0.0, -5.0),
         UnitQuaternion::face_towards(&vec3(0.0, 0.0, 1.0), &vec3(0.0, 1.0, 0.0)),
@@ -466,7 +466,7 @@ fn the_far_surface_is_closer_to_the_fog_colour_than_the_near_one() {
     let context = context;
     let fog = ComponentFog {
         mode: FogMode::Linear,
-        color: Color32::from_rgb(0, 0, 255),
+        color: Color::from_rgb(0, 0, 255),
         intensity: 1.0,
         start: 0.0,
         end: 60.0,

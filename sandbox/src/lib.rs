@@ -6,6 +6,8 @@ pub mod arena;
 pub mod brush;
 pub mod collision;
 pub mod combat;
+mod combat_events;
+pub mod combat_sounds;
 pub mod combat_vfx;
 pub mod drive_surface;
 pub mod game_state;
@@ -14,19 +16,29 @@ pub mod hud;
 pub mod hull;
 pub mod map_palette;
 pub mod match_rules;
+mod match_snapshot;
+pub mod match_sounds;
+mod player_volumes;
 /// PROTOTYPE (#610): a knockout meter, knockdowns, knockouts and abilities.
 pub mod poise;
+mod prediction;
 pub mod projectile;
+pub mod remote_input;
+pub mod restart;
+mod sandbox_message;
 pub mod sentry;
+pub mod session;
 pub mod spawn;
 pub mod tank;
 pub mod tank_camera;
+pub mod tank_input;
 pub mod track_marks;
 pub mod turret;
 pub mod vision;
 
 use calyx_engine::reflect::type_registry::TypeRegistry;
-use calyx_engine::render::postprocess::FogOfWarPass;
+use calyx_engine::render::postprocess::PostProcessPassRegistration;
+use vision::fog_of_war::pass::FogOfWarPass;
 
 #[no_mangle]
 pub extern "C" fn plugin_main(registry: &mut TypeRegistry) {

@@ -1,6 +1,9 @@
 //! A project from `Project::generate` builds its assembly and its player
 //! binary, against this workspace's engine in place of the repository's.
 
+#[path = "support/workspace_tables.rs"]
+mod workspace_tables;
+
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -25,6 +28,16 @@ fn a_generated_project_builds() {
     assert!(manifest.contains(repository), "{manifest}");
     let engine = root.join("crates/calyx_engine").display().to_string();
     let manifest = manifest.replace(repository, &format!("path = '{engine}'"));
+    // By line, since the template has the line ends of the checkout.
+    for patch in workspace_tables::patches(&root).lines() {
+        assert!(
+            manifest.lines().any(|line| line == patch),
+            "cargo.template needs this line of the workspace's manifest: {patch}"
+        );
+    }
+    // The same package profiles let the project reuse the dependencies built here.
+    let profiles = workspace_tables::dev_package_profiles(&root);
+    let manifest = format!("{manifest}\n{profiles}");
     fs::write(directory.join("Cargo.toml"), manifest).unwrap();
     fs::copy(root.join("Cargo.lock"), directory.join("Cargo.lock")).unwrap();
 

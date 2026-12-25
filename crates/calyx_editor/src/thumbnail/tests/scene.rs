@@ -19,7 +19,7 @@ struct SceneFixture {
 
 impl SceneFixture {
     fn new() -> Self {
-        let assets = TestAssets::engine();
+        let assets = TestAssets::engine().copied();
         let context = assets.registries();
         Self { assets, context }
     }
@@ -107,7 +107,7 @@ fn add_directional_light(scene: &mut Scene) {
     scene.add_component(
         light,
         ComponentDirectionalLight {
-            color: Color32::WHITE,
+            color: Color::WHITE,
             intensity: 4.0,
             ..Default::default()
         },
@@ -116,7 +116,7 @@ fn add_directional_light(scene: &mut Scene) {
 
 /// Adds a camera at `position` looking along +Z, the way an unrotated
 /// camera looks.
-fn add_camera(scene: &mut Scene, position: Vec3, clear_color: Color32) -> GameObject {
+fn add_camera(scene: &mut Scene, position: Vec3, clear_color: Color) -> GameObject {
     let camera = scene.create(None, None);
     scene.set_world_transform(
         camera,
@@ -184,7 +184,7 @@ fn a_scene_with_a_main_camera_renders_from_that_camera_not_the_fit() {
     add_directional_light(&mut scene);
     let fitted_id = fixture.write("fitted.cxscene", &scene);
     // In front of the sphere, looking away from it.
-    let clear_color = Color32::from_rgb(40, 90, 160);
+    let clear_color = Color::from_rgb(40, 90, 160);
     add_camera(&mut scene, vec3(0.0, 0.0, 5.0), clear_color);
     let camera_id = fixture.write("camera.cxscene", &scene);
 
@@ -221,13 +221,13 @@ fn a_scene_without_an_enabled_camera_falls_back_to_the_bounds_fit() {
 
     let view = scene_thumbnail_view(&context, &scene, THUMBNAIL_DEFAULT_FRAME_MARGIN);
     assert!(!view.from_main_camera);
-    assert_eq!(view.camera.clear_color, Color32::TRANSPARENT);
+    assert_eq!(view.camera.clear_color, Color::TRANSPARENT);
     let fit = scene_bounds_camera_fit(&context, &scene).expect("the scene has a mesh");
     assert!((fit.center() - vec3(10.0, 0.0, 0.0)).norm() < 0.001);
     let (_, expected) = camera_for_fit(&fit, THUMBNAIL_DEFAULT_FRAME_MARGIN);
     assert_eq!(view.camera_transform.position, expected.position);
 
-    let camera = add_camera(&mut scene, vec3(0.0, 0.0, 5.0), Color32::BLACK);
+    let camera = add_camera(&mut scene, vec3(0.0, 0.0, 5.0), Color::BLACK);
     assert!(
         scene_thumbnail_view(&context, &scene, THUMBNAIL_DEFAULT_FRAME_MARGIN).from_main_camera
     );

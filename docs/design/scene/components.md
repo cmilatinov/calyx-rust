@@ -74,7 +74,9 @@ pub struct ComponentTankController { /* ... */ }
   Update also gets the resources and the frame's input.
 - HUD and gizmos only read the scene, so they get a `ComponentReadContext`:
   the same fields with `&Scene`. The HUD painter and the scene renderer run
-  them on a scene they only read.
+  them on a scene they only read. The HUD hook also gets a `UiContext`, which
+  has the theme and measures text, and the view's rectangle, and returns an
+  `Element`. Its second method, `theme`, returns the component's design system.
 - The HUD itself is in [HUD / Runtime UI Architecture](../hud-ui/architecture.md).
 - The scene view asks for gizmos only on the objects holding a type that
   reflects `ComponentGizmos`, skipping whole archetypes without one.
@@ -90,7 +92,8 @@ RigidBody, DirectionalLight, PointLight, SpotLight, AmbientLight, SkyLight,
 Animator, Bone, ParticleSystem ([Particles](../rendering/particles.md)),
 Terrain ([Terrain](../rendering/terrain.md)), Water
 ([Water](../rendering/water.md)), Foliage ([Foliage](../rendering/foliage.md)),
-GrassField ([Grass](../rendering/grass.md)), GlobalPostProcessVolume,
+GrassField ([Grass](../rendering/grass.md)), AudioSource, AudioListener
+([Audio](../engine/audio.md)), GlobalPostProcessVolume,
 LocalPostProcessVolume and the post-process effect components
 ([Post-Processing Architecture](../post-processing/architecture.md)), and the
 network components in `net/component/` ([Networking](../net/networking.md)).
@@ -113,11 +116,13 @@ object, in hierarchy order, easing between the children's rotations, over
 
 The effect components (`ComponentTonemap`, `ComponentBloom`,
 `ComponentAmbientOcclusion`, `ComponentDepthOfField`, `ComponentColorGrading`,
-`ComponentVignette`, `ComponentAntiAliasing`, `ComponentFog`,
-`ComponentOutline` and `ComponentFogOfWar`, in `component/post_process/`) sit
-beside a global or local volume on its game object and hold authoring data
-only, save `ComponentFogOfWar::sight`, what a side sees, which game code sets
-every frame and is never saved. A volume's `profile` references a
+`ComponentVignette`, `ComponentAntiAliasing`, `ComponentFog` and
+`ComponentOutline`, in `component/post_process/`) sit beside a global or local
+volume on its game object and hold authoring data only. A project adds its own
+by deriving `PostProcessEffect` and implementing `BlendEffect`, as the
+sandbox's [fog of war](../sandbox/gameplay.md#fog-of-war) does, which also
+holds what a side sees, set every frame and never saved. A volume's `profile`
+references a
 `PostProcessProfile` asset (`assets/post_process_profile/`) whose entries they
 override, and the passes in `render/postprocess/` read them through
 `PostProcessSettings`.

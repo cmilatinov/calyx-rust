@@ -1,248 +1,48 @@
 use super::*;
-use crate::remote::runtime::tests::test_runtime;
+use crate::remote::runtime::tests::test_remote;
 
-#[test]
-fn oversized_waits_are_rejected_instead_of_allocating() {
-    let runtime = test_runtime();
-    let events = [InputEventSpec::Wait { frames: u32::MAX }];
-    let (kind, message) = compile_input_events(&events, &runtime)
-        .expect_err("an unbounded wait must not allocate a bucket per frame");
-    assert_eq!(kind, ErrorKind::BadRequest);
-    assert!(message.contains("frames"), "unexpected message: {message}");
+const SLOT: ResponseSlot = ResponseSlot {
+    client: 1,
+    request_id: 1,
+};
+
+fn move_in(space: CoordSpace) -> [InputEventSpec; 1] {
+    [InputEventSpec::PointerMove {
+        x: 0.5,
+        y: 0.5,
+        space,
+    }]
 }
 
 #[test]
-fn oversized_key_holds_are_rejected() {
-    let runtime = test_runtime();
-    let events = [InputEventSpec::KeyPress {
-        key: "W".to_string(),
-        hold_frames: Some(u32::MAX),
-    }];
-    let (kind, _) = compile_input_events(&events, &runtime)
-        .expect_err("an unbounded hold must not allocate a bucket per frame");
-    assert_eq!(kind, ErrorKind::BadRequest);
-}
-
-#[test]
-fn key_press_schedules_the_release_after_the_hold() {
-    let runtime = test_runtime();
-    let events = [InputEventSpec::KeyPress {
-        key: "W".to_string(),
-        hold_frames: Some(3),
-    }];
-    let buckets = compile_input_events(&events, &runtime).expect("script should compile");
-    assert_eq!(buckets.len(), 4, "press at 0, release at 3");
-    assert_eq!(buckets[0].len(), 1);
-    assert_eq!(buckets[3].len(), 1);
-    assert!(buckets[1].is_empty() && buckets[2].is_empty());
-}
-
-#[test]
-fn a_trailing_wait_extends_the_schedule() {
-    let runtime = test_runtime();
-    let events = [
-        InputEventSpec::KeyDown {
-            key: "W".to_string(),
-            modifiers: None,
-        },
-        InputEventSpec::Wait { frames: 4 },
-    ];
-    let buckets = compile_input_events(&events, &runtime).expect("script should compile");
-    // The response must not land before the waited-out frames elapse.
-    assert_eq!(buckets.len(), 4);
-    assert_eq!(buckets[0].len(), 1);
-}
-
-const GAME_RECT: egui::Rect =
-    egui::Rect::from_min_max(egui::pos2(100.0, 100.0), egui::pos2(500.0, 400.0));
-
-/// A press, two moves and a release, written without waits as an agent
-/// would send a drag.
-fn drag_script(button: PointerButtonSpec) -> Vec<InputEventSpec> {
-    let space = CoordSpace::Game;
-    vec![
-        InputEventSpec::PointerDown {
-            x: 0.5,
-            y: 0.5,
-            button,
-            space,
-        },
-        InputEventSpec::PointerMove {
-            x: 0.55,
-            y: 0.5,
-            space,
-        },
-        InputEventSpec::PointerMove {
-            x: 0.6,
-            y: 0.5,
-            space,
-        },
-        InputEventSpec::PointerUp {
-            x: 0.6,
-            y: 0.5,
-            button,
-            space,
-        },
-    ]
-}
-
-/// What the game saw of one frame of a scripted drag.
-#[derive(Debug)]
-struct DragFrame {
-    held: bool,
-    action_pressed: bool,
-    drag: Option<egui::Vec2>,
-}
-
-/// Feeds `script` through the remote schedule into egui frame by frame, as
-/// the editor's raw-input hook does, over a surface that senses clicks and
-/// drags as the Game tab's does, and reads the game's [`Input`] each frame.
-fn run_drag(script: &[InputEventSpec], button: egui::PointerButton) -> Vec<DragFrame> {
-    use calyx_engine::input::{ActionMap, Input, InputBinding, InputState};
-
-    let mut runtime = test_runtime();
-    runtime.last_game_rect = Some(GAME_RECT);
-    let buckets = compile_input_events(script, &runtime).expect("script should compile");
-    let done_at_hook = runtime.schedule_events(buckets);
-
-    let mut action_map = ActionMap::new();
-    action_map.bind_action("orbit", InputBinding::PointerButton(button));
-    let mut state = InputState::new(action_map);
-    let ctx = egui::Context::default();
-    let mut time = 0.0;
-    let mut frame = |events: Vec<egui::Event>| {
-        let raw = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(800.0, 600.0),
-            )),
-            time: Some(time),
-            events,
-            ..Default::default()
-        };
-        time += 1.0 / 60.0;
-        let mut seen = None;
-        let _ = ctx.run(raw, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                let surface = ui.interact(
-                    GAME_RECT,
-                    ui.id().with("game"),
-                    egui::Sense::click_and_drag(),
-                );
-                let input = Input::from_ctx(ctx, Some(&surface), &mut state, true);
-                seen = Some(DragFrame {
-                    held: ctx.input(|input| input.pointer.button_down(button)),
-                    action_pressed: input.action("orbit").pressed(),
-                    drag: input.drag_delta(button),
-                });
-            });
-        });
-        seen.expect("the surface was drawn")
+fn each_space_uses_its_own_panels_rect() {
+    let mut remote = test_remote();
+    let rect = |x| {
+        Some(egui::Rect::from_min_size(
+            egui::pos2(x, 0.0),
+            egui::vec2(100.0, 100.0),
+        ))
     };
-    // The Game tab is on screen before a script reaches it, so egui knows
-    // where the surface is when the press lands.
-    frame(Vec::new());
-    let mut frames = Vec::new();
-    while runtime.hooks_run <= done_at_hook {
-        frames.push(frame(runtime.take_scheduled_events()));
-    }
-    frames
-}
+    remote.last_game_rect = rect(0.0);
+    remote.last_viewport_rect = rect(200.0);
 
-#[test]
-fn pointer_events_without_waits_take_a_frame_each() {
-    let mut runtime = test_runtime();
-    runtime.last_game_rect = Some(GAME_RECT);
-    let buckets = compile_input_events(&drag_script(PointerButtonSpec::Secondary), &runtime)
-        .expect("script should compile");
-    let kinds: Vec<Vec<&str>> = buckets
-        .iter()
-        .map(|events| {
-            events
-                .iter()
-                .map(|event| match event {
-                    egui::Event::PointerMoved(_) => "move",
-                    egui::Event::PointerButton { pressed: true, .. } => "press",
-                    egui::Event::PointerButton { pressed: false, .. } => "release",
-                    _ => "other",
-                })
-                .collect()
-        })
-        .collect();
-    assert_eq!(
-        kinds,
-        [
-            vec!["move", "press"],
-            vec!["move"],
-            vec!["move"],
-            vec!["move"],
-            vec!["release"],
-        ]
-    );
-}
-
-#[test]
-fn a_scripted_click_after_a_move_comes_on_the_next_frame() {
-    let mut runtime = test_runtime();
-    runtime.last_game_rect = Some(GAME_RECT);
-    let events = [
-        InputEventSpec::PointerMove {
-            x: 0.5,
-            y: 0.5,
-            space: CoordSpace::Game,
-        },
-        InputEventSpec::Click {
-            x: 0.5,
-            y: 0.5,
-            button: PointerButtonSpec::Primary,
-            space: CoordSpace::Game,
-        },
-        InputEventSpec::KeyDown {
-            key: "W".to_string(),
-            modifiers: None,
-        },
-    ];
-    let buckets = compile_input_events(&events, &runtime).expect("script should compile");
-    assert_eq!(buckets.len(), 3);
-    assert_eq!(buckets[0].len(), 1, "the move alone");
-    assert_eq!(
-        buckets[1].len(),
-        3,
-        "the click's move and press, then the key the cursor followed"
-    );
-    assert_eq!(buckets[2].len(), 1, "the click's release");
-}
-
-fn assert_drag_reaches_the_game(spec: PointerButtonSpec, button: egui::PointerButton) {
-    let frames = run_drag(&drag_script(spec), button);
-    // Frame 0 presses; frames 1 and 2 move 20 points each; frame 3 moves to
-    // where the pointer already is; frame 4 releases.
-    assert!(frames[0].held && frames[0].action_pressed, "{frames:#?}");
-    for frame in &frames[1..4] {
-        assert!(frame.held, "button held during the motion: {frames:#?}");
-        assert!(
-            frame.action_pressed,
-            "bound action held during the motion: {frames:#?}"
+    for (space, x) in [(CoordSpace::Game, 50.0), (CoordSpace::Viewport, 250.0)] {
+        assert_eq!(
+            inject_input(&mut remote, false, &SLOT, &move_in(space)),
+            Ok(None)
+        );
+        assert_eq!(
+            remote.runtime.take_scheduled_events(),
+            [egui::Event::PointerMoved(egui::pos2(x, 50.0))]
         );
     }
-    let dragged = frames
-        .iter()
-        .filter_map(|frame| frame.drag)
-        .fold(egui::Vec2::ZERO, |sum, drag| sum + drag);
-    assert_eq!(dragged, egui::vec2(40.0, 0.0), "{frames:#?}");
-    let last = frames.last().unwrap();
-    assert!(
-        !last.held && !last.action_pressed && last.drag.is_none(),
-        "{frames:#?}"
-    );
 }
 
 #[test]
-fn a_scripted_secondary_drag_reaches_the_game_as_a_held_drag() {
-    assert_drag_reaches_the_game(PointerButtonSpec::Secondary, egui::PointerButton::Secondary);
-}
-
-#[test]
-fn a_scripted_middle_drag_reaches_the_game_as_a_held_drag() {
-    assert_drag_reaches_the_game(PointerButtonSpec::Middle, egui::PointerButton::Middle);
+fn a_panel_that_was_never_drawn_refuses_its_space() {
+    let mut remote = test_remote();
+    let (kind, message) = inject_input(&mut remote, false, &SLOT, &move_in(CoordSpace::Game))
+        .expect_err("the Game tab has no rect yet");
+    assert_eq!(kind, ErrorKind::BadRequest);
+    assert!(message.contains("focus_game"), "{message}");
 }

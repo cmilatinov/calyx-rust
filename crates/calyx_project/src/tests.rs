@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use super::{lib_target_name, PinnedComponent, Project, RuntimeSettings, WindowSettings};
+use super::{
+    lib_target_name, PinnedComponent, Project, RuntimeSettings, VolumeSettings, WindowSettings,
+};
 
 #[test]
 fn project_generate_and_load() {
@@ -137,6 +139,7 @@ fn loads_startup_scene_and_window_from_project_file() {
                 height: 768,
                 icon: None,
             },
+            volume: VolumeSettings::default(),
         }
     );
     fs::remove_dir_all(dir).unwrap();
@@ -147,6 +150,7 @@ fn missing_runtime_sections_use_defaults() {
     let project = Project::from_manifest("root", "name = \"Bare project\"\n").unwrap();
 
     assert_eq!(project.startup_scene_path(), None);
+    assert_eq!(project.steam_app_id(), None);
     assert_eq!(project.window(), &WindowSettings::default());
     assert_eq!(project.window().non_zero_size(), Some((1280, 720)));
 }
@@ -295,7 +299,7 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
     let mut edited = project.clone();
     fs::write(
         dir.join("project.toml"),
-        format!("{MANIFEST}[inspector]\npinned = []\n"),
+        format!("{MANIFEST}steam_app_id = 480\n[inspector]\npinned = []\n"),
     )
     .unwrap();
 
@@ -307,6 +311,15 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
     };
     *edited.executable_name_mut() = Some("Custom".into());
     *edited.startup_scene_mut() = Some("assets/other.cxscene".into());
+    *edited.extra_assets_mut() = [" cards/ ", "", "models/die"].map(String::from).into();
+    *edited.leave_out_unused_assets_mut() = true;
+    *edited.max_sky_width_mut() = Some(4096);
+    let volume = VolumeSettings {
+        music: 40,
+        ui: 0,
+        ..Default::default()
+    };
+    *edited.volume_mut() = volume;
     project.save_settings(&edited).unwrap();
 
     let loaded = Project::load(&dir).unwrap();
@@ -319,9 +332,14 @@ fn settings_round_trip_and_keep_the_other_settings_in_the_file() {
         );
         assert_eq!(project.window().non_zero_size(), Some((640, 360)));
         assert_eq!(project.window().icon, Some("assets/icon.png".into()));
+        assert_eq!(project.extra_assets(), ["cards/", "models/die"]);
+        assert!(project.leave_out_unused_assets());
+        assert_eq!(project.max_sky_width(), Some(4096));
+        assert_eq!(project.runtime().volume, volume);
     }
     assert_eq!(loaded.name(), "Pins");
     assert_eq!(loaded.creation_date(), "2026-01-01T00:00:00Z");
+    assert_eq!(loaded.steam_app_id(), Some(480));
     assert_eq!(loaded.inspector().pinned, Some(Vec::new()));
     fs::remove_dir_all(dir).unwrap();
 }
@@ -349,6 +367,21 @@ fn executable_name_is_saved_without_extension_or_forbidden_characters() {
 }
 
 #[test]
+fn skies_have_no_maximum_width_until_one_is_set() {
+    let dir = project_dir("max-sky-width", MANIFEST);
+    let mut project = Project::load(&dir).unwrap();
+    assert_eq!(project.max_sky_width(), None);
+
+    project.save_settings(&project.clone()).unwrap();
+    let manifest = fs::read_to_string(dir.join("project.toml")).unwrap();
+    assert!(!manifest.contains("max_sky_width"), "{manifest}");
+
+    *project.max_sky_width_mut() = Some(0);
+    assert_eq!(project.max_sky_width(), None);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn unset_title_and_executable_name_are_left_out_of_the_file() {
     let dir = project_dir("unset-settings", MANIFEST);
     let mut project = Project::load(&dir).unwrap();
@@ -360,5 +393,6 @@ fn unset_title_and_executable_name_are_left_out_of_the_file() {
     let manifest = fs::read_to_string(dir.join("project.toml")).unwrap();
     assert!(!manifest.contains("title"), "{manifest}");
     assert!(!manifest.contains("executable_name"), "{manifest}");
+    assert!(!manifest.contains("_assets"), "{manifest}");
     fs::remove_dir_all(dir).unwrap();
 }

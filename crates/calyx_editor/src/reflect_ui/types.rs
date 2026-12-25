@@ -11,6 +11,7 @@ mod integer_inspector;
 mod local_volume_shape_inspector;
 mod particle_spawn_shape_inspector;
 mod rigid_body_inspector;
+mod scalar_value_inspector;
 mod string_inspector;
 mod transform_inspector;
 mod uuid_inspector;

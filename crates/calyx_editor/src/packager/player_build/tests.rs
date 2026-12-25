@@ -55,6 +55,33 @@ fn several_binaries_are_named() {
 }
 
 #[test]
+fn each_icon_changes_the_build_arguments() {
+    let folder = std::env::temp_dir().join(format!("calyx-icons-{}", uuid::Uuid::new_v4()));
+    let args = |icon: &[u8]| {
+        let path = write_icon(&folder, icon).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), icon);
+        build_args("game", &folder, &path)
+    };
+
+    let (first, second, first_again) = (args(b"first"), args(b"second"), args(b"first"));
+
+    assert_ne!(first, second);
+    assert_eq!(first, first_again);
+    let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_projects_own_icon_is_explained() {
+    let linker = "rust-lld: error: duplicate resource: type ICON (ID 3)/name ID 1/language 1033";
+
+    let error = explain_second_icon(linker.to_owned());
+
+    assert!(error.contains("build.rs"), "{error}");
+    assert!(error.ends_with(linker), "{error}");
+    assert_eq!(explain_second_icon("error[E0425]".into()), "error[E0425]");
+}
+
+#[test]
 fn the_executable_is_read_from_cargos_messages() {
     let messages = [
         json!({ "reason": "compiler-artifact", "target": { "name": "sandbox" }, "executable": null }),
@@ -63,10 +90,33 @@ fn the_executable_is_read_from_cargos_messages() {
     ]
     .map(|message| message.to_string())
     .join("\n");
+    let messages = parse_messages(messages.as_bytes());
 
     assert_eq!(
-        built_executable(messages.as_bytes(), "game"),
+        built_executable(&messages, "game"),
         Some(PathBuf::from("C:/t/game.exe"))
     );
-    assert_eq!(built_executable(messages.as_bytes(), "other"), None);
+    assert_eq!(built_executable(&messages, "other"), None);
+}
+
+#[test]
+fn steams_dll_is_found_only_when_the_player_links_it() {
+    let script = |libraries: &[&str], out: &str| {
+        json!({
+            "reason": "build-script-executed",
+            "linked_libs": libraries,
+            "linked_paths": [out],
+            "out_dir": out,
+        })
+    };
+    let other = script(&[], "C:/t/build/other/out");
+    let steam = script(&["dylib=steam_api64"], "C:/t/build/steamworks-sys/out");
+
+    assert_eq!(built_steam_dll(std::slice::from_ref(&other)), None);
+    assert_eq!(
+        built_steam_dll(&[other, steam]),
+        Some(PathBuf::from(
+            "C:/t/build/steamworks-sys/out/steam_api64.dll"
+        ))
+    );
 }

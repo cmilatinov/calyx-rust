@@ -52,6 +52,9 @@ pixel covers:
   an 8192 x 4096 panorama is full detail there and a 4096 x 2048 one is
   stretched about 1.7 times.
 - The device allows textures up to 8192 texels a side.
+- A project can set a
+  [maximum sky size](../project/standalone-player.md#maximum-sky-size), to which
+  packaging shrinks larger panoramas.
 
 ## GPU memory
 
@@ -69,6 +72,17 @@ So a sky takes about 70 MiB plus its panorama, `width * height * 16` bytes and
 a third more for the mips. All of it stays while the asset is loaded. Doubling
 a panorama's width takes four times its memory, so pick the size from the
 sharpness rule above.
+
+## When a sky loads
+
+A large panorama takes far longer than a frame to decode, so a view asks for
+its sky in the background and draws the scene without it until it is in. The
+editor's views do this, so opening a scene does not block the editor.
+
+The standalone player shows a scene only once its sky and other assets have
+[loaded](../project/standalone-player.md#loading-a-scene). Its first frame
+computes the lighting maps below before it draws with them, so the light does
+not change after that frame.
 
 ## Lighting maps
 

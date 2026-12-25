@@ -11,38 +11,31 @@ use calyx_engine_feature_pins as _;
 
 /// Asset types, asset handles, and asset registry infrastructure.
 pub mod assets;
+/// Playing sounds and the audio device they are heard on.
+pub mod audio;
 /// Component traits and built-in component types.
 pub mod component;
 /// Engine values that authoring tools write into asset files.
 pub mod constants;
 /// The game runtime context that runs a frame.
 pub mod context;
-/// Shared smart-pointer and time utilities.
-pub mod core;
-/// Common engine error aliases.
-pub mod error;
 /// Extension traits for third-party types used by the engine.
 pub mod ext;
 /// Input sampling, action maps, and binding helpers.
 pub mod input;
 /// Logging setup and logger implementations.
 pub mod logging;
-/// Transform math and other math helpers.
-pub mod math;
 /// Multiplayer networking types and synchronization systems.
 pub mod net;
 /// Physics configuration, state, and debug helpers.
 pub mod physics;
-/// The host side of loading a project assembly: its engine build and the
-/// logger handoff.
-pub mod plugin;
 /// CPU and GPU frame profiling.
 pub mod profiler;
-/// Runtime reflection APIs and type metadata.
-pub mod reflect;
 /// The render context and the asset, type and component registries, as one
 /// value.
 pub mod registries;
+/// Remote control of a running host over localhost TCP.
+pub mod remote;
 /// Rendering contexts, shaders, and scene rendering APIs.
 pub mod render;
 /// Runtime resource storage and access.
@@ -51,6 +44,8 @@ pub mod resource;
 pub mod runtime;
 /// Scene graphs, game objects, prefabs, and scene management APIs.
 pub mod scene;
+/// The connection to Steam.
+pub mod steam;
 /// Heightmap terrain: its heightfield, component and renderer.
 pub mod terrain;
 /// Headless and integration-style test helpers, built for the engine's own
@@ -77,3 +72,11 @@ pub mod __private {
     pub use serde_json;
 }
 pub use reflect::type_registry::ReflectRegistrationFn;
+
+// The base modules live in `calyx_core`. Exporting them under their old paths
+// is temporary; see docs/architecture/overview.md.
+pub use calyx_core::{core, error, math, plugin, reflect, type_uuids};
+
+inventory::submit! {
+    plugin::EngineBuildId(std::any::TypeId::of::<registries::Registries>())
+}

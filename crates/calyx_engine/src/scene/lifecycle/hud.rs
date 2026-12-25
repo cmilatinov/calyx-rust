@@ -1,28 +1,27 @@
-use std::borrow::Cow;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use egui::epaint;
 
-use self::textures::{HudImage, HudTextures, RendererTextures};
+use self::textures::HudTextures;
 use crate::component::ComponentReadContext;
 use crate::scene::Scene;
 use crate::ui::{
-    egui_keyboard_events, render_commands, EguiUiBackend, HudEvents, PaintCommand, PointerEvents,
-    Theme, UiArena, UiFrame, UiInput, UiLength, UiNodeHandle, UiPoint, UiRect, UiRuntime, UiSize,
+    container, stack, standalone_ui_context, ui_context_painted_by, Element, HudEvents,
+    PointerEvents, RendererTextures, Theme, UiContext, UiCursor, UiFrame, UiHost, UiInput,
+    UiLength, UiPoint, UiRect, UiSize,
 };
 
 mod textures;
 
 impl Scene {
     /// Builds the HUD of every [`ComponentHud`](crate::component::ComponentHud)
-    /// in the scene into `ui`, stacked over `viewport`, skipping the components
-    /// the scene holds disabled. Returns `None` when no component draws
+    /// in the scene, each in its own theme, stacked over `viewport`, skipping
+    /// the components the scene holds disabled. Returns `None` when no component draws
     /// anything.
-    pub fn build_hud(&self, ui: &mut UiArena, viewport: UiRect) -> Option<UiNodeHandle> {
+    pub fn build_hud(&self, ui: &UiContext, viewport: UiRect) -> Option<Element> {
         crate::profile_scope!("HUD build");
         let registry = self.registries().components();
-        let layers: Vec<UiNodeHandle> = registry
+        let layers: Vec<Element> = registry
             .components_with_hud()
             .flat_map(|(type_uuid, hook)| {
                 let prototype = registry.component(type_uuid);
@@ -51,12 +50,12 @@ impl Scene {
             return None;
         }
         Some(
-            ui.stack()
-                .id(ui, "scene-hud")
-                .width(ui, UiLength::Px(viewport.width()))
-                .height(ui, UiLength::Px(viewport.height()))
-                .pointer_events(ui, PointerEvents::None)
-                .children(ui, layers),
+            stack()
+                .id("scene-hud")
+                .width(UiLength::Px(viewport.width()))
+                .height(UiLength::Px(viewport.height()))
+                .pointer_events(PointerEvents::None)
+                .children(layers),
         )
     }
 }
@@ -68,14 +67,17 @@ impl Scene {
 /// events it returns to the next update through
 /// [`InputState::set_hud_events`](crate::input::InputState::set_hud_events),
 /// where update hooks read them with
-/// [`Input::hud_clicked`](crate::input::Input::hud_clicked) and
-/// [`Input::hud_text`](crate::input::Input::hud_text).
+/// [`Input::hud_clicked`](crate::input::Input::hud_clicked),
+/// [`Input::hud_pointer_events`](crate::input::Input::hud_pointer_events),
+/// [`Input::hud_text`](crate::input::Input::hud_text) and
+/// [`Input::hud_slider`](crate::input::Input::hud_slider).
 ///
-/// It keeps no [`UiArena`] between frames: HUD hooks fill the arena with
-/// widget stores whose vtables live in the plugin that built them, and the
-/// editor can unload that plugin between two frames.
+/// It keeps no [`Element`] between frames: an element holds a widget whose
+/// code can live in the plugin that built it, and a reload can replace that
+/// plugin between two frames. An element that animates as it leaves is painted
+/// from its last paint commands, which are data.
 ///
-/// It also keeps the textures its image widgets paint. `ui.image(key)` names
+/// It does keep the textures its image widgets paint. [`image(key)`](crate::ui::image) names
 /// a texture asset by its canonical name, the path under an asset root
 /// without the extension such as `"engine/textures/red"`, or by its asset id. The
 /// texture loads in the background the first time the key is painted, so the
@@ -84,31 +86,39 @@ impl Scene {
 /// missing texture and logs one warning.
 #[derive(Default)]
 pub struct SceneHud {
-    runtime: UiRuntime,
+    host: UiHost,
+    /// The theme around the components' HUDs, which each have their own.
     theme: Theme,
     textures: HudTextures,
+    cursor: Option<UiCursor>,
 }
 
 impl SceneHud {
     /// Lays out the scene's HUD for `viewport`, or returns `None` when the
-    /// scene has none.
+    /// scene has none and nothing of the last one is still leaving.
     pub fn frame(&mut self, scene: &Scene, viewport: UiRect, input: UiInput) -> Option<UiFrame> {
-        self.frame_in(UiArena::default(), scene, viewport, input)
+        self.frame_in(&standalone_ui_context(), scene, viewport, input)
     }
 
-    /// Lays out the scene's HUD, built in the empty `arena`.
+    /// Lays out the scene's HUD, measuring text with `ui`.
     fn frame_in(
         &mut self,
-        mut arena: UiArena,
+        ui: &UiContext,
         scene: &Scene,
         viewport: UiRect,
         input: UiInput,
     ) -> Option<UiFrame> {
-        let root = scene.build_hud(&mut arena, viewport)?;
-        Some(
-            self.runtime
-                .frame(&arena, root, viewport, input, &self.theme),
-        )
+        let mut has_hud = false;
+        let build = |ui: &UiContext| {
+            let root = scene.build_hud(ui, viewport);
+            has_hud = root.is_some();
+            root.unwrap_or_else(container)
+        };
+        let frame = self
+            .host
+            .build_frame(ui, viewport, input, &self.theme, build);
+        // Everything may have left the tree, such as a dialog that was all there was.
+        (has_hud || !frame.paint_commands.is_empty()).then_some(frame)
     }
 
     /// Registers the HUD's image textures with `renderer`, the renderer that
@@ -121,10 +131,12 @@ impl SceneHud {
     }
 
     /// Paints the scene's HUD with `painter` inside `rect`, in egui points,
-    /// and returns what the frame hands the next update: the HUD elements
-    /// clicked and the text fields edited in this frame.
+    /// and returns what the frame hands the next update, such as the HUD
+    /// elements clicked and the text fields edited in this frame.
     ///
     /// Image widgets paint the texture their key names; see [`SceneHud`].
+    /// Text copied or cut from a text field goes to the clipboard of the
+    /// painter's egui context.
     /// Unless [`SceneHud::set_renderer`] gave another, the textures are
     /// registered with the window's renderer, the scene's render context's.
     pub fn paint(
@@ -135,52 +147,16 @@ impl SceneHud {
         input: UiInput,
     ) -> HudEvents {
         crate::profile_scope!("HUD");
+        self.cursor = None;
         let viewport = UiRect::from_min_size(
             UiPoint::new(rect.min.x, rect.min.y),
             UiSize::new(rect.width(), rect.height()),
         );
-        let arena = UiArena::painted_by(painter.ctx());
-        let Some(frame) = self.frame_in(arena, scene, viewport, input) else {
+        let ui = ui_context_painted_by(painter.ctx());
+        let Some(frame) = self.frame_in(&ui, scene, viewport, input) else {
             return HudEvents::default();
         };
-        let images = self.images(scene, &frame.paint_commands);
-        let commands = if images.values().any(|image| *image == HudImage::Loading) {
-            // Skip the images still loading, and paint again once they are in.
-            painter.ctx().request_repaint();
-            Cow::Owned(
-                frame
-                    .paint_commands
-                    .iter()
-                    .filter(|command| {
-                        !matches!(command, PaintCommand::Image { texture, .. }
-                            if images.get(texture.as_str()) == Some(&HudImage::Loading))
-                    })
-                    .cloned()
-                    .collect(),
-            )
-        } else {
-            Cow::Borrowed(frame.paint_commands.as_slice())
-        };
-        let painter = painter.with_clip_rect(rect);
-        render_commands(
-            &mut EguiUiBackend::new(&painter),
-            viewport,
-            painter.ctx().pixels_per_point(),
-            &commands,
-            |key| match images.get(key) {
-                Some(HudImage::Texture(id)) => *id,
-                _ => egui::TextureId::default(),
-            },
-        );
-        frame.hud_events()
-    }
-
-    /// The texture each image key in `commands` paints in this frame.
-    fn images<'a>(
-        &mut self,
-        scene: &Scene,
-        commands: &'a [PaintCommand],
-    ) -> HashMap<&'a str, HudImage> {
+        self.cursor = frame.cursor;
         let registries = scene.registries();
         let render_context = registries.render_context();
         if !self.textures.has_backend() && !render_context.is_headless() {
@@ -189,42 +165,38 @@ impl SceneHud {
         }
         let assets = registries.assets();
         self.textures.begin_frame(assets);
-        let mut images = HashMap::new();
-        for command in commands {
-            if let PaintCommand::Image { texture, .. } = command {
-                images.entry(texture.as_str()).or_insert_with(|| {
-                    self.textures
-                        .image(assets, render_context.device(), texture)
-                });
-            }
-        }
-        images
+        self.host.paint(painter, rect, &frame, |key| {
+            self.textures.image(assets, render_context.device(), key)
+        });
+        frame.hud_events()
+    }
+
+    /// Whether the last [`SceneHud::paint`] left out images that were still
+    /// loading.
+    pub fn images_loading(&self) -> bool {
+        self.host.images_loading()
+    }
+
+    /// The cursor the last [`SceneHud::paint`] asks for. The host shows it with
+    /// [`UiHost::show_cursor`] while the pointer is the game view's.
+    pub fn cursor(&self) -> Option<UiCursor> {
+        self.cursor
     }
 
     /// The HUD's pointer input in `ctx`'s current pass: the latest pointer
-    /// position, whether the primary button is down and the wheel's movement.
+    /// position, whether the primary button is down or ended a double-click,
+    /// whether the secondary button is down, and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
-        ctx.input(|input| UiInput {
-            pointer_position: input
-                .pointer
-                .latest_pos()
-                .map(|position| UiPoint::new(position.x, position.y)),
-            pointer_down: input.pointer.primary_down(),
-            scroll: input.smooth_scroll_delta.y,
-            delta_time: input.stable_dt,
-            ..Default::default()
-        })
+        UiHost::pointer_input(ctx)
     }
 
     /// The HUD's input in `ctx`'s current pass: [`Self::pointer_input`] and
-    /// the pass's key presses and typed text. The host passes it through
-    /// [`InputState::hud_input`](crate::input::InputState::hud_input), which
-    /// adds what the game asked of keyboard focus.
+    /// the pass's key presses, typed text and copy, cut, select-all,
+    /// undo and redo shortcuts. A host gets both through
+    /// [`InputState::hud_input`](crate::input::InputState::hud_input), which adds
+    /// the gamepad and what the game asked of keyboard focus.
     pub fn input(ctx: &egui::Context) -> UiInput {
-        UiInput {
-            keyboard: ctx.input(egui_keyboard_events),
-            ..Self::pointer_input(ctx)
-        }
+        UiHost::input(ctx)
     }
 }
 

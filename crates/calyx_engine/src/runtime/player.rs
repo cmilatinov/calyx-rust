@@ -1,25 +1,34 @@
-use crate::context::{GameContext, UpdatedScene};
-use crate::error::DynError;
-use crate::input::Input;
+mod game;
+mod headless;
+mod remote;
+mod scene_assets;
+mod startup;
+
+use self::game::PlayerGame;
+use self::remote::PlayerRemote;
+use self::startup::{GameSource, Startup};
+use crate::assets::{engine_assets_directory, AssetFiles};
+use crate::audio::AudioOutput;
+use crate::context::GameContext;
+use crate::error::{BoxedError, DynError};
 use crate::logging::{log_panics, DefaultLogger, Log};
 use crate::plugin::PluginMain;
 use crate::profiler;
 use crate::reflect::type_registry::reflected_crates;
-use crate::registries::Registries;
-use crate::render::{SceneRenderer, SceneRendererOptions, SceneView};
+use crate::render::{RenderContext, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
-    console, initial_render_size, player_icon, set_window_icons, wgpu_configuration, FrameCounter,
-    HostCommand,
+    console, headless_requested, initial_render_size, physical_size, player_icon, set_window_icons,
+    wgpu_configuration, FrameCounter,
 };
-use crate::scene::{Scene, SceneHud};
+use crate::steam::Steam;
+use crate::ui::install_fonts;
 use calyx_project::package::{running_package, BuildKind, PackageManifest};
 use calyx_project::Project;
 use eframe::{Frame, NativeOptions};
-use egui::load::SizedTexture;
-use egui::{Context, Direction, Image, ImageSource, InnerResponse, Layout, Rect, Sense};
+use egui::Context;
 use egui_wgpu::wgpu;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 #[cfg(windows)]
 use winit::platform::windows::EventLoopBuilderExtWindows;
 // winit's default features enable X11 on Linux. Dependency features are not
@@ -28,15 +37,19 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 use winit::platform::x11::EventLoopBuilderExtX11;
 
 struct GameApp {
-    game: GameContext,
-    renderer: SceneRenderer,
-    hud: SceneHud,
-    frame_counter: FrameCounter,
+    /// The game while it loads.
+    startup: Option<Startup>,
+    /// The game once it has loaded.
+    running: Option<RunningGame>,
+    /// Steam's connection until the game takes it.
+    steam: Steam,
+    project_directory: PathBuf,
+    package: Option<BuildKind>,
+    /// Takes the error that kept the game from loading.
+    failed: mpsc::Sender<Box<DynError>>,
     /// The window's inner size in physical pixels from [`WINDOW_ENV`], set
     /// on the first frame, once the display's scale is known.
     window_pixels: Option<(u32, u32)>,
-    /// The render size last logged.
-    render_size: (u32, u32),
     #[allow(unused)]
     log: Log<DefaultLogger>,
 }
@@ -45,52 +58,117 @@ impl GameApp {
     fn new(
         cc: &eframe::CreationContext,
         project: &Project,
-        plugin_main: PluginMain,
+        source: GameSource,
+        steam: Steam,
+        package: Option<BuildKind>,
+        failed: mpsc::Sender<Box<DynError>>,
         log: Log<DefaultLogger>,
     ) -> Result<Self, Box<DynError>> {
-        let startup_scene = player_scene(project, std::env::var_os(SCENE_ENV).as_deref())
-            .ok_or("the project does not configure a startup scene")?;
         if let Some(render_state) = &cc.wgpu_render_state {
             profiler::gpu::install(&render_state.device, &render_state.queue);
         }
         if std::env::var_os(PROFILE_ENV).is_some() {
             profiler::set_capture(true);
         }
-        let assets = Registries::new(cc, project.assets_directory())?;
-        assets.reload_types(|types| plugin_main(types));
-        let mut game = GameContext::new(assets.clone());
-        let scene = assets
-            .assets()
-            .load_by_path::<Scene>(&startup_scene)
-            .map_err(|error| {
-                format!(
-                    "Failed to load startup scene '{}': {error}",
-                    startup_scene.display()
-                )
-            })?;
-        game.scenes.load_scene(scene.readonly());
-        game.scenes.current_scene_mut().start();
+        let startup = Startup::begin(
+            source,
+            RenderContext::from_eframe(cc),
+            initial_render_size(&cc.egui_ctx),
+        )?;
         Ok(Self {
-            game,
-            renderer: SceneRenderer::new(
-                &assets,
-                renderer_options(),
-                initial_render_size(&cc.egui_ctx),
-            )?,
-            hud: SceneHud::default(),
-            frame_counter: FrameCounter::default(),
+            startup: Some(startup),
+            running: None,
+            steam,
+            project_directory: project.root_directory().to_path_buf(),
+            package,
+            failed,
             window_pixels: window_pixels(std::env::var_os(WINDOW_ENV).as_deref()),
-            render_size: (0, 0),
             log,
         })
     }
 
-    fn physical_size(ctx: &Context, rect: &Rect) -> (u32, u32) {
-        let pixels_per_point = ctx.pixels_per_point();
-        (
-            (pixels_per_point * rect.width()) as u32,
-            (pixels_per_point * rect.height()) as u32,
-        )
+    /// Runs the game once it has loaded, or closes the window when it cannot
+    /// load.
+    fn finish_startup(&mut self, ctx: &Context) {
+        let Some(startup) = self.startup.take_if(|startup| startup.is_finished()) else {
+            return;
+        };
+        match startup.finish() {
+            Ok((game, renderer)) => {
+                let mut game = game.start(std::mem::take(&mut self.steam));
+                game.audio = AudioOutput::open();
+                // The server starts last, so a client that reaches it finds
+                // the game running.
+                let remote =
+                    PlayerRemote::from_env(self.package, self.project_directory.clone(), false);
+                self.running = Some(RunningGame {
+                    game: PlayerGame::new(game, remote),
+                    renderer,
+                    frame_counter: FrameCounter::default(),
+                    render_size: (0, 0),
+                });
+            }
+            Err(error) => {
+                // The receiver outlives the window.
+                let _ = self.failed.send(error);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+}
+
+/// Where the game of `project` reads its assets: from its `.cxassets` file when
+/// it runs from a `package`, else from the folders of the project and the
+/// engine.
+fn asset_files(project: &Project, package: Option<BuildKind>) -> Result<AssetFiles, BoxedError> {
+    match package {
+        Some(_) => AssetFiles::of_package(project.root_directory()),
+        None => AssetFiles::folders(&project.assets_directory(), &engine_assets_directory()),
+    }
+}
+
+/// The game in the player's window.
+struct RunningGame {
+    game: PlayerGame,
+    renderer: SceneRenderer,
+    frame_counter: FrameCounter,
+    /// The render size last logged.
+    render_size: (u32, u32),
+}
+
+impl RunningGame {
+    /// Runs one frame. The window stays plain until the scene's assets have
+    /// loaded.
+    fn frame(&mut self, ctx: &Context) {
+        let (width, height) = physical_size(ctx.screen_rect().size(), ctx.pixels_per_point());
+        let visible = width != 0 && height != 0;
+        if visible {
+            // Resizing replaces the texture, so it comes before the frame
+            // shows it.
+            self.renderer.resize_textures(width, height);
+        }
+        let texture_id = self
+            .renderer
+            .scene_ui_texture_id()
+            .expect("invalid or missing scene texture");
+        self.game.run_commands(ctx);
+        let shown = self.game.update(ctx, texture_id);
+        if self.game.quit_requested() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if shown && visible {
+            render_game(
+                &mut self.renderer,
+                self.game.context(),
+                (width, height),
+                true,
+            );
+            if self.render_size != (width, height) {
+                self.render_size = (width, height);
+                log::info!("Rendering the game at {width}x{height}");
+            }
+        }
+        self.frame_counter.tick(&self.game.context().resources.time);
     }
 }
 
@@ -107,94 +185,53 @@ impl eframe::App for GameApp {
                 height as f32 / pixels_per_point,
             )));
         }
-        self.game.update();
-
-        let texture_id = self
-            .renderer
-            .scene_texture_handle()
-            .map(|handle| handle.id())
-            .expect("invalid or missing scene texture");
-        let mut rect = Rect::ZERO;
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ctx, |ui| {
-                let InnerResponse {
-                    inner: response, ..
-                } = ui.with_layout(
-                    Layout::centered_and_justified(Direction::LeftToRight),
-                    |ui| {
-                        ui.add(
-                            Image::new(ImageSource::Texture(SizedTexture {
-                                id: texture_id,
-                                size: ui.available_size(),
-                            }))
-                            .sense(Sense::click_and_drag()),
-                        )
-                    },
-                );
-                rect = response.rect;
-
-                // Update gameplay before painting the HUD, so the HUD shows
-                // this frame's state. Its clicks reach the next update.
-                let input = Input::from_ctx(
-                    ui.ctx(),
-                    Some(&response),
-                    &mut self.game.resources.input,
-                    true,
-                );
-                self.game.prepare_scene(UpdatedScene::Current);
-                for command in self.game.update_scene(UpdatedScene::Current, &input) {
-                    match command {
-                        HostCommand::Quit => {
-                            log::info!("Game requested quit; closing the player");
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
-                    }
-                }
-                let hud_input = self
-                    .game
-                    .resources
-                    .input
-                    .hud_input(SceneHud::input(ui.ctx()));
-                let hud_events = self.hud.paint(
-                    self.game.scenes.current_scene(),
-                    ui.painter(),
-                    rect,
-                    hud_input,
-                );
-                self.game.resources.input.set_hud_events(hud_events);
-            });
-
-        {
-            let GameApp { game, renderer, .. } = self;
-            let scene = game.scenes.current_scene();
-            let (width, height) = Self::physical_size(ctx, &rect);
-            if width != 0 && height != 0 {
-                renderer.resize_textures(width, height);
-                if self.render_size != (width, height) {
-                    self.render_size = (width, height);
-                    log::info!("Rendering the game at {width}x{height}");
-                }
-            }
-            if let Some((game_object, c_camera)) = scene.main_camera() {
-                let transform = scene.world_transform(game_object);
-
-                let camera = c_camera.camera(rect.aspect_ratio());
-                renderer.render_scene_base(
-                    &SceneView::new(&camera, &transform),
-                    scene,
-                    Some(&game.particles),
-                    None,
-                );
-                renderer.finalize_scene();
-            }
+        // A font is ready one frame after it is installed, so the HUD's go in
+        // before the first frame that paints it.
+        install_fonts(ctx);
+        self.finish_startup(ctx);
+        if let Some(running) = &mut self.running {
+            running.frame(ctx);
         }
-
-        self.frame_counter.tick(&self.game.resources.time);
 
         // ctx.grab_cursor(ctx.input(|input| input.focused));
         ctx.request_repaint();
     }
+
+    fn raw_input_hook(&mut self, _ctx: &Context, raw_input: &mut egui::RawInput) {
+        if let Some(running) = &mut self.running {
+            running.game.inject_input(raw_input);
+        }
+    }
+}
+
+/// Renders the game from its main camera into `renderer` at `width` x
+/// `height` pixels. `continuous` is [`SceneView::continuous`]: true for the
+/// view the player shows, false for a single capture. Returns `false`,
+/// rendering nothing, when the scene has no main camera.
+fn render_game(
+    renderer: &mut SceneRenderer,
+    game: &GameContext,
+    (width, height): (u32, u32),
+    continuous: bool,
+) -> bool {
+    renderer.resize_textures(width, height);
+    let scene = game.scenes.current_scene();
+    let Some((game_object, camera)) = scene.main_camera() else {
+        return false;
+    };
+    let transform = scene.world_transform(game_object);
+    let camera = camera.camera(width as f32 / height as f32);
+    renderer.render_scene_base(
+        &SceneView {
+            continuous,
+            ..SceneView::new(&camera, &transform)
+        },
+        scene,
+        Some(&game.particles),
+        None,
+    );
+    renderer.finalize_scene();
+    true
 }
 
 /// Environment variable that turns profiling on in the player, which then
@@ -245,14 +282,14 @@ fn profile_file(value: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
 const SCENE_ENV: &str = "CALYX_SCENE";
 
 /// Environment variable giving the window's inner size in physical pixels,
-/// as `WIDTH`x`HEIGHT` (`1920x1080`), in place of the project's window size
-/// in points, so a measurement renders the same number of pixels whatever
-/// the display's scale.
-const WINDOW_ENV: &str = "CALYX_WINDOW";
+/// as `WIDTH`x`HEIGHT` (`1920x1080`), or the size of a headless
+/// host's view, in place of the project's window size in points, so a
+/// measurement renders the same number of pixels whatever the display's scale.
+pub(super) const WINDOW_ENV: &str = "CALYX_WINDOW";
 
 /// The window size `value`, the value of [`WINDOW_ENV`], names: `None`
 /// unless it is two positive whole numbers joined by `x`.
-fn window_pixels(value: Option<&std::ffi::OsStr>) -> Option<(u32, u32)> {
+pub(super) fn window_pixels(value: Option<&std::ffi::OsStr>) -> Option<(u32, u32)> {
     let (width, height) = value?.to_str()?.split_once(['x', 'X'])?;
     let size = (width.trim().parse().ok()?, height.trim().parse().ok()?);
     (size.0 > 0 && size.1 > 0).then_some(size)
@@ -287,7 +324,7 @@ fn present_mode(vsync: Option<&std::ffi::OsStr>) -> wgpu::PresentMode {
 fn renderer_options() -> SceneRendererOptions {
     SceneRendererOptions {
         // One sample, as the Game panel renders. The deferred lighting pass
-        // shades each pixel once and FXAA smooths the edges, so more samples
+        // shades each pixel once and FXAA or TAA smooths the edges, so more samples
         // only multiplied the lighting pass's writes and added a resolve.
         samples: 1,
         // Lights that cast shadows keep them in the player, as in the
@@ -352,10 +389,11 @@ fn default_filter(package: Option<BuildKind>) -> String {
 ///
 /// `project_directory` is the directory containing `project.toml`. An
 /// executable with a package manifest beside it ignores it and reads the
-/// project, its assets and the engine's assets from its own folder, where it
-/// also writes its log. The linked project's `plugin_main` registers its
+/// project and its `.cxassets` file from its own folder, where it also writes
+/// its log. The linked project's `plugin_main` registers its
 /// component types before the startup scene is loaded. The player
-/// owns the window and event loop until it closes.
+/// owns the window and event loop until it closes. With `CALYX_HEADLESS` set
+/// it opens no window, and remote commands advance the game.
 pub fn run_player(
     project_directory: impl Into<PathBuf>,
     plugin_main: PluginMain,
@@ -367,7 +405,11 @@ pub fn run_player(
         // The log says what is wrong with the manifest.
         Err(_) => Some(BuildKind::Release),
     };
-    console::open(build);
+    let headless = headless_requested();
+    // A headless player must not put a window on the desktop.
+    if !headless {
+        console::open(build);
+    }
     // Logging starts before anything that can fail, so the failure is logged.
     let log = Log::new(
         DefaultLogger::builder()
@@ -380,31 +422,53 @@ pub fn run_player(
     log_panics();
     let result = manifest.map_err(eframe::Error::AppCreation).and_then(|_| {
         let directory = package.unwrap_or_else(|| project_directory.into());
-        open_player(directory, plugin_main, log)
+        if headless {
+            headless::run(directory, plugin_main, build).map_err(eframe::Error::AppCreation)
+        } else {
+            open_player(directory, plugin_main, build, log)
+        }
     });
     if let Err(error) = &result {
         log::error!("The player stopped with an error: {error}");
+        // A packaged game has no console, or one that closes with it.
+        if build.is_some() && !headless {
+            console::show_error(&error.to_string());
+        }
     }
     result
 }
 
 /// Opens the player's window on the project in `directory` and runs it until
-/// the window closes.
+/// the window closes. `package` is the kind of package it runs from.
 fn open_player(
     directory: PathBuf,
     plugin_main: PluginMain,
+    package: Option<BuildKind>,
     log: Log<DefaultLogger>,
 ) -> eframe::Result<()> {
     let project = Project::load(directory).map_err(eframe::Error::AppCreation)?;
-    let icon = player_icon(&project);
+    let files = asset_files(&project, package).map_err(eframe::Error::AppCreation)?;
+    let icon = player_icon(&project, &files);
+    let source =
+        GameSource::new(&project, files, plugin_main).map_err(eframe::Error::AppCreation)?;
+    // Steam's overlay hooks the GPU device as eframe creates it, so Steam
+    // starts first.
+    let steam = Steam::start(project.steam_app_id());
+    let (failed, failure) = mpsc::channel();
     eframe::run_native(
         "Calyx",
         native_options(&project, icon.clone()),
         Box::new(move |cc| {
             set_window_icons(cc, &icon);
-            Ok(GameApp::new(cc, &project, plugin_main, log).map(Box::new)?)
+            let app = GameApp::new(cc, &project, source, steam, package, failed, log)?;
+            Ok(Box::new(app))
         }),
-    )
+    )?;
+    // The window was already open when the game could not load.
+    match failure.try_recv() {
+        Ok(error) => Err(eframe::Error::AppCreation(error)),
+        Err(_) => Ok(()),
+    }
 }
 
 #[cfg(test)]

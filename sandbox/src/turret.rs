@@ -2,26 +2,24 @@
 
 use crate::hull::{level_rotation, rotation_yaw};
 use crate::tank::ComponentTankController;
+use crate::tank_input::TankInput;
 use crate::vision::flatten_xz;
 use calyx_engine::component::ComponentTransform;
-use calyx_engine::core::TimeType;
 use calyx_engine::math::Transform;
 use nalgebra::UnitQuaternion;
-use nalgebra_glm::Vec3;
 
 pub(crate) fn update_turret(
     scene: &mut calyx_engine::scene::Scene,
-    dt: TimeType,
+    input: &TankInput,
     controller: &ComponentTankController,
     previous_tank_transform: &Transform,
     tank_transform: &Transform,
-    aim_point: Option<Vec3>,
 ) {
     let Some(turret_object) = controller.turret.game_object(scene) else {
         return;
     };
 
-    let Some(aim_point) = aim_point else {
+    let Some(aim_point) = input.aim_point else {
         return;
     };
 
@@ -30,7 +28,7 @@ pub(crate) fn update_turret(
         return;
     }
 
-    let max_turn = controller.turret_turn_speed.max(0.0) * dt.max(0.0);
+    let max_turn = controller.turret_turn_speed.max(0.0) * input.duration.max(0.0);
     let _ = scene.write_component::<ComponentTransform, _>(turret_object, |transform| {
         // Turn in world space, at a fixed rate, from where the turret pointed
         // before this frame's hull turn, so its aim depends only on elapsed

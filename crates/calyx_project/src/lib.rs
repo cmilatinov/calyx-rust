@@ -36,6 +36,21 @@ pub struct Project {
     /// [`Project::executable_name`], which has a default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     executable_name: Option<String>,
+    /// The width in pixels of the largest sky a package holds. Read it through
+    /// [`Project::max_sky_width`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_sky_width: Option<u32>,
+    /// The game's Steam app ID. The player does not start Steam without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    steam_app_id: Option<u32>,
+    /// Assets a package holds although nothing in it refers to them, by name.
+    /// A name that ends in `/` is a folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extra_assets: Vec<String>,
+    /// Whether packaging leaves out the project's unused assets, as it always
+    /// does the engine's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    leave_out_unused_assets: bool,
     /// Written with its defaults so new projects show the runtime settings.
     #[serde(default)]
     runtime: RuntimeSettings,
@@ -51,6 +66,30 @@ pub struct Project {
 #[serde(default)]
 pub struct RuntimeSettings {
     pub window: WindowSettings,
+    pub volume: VolumeSettings,
+}
+
+/// The volume each group of sounds starts at, in percent, under
+/// `[runtime.volume]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VolumeSettings {
+    /// Everything, on top of its group's volume.
+    pub master: u8,
+    pub music: u8,
+    pub effects: u8,
+    pub ui: u8,
+}
+
+impl Default for VolumeSettings {
+    fn default() -> Self {
+        Self {
+            master: 100,
+            music: 100,
+            effects: 100,
+            ui: 100,
+        }
+    }
 }
 
 /// The game's window, under `[runtime.window]`: its title, its size, in
@@ -257,6 +296,10 @@ impl Project {
             creation_date: Utc::now().to_rfc3339(),
             startup_scene: None,
             executable_name: None,
+            max_sky_width: None,
+            steam_app_id: None,
+            extra_assets: Vec::new(),
+            leave_out_unused_assets: false,
             runtime: RuntimeSettings::default(),
             inspector: InspectorSettings::default(),
             root_directory: project_directory,
@@ -328,11 +371,12 @@ impl Project {
         on_disk.save()
     }
 
-    /// Takes the title, executable name, icon, window size and startup scene
-    /// from `edited` and writes them into the project's `project.toml`,
-    /// keeping every other setting as [`Self::save_inspector`] does. A blank
-    /// title and executable name are saved as unset, and the executable name
-    /// without `.exe` or characters Windows forbids.
+    /// Takes the title, executable name, icon, window size, startup scene,
+    /// maximum sky width, volumes and packaged assets from `edited` and writes
+    /// them into the project's `project.toml`, keeping every other setting as
+    /// [`Self::save_inspector`] does. A blank title and executable name are saved
+    /// as unset, the executable name without `.exe` or characters Windows
+    /// forbids, and the extra assets without blank ones.
     pub fn save_settings(&mut self, edited: &Project) -> Result<(), Box<dyn Error + Send + Sync>> {
         let mut on_disk = Self::load(self.root_directory.clone())?;
         on_disk.startup_scene = edited.startup_scene.clone();
@@ -340,14 +384,24 @@ impl Project {
             .executable_name
             .as_deref()
             .and_then(clean_executable_name);
+        on_disk.max_sky_width = edited.max_sky_width();
         on_disk.runtime.window = edited.runtime.window.clone();
+        on_disk.runtime.volume = edited.runtime.volume;
         let title = on_disk.runtime.window.title.take();
         on_disk.runtime.window.title = title.as_deref().and_then(non_blank).map(Into::into);
+        let extra_assets = edited.extra_assets.iter();
+        on_disk.extra_assets = extra_assets
+            .filter_map(|name| non_blank(name).map(Into::into))
+            .collect();
+        on_disk.leave_out_unused_assets = edited.leave_out_unused_assets;
         on_disk.save()?;
 
         self.startup_scene = on_disk.startup_scene;
         self.executable_name = on_disk.executable_name;
+        self.max_sky_width = on_disk.max_sky_width;
         self.runtime = on_disk.runtime;
+        self.extra_assets = on_disk.extra_assets;
+        self.leave_out_unused_assets = on_disk.leave_out_unused_assets;
         Ok(())
     }
 
@@ -422,6 +476,32 @@ impl Project {
         &mut self.executable_name
     }
 
+    /// The game's Steam app ID, when it has one.
+    pub fn steam_app_id(&self) -> Option<u32> {
+        self.steam_app_id
+    }
+
+    /// The names of the assets a package holds although nothing in it refers
+    /// to them, such as those code loads by name. A name that ends in `/` is a
+    /// folder.
+    pub fn extra_assets(&self) -> &[String] {
+        &self.extra_assets
+    }
+
+    pub fn extra_assets_mut(&mut self) -> &mut Vec<String> {
+        &mut self.extra_assets
+    }
+
+    /// Whether packaging leaves out the project's unused assets, as it always
+    /// does the engine's.
+    pub fn leave_out_unused_assets(&self) -> bool {
+        self.leave_out_unused_assets
+    }
+
+    pub fn leave_out_unused_assets_mut(&mut self) -> &mut bool {
+        &mut self.leave_out_unused_assets
+    }
+
     /// The configured startup scene, relative to the project root or
     /// absolute.
     pub fn startup_scene_mut(&mut self) -> &mut Option<PathBuf> {
@@ -455,8 +535,22 @@ impl Project {
         &self.runtime.window
     }
 
+    pub fn volume_mut(&mut self) -> &mut VolumeSettings {
+        &mut self.runtime.volume
+    }
+
     pub fn window_mut(&mut self) -> &mut WindowSettings {
         &mut self.runtime.window
+    }
+
+    /// The width in pixels above which packaging scales a sky down to it. It is
+    /// `None`, no limit, when unset or zero.
+    pub fn max_sky_width(&self) -> Option<u32> {
+        self.max_sky_width.filter(|width| *width != 0)
+    }
+
+    pub fn max_sky_width_mut(&mut self) -> &mut Option<u32> {
+        &mut self.max_sky_width
     }
 
     pub fn inspector(&self) -> &InspectorSettings {

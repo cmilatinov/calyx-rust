@@ -1,20 +1,20 @@
-//! Short-lived firing effects. Emitters live outside the projectile's
+//! Short-lived firing effects and the sounds that go with them. Emitters live outside the projectile's
 //! hierarchy so smoke already emitted can drain after a hit or expiry.
 use calyx_engine::assets::{texture::Texture, AssetRef};
 use calyx_engine::component::{
     component, ComponentEventContext, ComponentID, ComponentMesh, ComponentParticleSystem,
     ComponentPointLight, ComponentUpdate, HookTarget, ParticleBillboard, ParticleBlendMode,
-    ParticleColorOverLifetime, ParticleEmission, ParticleForces, ParticleScalarRange,
-    ParticleSizeOverLifetime, ParticleSpawnShape, ParticleVelocity,
+    ParticleColorOverLifetime, ParticleEmission, ParticleForces, ParticleSizeOverLifetime,
+    ParticleSpawnShape, ParticleVelocity,
 };
 use calyx_engine::input::Input;
-use calyx_engine::math::{CurveKey, Gradient, GradientKey, Transform};
+use calyx_engine::math::{Color, Curve, CurveKey, Gradient, GradientKey, ScalarValue, Transform};
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 
+use crate::combat_sounds::{self, CombatSound};
 use crate::map_palette::MapPalette;
 
 const SMOKE_LIFETIME: f32 = 0.45;
@@ -185,9 +185,9 @@ fn signal_light(
 ) -> ComponentPointLight {
     ComponentPointLight {
         color: match palette.palette {
-            MapPalette::Sunny => Color32::from_rgb(255, 176, 0),
-            MapPalette::Sunbaked => Color32::from_rgb(255, 181, 71),
-            MapPalette::Moonlit => Color32::from_rgb(255, 166, 64),
+            MapPalette::Sunny => Color::from_rgb(255, 176, 0),
+            MapPalette::Sunbaked => Color::from_rgb(255, 181, 71),
+            MapPalette::Moonlit => Color::from_rgb(255, 166, 64),
         },
         intensity,
         radius,
@@ -236,13 +236,13 @@ fn burst(count: u32, lifetime: f32) -> ComponentParticleSystem {
     let mut system = ComponentParticleSystem::default();
     system.emission = ParticleEmission {
         looping: false,
-        rate: 0.0,
+        rate: ScalarValue::Constant(0.0),
         burst_count: count,
         max_particles: count,
         duration: 0.01,
     };
     system.shape = ParticleSpawnShape::Sphere { radius: 0.08 };
-    system.lifetime = ParticleScalarRange {
+    system.lifetime = ScalarValue::RandomBetween {
         min: lifetime * 0.65,
         max: lifetime,
     };
@@ -260,10 +260,11 @@ pub(crate) fn spawn_shot(
     rotation: UnitQuaternion<f32>,
     flight_time: f32,
 ) -> [GameObject; 2] {
+    combat_sounds::note(scene, CombatSound::Shot, position);
     let palette = ComponentCombatPalette::in_scene(scene);
     let mut flash = burst(1, 0.1);
     flash.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
-    flash.lifetime = ParticleScalarRange { min: 0.1, max: 0.1 };
+    flash.lifetime = ScalarValue::RandomBetween { min: 0.1, max: 0.1 };
     flash.velocity = ParticleVelocity {
         initial: Vec3::zeros(),
         randomness: Vec3::zeros(),
@@ -290,7 +291,7 @@ pub(crate) fn spawn_shot(
     let mut smoke = burst(1, SMOKE_LIFETIME);
     smoke.emission = ParticleEmission {
         looping: false,
-        rate: 40.0,
+        rate: ScalarValue::Constant(40.0),
         burst_count: 1,
         max_particles: 24,
         duration: flight_time.max(0.0),
@@ -302,8 +303,8 @@ pub(crate) fn spawn_shot(
     };
     smoke.size = ParticleSizeOverLifetime::linear(0.10, 0.32, 0.025);
     smoke.color = ParticleColorOverLifetime::linear(
-        Color32::from_rgba_unmultiplied(170, 164, 148, 65),
-        Color32::from_rgba_unmultiplied(170, 164, 148, 0),
+        Color::from_rgba_unmultiplied(170, 164, 148, 65),
+        Color::from_rgba_unmultiplied(170, 164, 148, 0),
     );
     smoke.rendering.blend_mode = ParticleBlendMode::Alpha;
     smoke.rendering.min_screen_size = 0.0;
@@ -321,6 +322,12 @@ pub(crate) fn spawn_shot(
 
 /// Spawns a hit effect at `position` and returns its emitter.
 pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> GameObject {
+    let sound = if tank {
+        CombatSound::TargetHit
+    } else {
+        CombatSound::CoverHit
+    };
+    combat_sounds::note(scene, sound, position);
     let lifetime = if tank { 0.5 } else { 0.55 };
     let mut system = burst(if tank { 24 } else { 10 }, lifetime);
     system.velocity = ParticleVelocity {
@@ -342,11 +349,11 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
         ParticleSizeOverLifetime::linear(0.3, 0.95, 0.1)
     };
     system.color = if tank {
-        ParticleColorOverLifetime::linear(Color32::from_rgb(255, 185, 55), Color32::TRANSPARENT)
+        ParticleColorOverLifetime::linear(Color::from_rgb(255, 185, 55), Color::TRANSPARENT)
     } else {
         ParticleColorOverLifetime::linear(
-            Color32::from_rgba_unmultiplied(191, 179, 153, 190),
-            Color32::from_rgba_unmultiplied(191, 179, 153, 0),
+            Color::from_rgba_unmultiplied(191, 179, 153, 190),
+            Color::from_rgba_unmultiplied(191, 179, 153, 0),
         )
     };
     system.rendering.blend_mode = if tank {
@@ -365,9 +372,15 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
         };
         system.rendering.min_screen_size = 1.5;
         system.rendering.billboard = ParticleBillboard::VelocityAligned { length_scale: 5.5 };
-        system.size = ParticleSizeOverLifetime::linear(0.18, 0.0, 0.035);
         // Hold a readable streak through the initial outward burst, then fade.
-        system.size.curve.insert(CurveKey::new(0.3, 0.18));
+        system.size = ParticleSizeOverLifetime {
+            size: ScalarValue::Curve(Curve::new(vec![
+                CurveKey::new(0.0, 0.18),
+                CurveKey::new(0.3, 0.18),
+                CurveKey::new(1.0, 0.0),
+            ])),
+            randomness: 0.035,
+        };
         system.color = palette.color();
         let color = system.color.gradient.keys[0].color;
         system.color.gradient.insert(GradientKey::new(0.35, color));

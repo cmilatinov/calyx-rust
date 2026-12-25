@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::FolderSource;
 
 #[test]
 fn every_node_gets_a_distinct_name_and_given_names_win() {
@@ -31,7 +32,7 @@ fn every_node_gets_a_distinct_name_and_given_names_win() {
 fn materials_textures_and_samplers_are_read_from_every_image_source() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/models/gltf/Materials.gltf");
-    let scene = import(&path).expect("the material fixture imports");
+    let scene = import(&FolderSource, &path).expect("the material fixture imports");
 
     let names = scene
         .materials
@@ -109,12 +110,13 @@ fn materials_textures_and_samplers_are_read_from_every_image_source() {
 }
 
 #[test]
-fn external_images_are_read_from_the_glb_json_chunk() {
+fn external_files_are_read_from_the_glb_json_chunk() {
     let json = br#"{"asset":{"version":"2.0"},"images":[
             {"uri":"textures/base%20color.png"},
             {"uri":"data:image/png;base64,AAAA"},
             {"bufferView":0,"mimeType":"image/png"}],
-            "buffers":[{"byteLength":4}],"bufferViews":[{"buffer":0,"byteLength":4}]}  "#;
+            "buffers":[{"byteLength":4},{"uri":"mesh%201.bin","byteLength":4}],
+            "bufferViews":[{"buffer":0,"byteLength":4}]}  "#;
     let binary = [0u8; 4];
     let length = 12 + 8 + json.len() + 8 + binary.len();
     let mut glb = Vec::new();
@@ -132,10 +134,11 @@ fn external_images_are_read_from_the_glb_json_chunk() {
     let path = root.join("model.glb");
     std::fs::write(&path, glb).expect("the GLB is written");
 
-    let images = external_image_paths(&path);
+    let files = external_file_paths(&FolderSource, &path);
 
     std::fs::remove_dir_all(&root).expect("the folder is removed");
-    assert_eq!(images, [root.join("textures/base color.png")]);
+    let expected = ["mesh 1.bin", "textures/base color.png"];
+    assert_eq!(files, expected.map(|name| root.join(name)));
 }
 
 #[test]

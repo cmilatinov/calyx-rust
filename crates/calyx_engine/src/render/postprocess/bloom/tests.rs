@@ -217,6 +217,7 @@ fn run_bloom(
             albedo: None,
             gbuffer_depth: None,
             material: None,
+            velocity: None,
         },
     );
     assert_eq!(plan.passes.len(), 1, "bloom runs");
@@ -391,7 +392,8 @@ fn with_bloom_disabled_the_plan_is_the_tone_map_only_plan() {
             "tonemap",
             "color_grading",
             "outline",
-            "fxaa"
+            "fxaa",
+            "taa"
         ],
         "the renderer runs bloom after fog and depth of field"
     );
@@ -406,7 +408,6 @@ fn with_bloom_disabled_the_plan_is_the_tone_map_only_plan() {
                 input: PassTarget::Source,
                 output: PassTarget::Output,
             }],
-            skipped: vec![],
             intermediates: 0,
             depth: false,
             particle_depth: false,
@@ -414,6 +415,7 @@ fn with_bloom_disabled_the_plan_is_the_tone_map_only_plan() {
             albedo: false,
             gbuffer_depth: false,
             material: false,
+            velocity: false,
         }
     );
     assert_eq!(renderer.post_process().pool().allocated(), 0);
@@ -436,6 +438,7 @@ fn the_mip_chain_follows_the_chain_size_and_bloom_settings() {
             size,
             camera: CameraPlanes::default(),
             view_to_world: nalgebra_glm::Mat4::identity(),
+            scene: None,
         };
         pass.prepare(&pass_context, &bloom(1.0, radius));
         let mut encoder = render_context
@@ -453,6 +456,7 @@ fn the_mip_chain_follows_the_chain_size_and_bloom_settings() {
                 albedo: None,
                 gbuffer_depth: None,
                 material: None,
+                velocity: None,
             },
         )
         .expect("the pass's shaders build");
@@ -555,6 +559,7 @@ fn the_chain_releases_pass_targets_on_resize_and_while_a_pass_is_disabled() {
                 albedo: None,
                 gbuffer_depth: None,
                 material: None,
+                velocity: None,
             },
         );
     };

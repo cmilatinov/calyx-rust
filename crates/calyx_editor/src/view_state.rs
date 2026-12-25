@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use calyx_engine::render::{DrawCollection, GBufferView, SceneRenderer};
 use egui::Vec2;
+use rapier3d::prelude::DebugRenderPipeline;
 use transform_gizmo_egui::{EnumSet, GizmoMode, GizmoOrientation};
 
 use crate::camera::EditorCamera;
@@ -18,6 +19,7 @@ pub(crate) struct EditorViewState {
     /// The draws of the scene the views render, collected once a frame and
     /// shared by the Scene and Game views.
     pub(crate) draws: DrawCollection,
+    pub(crate) physics_debug_pipeline: DebugRenderPipeline,
     pub(crate) camera: EditorCamera,
     pub(crate) game_aspect: Option<(u32, u32)>,
     pub(crate) hovered_game_object: Option<uuid::Uuid>,
@@ -36,6 +38,8 @@ pub(crate) struct EditorViewState {
     /// the viewport's "Simulate particles in edit mode" option. Kept for the
     /// session only, like the viewport's other display options.
     pub(crate) preview_particles: bool,
+    /// The audio clip the inspector plays in this frame.
+    pub(crate) audio_preview: Option<uuid::Uuid>,
     /// Where the inspector panel was drawn last frame, if it was.
     pub(crate) inspector_rect: Option<egui::Rect>,
     /// The open scene's name, for the window title and the unsaved-scene

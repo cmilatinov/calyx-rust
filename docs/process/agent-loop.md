@@ -8,7 +8,8 @@ The editor embeds a remote control server that lets tools and AI agents drive
 it programmatically: launch, load scenes, start/pause/stop simulation, inject
 input, query and mutate world state as JSON, take screenshots, and shut down.
 Use it to verify engine/editor changes end-to-end instead of asking a human to
-click through the editor.
+click through the editor. The standalone player has the same server and runs
+[some of the commands](#controlling-the-standalone-player).
 
 ## Components
 
@@ -16,42 +17,87 @@ click through the editor.
   localhost TCP). Request/response envelopes, the `Command` enum,
   `InputEventSpec` input scripts and, in `response`, each command's response
   data live here.
-- `crates/calyx_editor/src/remote/` - the server. Enabled only when the editor starts with
-  the `CALYX_REMOTE_PORT` environment variable set (`0` = ephemeral port); the
-  editor is byte-for-byte inert otherwise. The bound port and editor pid are
-  written to `<project>/.calyx/remote.json` (gitignored).
+- `crates/calyx_engine/src/remote/` - the server, the discovery file, the
+  responses, the input scheduling, and the object and component reads that the
+  editor and the player share. Enabled only when the editor or player starts
+  with the `CALYX_REMOTE_PORT` environment variable set (`0` = ephemeral port);
+  they are byte-for-byte inert otherwise. The bound port and the pid are
+  written to `<project>/.calyx/remote.json` by the editor, to
+  `remote-headless.json` there by an editor [without a window](#the-editor-without-a-window)
+  and to `remote-player.json` by the player (all gitignored).
+- `crates/calyx_editor/src/remote/` - the editor's commands, which it runs and
+  answers through the engine's server.
+- `crates/calyx_engine/src/runtime/player/remote.rs` - the player's commands.
+  They wait while a scene's assets load; see
+  [Loading a scene](../design/project/standalone-player.md#loading-a-scene).
 - `crates/calyx_ctl` - the CLI client. One subcommand per protocol command plus
   `launch` and `raw`. Prints the response payload as JSON on stdout; exit code
-  `0` = ok, `1` = the editor answered with an error, `2` = transport/discovery
+  `0` = ok, `1` = the editor or player answered with an error, `2` = transport/discovery
   failure, or a response that does not match the protocol's type for its
   command.
 
 ## Quick start
 
+Use the editor [without a window](#the-editor-without-a-window) by default. It
+does not interrupt whoever is at the computer, and a script gives the same game
+states on every run. Open a window only for what
+[needs one](#when-to-open-a-window).
+
 ```
-cargo run -p calyx_ctl -- launch --project ./sandbox     # builds, spawns, waits; prints {port, pid}
-calyx_ctl info                                           # session metadata + input_debug
-calyx_ctl scene load sandbox/assets/game/scenes/arena.cxscene   # the tank gameplay scene
-calyx_ctl play --scene sandbox/assets/game/scenes/arena.cxscene # plain `play` runs the scene open in the editor
-calyx_ctl focus-game                                     # REQUIRED before gameplay input
-calyx_ctl wait --frames 3                                # let the Game tab publish its rect
-calyx_ctl input key W --hold-frames 90
-calyx_ctl object get Tank                                # assert world_transform changed
-calyx_ctl screenshot --target game --out logs/shot.png
-calyx_ctl pause
-calyx_ctl step --frames 10                               # exact frame stepping, auto-pauses
-calyx_ctl stop                                           # discards the play copy
-calyx_ctl shutdown
+cargo run -p calyx_ctl -- --headless launch --project ./sandbox   # builds, starts it, waits; prints {port, pid}
+calyx_ctl --headless info                                # poll until assemblies_loaded
+calyx_ctl --headless scene load sandbox/assets/game/scenes/arena.cxscene   # the tank gameplay scene
+calyx_ctl --headless object create Marker                # edit the open scene
+calyx_ctl --headless transform Marker --position 0 2 0
+calyx_ctl --headless scene save sandbox/assets/game/scenes/scratch.cxscene   # delete it and its .meta afterwards
+calyx_ctl --headless screenshot --target viewport --out logs/scene.png
+calyx_ctl --headless play                                # runs the open scene; `--scene PATH` runs another
+calyx_ctl --headless input key Enter --hold-frames 3     # Play on the main menu
+calyx_ctl --headless wait --frames 60
+calyx_ctl --headless input key Enter --hold-frames 3     # Ready in the lobby
+calyx_ctl --headless wait --frames 150                   # the match starts
+calyx_ctl --headless input raw '[{"type":"key_down","key":"W"}]'
+calyx_ctl --headless step --frames 60                    # one second of driving, then paused
+calyx_ctl --headless object get Tank                     # the same transform on every run
+calyx_ctl --headless screenshot --target game --size 1920x1080 --out logs/arena.png
+calyx_ctl --headless play                                # input needs a running game
+calyx_ctl --headless input raw '[{"type":"key_up","key":"W"}]'
+calyx_ctl --headless stop                                # discards the play copy
+calyx_ctl --headless shutdown
 ```
 
-For changes to editor startup, repeat the debug launch above for both `./sandbox`
-and `./demos`, without `--release` or a larger stack. Wait for `info` to report
-`assemblies_loaded`, then load each project's `startup_scene` from its
-`project.toml`, capture the viewport and shut down. Both launches must answer
-the readiness ping and load their scene without errors in the log. Unit tests
-run on worker-thread stacks, so they do not replace this main-thread startup
-check: constructing editor state by value can leave too little stack for shader
+### When to open a window
+
+Leave out `--headless` to check:
+
+- panels, menus, prompts, thumbnails or docking, and any other editor UI;
+- `screenshot --target window`, or `input` to the scene view;
+- how the game or the editor behaves in real time, such as frame pacing,
+  vertical sync, gamepads, or a connection to another machine.
+
+The same commands work there, with these differences:
+
+- Call `focus-game` and then `wait --frames 3` before gameplay input.
+- Frames run all the time, each as long as the time that passed, so distances
+  vary between runs. The game goes on while no command runs.
+- A `viewport` or `game` screenshot has the size of its tab, unless `--size`
+  sets it for `game`.
+
+### Checking editor startup
+
+For changes to editor startup, repeat the debug launch above for both
+`./sandbox` and `./demos`, without `--release` or a larger stack. When the
+change touches the window or the panels, repeat it without `--headless` as
+well. Wait for `info` to report `assemblies_loaded`, then load each project's
+`startup_scene` from its `project.toml`, capture the viewport and shut down.
+The demos' startup scene needs the imported RPG Poly pack; without it, load
+`demos/assets/terrain/terrain_demo.cxscene`. Both launches must answer the
+readiness ping and load their scene without errors in the log. Unit tests run on
+worker-thread stacks, so they do not replace this main-thread startup check:
+constructing editor state by value can leave too little stack for shader
 compilation even when the shader tests pass.
+
+### Launching
 
 `launch` returns once the editor answers a ping, but the editor keeps running
 afterwards, so run it detached (a background job) rather than as a foreground
@@ -73,6 +119,165 @@ calyx_ctl`** once it exists: the editor's background assembly build holds the
 cargo lock for the shared target dir, and a `cargo run` client will block on it
 for minutes.
 
+## The editor without a window
+
+`--headless` makes every `calyx_ctl` command use an editor that has no
+window. It runs the same session and the same commands as the windowed editor,
+and draws no panels, prompts or thumbnails. The [quick start](#quick-start) is a
+script for it.
+
+- **Beside a windowed editor.** Each has its own discovery file, so both can
+  run on one project. Without `--headless`, a command goes to the windowed
+  editor and never to the headless one. With `--player`, `--headless` changes
+  only `launch`.
+- **Frames.** A frame runs only while a `step`, `wait`, `input` or
+  `profiler read` waits for it. It advances the running game, or the particles
+  previewed in the edit scene, by exactly 1/60 s. Edits, reads and screenshots
+  run no frame. Between frames the editor still loads a finished assembly
+  build, reloads changed assets and answers a finished `package`.
+- **Play.** `play` makes the play copy, and the game then waits for a command
+  that runs frames. While the game is paused, also after a `step`, `wait` and
+  `input` leave it still, so `play` before the next `input`. A game's Quit
+  stops play and leaves the editor running.
+- **Screenshots.** `--target viewport` is the scene view and `--target game`
+  is the game with its HUD, in edit and in play. `--target window` is refused.
+  A screenshot is rendered when the command arrives, so it shows what the last
+  command left. It first waits for the sky and the HUD's images to load.
+  `--size` works for `game` only. The HUD is laid out apart from the running one, so
+  hover, keyboard focus and scroll position from `input` do not show. Water and
+  grass move by the wall clock, so the pixels of two runs differ there.
+- **Scene view.** `viewport-camera`, `view` and `pick` need no panel, and the
+  next `viewport` screenshot shows the new camera and view. `pick` renders its
+  target first, as a screenshot does. `window` coordinates cover the whole
+  view in both targets.
+- **Game input.** All input goes to the running game and its HUD.
+  `focus-game` succeeds but is not needed. The game view covers the whole
+  frame: `game` coordinates are fractions of it and `window` coordinates are
+  its pixels. `viewport` input is refused. Connected gamepads are ignored.
+- **Recovery files.** It never reads, writes or removes one, and offers none
+  to recover. `scene load` therefore drops unsaved edits for good, so
+  `scene save` first.
+- **Refusals.** `asset open` of a scene over unsaved changes needs
+  `--unsaved`, and `asset open` of a prefab over unsaved prefab changes needs
+  `prefab save` or `prefab close --discard` first. `asset open` of a shader is
+  refused, since it starts the desktop's default app, and so is
+  `screenshot --target window`.
+- **What it needs.** Without remote control or a usable GPU it stops with an
+  error, which `launch` reports as an early exit and the editor's log explains.
+  To start it without `calyx_ctl`, set `CALYX_HEADLESS=1` and
+  `CALYX_REMOTE_PORT`. A project's own editor binary reads them too.
+- **View size.** The scene view and the game view have the size of
+  `CALYX_WINDOW`, such as `1920x1080`, or else the project's window size, at
+  one pixel per point.
+
+A script gives the same game states on every run of one build on one machine,
+with these limits:
+
+- Start each run from a new launch. Time does not go back to zero on `stop`.
+- Run one script from one client at a time.
+- It covers local games. A connection to another machine keeps real time.
+- Objects that have no id in a file, such as the ones the game spawns, get a
+  new id on every run.
+- Game code that reads the wall clock or a random number, or iterates a
+  `HashMap`, can differ.
+- `profiler read` keeps running frames until the GPU has reported its
+  timings, so how many run varies. Leave it out of a script whose states you
+  compare, or `pause` first.
+- Water and grass move by the wall clock, so the pixels of two runs differ.
+
+## Controlling the standalone player
+
+`--player` makes every `calyx_ctl` command use the project's player in place
+of its editor. Both can run on one project at once:
+
+```
+calyx_ctl launch --project ./sandbox --player    # builds and starts the player, waits; prints {port, pid}
+calyx_ctl --player input key Enter --hold-frames 3
+calyx_ctl --player pause
+calyx_ctl --player step --frames 10
+calyx_ctl --player object get Tank
+calyx_ctl --player screenshot --target game --size 1920x1080 --out logs/shot.png
+calyx_ctl --player shutdown
+```
+
+`launch --player` builds the one binary of the project's own package, as
+[packaging](../design/project/standalone-player.md#the-release-build) does, and
+starts it in the calyx-rust checkout. The player inherits the environment of
+`launch`, so set [its variables](#measuring-the-standalone-player), such as
+`CALYX_SCENE`, there.
+
+The player supports these commands and refuses the others with an
+`unsupported` error:
+
+| CLI | On the player |
+|---|---|
+| `ping`, `info`, `shutdown` | `info` reports `is_simulating` false while the player is paused. `shutdown` closes the window |
+| `play`, `pause` | the game runs from the start. `pause` holds time, the network, the scene and its input still, while the window keeps drawing. `play` goes on from there without catching up. `play --scene` is refused: start the player with `CALYX_SCENE` instead |
+| `step --frames N` | runs N frames and pauses, also when the game was running. Each frame advances by the time that passed since the one before |
+| `wait --frames N`, `wait --simulating BOOL` | paused frames count too |
+| `objects`, `object get`, `component get` | read the running scene |
+| `input key/click/move/text/raw` | needs no `focus-game`. `game` space is the whole window, and `viewport` space is refused |
+| `screenshot --out F [--target game --size WxH]` | the game with its HUD, laid out for the requested size or for the window's. `game` and `window` give the same image, and `viewport` is refused. Size limits and errors are the editor's |
+
+A capture is rendered apart from the window, so it changes neither the window
+nor the HUD's state, and the time it takes does not reach the game. It has its
+own HUD state: it shows no hovered or focused element, and no scrolling. The
+HUD is scaled as on the player's display. Water and grass move by the wall
+clock, also while the player is paused, so two captures of one paused moment
+differ there.
+
+### Without a window
+
+`launch --player --headless` starts the player without a window. It runs the
+same game and HUD update as the windowed player. This script plays the
+sandbox's arena from launch to shutdown:
+
+```
+export CALYX_SCENE=assets/game/scenes/arena.cxscene    # the scene to open, in Bash
+calyx_ctl --player launch --project ./sandbox --headless
+calyx_ctl --player input key Enter --hold-frames 3     # Play on the main menu
+calyx_ctl --player wait --frames 60
+calyx_ctl --player input key Enter --hold-frames 3     # Ready in the lobby
+calyx_ctl --player wait --frames 150                   # the match starts
+calyx_ctl --player input raw '[{"type":"key_down","key":"W"}]'
+calyx_ctl --player step --frames 60                    # one second of driving
+calyx_ctl --player input raw '[{"type":"key_up","key":"W"}]'
+calyx_ctl --player object get Tank                     # the same transform on every run
+calyx_ctl --player screenshot --target game --size 1920x1080 --out logs/arena.png
+calyx_ctl --player shutdown
+```
+
+- Every frame advances the game by exactly 1/60 s, however long it takes to
+  run. Frames run only while a `step`, a `wait` or an `input` script waits
+  for them, and the game holds still between commands. The first frame of a
+  script is the one that delivers its first event.
+- `play` is refused, since the game cannot run on its own. `info` reports
+  `is_simulating` false between commands.
+- A script gives the same game states on every run of one build on one
+  machine. This covers local games: a connection to another machine keeps
+  real time. Objects that have no id in a file, such as the ones the game
+  spawns, get a new id on every run. Game code that reads the wall clock or a random number, or
+  iterates a `HashMap`, can still differ. Run one script from one client at a
+  time.
+- Connected gamepads are ignored and Steam is not started.
+- A frame is drawn only for a screenshot, which first waits for the sky and
+  the HUD's images to load. The HUD has one pixel per point. Without
+  `--size`, a screenshot has the size of `CALYX_WINDOW` or else the
+  project's window size. Water and grass still move by the wall clock, so the
+  pixels of two runs differ there.
+- The player needs a GPU. Without a usable one, without remote control or from
+  a release package it stops with an error, which `launch` reports as an
+  early exit and the player's log explains. To start it without `calyx_ctl`,
+  set `CALYX_HEADLESS=1` and `CALYX_REMOTE_PORT`.
+- `CALYX_VSYNC` and `CALYX_PROFILE` have no effect.
+
+### Input while paused, and packages
+
+Input that arrives while the windowed player is paused does not reach the
+game, except that a key held down is still down after the pause. A release
+package ignores `CALYX_REMOTE_PORT`; see
+[Package folder](../design/project/standalone-player.md#package-folder).
+
 ## Command reference
 
 Selectors: `object` accepts a game-object UUID or name (ambiguous names are an
@@ -89,22 +294,22 @@ name (`sandbox::health::ComponentHealth`), or the bare type name
 | `scene load/save/state` | `load_scene`/`save_scene`/`get_scene_state` | paths resolve against the editor's working directory (repo root when using `launch`). `save` registers a new file as an asset at once, so `load` opens it straight away, and refuses a path outside every asset root, which could never be loaded |
 | `prefab open PATH`, `prefab save`, `prefab close [--discard]` | `open_prefab`/`save_prefab`/`close_prefab` | prefab mode: `open` sets the scene aside and makes the `.cxprefab` the authoring scene the object, component and transform commands edit; `save` writes the prefab asset only; `close` refuses unsaved changes without `--discard`. `info` reports the open prefab under `prefab`. `play`, `step`, `scene load` and `scene save` are refused while a prefab is open |
 | `prefab instantiate PATH [--parent OBJ] [--position X Y Z] [--rotation X Y Z] [--scale X Y Z]`, `prefab update [PATH]` | `instantiate_prefab`/`update_prefab_instances` | `instantiate` adds a linked instance of the prefab as one undo step, under `--parent` or at the scene root, and returns its root `id`, `parent`, `local_transform` and `world_transform`. The options set the instance root's local transform (rotation in XYZ Euler degrees, as `transform`); a part left out keeps the prefab root's value. An unknown `--parent` is `not_found` and adds nothing; `get_object` reports each instance object's `prefab_link`. `update` updates the scene's linked instances of that prefab (of every prefab without a path) from the saved asset as one undo step, keeping root transforms, object ids and overrides, and returns counts (`instances`, `added`, `removed`, `unlinked`, `kept_overrides`). Saving a prefab never updates instances by itself; `update` is refused while a prefab is open or a simulation scene exists |
-| `asset open PATH [--unsaved save\|discard\|cancel]` | `open_asset` | opens the asset as a double-click in the content browser does, through the same open-asset dispatch: a scene loads into the scene view, a prefab opens in prefab mode, an animation graph is selected and the Animator tab comes to the front, a shader opens in the OS default app, and any other asset is selected for the inspector. Returns `outcome` (`opened`, `selected` or `prompted`), `selection`, `scene_file`, `scene_dirty` and `prefab`. When the open scene has unsaved changes, a scene open raises the Save / Don't Save / Cancel prompt; `--unsaved save`, `--unsaved discard` or `--unsaved cancel` answers it (`save` is refused for a scene with no file), and without `--unsaved` the prompt stays open in the editor and the outcome is `prompted`. Scene and prefab opens are refused (`bad_request`) during play, and scene opens while a prefab is open |
+| `asset open PATH [--unsaved save\|discard\|cancel]` | `open_asset` | opens the asset as a double-click in the content browser does, through the same open-asset dispatch: a scene loads into the scene view, a prefab opens in prefab mode, an animation graph is selected and the Animator tab comes to the front, a shader opens in the OS default app, and any other asset is selected for the inspector. Returns `outcome` (`opened`, `selected` or `prompted`), `selection`, `scene_file`, `scene_dirty` and `prefab`. When the open scene has unsaved changes, a scene open raises the Save / Don't Save / Cancel prompt; `--unsaved save`, `--unsaved discard` or `--unsaved cancel` answers it (`save` is refused for a scene with no file), and without `--unsaved` the prompt stays open in the editor and the outcome is `prompted`, or a [headless editor](#the-editor-without-a-window) refuses the open. Scene and prefab opens are refused (`bad_request`) during play, and scene opens while a prefab is open |
 | `asset save PATH` | `save_asset` | writes the loaded asset back to its file, as Save in the asset inspector's menu; refused for an asset that is not loaded |
 | `profile create OBJ PATH`, `profile get PATH`, `profile set PATH JSON` | `create_post_process_profile`/`get_post_process_profile`/`set_post_process_profile` | post-processing profiles (`.cxpostfx`, see `docs/design/post-processing/architecture.md`). `create` does what "Create Profile" in a volume's inspector does, as one undo step: writes a profile with the volume's look at `PATH` (a `.cxpostfx` file inside an asset root, refused before anything is written otherwise), points the volume at it and removes its effect components; prints the profile's `id`. `get` prints the loaded profile; `set` replaces it as its inspector edits it, so every volume using it renders the change on the next frame, without writing the file (`asset save` writes it). Point a volume at a profile with `component set`, giving its `profile` field the id |
-| `objects`, `object get/create/delete` | `list_objects`/`get_object`/... | `get_object` returns local + world transforms, the component list and `disabled_components`, the components the object holds disabled; `delete` clears the editor selection when it removes the selected object or one of its ancestors, and answers once the objects are gone at the end of the frame |
+| `objects`, `object get/create/delete` | `list_objects`/`get_object`/... | `get_object` returns local + world transforms, the component list and `disabled_components`, the components the object holds disabled; `delete` clears the editor selection when it removes the selected object or one of its ancestors, and answers once the objects are gone, at the end of the frame or at once in a [headless editor](#the-editor-without-a-window) |
 | `object parent OBJ PARENT`, `object parent OBJ --root` | `set_parent` | moves the object, with its descendants, under `PARENT` (after its children) or to the scene root, keeping its world transform, as one undo step; prints the object's `id`, `parent`, `local_transform` and `world_transform`, as `object get` names them. A parent that is the object itself or one of its descendants is `bad_request`, and so is a parent with zero scale on an axis, or one whose non-uniform scale would shear an object turned off its axes, since a local transform holds no shear. A selector that matches nothing is `not_found`. None of these refusals changes the scene. Objects of a linked prefab instance can be moved as in the hierarchy panel: an object moved out from under its instance root stays part of the instance for `prefab update` |
 | `component get/set/add/types` | `get_component`/`set_component`/... | `set` replaces the whole component; fields missing from the JSON fall back to serde defaults, so round-trip `get` first and edit. `add` refuses a component the object already has (use `set`) and refuses `ComponentID`. `set` on `ComponentID` may rename but never change `id`, which indexes the object |
-| `component enabled/enable/disable OBJ COMPONENT` | `get_component_enabled`/`set_component_enabled` | the scene's enabled state of one component, the inspector header's checkbox. `enabled` prints `{"enabled": bool}`. Systems such as camera selection, physics, post-process volume selection, rendering, lights, particles and component hooks skip a disabled component; `get`/`set` never carry the state. Only components that opt in through `Component::can_disable` can be disabled (camera, collider, rigid body, global and local post-process volumes and their post-process effect components, mesh, skinned mesh, every light, particle system, animator and third-person camera); `enable`/`disable` on any other, such as a bone or `ComponentTransform`, is `bad_request` ("X cannot be disabled"), and a component the object lacks is `not_found` |
+| `component enabled/enable/disable OBJ COMPONENT` | `get_component_enabled`/`set_component_enabled` | the scene's enabled state of one component, the inspector header's checkbox. `enabled` prints `{"enabled": bool}`. Systems such as camera selection, physics, post-process volume selection, rendering, lights, particles and component hooks skip a disabled component; `get`/`set` never carry the state. Only components that opt in through `Component::can_disable` can be disabled (camera, collider, rigid body, global and local post-process volumes and their post-process effect components, mesh, skinned mesh, every light, particle system, animator, third-person camera, audio source and audio listener); `enable`/`disable` on any other, such as a bone or `ComponentTransform`, is `bad_request` ("X cannot be disabled"), and a component the object lacks is `not_found` |
 | `transform OBJ --position X Y Z [--rotation X Y Z] [--scale X Y Z] [--world]` | `set_transform` | rotation is XYZ Euler degrees |
 | `select`, `pick X Y --space S --target T` | `select`/`pick` | pick uses the GPU object-id buffer of the chosen renderer |
 | `view lit\|albedo\|normals\|material\|emissive` | `set_scene_view` | what the editor's scene view shows, as its view mode menu: the lit image, or one G-buffer target in its place (see `docs/design/rendering/gbuffer.md`). `screenshot --target viewport` captures it |
 | `viewport-camera [--position X Y Z] [--look-at X Y Z]` | `viewport_camera` | places the editor's viewport camera at a world position, facing a world point, upright (pitch within ±89°, as when flying); flying it with the mouse and keys then carries on from there. Prints its `position` and `forward` direction, and without options only prints them. Use it to put the scene view where a camera-dependent effect, such as a local post-process volume, can be checked |
-| `focus-game [--release-grab]` | `focus_game` | activates the Game tab and grabs gameplay input focus |
+| `focus-game [--release-grab]` | `focus_game` | activates the Game tab and grabs gameplay input focus; not needed in a [headless editor](#the-editor-without-a-window) |
 | `input key/click/move/text/raw` | `inject_input` | see below |
-| `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG; `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
+| `screenshot --target window|game|viewport --out F [--size WxH]` | `screenshot` | PNG. An [editor without a window](#the-editor-without-a-window) differs as described there; in the windowed one, `window` includes the whole UI, `game`/`viewport` are the render textures. `game` works without the Game tab active: once the tab has been shown it is rendered every frame at the tab's size, and before that a game capture renders it on demand at the Scene viewport's size (or the window's). It fails with `bad_request` when the scene has no enabled camera, or when nothing has a size yet, naming `focus-game`. `--size 1920x1080` (protocol `size: [w, h]`, `game` only) renders the game view offscreen at that size, in edit or in play, and paints the scene's HUD over it as the Game tab would at that size, so the capture is what a player sees in a window that size; the Game tab, its HUD and its input are left as they were. Each side must be 2 to 8192 pixels (or the GPU's texture limit), else `bad_request` |
 | `profiler read [--frames N]`, `profiler start`, `profiler stop` | `read_profile`/`set_profiler_capture` | the frame profiler (see below). `read` profiles the next N frames (default 120), turning capture on for them when it is off and back off afterwards, and prints their profile once the GPU has reported their timings; `start`/`stop` turn capture on and off, as the Profiler panel's Capture checkbox does |
-| `package [--build release\|debug] [--out DIR]` | `package` | packages the project's game into a folder that runs on another PC, and prints its `path` once the release build is done, or the build's error (`bad_request`). It waits up to an hour, since the first build compiles the engine. It packages the files on disk, so `scene save` first. `DIR` resolves against the editor's working directory, as scene paths do. See [Making a package](../design/project/standalone-player.md#making-a-package) |
+| `package [--build release\|debug] [--out DIR]` | `package` | packages the project's game into a folder that runs on another PC, and prints its `path` once the release build is done, or the build's error (`bad_request`). Refused (`bad_request`) while another package is being made. It waits up to an hour, since the first build compiles the engine. It packages the files on disk, so `scene save` first. `DIR` resolves against the editor's working directory, as scene paths do. See [Making a package](../design/project/standalone-player.md#making-a-package) |
 | `raw '<json>'` | any | escape hatch for the full protocol |
 
 Edits to the authoring scene (`object create/delete/parent`,
@@ -113,14 +318,22 @@ made while a simulation scene exists are discarded by `stop` and not recorded.
 
 ## PR screenshots
 
-Take PR screenshots in play at 1920x1080, so they show the in-game camera and
-HUD at one size whatever the display or the Game tab's size:
+Take PR screenshots of the game in play at 1920x1080, so they show the in-game
+camera and HUD at one size. Get the game to the state to show, as in the
+[quick start](#quick-start), then:
 
 ```
-calyx_ctl play --scene sandbox/assets/game/scenes/arena.cxscene
-calyx_ctl wait --frames 30
-calyx_ctl screenshot --target game --size 1920x1080 --out logs/shot.png
+calyx_ctl --headless screenshot --target game --size 1920x1080 --out logs/shot.png
 ```
+
+A change to an editor panel needs `screenshot --target window` from an editor
+with a window.
+
+TAA (`method` of the Anti-Aliasing component) blends the frames of a view that
+is drawn every frame. A capture that draws its own single frame shows FXAA
+instead: every one with `--size`, from the player, of the Scene view or
+without a window. To see TAA, show the Game tab in the windowed editor and
+capture `--target game` without `--size`.
 
 ## Profiling
 
@@ -171,8 +384,8 @@ frames; see below.
 
 ### Measuring the standalone player
 
-The player has no remote control, so it is measured from the profiles it
-writes. Three environment variables set it up:
+The player does not support the `profiler` commands, so it is measured from
+the profiles it writes. These environment variables set it up:
 
 - `CALYX_SCENE`: a scene to open in place of the project's `startup_scene`,
   relative to the project directory (`assets/game/scenes/arena.cxscene`).
@@ -192,11 +405,12 @@ writes. Three environment variables set it up:
 To measure the arena in a playing match, build the release player with
 `cargo build --release -p sandbox --bin game`, then run this from
 PowerShell. The player runs from the repository root, where it finds the
-engine's assets, and needs the toolchain's `std` DLL on `PATH`, since the
-workspace links it dynamically:
+engine's assets, and needs the toolchain's `std` DLL and the
+`parking_lot_core` DLL of the build on `PATH`, since the workspace links both
+dynamically:
 
 ```
-$env:PATH = "$(rustc --print target-libdir);$env:PATH"
+$env:PATH = "$(rustc --print target-libdir);$env:CARGO_TARGET_DIR\release\deps;$env:PATH"
 $env:CALYX_SCENE = "assets/game/scenes/arena.cxscene"
 $env:CALYX_VSYNC = "0"
 $env:CALYX_PROFILE = "$PWD\logs\player-profile.jsonl"
@@ -229,7 +443,7 @@ To see where the player's GPU time goes, average each entry of
 `gpu_passes` over the match reports of a run, nested as the report nests
 them: `Game` (shadows, G-buffer, SSAO, lighting, forward, skybox,
 particles), `Game finalize` (resolve and the post-processing chain: bloom,
-tone mapping, colour grading, ink outlines, fog of war, FXAA, ...) and `UI`.
+tone mapping, colour grading, ink outlines, fog of war, FXAA or TAA, ...) and `UI`.
 `gpu` is their sum per frame. Other editors and players on the machine
 share the GPU and inflate every pass, so before comparing two builds:
 
@@ -256,7 +470,7 @@ through egui exactly like OS input and reaches both editor widgets and the
 game `Input` path. `inject_input` responds only after the last scheduled event
 has been delivered.
 
-- **Call `focus-game` before gameplay input, then `wait --frames 2`.** Game
+- **With a window, call `focus-game` before gameplay input, then `wait --frames 2`.** Game
   input is gated on the Game panel holding focus and being visible; the panel
   rect used to resolve `game`-space coordinates is cached from the previous
   frame, so freshly activated tabs need a frame or two.
@@ -298,12 +512,15 @@ has been delivered.
 
 ## Timing and determinism
 
-- The editor runs on wall-clock delta time, so distances travelled per frame
+- For repeatable results, run the player [without a window](#without-a-window)
+  or [the editor without one](#the-editor-without-a-window): every frame there
+  advances the game by exactly 1/60 s.
+- The windowed editor runs on wall-clock delta time, so distances travelled per frame
   vary. Use tolerant assertions, or prefer `pause` + `step --frames N` for
   repeatable sequencing.
 - Deferred commands (`step`, `inject_input`, `wait`, screenshots) complete on
   later frames; `calyx_ctl` scales its timeout with the frame count.
-- The window must stay visible (not minimized) - frames and screenshots stall
+- A window must stay visible (not minimized) - frames and screenshots stall
   when Windows suppresses presents.
 
 ## Pitfalls
@@ -322,8 +539,10 @@ has been delivered.
   when it runs from one. Remote
   commands are logged at debug level (`CALYX_LOG=calyx_editor=debug`). The
   filter is built in layers, each taking precedence over the one before:
-  1. the defaults: `calyx_engine=info,calyx_editor=info,sandbox=info` in the
-     editor, and the engine and the game's own crate in the player;
+  1. the defaults:
+     `calyx_core=info,calyx_engine=info,calyx_editor=info,sandbox=info` in the
+     editor, and the engine, `calyx_core` and the game's own crate in the
+     player;
   2. `RUST_LOG`;
   3. `CALYX_LOG`.
 
@@ -332,7 +551,8 @@ has been delivered.
   bare level (`off`, `warn`) only sets the level of targets no directive
   names, such as `wgpu_core`, so a machine-wide `RUST_LOG=off,...` set for
   other tools does not hide engine records. To silence or quieten a Calyx
-  target, name it: `CALYX_LOG=calyx_engine=warn`. An empty variable adds
+  target, name it: `CALYX_LOG=calyx_engine=warn`. The base modules, such as
+  `reflect`, log as `calyx_core`. An empty variable adds
   nothing; one that does not parse is ignored and logged as a warning. The
   log's first lines name the variables applied.
 - **Worktrees on Windows**: building in a git worktree under

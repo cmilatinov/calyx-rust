@@ -3,15 +3,14 @@
 
 use super::super::*;
 use crate::component::{
-    ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom, ComponentColorGrading,
-    ComponentDepthOfField, ComponentFog, ComponentGlobalPostProcessVolume,
+    AntiAliasingMethod, ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom,
+    ComponentColorGrading, ComponentDepthOfField, ComponentFog, ComponentGlobalPostProcessVolume,
     ComponentLocalPostProcessVolume, ComponentOutline, ComponentTonemap, ComponentVignette,
     FogMode, FxaaQuality, LocalVolumeShape, OutlineStyle, TonemappingPreset,
 };
-use crate::math::{compose_transform, Transform};
+use crate::math::{compose_transform, Color, Transform};
 use crate::scene::{GameObject, Scene};
 use crate::test_support::test_registries;
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 use uuid::Uuid;
@@ -385,6 +384,35 @@ fn fxaa_has_no_neutral_value_and_switches_on_at_half() {
 }
 
 #[test]
+fn the_anti_aliasing_method_switches_at_half_while_taas_settings_interpolate() {
+    let fxaa = ComponentAntiAliasing {
+        feedback: 0.8,
+        sharpness: 0.0,
+        ..Default::default()
+    };
+    let taa = ComponentAntiAliasing {
+        method: AntiAliasingMethod::Taa,
+        feedback: 0.9,
+        sharpness: 1.0,
+        ..Default::default()
+    };
+    let below = PostProcessSettings::default().with(fxaa);
+    let effects = PostProcessSettings::empty().with(taa);
+    let at = |factor| {
+        below
+            .blend(&effects, factor)
+            .get::<ComponentAntiAliasing>()
+            .copied()
+            .unwrap()
+    };
+    assert_eq!(at(0.49).method, AntiAliasingMethod::Fxaa, "below half");
+    assert_eq!(at(0.5).method, AntiAliasingMethod::Taa, "at half");
+    assert_close(at(0.5).feedback, 0.85, "feedback at half");
+    assert_close(at(0.5).sharpness, 0.5, "sharpness at half");
+    assert_eq!(at(1.0), taa);
+}
+
+#[test]
 fn the_fxaa_quality_switches_at_half_while_its_thresholds_interpolate() {
     let low = ComponentAntiAliasing {
         edge_threshold: 0.2,
@@ -505,11 +533,11 @@ fn the_tone_mapping_preset_switches_at_half_while_exposure_interpolates() {
 #[test]
 fn colours_interpolate_in_linear_space() {
     let below = PostProcessSettings::default().with(ComponentVignette {
-        color: Color32::BLACK,
+        color: Color::BLACK,
         ..Default::default()
     });
     let effects = PostProcessSettings::empty().with(ComponentVignette {
-        color: Color32::WHITE,
+        color: Color::WHITE,
         ..Default::default()
     });
     let color = below
@@ -529,7 +557,7 @@ fn colours_interpolate_in_linear_space() {
             .copied()
             .unwrap()
             .color,
-        Color32::WHITE
+        Color::WHITE
     );
 }
 
@@ -584,11 +612,13 @@ fn a_local_volume_and_its_effects_save_and_load_with_the_scene() {
         *v = volume.clone()
     });
     scene.add_component(local, bloom(0.9, 5));
-    let fxaa = ComponentAntiAliasing {
+    let anti_aliasing = ComponentAntiAliasing {
+        method: AntiAliasingMethod::Taa,
         quality: FxaaQuality::High,
+        feedback: 0.9,
         ..Default::default()
     };
-    scene.add_component(local, fxaa);
+    scene.add_component(local, anti_aliasing);
     scene.set_component_enabled::<ComponentLocalPostProcessVolume>(local, false);
 
     let saved = serde_json::to_string(&scene).unwrap();
@@ -610,7 +640,7 @@ fn a_local_volume_and_its_effects_save_and_load_with_the_scene() {
     );
     assert_eq!(
         loaded.read_component(object, |a: &ComponentAntiAliasing| *a),
-        Some(fxaa)
+        Some(anti_aliasing)
     );
     assert!(!loaded.is_component_enabled::<ComponentLocalPostProcessVolume>(object));
 
@@ -642,7 +672,7 @@ fn a_point_inside_a_scaled_box_without_a_blend_distance_gets_the_full_weight() {
     }
 }
 
-fn fog(mode: FogMode, color: Color32, start: f32, end: f32) -> ComponentFog {
+fn fog(mode: FogMode, color: Color, start: f32, end: f32) -> ComponentFog {
     ComponentFog {
         mode,
         color,
@@ -662,7 +692,7 @@ fn fog_blends_between_a_global_and_a_local_volume_by_camera_position() {
         ComponentFog {
             intensity: 1.0,
             density: 0.02,
-            ..fog(FogMode::Linear, Color32::BLACK, 0.0, 100.0)
+            ..fog(FogMode::Linear, Color::BLACK, 0.0, 100.0)
         },
     );
     let local = spawn_local(&mut scene, Vec3::zeros(), 1.0, 0);
@@ -671,7 +701,7 @@ fn fog_blends_between_a_global_and_a_local_volume_by_camera_position() {
         ComponentFog {
             intensity: 3.0,
             density: 0.06,
-            ..fog(FogMode::Exponential, Color32::WHITE, 20.0, 300.0)
+            ..fog(FogMode::Exponential, Color::WHITE, 20.0, 300.0)
         },
     );
 
@@ -682,7 +712,7 @@ fn fog_blends_between_a_global_and_a_local_volume_by_camera_position() {
     };
     let inside = resolve(0.0).expect("fog inside the volume");
     assert_eq!(inside.mode, FogMode::Exponential, "inside");
-    assert_eq!(inside.color, Color32::WHITE);
+    assert_eq!(inside.color, Color::WHITE);
 
     // Halfway through the blend distance.
     let halfway = resolve(2.0).expect("fog halfway out");
@@ -711,7 +741,7 @@ fn fog_blends_between_a_global_and_a_local_volume_by_camera_position() {
 
     assert_eq!(
         resolve(3.0),
-        Some(fog(FogMode::Linear, Color32::BLACK, 0.0, 100.0))
+        Some(fog(FogMode::Linear, Color::BLACK, 0.0, 100.0))
             .map(|f| ComponentFog { density: 0.02, ..f }),
         "outside the blend distance the global fog applies"
     );
@@ -722,7 +752,7 @@ fn fog_off_below_fades_in_from_no_opacity() {
     let below = PostProcessSettings::default();
     let effects = PostProcessSettings::empty().with(ComponentFog {
         opacity: 0.8,
-        ..fog(FogMode::Linear, Color32::WHITE, 5.0, 50.0)
+        ..fog(FogMode::Linear, Color::WHITE, 5.0, 50.0)
     });
 
     let settings = below.blend(&effects, 0.25);
@@ -734,7 +764,7 @@ fn fog_off_below_fades_in_from_no_opacity() {
     assert_close(fog.opacity, 0.2, "opacity from 0");
     assert_close(fog.start, 5.0, "keeps the volume's start");
     assert_close(fog.end, 50.0, "keeps the volume's end");
-    assert_eq!(fog.color, Color32::WHITE, "keeps the volume's colour");
+    assert_eq!(fog.color, Color::WHITE, "keeps the volume's colour");
     assert_eq!(
         below
             .blend(&effects, 0.0)
@@ -745,7 +775,7 @@ fn fog_off_below_fades_in_from_no_opacity() {
     );
 }
 
-fn ink(color: Color32, width: f32, inner_width: f32, opacity: f32) -> OutlineStyle {
+fn ink(color: Color, width: f32, inner_width: f32, opacity: f32) -> OutlineStyle {
     OutlineStyle {
         color,
         width,
@@ -762,7 +792,7 @@ fn outline_styles_blend_entry_by_entry_between_a_global_and_a_local_volume() {
     let global = spawn_global(&mut scene, 0.0, None);
     // One style below; the local volume changes it and adds a second.
     let below = ComponentOutline {
-        styles: vec![ink(Color32::BLACK, 1.0, 1.0, 1.0)],
+        styles: vec![ink(Color::BLACK, 1.0, 1.0, 1.0)],
         depth_threshold: 0.02,
         silhouette_threshold: 0.04,
         normal_threshold: 60.0,
@@ -771,8 +801,8 @@ fn outline_styles_blend_entry_by_entry_between_a_global_and_a_local_volume() {
     let local = spawn_local(&mut scene, Vec3::zeros(), 1.0, 0);
     let volume = ComponentOutline {
         styles: vec![
-            ink(Color32::WHITE, 3.0, 2.0, 0.5),
-            ink(Color32::WHITE, 4.0, 2.0, 0.8),
+            ink(Color::WHITE, 3.0, 2.0, 0.5),
+            ink(Color::WHITE, 4.0, 2.0, 0.8),
         ],
         depth_threshold: 0.04,
         silhouette_threshold: 0.08,
@@ -826,12 +856,12 @@ fn outline_styles_blend_entry_by_entry_between_a_global_and_a_local_volume() {
         "a style below lacks fades in from opacity 0",
     );
     assert_close(second.width, 4.0, "with the volume's own values");
-    assert_eq!(second.color, Color32::WHITE);
+    assert_eq!(second.color, Color::WHITE);
     assert_eq!(resolve(3.0), below, "outside, the global outlines apply");
 
     // A style the volume lacks fades out towards opacity 0.
     let fewer = PostProcessSettings::empty().with(ComponentOutline {
-        styles: vec![ink(Color32::BLACK, 1.0, 1.0, 1.0)],
+        styles: vec![ink(Color::BLACK, 1.0, 1.0, 1.0)],
         ..volume.clone()
     });
     let two_below = PostProcessSettings::default().with(volume.clone());
@@ -850,8 +880,8 @@ fn outlines_off_below_fade_in_from_no_opacity() {
     let below = PostProcessSettings::default();
     let effects = PostProcessSettings::empty().with(ComponentOutline {
         styles: vec![
-            ink(Color32::BLACK, 2.0, 1.0, 1.0),
-            ink(Color32::WHITE, 3.0, 1.0, 0.6),
+            ink(Color::BLACK, 2.0, 1.0, 1.0),
+            ink(Color::WHITE, 3.0, 1.0, 0.6),
         ],
         ..Default::default()
     });
@@ -867,7 +897,7 @@ fn outlines_off_below_fade_in_from_no_opacity() {
     assert_close(faded.styles[0].width, 2.0, "keeps the volume's width");
     assert_eq!(
         faded.styles[1].color,
-        Color32::WHITE,
+        Color::WHITE,
         "keeps the volume's ink"
     );
     assert!(

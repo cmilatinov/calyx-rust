@@ -2,8 +2,8 @@
 //! discrete thresholds and the outline effect's variable-length styles.
 
 use super::*;
+use crate::math::Color;
 use crate::render::postprocess::BlendEffect;
-use egui::Color32;
 use std::fmt::Debug;
 
 #[test]
@@ -95,23 +95,26 @@ fn erased_effect_operations_preserve_all_builtin_blend_rules() {
         ComponentVignette::default(),
         ComponentVignette {
             intensity: 0.75,
-            color: Color32::from_rgb(80, 30, 10),
+            color: Color::from_rgb(80, 30, 10),
             smoothness: 0.4,
         },
     );
     check_effect(
         ComponentAntiAliasing::default(),
         ComponentAntiAliasing {
+            method: AntiAliasingMethod::Taa,
             edge_threshold: 0.05,
             subpixel: 0.25,
             quality: FxaaQuality::High,
+            feedback: 0.8,
+            sharpness: 0.6,
         },
     );
     check_effect(
         ComponentFog::default(),
         ComponentFog {
             mode: FogMode::Exponential,
-            color: Color32::from_rgb(240, 120, 40),
+            color: Color::from_rgb(240, 120, 40),
             intensity: 3.0,
             start: 10.0,
             end: 50.0,
@@ -119,25 +122,10 @@ fn erased_effect_operations_preserve_all_builtin_blend_rules() {
             opacity: 0.4,
         },
     );
-    check_effect(
-        ComponentFogOfWar::default(),
-        ComponentFogOfWar {
-            color: Color32::from_rgb(10, 20, 30),
-            opacity: 0.3,
-            sight: Some(FogOfWarSight {
-                viewers: vec![FogOfWarViewer {
-                    weight: 0.5,
-                    ..Default::default()
-                }],
-                blockers: vec![FogOfWarBlocker::default(); 2],
-                border: Default::default(),
-            }),
-        },
-    );
     let outline = |count| ComponentOutline {
         styles: (0..count)
             .map(|index| OutlineStyle {
-                color: Color32::from_rgb(20 + index * 30, 10, 50),
+                color: Color::from_rgb(20 + index * 30, 10, 50),
                 width: 1.0 + index as f32,
                 opacity: 0.5 + index as f32 * 0.1,
                 ..Default::default()

@@ -1,114 +1,76 @@
 # HUD Visual Direction
 
-The supplied gameplay and scoreboard concepts are the visual reference for the
-tank game's HUD. Match their shapes, colour hierarchy and typography. The
-placement and single-edge treatment below incorporate the subsequent approved
-iteration. This direction replaces the earlier cream-panel HUD treatment;
-the world keeps its [tank-game art direction](../art/tank-game-direction.md).
+The tank game's HUD is paper cards with ink on them, small and flat, over the
+[clay world](../art/tank-game-direction.md). It shows icons and keys instead of
+sentences, and only what the player can act on. The developer approved this
+look for #785. It replaces the near-black, bevelled one, whose concepts are kept
+in `concepts/` for reference only.
 
-## References
-
-The original images are preserved without alteration:
-
-- [Gameplay HUD concept](concepts/gameplay-hud.png): combat overlays, kill feed,
-  circular minimap and timer. Its bottom strip is a reference legend explaining
-  the elements, not a toolbar to display during play.
-- [Scoreboard concept](concepts/scoreboard.png): panel shape, title, columns,
-  team grouping, row hierarchy and backdrop treatment.
-
-![Gameplay HUD concept](concepts/gameplay-hud.png)
-
-![Scoreboard concept](concepts/scoreboard.png)
+`sandbox/src/hud/pieces.rs` holds the pieces every screen is built from, and
+`paint.rs` the colours. Sizes below are points of a 1920 by 1080 view.
+`pieces::unit` scales them to the view, down to 0.6 of their size.
 
 ## Visual rules
 
-- Near-black, subtly blue-grey surfaces with angular, clipped corners and
-  one clean steel-grey edge. Reserve bright accents for information and state.
-- Cyan identifies the friendly side; red identifies the opposing side. Text
-  and symbols are crisp off-white, with quieter grey for secondary information.
-- Use the concepts' tank, skull and assist symbols and strong sans-serif type
-  hierarchy. Keep symbols legible at gameplay size and align numeric columns.
-- Anchor the smaller circular minimap at the upper left and the compact kill
-  feed at the upper right. Centre the timer at the top: a broad flat top, short
-  upper shoulders and long sides tapering to a narrower flat bottom; reduce
-  the plate and digits together by 18% from the previous iteration. Use one
-  clean edge throughout the HUD and scoreboard. Size elements against the rendered playfield, not the concept image pixels. The radar
-  diameter is about 13.6% of the view width, including compact layouts.
-- Show rounded black HP tracks above combatants, filled with their side colour.
-  Every bar, on tanks, sentries and targets alike, has one fixed size: a
-  64-unit fill, 7 units thick, so it never changes with the entity's size,
-  heading or distance. Only its position follows the projected visible mesh
-  bounds: centre the pill over them, 8px above the projected top so it sits
-  close to the entity. Use slightly less rounded corners and
-  expand the coloured fill into the removed inner border. Keep enemy arrows
-  between it and the tank. The existing scene crosshair stays visible until #526 supplies
-  its ground model; the HUD must not draw a substitute ground reticle. Four
-  filled, tapered blades confirm damage at the aim point for 0.25 seconds.
-- Float damage values near their target: large red emphasis for high
-  damage, light normal damage and smaller muted low damage. Use real bold
-  italic type with a coverage-mask outline, a short pop, and a 1.4-second life.
-  New hits stack above older hits above the HP bar, slightly to one side.
-- The scoreboard is a wide centred bevelled panel with an attached title plate,
-  cyan and red team sections, aligned rank/player/kills/deaths/assists/score
-  columns, alternating dark rows and a clearly highlighted leading row.
-  Blur and darken the scene behind it, and hide the gameplay overlays while the
-  table is open, so the table remains the visual focus.
-- When the match ends (`sandbox/src/match_rules.rs`), the scoreboard opens by
-  itself and stays open, with a small bevelled result plate under the panel:
-  VICTORY in cyan, DEFEAT in red or DRAW in off-white, over what ended the
-  match. Free for all ranks every tank in one list by kills, each name in its
-  side's colour; team deathmatch keeps the friendly and opposing sections.
-- The match flow's screens (`sandbox/src/hud/menu.rs`) share the scoreboard's
-  panel, title plate, blur and darkened backdrop, and hide the gameplay
-  overlays. The main menu shows the arena's title and match rules over PLAY
-  and QUIT; the lobby lists each side's tanks with their ready state over
-  MAIN MENU and READY; the end screen puts MAIN MENU and REMATCH under the
-  final scoreboard. Buttons are bevelled plates with the one steel edge; the
-  screen's main choice takes a cyan edge, hover lights the fill, and Enter
-  picks the main choice.
-- Omit the bottom health and ammo panels entirely. Health remains visible in
-  world HP bars; weapon, reload and respawn gameplay remains unchanged.
-- Show the player's cannon ammo directly under its own HP bar, and under no
-  other tank's: a row of notches as wide as the bar, one per round, off-white
-  while the round is loaded and dim steel once it is spent. More rounds narrow
-  the notches and their gaps, never the row. A reload refills every round at
-  once, so its progress is one thin off-white bar under the whole row.
-- Use the bundled OFL Barlow Bold and Bold Italic faces, with
-  backend glyph metrics for centring and ellipsis. Outlined text is a single
-  cached coverage image, never several offset draws. Font source and license
-  are recorded alongside the bundled files in the engine UI fonts directory.
+- A card is paper (`#F5F0E6`) with ink (`#23282C`) on it, corners of radius 8
+  and a soft shadow. It has no outline. Amber marks what is reloading or
+  contested. Blue (`#2F66B0`) is always the player's side and red (`#B5362B`) the
+  other one, in the scores, the feed, the map and over the tanks.
+- Type is Barlow, medium or bold, in sentence case. No italics, no capitals.
+  Text over the world has an ink outline.
+- Icons are white textures, `game/hud/<name>`, which the HUD tints. No two
+  things share an icon.
+- The minimap is a square card at the top left, in light colours: land, water,
+  brown bridges and grey obstacles. What the side sees is lit.
+- The scores and the time are one bar at the top centre, in one type size. The
+  zones' letters are under it, each in its owner's colour with the taker's colour
+  closing round it.
+- The kill feed is at the top right: who, with what, whom.
+- Over each tank is one card centred on it, just above its visible mesh. Its size
+  never changes with the tank's size, heading or distance. Under the player's own
+  is the ammo of the gun in use, a pip a round. A reload fills the strip in
+  amber. No other tank shows its ammo.
+- Everything the player can press is in one row at the bottom centre: the guns,
+  then the dash and the abilities, each an icon over its key and one word. A
+  cooldown shows its seconds in place of the icon while the tile fills up. What
+  cannot be used now is faded.
+- A status effect is an icon in a ring that runs out. The player's own are above
+  the controls, another tank's above that tank.
+- A hit marker is four blades on the diagonals, pointing at the tank hit. White is
+  a hit, amber a heavy one, cyan a perfect one, red a knockout and grey a blocked
+  one. The damage pops up beside it in the same colour.
+- The menu, the lobby, the held scoreboard and the end screen are one card in
+  the middle over the darkened, blurred match, which hides the rest of the HUD.
+  Their main choice is the ink button, which Enter also presses. The player's own
+  row is darker and bold, and is named "You".
+- The existing scene crosshair stays. The HUD draws no reticle of its own.
 
 ## Live behavior
 
-Every depicted element is functional. Values, names, team membership, visibility,
-combat feedback and time come from game state. The example players, counts and
-time printed in the concepts illustrate the layout and are not fixed content.
+Every element shows game state: values, names, team membership, visibility,
+combat feedback and time.
 
 Hit markers respond to the local player's confirmed damage. Damage numbers
 follow actual hits, age and disappear. The scoreboard counts real kills,
 deaths, assists and score. The timer advances with simulation time. The minimap
-shows continuous playable-area and obstacle contours, without filled tiles or
-shared tile seams, with a circular visibility area, occlusion and friendly
-or detected hostile contacts. The map follows the player, with vision covering
-70% of its radius. Near-black fog surrounds a cyan light clipped by live
-cover, lighting the same sight the main view's fog shows and fading with
-distance as it does; visible contours are brighter. Compact contact dots keep a dark
-outline (6.5px outer radius, 5px fill); preserve the larger player chevron. Keep
-the cached contours current when floor or cover geometry changes.
+shows the ground, the obstacles and their outlines without shared tile seams.
+What the player's side sees is lit, stopped by live cover and fading with
+distance as the main view's fog does, and only detected enemies are on it. The map
+follows the player, with vision covering 70% of its radius. Keep the cached
+contours current when floor or cover geometry changes.
 
 The arena's edge is one line along the border wall's inner face, from
-`ComponentArena::border_inner`. The creek's banks are blue lines, broken where
-its branches meet and under each bridge. A bridge is a brown deck between two
-pale rails, at its real place, width and angle. The creek and bridges keep the
-same colours in and out of sight, so a route over them can be planned from the
-map.
+`ComponentArena::border_inner`. The creek's banks are broken where its branches
+meet and under each bridge. A bridge is a deck between two rails, at its real
+place, width and angle. The creek and bridges show in and out of sight, so a
+route over them can be planned from the map.
 
 The main view follows the same vision (`sandbox/src/vision.rs`): a side sees
 what any of its live tanks sees within that tank's vision range, unless cover
 is in the way. Enemy tanks, sentries and targets outside it are not drawn, nor
 their HP bars and damage numbers, and enemy rounds and muzzle effects follow
 the same rule except a round on course to hit the player. What the side
-does not see is darkened with near-black ink by the renderer's fog of war
+does not see is darkened with near-black ink by the sandbox's fog of war
 (`ComponentFogOfWar` on the arena's global post-process volume, fed by
 `sandbox/src/vision/sight.rs`), under the HUD and health bars: each pixel by
 the ground position of the surface it shows, so cover a tank sees is lit up
@@ -173,17 +135,16 @@ wins, and a tie is a draw. The decided match freezes: tanks, sentries, rounds
 and respawns stop, and no further kill counts. The match clock drives the HUD
 timer.
 
-Each health bar owns a white recent-damage segment, including incoming damage
+Each health bar owns an amber recent-damage segment, including incoming damage
 to the local tank. Accepted damage immediately exposes the removed segment; it
 holds for 0.35 seconds then drains to current health over 0.60 seconds. Further
-hits restart from the current white edge. Invalid or nonpositive damage does
+hits restart from the current amber edge. Invalid or nonpositive damage does
 not restart it. Healing, maximum-health changes, death and respawn snap the
 segment to current health. This transient state is not serialized.
 
 Damage labels show health actually removed, including the overkill clamp.
-The red exclamation mark identifies a hit removing at least half the target's
-maximum health, rather than inventing a critical-hit mechanic. Hits below 15%
-use the quieter low-damage style. Feedback expires with simulation time.
+A hit removing at least half the target's maximum health is a heavy one. Hits
+below 15% use the quieter low-damage style. Feedback expires with simulation time.
 Use the existing match clock when present; otherwise the configurable HUD
 countdown defaults to five minutes and resets with a fresh play session.
 
@@ -194,9 +155,8 @@ remain intact and return when the scoreboard closes or its owner is removed.
 
 ## Verification
 
-Compare live editor captures with both concepts at the same aspect ratio.
+Check live captures of every screen at 1920 by 1080 and at a narrow size.
 Exercise damage, hit confirmation, kill feed, timer, minimap occlusion, ammo and
-reload, and a scoreboard with populated friendly and opposing rows. Confirm
-compact layouts remain legible. Test attribution, timing, score and visibility
+reload, and a scoreboard with populated friendly and opposing rows. Test attribution, timing, score and visibility
 through their real game-state paths; synthetic setup for a capture must be
 identified in its verification record.

@@ -1,44 +1,15 @@
-use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use calyx_engine::profiler::{self, RangeReport};
-use calyx_engine::render::{ReadbackPoll, TextureReadback};
-use calyx_remote_protocol::response::{PackageResponse, ScreenshotResponse};
-use calyx_remote_protocol::{ErrorKind, ResponseEnvelope};
+use calyx_engine::remote::{ClientId, CommandError, HudCapture, RemoteRuntime, ResponseSlot};
+use calyx_engine::render::RenderContext;
+use calyx_remote_protocol::response::PackageResponse;
+use calyx_remote_protocol::ErrorKind;
 
-use super::hud_capture::{composite_hud, HudCapture};
-use super::server::{ClientId, RemoteServer};
-
-/// How many frames a GPU texture readback may stay pending before the
-/// screenshot request fails with a timeout.
-const TEXTURE_READBACK_DEADLINE_FRAMES: u64 = 120;
-
-/// Address of a response that will be sent once a deferred operation
-/// completes.
-#[derive(Clone, Copy)]
-pub struct ResponseSlot {
-    pub client: ClientId,
-    pub request_id: u64,
-}
-
-/// A deferred operation completed by the frame loop rather than by the
-/// command handler that created it.
-pub enum PendingOp {
-    /// Counting down simulated frames for `step_frames`; pauses on zero.
-    StepFrames { slot: ResponseSlot, remaining: u32 },
-    /// Waiting until every scheduled synthetic input event has been delivered.
-    /// Tracked in raw-input hooks rather than frames because scheduling happens
-    /// after the current frame's hook has already run.
-    InputDrain {
-        slot: ResponseSlot,
-        done_at_hook: u64,
-    },
-    /// Waiting for a number of frames to elapse.
-    WaitFrames {
-        slot: ResponseSlot,
-        done_at_frame: u64,
-    },
+/// A deferred operation of an editor-only command, completed by the frame loop
+/// rather than by the command handler that created it.
+enum EditorOp {
     /// Waiting for the profiler to capture `frames` frames from `first` on
     /// and for the GPU to report them; turns capture off again at the end
     /// when `stop_capture` is set.
@@ -49,17 +20,6 @@ pub enum PendingOp {
         stop_capture: bool,
         deadline_frame: u64,
     },
-    /// Waiting for a scene/game texture readback to complete, then writing the
-    /// PNG.
-    TextureShot {
-        slot: ResponseSlot,
-        path: PathBuf,
-        readback: TextureReadback,
-        /// The HUD to paint over the read-back game view, for a capture at a
-        /// requested size.
-        hud: Option<image::RgbaImage>,
-        deadline_frame: u64,
-    },
     /// Waiting for the background executor to finish packaging the project:
     /// the package's folder or the packager's error.
     Package {
@@ -68,16 +28,11 @@ pub enum PendingOp {
     },
 }
 
-impl PendingOp {
+impl EditorOp {
     /// Returns the response slot this operation will answer.
-    pub fn slot(&self) -> &ResponseSlot {
+    fn slot(&self) -> &ResponseSlot {
         match self {
-            PendingOp::StepFrames { slot, .. }
-            | PendingOp::InputDrain { slot, .. }
-            | PendingOp::WaitFrames { slot, .. }
-            | PendingOp::ReadProfile { slot, .. }
-            | PendingOp::TextureShot { slot, .. }
-            | PendingOp::Package { slot, .. } => slot,
+            EditorOp::ReadProfile { slot, .. } | EditorOp::Package { slot, .. } => slot,
         }
     }
 }
@@ -90,20 +45,13 @@ pub struct WindowShot {
     pub path: PathBuf,
 }
 
-/// Main-thread state of the remote control layer, owned by the editor app.
-pub struct RemoteRuntime {
-    pub server: RemoteServer,
-    /// Monotonic frame counter, incremented at the end of every editor frame.
-    pub frame_index: u64,
-    /// Number of raw-input hooks that have run. Input delivery is tracked
-    /// against this rather than `frame_index`, whose increment happens at the
-    /// end of the frame in which a script is scheduled.
-    pub hooks_run: u64,
-    /// Synthetic egui events scheduled per upcoming frame; the front entry is
-    /// delivered on the next `raw_input_hook` call.
-    pub input_schedule: VecDeque<Vec<egui::Event>>,
-    /// Deferred operations polled at the end of every frame.
-    pub pending: Vec<PendingOp>,
+/// Main-thread state of the editor's remote control, owned by the editor app:
+/// the engine's runtime, and what only the editor's commands need.
+pub struct EditorRemote {
+    pub runtime: RemoteRuntime,
+    /// Deferred operations of the editor's own commands, polled at the end of
+    /// every frame.
+    pending: Vec<EditorOp>,
     /// Full-window screenshots awaiting their `Event::Screenshot`.
     pub pending_window_shots: Vec<WindowShot>,
     /// Game panel image rect (egui points) captured at the end of the last
@@ -119,13 +67,10 @@ pub struct RemoteRuntime {
     pub hud_capture: HudCapture,
 }
 
-impl RemoteRuntime {
-    pub fn new(server: RemoteServer) -> Self {
+impl EditorRemote {
+    pub fn new(runtime: RemoteRuntime) -> Self {
         Self {
-            server,
-            frame_index: 0,
-            hooks_run: 0,
-            input_schedule: VecDeque::new(),
+            runtime,
             pending: Vec::new(),
             pending_window_shots: Vec::new(),
             last_game_rect: None,
@@ -135,83 +80,10 @@ impl RemoteRuntime {
         }
     }
 
-    /// Sends a success response.
-    pub fn respond_ok(&self, slot: &ResponseSlot, data: serde_json::Value) {
-        self.server
-            .respond(slot.client, &ResponseEnvelope::ok(slot.request_id, data));
-    }
-
-    /// Sends an error response.
-    pub fn respond_error(&self, slot: &ResponseSlot, kind: ErrorKind, message: impl Into<String>) {
-        self.server.respond(
-            slot.client,
-            &ResponseEnvelope::error(slot.request_id, kind, message),
-        );
-    }
-
-    /// Merges per-frame event buckets into the schedule. Bucket `i` is
-    /// delivered by the `i + 1`th raw-input hook from now. Returns the hook
-    /// count at which the last bucket will have been delivered.
-    pub fn schedule_events(&mut self, buckets: Vec<Vec<egui::Event>>) -> u64 {
-        let bucket_count = buckets.len() as u64;
-        for (offset, events) in buckets.into_iter().enumerate() {
-            if self.input_schedule.len() <= offset {
-                self.input_schedule.resize_with(offset + 1, Vec::new);
-            }
-            self.input_schedule[offset].extend(events);
-        }
-        self.hooks_run + bucket_count
-    }
-
-    /// Returns the events to inject into the current frame's raw input.
-    pub fn take_scheduled_events(&mut self) -> Vec<egui::Event> {
-        self.hooks_run += 1;
-        self.input_schedule.pop_front().unwrap_or_default()
-    }
-
-    /// Whether a `step_frames` operation is already counting down. A second
-    /// one would strand the first: whichever finishes earlier pauses the
-    /// simulation, and the other then stops advancing.
-    pub fn has_pending_step(&self) -> bool {
-        self.pending
-            .iter()
-            .any(|op| matches!(op, PendingOp::StepFrames { .. }))
-    }
-
-    /// Abandons every pending step operation, answering each with `message`.
-    /// Commands that take the simulation out of the running state must call
-    /// this: `poll_pending` only counts down while the simulation advances, so
-    /// an interrupted step would otherwise never answer its client.
-    pub fn cancel_pending_steps(&mut self, message: &str) {
-        let mut index = 0;
-        while index < self.pending.len() {
-            if matches!(self.pending[index], PendingOp::StepFrames { .. }) {
-                let op = self.pending.swap_remove(index);
-                self.respond_error(op.slot(), ErrorKind::Cancelled, message);
-            } else {
-                index += 1;
-            }
-        }
-    }
-
-    /// Abandons pending steps once the simulation is no longer running at the
-    /// end of a frame. Remote commands cancel their own interruptions with a
-    /// specific message, but the toolbar's pause and stop and scene loads from
-    /// the editor UI change the simulation without going through this layer.
-    pub fn cancel_steps_unless_running(&mut self, running: bool) {
-        if !running {
-            self.cancel_pending_steps("simulation stopped running before the step finished");
-        }
-    }
-
     /// Drops every pending operation belonging to a disconnected client.
-    /// Returns `true` when one of them was a step, whose countdown was the only
-    /// thing that would have paused the simulation again.
+    /// Returns `true` when one of them was a step, as
+    /// [`RemoteRuntime::drop_client`] does.
     pub fn drop_client(&mut self, client: ClientId) -> bool {
-        let had_step = self
-            .pending
-            .iter()
-            .any(|op| op.slot().client == client && matches!(op, PendingOp::StepFrames { .. }));
         let owed_capture_stop = self.owes_capture_stop();
         self.pending.retain(|op| op.slot().client != client);
         if owed_capture_stop {
@@ -219,62 +91,32 @@ impl RemoteRuntime {
         }
         self.pending_window_shots
             .retain(|shot| shot.slot.client != client);
-        had_step
+        self.runtime.drop_client(client)
     }
 
-    /// Registers a texture screenshot readback with the standard deadline.
-    pub fn push_texture_shot(
-        &mut self,
-        slot: ResponseSlot,
-        path: PathBuf,
-        readback: TextureReadback,
-        hud: Option<image::RgbaImage>,
-    ) {
-        let deadline_frame = self.frame_index + TEXTURE_READBACK_DEADLINE_FRAMES;
-        self.pending.push(PendingOp::TextureShot {
-            slot,
-            path,
-            readback,
-            hud,
-            deadline_frame,
-        });
+    /// Answers `slot` once the background executor sends what packaging the
+    /// project gave.
+    pub fn push_package(&mut self, slot: ResponseSlot, result: Receiver<Result<PathBuf, String>>) {
+        self.pending.push(EditorOp::Package { slot, result });
+    }
+
+    /// Whether an operation waits for frames to run, as opposed to one that
+    /// waits for the background executor or the GPU.
+    pub fn awaits_frames(&self) -> bool {
+        let reads_profile = |op: &EditorOp| matches!(op, EditorOp::ReadProfile { .. });
+        self.runtime.awaits_frames() || self.pending.iter().any(reads_profile)
     }
 
     /// Polls all deferred operations at the end of a frame. `simulated` tells
     /// whether the scene simulation advanced this frame. Returns `true` when a
     /// `step_frames` operation just finished and simulation should pause.
-    pub fn poll_pending(
-        &mut self,
-        render_context: &calyx_engine::render::RenderContext,
-        simulated: bool,
-    ) -> bool {
-        let frame_index = self.frame_index;
-        let hooks_run = self.hooks_run;
-        let mut pause_simulation = false;
+    pub fn poll_pending(&mut self, render_context: &RenderContext, simulated: bool) -> bool {
+        let frame_index = self.runtime.frame_index;
         let mut finished = Vec::new();
 
         for (index, op) in self.pending.iter_mut().enumerate() {
             match op {
-                PendingOp::StepFrames { remaining, .. } => {
-                    if simulated && *remaining > 0 {
-                        *remaining -= 1;
-                    }
-                    if *remaining == 0 {
-                        pause_simulation = true;
-                        finished.push((index, Ok(serde_json::Value::Null)));
-                    }
-                }
-                PendingOp::InputDrain { done_at_hook, .. } => {
-                    if hooks_run >= *done_at_hook {
-                        finished.push((index, Ok(serde_json::Value::Null)));
-                    }
-                }
-                PendingOp::WaitFrames { done_at_frame, .. } => {
-                    if frame_index >= *done_at_frame {
-                        finished.push((index, Ok(serde_json::Value::Null)));
-                    }
-                }
-                PendingOp::ReadProfile {
+                EditorOp::ReadProfile {
                     first,
                     frames,
                     deadline_frame,
@@ -302,7 +144,7 @@ impl RemoteRuntime {
                         _ => {}
                     }
                 }
-                PendingOp::Package { result, .. } => match result.try_recv() {
+                EditorOp::Package { result, .. } => match result.try_recv() {
                     Ok(packaged) => finished.push((index, package_response(packaged))),
                     Err(TryRecvError::Disconnected) => finished.push((
                         index,
@@ -310,63 +152,25 @@ impl RemoteRuntime {
                     )),
                     Err(TryRecvError::Empty) => {}
                 },
-                PendingOp::TextureShot {
-                    path,
-                    readback,
-                    hud,
-                    deadline_frame,
-                    ..
-                } => match readback.try_finish(render_context) {
-                    ReadbackPoll::Pending => {
-                        if frame_index >= *deadline_frame {
-                            finished.push((
-                                index,
-                                Err((
-                                    ErrorKind::Timeout,
-                                    "texture readback did not complete in time".to_string(),
-                                )),
-                            ));
-                        }
-                    }
-                    ReadbackPoll::Failed(message) => {
-                        finished.push((index, Err((ErrorKind::Internal, message))));
-                    }
-                    ReadbackPoll::Ready(mut image) => {
-                        let composited = match hud.take() {
-                            Some(hud) => composite_hud(&mut image, &hud),
-                            None => Ok(()),
-                        };
-                        finished.push((
-                            index,
-                            composited
-                                .map_err(|message| (ErrorKind::Internal, message))
-                                .and_then(|()| save_png(path, image)),
-                        ));
-                    }
-                },
             }
         }
 
         for (index, result) in finished.into_iter().rev() {
             let op = self.pending.swap_remove(index);
-            if let PendingOp::ReadProfile {
+            if let EditorOp::ReadProfile {
                 stop_capture: true, ..
             } = op
             {
                 self.stop_capture_unless_reading();
             }
-            let slot = op.slot();
-            match result {
-                Ok(data) => self.respond_ok(slot, data),
-                Err((kind, message)) => self.respond_error(slot, kind, message),
-            }
+            self.runtime.answer(op.slot(), result.map(Some));
         }
 
-        pause_simulation
+        self.runtime.poll_pending(render_context, simulated)
     }
 }
 
-impl RemoteRuntime {
+impl EditorRemote {
     /// Starts a `read_profile` of the next `frames` frames for `slot`,
     /// turning capture on for them when it is off. A window longer than the
     /// profiler's history could never be reported whole, so it is refused.
@@ -374,7 +178,7 @@ impl RemoteRuntime {
         &mut self,
         slot: ResponseSlot,
         frames: u32,
-    ) -> Result<(), (ErrorKind, String)> {
+    ) -> Result<(), CommandError> {
         if frames as usize > profiler::HISTORY_FRAMES {
             return Err((
                 ErrorKind::BadRequest,
@@ -394,12 +198,14 @@ impl RemoteRuntime {
             self.read_capture = Some(profiler::set_capture(true));
             true
         };
-        self.pending.push(PendingOp::ReadProfile {
+        self.pending.push(EditorOp::ReadProfile {
             slot,
             first: profiler::first_captured_frame(),
             frames,
             stop_capture,
-            deadline_frame: self.frame_index + u64::from(frames) + PROFILE_GPU_DEADLINE_FRAMES,
+            deadline_frame: self.runtime.frame_index
+                + u64::from(frames)
+                + PROFILE_GPU_DEADLINE_FRAMES,
         });
         Ok(())
     }
@@ -410,7 +216,7 @@ impl RemoteRuntime {
         self.pending.iter().any(|op| {
             matches!(
                 op,
-                PendingOp::ReadProfile {
+                EditorOp::ReadProfile {
                     stop_capture: true,
                     ..
                 }
@@ -437,9 +243,7 @@ impl RemoteRuntime {
 /// the GPU's timings before it answers without the missing ones.
 const PROFILE_GPU_DEADLINE_FRAMES: u64 = 60;
 
-fn package_response(
-    packaged: Result<PathBuf, String>,
-) -> Result<serde_json::Value, (ErrorKind, String)> {
+fn package_response(packaged: Result<PathBuf, String>) -> Result<serde_json::Value, CommandError> {
     let path = packaged.map_err(|message| (ErrorKind::BadRequest, message))?;
     serde_json::to_value(PackageResponse {
         path: path.display().to_string(),
@@ -447,39 +251,8 @@ fn package_response(
     .map_err(|error| (ErrorKind::Internal, error.to_string()))
 }
 
-fn profile_json(
-    report: &profiler::ProfileReport,
-) -> Result<serde_json::Value, (ErrorKind, String)> {
+fn profile_json(report: &profiler::ProfileReport) -> Result<serde_json::Value, CommandError> {
     serde_json::to_value(report).map_err(|error| (ErrorKind::Internal, error.to_string()))
-}
-
-/// Writes `image` to `path` as PNG, creating parent directories, and returns
-/// the screenshot response as success data.
-pub fn save_png(
-    path: &std::path::Path,
-    image: image::RgbaImage,
-) -> Result<serde_json::Value, (ErrorKind, String)> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-    }
-    let (width, height) = image.dimensions();
-    image
-        .save_with_format(path, image::ImageFormat::Png)
-        .map_err(|error| {
-            (
-                ErrorKind::Internal,
-                format!("failed to write {}: {error}", path.display()),
-            )
-        })?;
-    let absolute = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    serde_json::to_value(ScreenshotResponse {
-        path: absolute.display().to_string(),
-        width,
-        height,
-    })
-    .map_err(|error| (ErrorKind::Internal, error.to_string()))
 }
 
 /// Converts an egui screenshot into an owned RGBA image.

@@ -5,7 +5,7 @@ Use these files for Calyx-specific context:
 - [docs/architecture/overview.md](docs/architecture/overview.md) - module map of every crate, engine and editor module, the seams between them, the module and test layout rule, and build notes.
 - [docs/process/planning.md](docs/process/planning.md) - roadmap source, priorities, and current product direction.
 - [docs/process/autonomy.md](docs/process/autonomy.md) - autonomous execution authority and escalation boundaries.
-- [docs/design/hud-ui/architecture.md](docs/design/hud-ui/architecture.md) - runtime HUD/UI architecture and linked requirements.
+- [docs/design/hud-ui/architecture.md](docs/design/hud-ui/architecture.md) - runtime HUD/UI architecture, what belongs in `calyx_ui`, `calyx_ui_egui` and the engine, and linked requirements.
 - [docs/design/hud-ui/visual-direction.md](docs/design/hud-ui/visual-direction.md) - HUD restyling, combat overlays and scoreboard layout; the supplied visual concepts and live behavior requirements.
 - [docs/design/art/tank-game-direction.md](docs/design/art/tank-game-direction.md) - the tank game's visual style: clay + ink, map palettes, player colours, lighting, camera and asset sourcing.
 - [docs/design/hud-ui/runtime.md](docs/design/hud-ui/runtime.md) - runtime UI interaction, rendering and the backend boundary.
@@ -29,16 +29,17 @@ Use these files for Calyx-specific context:
 - [docs/design/scene/component-enabled-state.md](docs/design/scene/component-enabled-state.md) - disabling components: what skips them and how a type opts in.
 - [docs/design/scene/prefab-links.md](docs/design/scene/prefab-links.md) - linked prefab instances, overrides and updating them.
 - [docs/design/editor/prefab-mode.md](docs/design/editor/prefab-mode.md) - editing a prefab asset as the authoring scene.
-- [docs/design/net/networking.md](docs/design/net/networking.md) - server relay, network id ranges, spawn checks and join snapshots.
+- [docs/design/net/networking.md](docs/design/net/networking.md) - server relay, network id ranges, spawn checks, join snapshots, and Steam sessions and lobbies.
+- [docs/design/engine/audio.md](docs/design/engine/audio.md) - playing sounds from game code, who owns the audio backend, scenes and pausing, and devices.
 - [docs/design/engine/physics.md](docs/design/engine/physics.md) - physics stepping, determinism across runs, rigid body velocities and impulses, collision events and collision groups.
 - [docs/design/engine/reflection.md](docs/design/engine/reflection.md) - runtime reflection, type identity and reflection-driven inspectors.
 - [docs/design/project/project-assembly.md](docs/design/project/project-assembly.md) - the project DLL: one engine build on both sides, duplicated statics, reload and Linux loading.
-- [docs/design/project/standalone-player.md](docs/design/project/standalone-player.md) - running a project in the standalone player, adding one, and packaging a game into a folder that runs on another PC.
+- [docs/design/project/standalone-player.md](docs/design/project/standalone-player.md) - running a project in the standalone player, adding one, connecting it to Steam, and packaging a game into a folder that runs on another PC.
 - [docs/design/tools/unity-import.md](docs/design/tools/unity-import.md) - importing a Unity Asset Store pack.
 - [docs/design/tools/model-gen.md](docs/design/tools/model-gen.md) - generating the sandbox's clay models in Blender.
 - [docs/design/sandbox/gameplay.md](docs/design/sandbox/gameplay.md) - the tank game's cross-module rules: input, combat, collision groups, brush, track marks, vision and HUD.
 - [docs/process/toolchain.md](docs/process/toolchain.md) - the pinned nightly, moving it, and the sccache os error 206 workaround on Windows.
-- [docs/process/agent-loop.md](docs/process/agent-loop.md) - remote-controlling the editor with `calyx_ctl` to verify changes end to end.
+- [docs/process/agent-loop.md](docs/process/agent-loop.md) - remote-controlling the editor with `calyx_ctl`, without a window by default, to verify changes end to end.
 
 Use the reusable workflow skills for generic engineering process:
 

@@ -1,10 +1,12 @@
 //! Live combat statistics, grouped by side, and the result of a finished
 //! match. Rendering never synthesizes rows.
-use super::paint::{Painter, CYAN, LIGHT, MUTED, RED};
+use super::menu::{self, MenuScreen};
+use super::paint::{BLUE, GREY, RED};
+use super::pieces::{heading, screen, table, words, TableRow};
 use crate::combat::{combat_team, same_side, ComponentCombatStats};
 use crate::match_rules::{match_mode, match_rules, MatchEnd, MatchMode, MatchWinner};
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::ui::{TextAnchor, UiColor};
+use calyx_engine::ui::{column, row, Element, UiFont};
 
 /// Rows a team section shows per page; free for all's single list shows two
 /// sections' worth.
@@ -166,337 +168,87 @@ fn grouped(value: u32) -> String {
     result
 }
 
-pub(super) fn paint_scoreboard(
-    p: &mut Painter,
-    board: &Scoreboard,
-    width: f32,
-    height: f32,
-    page: usize,
-    reserve: f32,
-) {
-    p.backdrop(width, height);
-    let unit = super::menu::unit(height);
-    // The end screen's buttons take a strip at the bottom; the board centres
-    // in the rest.
-    let height = height - reserve;
-    let w = (width * 0.83).clamp(560.0, 1500.0).min(width - 36.0);
-    let x = (width - w) * 0.5;
-    let pages = board.page_count();
-    let page = page.min(pages - 1);
-    let sections = board.sections(page);
-    let count = sections
-        .iter()
-        .map(|(_, _, rows)| rows.len().max(1))
-        .sum::<usize>();
-    let padding = 32.0 * unit;
-    let gap = 30.0 * unit;
-    let header = 115.0 * unit;
-    let footer = 35.0 * unit;
-    let gaps = gap * sections.len().saturating_sub(1) as f32;
-    let banner_h = if board.result.is_some() {
-        96.0 * unit
-    } else {
-        0.0
-    };
-    let row_h = ((height * 0.76 - header - footer - gaps - banner_h) / count as f32)
-        .clamp(26.0, 66.0 * unit);
-    let h = header + footer + gaps + count as f32 * row_h;
-    let y = (height - h - banner_h) * 0.5 + 10.0 * unit;
-    p.panel(x, y, w, h, 30.0 * unit);
-    let title_w = (w * 0.38).max(260.0 * unit);
-    let title_h = 86.0 * unit;
-    let title_x = x + (w - title_w) * 0.5;
-    let title_y = y - title_h * 0.48;
-    // The title overlaps the main bevel, with a broad soft top glow.
-    p.title_plate(title_x, title_y, title_w, title_h);
-    p.gradient(
-        &[
-            (title_x + title_w * 0.18, title_y + 2.0),
-            (title_x + title_w * 0.5, title_y + 2.0),
-            (title_x + title_w * 0.82, title_y + 2.0),
-            (title_x + title_w * 0.18, title_y + 12.0),
-            (title_x + title_w * 0.5, title_y + 12.0),
-            (title_x + title_w * 0.82, title_y + 12.0),
-        ],
-        &[
-            CYAN.with_alpha(0.0),
-            CYAN.with_alpha(0.3),
-            CYAN.with_alpha(0.0),
-            CYAN.with_alpha(0.0),
-            CYAN.with_alpha(0.0),
-            CYAN.with_alpha(0.0),
-        ],
-        &[0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4],
-    );
-    p.middle(
-        x + w * 0.5,
-        title_y + title_h * 0.5,
-        "SCOREBOARD",
-        46.0 * unit,
-        LIGHT,
-        Some(title_w - 40.0),
-    );
-    let left = x + padding;
-    let inner = w - padding * 2.0;
-    let rank_x = left + inner * 0.065;
-    let icon_x = left + inner * 0.13;
-    let name_x = left + inner * 0.195;
-    let columns = [
-        left + inner * 0.615,
-        left + inner * 0.71,
-        left + inner * 0.805,
-        left + inner * 0.962,
-    ];
-    let hy = y + header * 0.68;
-    let font = (row_h * 0.5).clamp(16.0, 32.0 * unit);
-    p.middle(rank_x, hy, "#", 25.0 * unit, MUTED, None);
-    p.label(
-        icon_x,
-        hy,
-        "PLAYER",
-        25.0 * unit,
-        LIGHT,
-        TextAnchor::CenterLeft,
-        None,
-        false,
-        None,
-    );
-    let sym = unit * 1.15;
-    p.tank(columns[0] - 25.5 * sym, hy - 12.0 * sym, sym, LIGHT);
-    p.skull(columns[1] - 11.5 * sym, hy - 12.5 * sym, sym, LIGHT);
-    p.assist(columns[2] - 16.5 * sym, hy - 11.5 * sym, sym, LIGHT);
-    p.label(
-        columns[3],
-        hy,
-        "SCORE",
-        25.0 * unit,
-        LIGHT,
-        TextAnchor::CenterRight,
-        None,
-        false,
-        None,
-    );
-    let mut top = y + header;
-    for (friendly, first_rank, group) in &sections {
-        let friendly = *friendly;
-        let n = group.len().max(1);
-        let gh = n as f32 * row_h;
-        let color = if friendly { CYAN } else { RED };
-        let leader_tint = if friendly {
-            UiColor::rgba(25, 64, 81, 255)
-        } else {
-            UiColor::rgba(70, 35, 42, 255)
-        };
-        p.bevel(
-            left,
-            top,
-            inner,
-            gh,
-            15.0 * unit,
-            UiColor::rgba(77, 95, 108, 220),
-        );
-        p.bevel(
-            left + 2.0,
-            top + 2.0,
-            inner - 4.0,
-            gh - 4.0,
-            14.0 * unit,
-            UiColor::rgba(14, 23, 30, 250),
-        );
-        // Angled left edge: full team colour at the leader, fading down the section.
-        p.gradient(
-            &[
-                (left + 16.0 * unit, top),
-                (left + 32.0 * unit, top),
-                (left + 13.0 * unit, top + 18.0 * unit),
-                (left + 13.0 * unit, top + gh - 15.0 * unit),
-                (left + 30.0 * unit, top + gh),
-                (left + 16.0 * unit, top + gh),
-                (left, top + gh - 16.0 * unit),
-                (left, top + 17.0 * unit),
-            ],
-            &[
-                color,
-                color,
-                color,
-                color.with_alpha(0.25),
-                color.with_alpha(0.2),
-                color.with_alpha(0.2),
-                color.with_alpha(0.25),
-                color,
-            ],
-            &[0, 1, 2, 0, 2, 7, 7, 2, 3, 7, 3, 6, 6, 3, 4, 6, 4, 5],
-        );
-        if group.is_empty() {
-            p.label(
-                name_x,
-                top + row_h * 0.5,
-                if page == 0 {
-                    "No combatants"
+impl Scoreboard {
+    /// Both sides' kills; in free for all the player's and those of the best
+    /// other tank.
+    pub(super) fn scores(&self) -> [u32; 2] {
+        let kills = |friendly: bool| {
+            let rows = self.rows.iter().filter(move |row| {
+                if self.teams {
+                    row.friendly == friendly
                 } else {
-                    "No more combatants"
-                },
-                font,
-                MUTED,
-                TextAnchor::CenterLeft,
-                None,
-                false,
-                None,
-            );
+                    row.is_player == friendly
+                }
+            });
+            rows.map(|row| row.kills)
+        };
+        if self.teams {
+            [kills(true).sum(), kills(false).sum()]
+        } else {
+            [true, false].map(|own| kills(own).max().unwrap_or(0))
         }
-        for (index, row) in group.iter().enumerate() {
-            let ry = top + index as f32 * row_h;
-            let cy = ry + row_h * 0.5;
-            let leader = page == 0 && index == 0;
-            // In free for all each row takes its own side's colour.
-            let color = if row.friendly { CYAN } else { RED };
-            if leader {
-                p.gradient(
-                    &[
-                        (left + 20.0 * unit, ry + 2.0),
-                        (left + inner - 16.0 * unit, ry + 2.0),
-                        (left + inner - 2.0, ry + 16.0 * unit),
-                        (left + inner - 2.0, ry + row_h - 2.0),
-                        (left + 12.0 * unit, ry + row_h - 2.0),
-                        (left + 12.0 * unit, ry + 16.0 * unit),
-                    ],
-                    &[
-                        leader_tint,
-                        UiColor::rgba(17, 26, 34, 255),
-                        UiColor::rgba(17, 26, 34, 255),
-                        UiColor::rgba(17, 26, 34, 255),
-                        leader_tint,
-                        leader_tint,
-                    ],
-                    &[0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5],
-                );
-                p.line(
-                    (left + 25.0 * unit, ry + 2.0),
-                    (left + inner - 18.0 * unit, ry + 2.0),
-                    color.with_alpha(0.8),
-                    2.0,
-                );
-                p.line(
-                    (left + 14.0 * unit, ry + row_h - 2.0),
-                    (left + inner - 3.0, ry + row_h - 2.0),
-                    color.with_alpha(0.6),
-                    2.0,
-                );
-            } else if index % 2 == 0 {
-                p.fill(
-                    left + 14.0 * unit,
-                    ry,
-                    inner - 17.0 * unit,
-                    row_h,
-                    UiColor::rgba(25, 35, 44, 255),
-                    0.0,
-                );
-            }
-            if row.is_player {
-                p.polygon(
-                    &[
-                        (rank_x - 25.0 * unit, cy - 6.0 * unit),
-                        (rank_x - 18.0 * unit, cy),
-                        (rank_x - 25.0 * unit, cy + 6.0 * unit),
-                    ],
-                    color,
-                );
-            }
-            p.middle(
-                rank_x,
-                cy,
-                (first_rank + index + 1).to_string(),
-                font,
-                MUTED,
-                None,
-            );
-            let ts = (row_h * 0.42) / 24.0;
-            p.tank(icon_x - 25.5 * ts, cy - 12.0 * ts, ts, LIGHT);
-            p.label(
-                name_x,
-                cy,
-                &row.name,
-                font * 1.1,
-                color,
-                TextAnchor::CenterLeft,
-                Some(columns[0] - name_x - inner * 0.07),
-                false,
-                None,
-            );
-            for (column, value) in columns[..3]
-                .iter()
-                .zip([row.kills, row.deaths, row.assists])
-            {
-                p.middle(
-                    *column,
-                    cy,
-                    value.to_string(),
-                    font,
-                    if leader { LIGHT } else { MUTED },
-                    None,
-                );
-            }
-            p.label(
-                columns[3],
-                cy,
-                grouped(row.score),
-                font,
-                LIGHT,
-                TextAnchor::CenterRight,
-                None,
-                false,
-                None,
-            );
-        }
-        top += gh + gap;
     }
-    if let Some(result) = board.result {
-        paint_result(p, result, x + w * 0.5, y + h + 22.0 * unit, unit);
-    }
-    if pages > 1 {
-        p.middle(
-            x + w * 0.5,
-            y + h - footer * 0.45,
-            format!("PAGE {}/{}  /  SCROLL", page + 1, pages),
-            14.0 * unit,
-            MUTED,
-            None,
-        );
-    }
-}
 
-/// The plate under the final scoreboard naming the player's result and what
-/// ended the match.
-fn paint_result(p: &mut Painter, result: MatchResult, center_x: f32, top: f32, unit: f32) {
-    let w = 460.0 * unit;
-    let h = 74.0 * unit;
-    let x = center_x - w * 0.5;
-    p.panel(x, top, w, h, 18.0 * unit);
-    let (verdict, color) = match result.verdict {
-        Verdict::Victory => ("VICTORY", CYAN),
-        Verdict::Defeat => ("DEFEAT", RED),
-        Verdict::Draw => ("DRAW", LIGHT),
-    };
-    p.middle(
-        center_x,
-        top + h * 0.4,
-        verdict,
-        38.0 * unit,
-        color,
-        Some(w - 40.0),
-    );
-    let end = match result.end {
-        MatchEnd::KillLimit => "KILL LIMIT REACHED",
-        MatchEnd::TimeLimit => "TIME LIMIT REACHED",
-    };
-    p.middle(
-        center_x,
-        top + h * 0.78,
-        end,
-        15.0 * unit,
-        MUTED,
-        Some(w - 40.0),
-    );
+    /// The card over the match: its result once it has one, and with
+    /// `buttons` those of the end screen.
+    pub(super) fn element(&self, page: usize, buttons: bool, u: f32) -> Element {
+        let pages = self.page_count();
+        let page = page.min(pages - 1);
+        let title = match self.result.map(|result| result.verdict) {
+            Some(Verdict::Victory) => "Victory",
+            Some(Verdict::Defeat) => "Defeat",
+            Some(Verdict::Draw) => "Draw",
+            None => "Scoreboard",
+        };
+        let note = self.result.map(|result| match result.end {
+            MatchEnd::KillLimit => "Kill limit reached",
+            MatchEnd::TimeLimit => "Time limit reached",
+        });
+        let groups = self
+            .sections(page)
+            .into_iter()
+            .filter(|(_, _, rows)| !rows.is_empty())
+            .map(|(friendly, _, rows)| {
+                let color = match (self.teams, friendly) {
+                    (false, _) => GREY,
+                    (true, true) => BLUE,
+                    (true, false) => RED,
+                };
+                let rows = rows.into_iter().map(|row| TableRow {
+                    name: if row.is_player {
+                        "You".into()
+                    } else {
+                        row.name.clone()
+                    },
+                    values: vec![
+                        row.kills.to_string(),
+                        row.deaths.to_string(),
+                        row.assists.to_string(),
+                        grouped(row.score),
+                    ],
+                    own: row.is_player,
+                });
+                (color, rows.collect())
+            })
+            .collect();
+        let small = |value: String| words(value, 18.0 * u, UiFont::Medium, GREY);
+        let content = column()
+            .gap(16.0 * u)
+            .child(heading(
+                title,
+                Some(self.scores().map(|score| score.to_string())),
+                u,
+            ))
+            .children(note.map(|note| small(note.into())))
+            .child(table(&["Kills", "Deaths", "Assists", "Score"], groups, u))
+            .children((pages > 1).then(|| small(format!("Page {} of {pages}", page + 1))))
+            .children(buttons.then(|| {
+                row()
+                    .gap(12.0 * u)
+                    .children(menu::buttons(MenuScreen::GameOver, u))
+            }));
+        screen(content, 960.0, u)
+    }
 }
 
 #[cfg(test)]

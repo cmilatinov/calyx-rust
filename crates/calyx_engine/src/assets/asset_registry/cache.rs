@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::{AssetData, AssetMeta, AssetRegistry};
 use crate::assets::animation_graph::AnimationGraph;
+use crate::assets::audio_clip::AudioClip;
 use crate::assets::error::{AssetError, AssetErrorKind};
 use crate::assets::import;
 use crate::assets::material::Material;
@@ -55,6 +56,9 @@ pub(super) const HOT_RELOAD_DEBOUNCE: Duration = Duration::from_millis(75);
 #[derive(Clone)]
 pub(super) struct AssetConstructor {
     load: AssetLoader,
+    /// Makes the handle that the cache keeps. The registration sets it, so it
+    /// is the host's code, also for an asset that a project assembly created.
+    cache_handle: fn(AssetHandle<dyn Asset>) -> AssetHandle<dyn Asset>,
     extensions: &'static [&'static str],
     asset_name: &'static str,
 }
@@ -148,11 +152,8 @@ impl Drop for LoadSlotGuard<'_> {
 /// The ids each thread put into a registry's cache since its innermost live
 /// [`AssetLoadRecord`] started. A thread without a live record has no entry.
 ///
-/// A static and not a `thread_local!`: a thread-local that needs drop
-/// registers a destructor on first use, and when a project assembly's copy of
-/// this code makes that first use, the destructor is the assembly's code, so
-/// the thread crashes if it ends after the assembly unloads. See
-/// `docs/design/project/project-assembly.md`.
+/// A static and not a `thread_local!`, so a project assembly's copy of this
+/// code registers no destructor that runs when the thread ends.
 static LOAD_RECORDS: LazyLock<Mutex<HashMap<ThreadId, Vec<Uuid>>>> =
     LazyLock::new(Default::default);
 
@@ -279,7 +280,7 @@ pub struct AssetReloadError {
 }
 
 impl AssetRegistry {
-    pub(super) fn register_default_asset_types(&mut self) {
+    pub(super) fn register_default_asset_types(&self) {
         self.register_asset_type::<Mesh>();
         self.register_asset_type::<Shader>();
         self.register_asset_type::<Texture>();
@@ -290,6 +291,7 @@ impl AssetRegistry {
         self.register_asset_type::<AnimationGraph>();
         self.register_asset_type::<ActionMap>();
         self.register_asset_type::<PostProcessProfile>();
+        self.register_asset_type::<AudioClip>();
     }
 
     /// Writes an asset value to `path` as pretty-printed JSON.
@@ -317,6 +319,9 @@ impl AssetRegistry {
         else {
             return false;
         };
+        if self.source.is_read_only(&asset_path) {
+            return false;
+        }
         let asset_cache = self.asset_cache();
         let Some(asset_ref) = asset_cache.get(&id).cloned() else {
             return false;
@@ -406,6 +411,38 @@ impl AssetRegistry {
     /// again while the load runs starts no second load. A failed load is
     /// reported until the asset's source file changes, then retried.
     pub fn load_by_id_in_background<A: Asset + TypeUuid>(&self, id: Uuid) -> BackgroundLoad<A> {
+        match self.load_in_background(id, Some((A::type_uuid(), A::asset_name()))) {
+            BackgroundLoad::Loaded(asset) => match asset.try_downcast::<A>() {
+                Some(asset) => BackgroundLoad::Loaded(asset),
+                None => BackgroundLoad::Failed(
+                    AssetError::TypeMismatch
+                        .with_type(A::asset_name())
+                        .with_source(format!("asset id {}", asset.id())),
+                ),
+            },
+            BackgroundLoad::Loading => BackgroundLoad::Loading,
+            BackgroundLoad::Failed(error) => BackgroundLoad::Failed(error),
+        }
+    }
+
+    /// As [`Self::load_by_id_in_background`], for an asset of whatever type
+    /// its metadata names.
+    pub fn load_dyn_by_id_in_background(&self, id: Uuid) -> BackgroundLoad<dyn Asset> {
+        self.load_in_background(id, None)
+    }
+
+    /// The background load behind the typed and the type-erased one.
+    /// `asset_type` is the type's UUID and name; `None` uses the type in the
+    /// asset's metadata.
+    fn load_in_background(
+        &self,
+        id: Uuid,
+        asset_type: Option<(Uuid, &'static str)>,
+    ) -> BackgroundLoad<dyn Asset> {
+        let with_type = move |error: AssetError| match asset_type {
+            Some((_, name)) => error.with_type(name),
+            None => error,
+        };
         let id = self.resolve_asset_id(id);
         let mut loads = self
             .background_loads
@@ -414,21 +451,12 @@ impl AssetRegistry {
         // Checked under the lock: a finished load caches its asset before it
         // clears its entry, so the asset is cached or the entry is present.
         if let Some(asset) = self.cached_asset(id) {
-            return match asset.try_downcast::<A>() {
-                Some(asset) => BackgroundLoad::Loaded(asset),
-                None => BackgroundLoad::Failed(
-                    AssetError::TypeMismatch
-                        .with_type(A::asset_name())
-                        .with_source(format!("asset id {id}")),
-                ),
-            };
+            return BackgroundLoad::Loaded(asset);
         }
         if !self.asset_data().meta.contains_key(&id) {
-            report_missing_asset(id);
+            self.report_missing_asset(id);
             return BackgroundLoad::Failed(
-                AssetError::NotFound
-                    .with_type(A::asset_name())
-                    .with_source(format!("asset id {id}")),
+                with_type(AssetError::NotFound).with_source(format!("asset id {id}")),
             );
         }
         match loads.get(&id) {
@@ -449,21 +477,21 @@ impl AssetRegistry {
         drop(loads);
         let queued = self.load_pool.0.try_execute(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                registry.load_by_id::<A>(id).map(|_| ())
+                let asset_type = asset_type.map(|(type_uuid, _)| type_uuid);
+                registry
+                    .load_asset(id, LoadMode::Load, asset_type)
+                    .map(|_| ())
             }))
             .unwrap_or_else(|_| {
-                Err(AssetError::LoadError
-                    .with_type(A::asset_name())
+                Err(with_type(AssetError::LoadError)
                     .with_source(format!("background load of asset {id} panicked")))
             });
             registry.finish_background_load(id, result);
         });
         if queued.is_err() {
-            let err = AssetError::LoadError
-                .with_type(A::asset_name())
-                .with_source(format!(
-                    "failed to queue background load of asset {id}: the load pool is shut down"
-                ));
+            let err = with_type(AssetError::LoadError).with_source(format!(
+                "failed to queue background load of asset {id}: the load pool is shut down"
+            ));
             self.finish_background_load(id, Err(err.clone()));
             return BackgroundLoad::Failed(err);
         }
@@ -562,7 +590,7 @@ impl AssetRegistry {
             )
         };
         let Some(meta) = meta else {
-            report_missing_asset(id);
+            self.report_missing_asset(id);
             return Err(AssetError::NotFound.with_source(format!("asset id {id}")));
         };
         if let Some(parent_id) = meta.parent {
@@ -660,6 +688,25 @@ impl AssetRegistry {
         Ok(asset)
     }
 
+    /// The type-erased handle to cache for `asset`. A handle erased here could
+    /// point at the function table of the project assembly this code runs in,
+    /// which a reload replaces while the asset stays cached.
+    fn cache_handle<A: Asset + TypeUuid>(&self, asset: &AssetHandle<A>) -> AssetHandle<dyn Asset> {
+        let handle = asset.as_asset();
+        match self.asset_constructors().get(&A::type_uuid()) {
+            Some(constructor) => (constructor.cache_handle)(handle),
+            None => handle,
+        }
+    }
+
+    /// Caches `asset`, loaded by another registry, as if this one had loaded
+    /// it, so tests need not load it again.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn share_loaded<A: Asset + TypeUuid>(&self, asset: &AssetHandle<A>) {
+        self.asset_cache_mut()
+            .insert(asset.id(), self.cache_handle(asset));
+    }
+
     fn cached_asset(&self, id: Uuid) -> Option<AssetHandle<dyn Asset>> {
         self.asset_cache().get(&id).cloned()
     }
@@ -754,7 +801,7 @@ impl AssetRegistry {
         let id = utils::uuid_from_str(name.as_str());
         let asset = AssetHandle::from_id_value(id, value);
         self.upsert_in_memory_asset_meta::<A>(id, name);
-        self.asset_cache_mut().insert(id, asset.as_asset());
+        self.asset_cache_mut().insert(id, self.cache_handle(&asset));
         log::info!("Created in-memory asset {asset_name} ({id})");
         Ok(asset)
     }
@@ -804,7 +851,7 @@ impl AssetRegistry {
 
         let asset = AssetHandle::from_id_value(id, value);
         Self::upsert_in_memory_asset_meta_locked::<A>(&mut data, id, name, display_name);
-        cache.insert(id, asset.as_asset());
+        cache.insert(id, self.cache_handle(&asset));
         Ok(asset)
     }
 
@@ -871,7 +918,7 @@ impl AssetRegistry {
             local_name,
             display_name,
         );
-        cache.insert(id, asset.as_asset());
+        cache.insert(id, self.cache_handle(&asset));
         AssetLoadRecord::cached(id);
         Ok(asset)
     }
@@ -1004,6 +1051,10 @@ impl AssetRegistry {
                         sub_assets,
                     })
                 }),
+                cache_handle: |asset| match asset.try_downcast::<A>() {
+                    Some(asset) => asset.as_asset(),
+                    None => asset,
+                },
                 extensions: A::file_extensions(),
                 asset_name: A::asset_name(),
             },
@@ -1040,6 +1091,9 @@ impl AssetRegistry {
     }
 
     pub(super) fn update_asset_dependencies(&self, id: Uuid, path: &Path) {
+        if self.source.is_read_only(path) {
+            return;
+        }
         let mut data = self.asset_data_mut();
         for dependents in data.dependencies.values_mut() {
             dependents.remove(&id);
@@ -1050,7 +1104,7 @@ impl AssetRegistry {
 
         if path.extension().and_then(|ext| ext.to_str()) != Some("wgsl") {
             // A model reads files besides its own, such as a glTF's images.
-            let dependencies = import::dependencies(path);
+            let dependencies = import::dependencies(self.source.as_ref(), path);
             let mut data = self.asset_data_mut();
             for dependency in dependencies {
                 data.dependencies
@@ -1168,6 +1222,42 @@ impl AssetRegistry {
         data.reload_errors.push(reload_error);
     }
 
+    /// Logs an error the first time something asks for an asset id no asset
+    /// root registers, such as a scene's mesh whose file is missing or was left
+    /// out of the package, and returns whether it did. Components resolve their
+    /// asset references every frame, so each id is reported once. The nil id
+    /// is an unset reference, not a missing asset.
+    pub(crate) fn report_missing_asset(&self, id: Uuid) -> bool {
+        static REPORTED: OnceLock<Mutex<HashSet<Uuid>>> = OnceLock::new();
+        if id.is_nil() {
+            return false;
+        }
+        let first = REPORTED
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .insert(id);
+        if first {
+            log::error!("{}", self.missing_asset_message(id));
+        }
+        first
+    }
+
+    pub(super) fn missing_asset_message(&self, id: Uuid) -> String {
+        let mut left_out = self.source.left_out().iter();
+        match left_out.find(|(left_out, _)| *left_out == id) {
+            Some((_, name)) => format!(
+                "The asset {name} ({id}) was left out of the package, because the packager found \
+                 no use for it. Add it to the extra assets in Edit > Project Settings and \
+                 package the game again."
+            ),
+            None => format!(
+                "No asset with id {id} is registered: something refers to an asset whose file is \
+                 missing, so it is skipped"
+            ),
+        }
+    }
+
     /// Returns the current list of asset hot-reload failures.
     pub fn reload_errors(&self) -> Vec<AssetReloadError> {
         self.asset_data().reload_errors.clone()
@@ -1178,29 +1268,6 @@ impl AssetRegistry {
             .reload_errors
             .retain(|error| error.id != id);
     }
-}
-
-/// Logs an error the first time something asks for an asset id no asset
-/// root registers, such as a scene's mesh whose file is missing, and returns
-/// whether it did. Components resolve their asset references every frame, so
-/// each id is reported once. The nil id is an unset reference, not a missing
-/// asset.
-fn report_missing_asset(id: Uuid) -> bool {
-    static REPORTED: std::sync::OnceLock<Mutex<HashSet<Uuid>>> = std::sync::OnceLock::new();
-    if id.is_nil() {
-        return false;
-    }
-    let first = REPORTED
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .insert(id);
-    if first {
-        log::error!(
-            "No asset with id {id} is registered: something refers to an asset whose file is missing, so it is skipped"
-        );
-    }
-    first
 }
 
 #[cfg(test)]

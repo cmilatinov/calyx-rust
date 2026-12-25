@@ -1,15 +1,22 @@
 use super::{
-    advance_fire_cooldown, advance_reload, can_fire, follow_camera_xz, is_reloading,
+    advance_fire_cooldown, advance_reload, aim_and_fire, can_fire, follow_camera_xz, is_reloading,
     spawn_projectile, ComponentTankController,
 };
-use crate::projectile::ComponentProjectile;
+use crate::health::ComponentHealth;
+use crate::hull::update_hull;
+use crate::projectile::{update_projectile, ComponentProjectile, ComponentProjectileTarget};
+use crate::spawn::ComponentRespawnState;
 use crate::tank_camera::ground_intersection;
+use crate::tank_input::TankInput;
 use calyx_engine::component::{ColliderShape, ComponentCollider, ComponentID, ComponentRigidBody};
 use calyx_engine::math::Transform;
+use calyx_engine::net::Network;
 use calyx_engine::render::Camera;
-use calyx_engine::scene::GameObjectRef;
+use calyx_engine::scene::{GameObject, GameObjectRef, Prefab};
+use calyx_engine::test_support::TestAssets;
+use calyx_engine::utils::Uuid;
 use nalgebra::UnitQuaternion;
-use nalgebra_glm::{vec2, vec3};
+use nalgebra_glm::{vec2, vec3, Vec3};
 
 #[test]
 fn player_prefab_instances_remap_their_reticles_and_move_them_independently() {
@@ -386,7 +393,14 @@ fn spawned_projectile_has_velocity_and_physics_components() {
         barrel,
         &controller,
         &Transform::default(),
-        None
+        &TankInput {
+            number: 0,
+            duration: 0.0,
+            throttle: 0.0,
+            steer: 0.0,
+            aim_point: None,
+            fire: true,
+        }
     ));
 
     let projectile = scene
@@ -442,5 +456,205 @@ fn spawned_projectile_has_velocity_and_physics_components() {
             angle < 1e-5,
             "projectile rotation changed by {angle} radians on step {step}: {actual_rotation:?}"
         );
+    }
+}
+
+#[test]
+fn a_tank_drives_aims_and_fires_from_input_values_alone() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let mut create = |name: &str, parent| {
+        scene.create(
+            Some(ComponentID {
+                name: name.to_string(),
+                ..Default::default()
+            }),
+            parent,
+        )
+    };
+    let tank = create("Tank", None);
+    let turret = create("Turret", Some(tank));
+    let barrel = create("Barrel", Some(turret));
+    let mut controller = ComponentTankController {
+        turret: GameObjectRef::new(scene.uuid(turret)),
+        barrel: GameObjectRef::new(scene.uuid(barrel)),
+        ..Default::default()
+    };
+    let input = TankInput {
+        number: 0,
+        duration: 0.05,
+        throttle: 1.0,
+        steer: 0.0,
+        aim_point: Some(vec3(1000.0, 0.0, 0.0)),
+        fire: false,
+    };
+    let mut step = |scene: &mut calyx_engine::scene::Scene, input: &TankInput| {
+        let previous = scene.world_transform(tank);
+        let current = update_hull(scene, tank, input, &mut controller);
+        aim_and_fire(
+            scene,
+            tank,
+            input,
+            &mut controller,
+            &previous,
+            &current,
+            true,
+        );
+        controller
+    };
+    for _ in 0..20 {
+        step(&mut scene, &input);
+    }
+
+    let driven = scene.world_transform(tank).position;
+    assert!(driven.z > 5.0, "the tank drove forward: {driven:?}");
+    let aim = scene.world_transform(barrel).forward();
+    assert!(aim.x > 0.99, "the turret turned to the aim point: {aim:?}");
+    assert_eq!(scene.objects_with::<ComponentProjectile>().count(), 0);
+
+    let controller = step(
+        &mut scene,
+        &TankInput {
+            fire: true,
+            ..input
+        },
+    );
+    assert_eq!(scene.objects_with::<ComponentProjectile>().count(), 1);
+    assert_eq!(controller.ammo, controller.max_ammo - 1);
+}
+
+/// The authored tank on level ground at the origin, facing along z, and a
+/// second one.
+fn two_tanks(
+    at: Vec3,
+) -> (
+    calyx_engine::scene::Scene,
+    GameObject,
+    GameObject,
+    TestAssets,
+) {
+    let copy = TestAssets::sandbox();
+    let registries = copy.registries();
+    registries.reload_types(|types| crate::plugin_main(types));
+    let prefab = registries
+        .assets()
+        .load_by_id::<Prefab>(Uuid::from_u128(0x3320b997_505d_3203_7529_7e9dca148584))
+        .unwrap();
+    let mut scene = registries.scene();
+    let [shooter, target] = [Vec3::zeros(), at].map(|position| {
+        let root = scene.instantiate_prefab(&prefab.read(), None).unwrap();
+        let tank = scene
+            .descendants_with::<ComponentTankController>(root)
+            .next()
+            .unwrap();
+        let mut transform = scene.world_transform(tank);
+        transform.position = position;
+        scene.set_world_transform(tank, transform.matrix());
+        tank
+    });
+    (scene, shooter, target, copy)
+}
+
+/// Whether a shot of `shooter`, aimed at `ground`, hits `target`.
+fn hits(
+    scene: &mut calyx_engine::scene::Scene,
+    shooter: GameObject,
+    target: GameObject,
+    ground: Vec3,
+) -> bool {
+    let health = |scene: &calyx_engine::scene::Scene| {
+        scene
+            .read_component::<ComponentHealth, _, _>(target, |health| health.current_health)
+            .unwrap()
+    };
+    let before = health(scene);
+    let controller = scene
+        .read_component::<ComponentTankController, _, _>(shooter, |controller| *controller)
+        .unwrap();
+    let input = TankInput {
+        number: 0,
+        duration: 0.0,
+        throttle: 0.0,
+        steer: 0.0,
+        aim_point: Some(ground),
+        fire: true,
+    };
+    let from = scene.world_transform(shooter);
+    assert!(spawn_projectile(scene, shooter, &controller, &from, &input));
+    let round = scene.objects_with::<ComponentProjectile>().next().unwrap();
+    for _ in 0..150 {
+        update_projectile(scene, &mut Network::default(), round, 1.0 / 60.0);
+        scene.flush_deletes();
+        if scene.objects_with::<ComponentProjectile>().next().is_none() {
+            break;
+        }
+    }
+    health(scene) < before
+}
+
+#[test]
+fn a_tanks_shot_hits_another_tank() {
+    let controller = ComponentTankController::default();
+    let range = controller.projectile_speed * controller.projectile_lifetime;
+    let (mut scene, shooter, target, _assets) = two_tanks(vec3(0.0, 0.0, 6.0));
+    for tank in [shooter, target] {
+        let _ = scene.write_component::<ComponentRespawnState, _>(tank, |state| {
+            state.invulnerability_remaining = 0.0;
+        });
+        let _ = scene.write_component::<ComponentHealth, _>(tank, |health| {
+            health.max_health = 1000.0;
+            health.current_health = 1000.0;
+        });
+    }
+    // Close by and at the end of the range on level ground, on a raised deck,
+    // and below one.
+    for at in [
+        vec3(0.0, 0.0, 3.0),
+        vec3(0.0, 0.0, 6.0),
+        vec3(0.0, 0.0, 20.0),
+        vec3(0.0, 0.0, range),
+        vec3(0.0, 1.5, 12.0),
+        vec3(0.0, -1.5, 12.0),
+        vec3(0.0, 1.5, 6.0),
+    ] {
+        let mut transform = scene.world_transform(target);
+        transform.position = at;
+        scene.set_world_transform(target, transform.matrix());
+        assert!(hits(&mut scene, shooter, target, at), "at {at:?}");
+    }
+    // Beside it is a miss.
+    let beside = vec3(2.0, 0.0, 12.0);
+    let mut transform = scene.world_transform(target);
+    transform.position = beside;
+    scene.set_world_transform(target, transform.matrix());
+    assert!(!hits(&mut scene, shooter, target, beside));
+}
+
+#[test]
+fn a_tanks_shot_hits_a_practice_target_and_a_sentry() {
+    let (mut scene, shooter, _, _assets) = two_tanks(vec3(50.0, 0.0, 50.0));
+    // Both stand half a metre above the ground in the arena.
+    for hit_radius in [1.0, 1.25] {
+        let target = scene.create(None, None);
+        scene.add_component(target, ComponentHealth::default());
+        scene.add_component(
+            target,
+            ComponentProjectileTarget {
+                hit_radius,
+                ..Default::default()
+            },
+        );
+        for distance in [4.0, 12.0, 40.0] {
+            let at = Transform::from_xyz(0.0, 0.5, distance);
+            scene.set_world_transform(target, at.matrix());
+            let _ =
+                scene.write_component::<ComponentHealth, _>(target, ComponentHealth::restore_full);
+            let ground = vec3(0.0, 0.0, distance);
+            assert!(
+                hits(&mut scene, shooter, target, ground),
+                "radius {hit_radius} at {distance}"
+            );
+        }
+        scene.delete(target);
+        scene.flush_deletes();
     }
 }

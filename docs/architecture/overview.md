@@ -19,9 +19,18 @@ The crates live under `crates/`, each named with a `calyx_` prefix; the two
 game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 `sandbox_authoring`, sit at the repository root.
 
+- **`calyx_core`** (library): the base of the engine: `reflect`, `math`,
+  `utils`, `core`, `error`, `plugin` and `ext` without the egui helpers. It
+  builds and runs its tests without the engine: `cargo test -p calyx_core`.
+  Code belongs in it when much of the engine uses it and it needs no other
+  Calyx crate but `calyx_engine_derive`, and no egui, wgpu, Legion or physics
+  engine outside tests. `calyx_engine` exports its modules under the paths
+  they had there, such as `calyx_engine::math`, and games and the macros use
+  those paths. The exports are temporary. The crate names itself
+  `calyx_engine` (`extern crate self`), so the macros also work inside it.
 - **`calyx_engine`** (library): the runtime: assets, ECS components, scenes,
-  rendering, physics, networking, reflection and the standalone player. Its
-  modules are mapped below.
+  rendering, physics, networking and the standalone player. Its modules are
+  mapped below, with the ones it exports from `calyx_core`.
 - **`calyx_engine_derive`** (proc-macro): `#[component]` (declares a
   component: its serde derives, reflection, type UUID, `Component` impl, hook
   registration and the hidden `ComponentStorage` impl), `#[derive(Reflect)]`,
@@ -41,24 +50,42 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   returning a `SourceMap` and naming the file and line of every `ShaderError`.
   Its crate rustdoc documents the directive language; its tests run on the
   in-memory `MemoryLoader`.
+- **`calyx_ui`** (library, no engine dependency): the runtime UI the HUD is
+  built with: `Element` values (`element.rs`), a module per group of widgets,
+  layout, lists that build only the rows in view (`list.rs`), splits (`split.rs`), drag and drop
+  (`drag_drop.rs`), number and color fields (`number_field.rs`, `color_picker.rs`), comboboxes
+  (`combobox.rs`, `option_list.rs`), styles, transitions (`transition.rs`), animations (`motion.rs`), themes (`theme.rs`), text,
+  paint commands, `UiRuntime`, with a module per input concern under
+  `runtime/`, the gamepad state it reads (`gamepad.rs`), and the `UiBackend`
+  and `TextMeasurer` interfaces with a recording backend for tests. It knows
+  nothing of egui, wgpu or a window. See
+  [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md#crates).
+- **`calyx_ui_egui`** (library, depends on `calyx_ui` only): everything of the
+  runtime UI that uses egui or wgpu: the egui backend (`backend.rs`), the fonts
+  and text measuring (`backend/text.rs`), reading egui's pointer and keyboard,
+  registering textures with egui's renderer (`textures.rs`), and `UiHost`
+  (`host.rs`), which runs one UI without a scene. Its `ui_playground` and
+  `hud_benchmark` examples show and time the library.
 - **`calyx_editor`** (binary `editor`): the egui + eframe editor. Its modules
   are mapped below.
 - **`calyx_remote_protocol`** (library): the newline-delimited JSON protocol
-  between the editor's remote control server and its clients: request and
-  response envelopes, every `Command`, and in `response` the data each
-  command answers with. Its optional `clap` feature derives `clap::ValueEnum`
-  for the enums a command line takes as arguments.
+  between the remote control server (`calyx_engine::remote`) and its clients:
+  request and response envelopes, every `Command`, and in `response` the data
+  each command answers with. The engine links it, so it has no features: one
+  that only some builds enable would split the engine build.
 - **`calyx_ctl`** (binary): the command-line client of that protocol, which
-  launches the editor and drives it from scripts and agents; see
-  [Agent Editor Loop](../process/agent-loop.md). It takes the protocol's
-  enums as arguments through the `clap` feature, and reads each response as
-  its command's type before printing it.
+  launches the editor or a project's player and drives it from scripts and
+  agents; see
+  [Agent Editor Loop](../process/agent-loop.md). `args.rs`
+  declares the protocol's enums as command-line arguments, and each response
+  is read as its command's type before it is printed.
 - **`calyx_project`** (library, no engine dependency): the project file,
-  `project.toml` (`Project`: name, startup scene, executable name,
-  `RuntimeSettings` with the window, and inspector settings), the manifest of
-  a packaged game (`package`), and new project scaffolding: `project.toml`, the
-  `Cargo.toml`, project library and player binary from the templates in its
-  `assets/`, and this repository's toolchain and Cargo configuration files.
+  `project.toml` (`Project`: name, startup scene, executable name, maximum sky
+  width, packaged assets, `RuntimeSettings` with the window, and inspector
+  settings), the manifest of a packaged game (`package`), and new project
+  scaffolding: `project.toml`, the `Cargo.toml`, project library and player
+  binary from the templates in its `assets/`, and this repository's toolchain
+  and Cargo configuration files.
   The engine and the editor both depend on it.
 - **`calyx_unity_import`** (binary): imports a Unity Asset Store pack into a
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
@@ -74,10 +101,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`sandbox`** (cdylib + rlib + binary `game`): the tank game project; see
   below.
 - **`sandbox_authoring`** (examples only): the programs that write the
-  sandbox's committed content: `remake_arena` (the arena scene, its ground,
-  border and masks) and `water_test` (the water look-dev scene). They are
-  examples because they need the engine's `test-support` registries, which
-  a binary's dependency would add to every `cargo build --workspace`.
+  sandbox's committed content: `remake_arena` (the arena scene, its
+  obstacle prefabs, ground, border and masks) and `water_test` (the water
+  look-dev scene). They are examples because they need the engine's
+  `test-support` registries, which a binary's dependency would add to every
+  `cargo build --workspace`.
 - **`demos`** (cdylib + rlib + binary `demos_game`): a project of standalone
   demo scenes showing what the engine renders; its `README.md` lists them.
 
@@ -86,17 +114,24 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`assets`**: the `Asset` trait, the `AssetRegistry`
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
   `cache` (loading, caching, eviction and hot reload), `meta` (every `.meta`
-  read and write, and `.meta` sync), `watcher` (the file watcher and path
-  rooting) and `builtins` (the default textures, meshes and
-  default scene) submodules, `AssetHandle<T>` (`assets/asset_handle.rs`: a
+  read and write, and `.meta` sync), `pack` (choosing a package's assets and
+  writing its `.cxassets` file), `watcher` (the file watcher and path rooting)
+  and `builtins` (the default textures, meshes and default scene, and the list
+  of what engine code loads by name) submodules, the `AssetSource` it reads its
+  files from
+  (`assets/asset_source.rs`), `AssetHandle<T>` (`assets/asset_handle.rs`: a
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
-  AnimationGraph, Skybox and PostProcessProfile.
+  AnimationGraph, Skybox, PostProcessProfile and AudioClip.
   `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene, and
   `assets/import/prefab.rs` turns that scene into a prefab with its
   sub-assets. See
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
+- **`audio`**: `AudioManager`, the resource game code plays a `Sound`
+  through, and `AudioOutput`, which the host owns and which plays them with
+  Kira on the system's audio device or on a silent one. See
+  [Audio](../design/engine/audio.md).
 - **`component`**: the `Component` trait, the lifecycle hook traits
   (`ComponentStart`, `ComponentUpdate`, `ComponentReset`, `ComponentHud`,
   `ComponentGizmos`), their two contexts (`ComponentEventContext` for the
@@ -112,24 +147,42 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Components](../design/scene/components.md).
 - **`constants`**: the asset type UUIDs a `.meta` names, as constants for the
   authoring tools; a test holds each to its type's `TypeUuid`.
-- **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`
-  and the particle simulation), whose `update_scene` and `prepare_scene` run
-  a frame.
+- **`context`**: `GameContext` (`Registries`, `SceneManager`, `Resources`,
+  the particle simulation and the audio output), whose `update_scene`,
+  `prepare_scene` and `update_audio` run a frame.
 - **`core`**: `Shared<T>` (`Arc<RwLock<T>>`, no id), `ReadOnlyShared<T>`,
-  `WeakShared<T>`, `Time`, and `SwappableSnapshot<T>`, a shared value that
-  readers take as an `Arc` snapshot and a writer replaces whole.
+  `WeakShared<T>`, `Time`, `SwappableSnapshot<T>`, a shared value that
+  readers take as an `Arc` snapshot and a writer replaces whole, and the
+  `Resource` trait with `ResourceMap`, resources keyed by type.
 - **`error`**: the `BoxedError` and `DynError` aliases.
-- **`ext`**: extension traits for egui and nalgebra types, and `lerp`
-  impls.
-- **`input`**: `Input` over egui's input state, and `ActionMap`, named actions
-  and axes over key and pointer bindings. A project ships its bindings as the
+- **`ext`**: extension traits for egui types, and for nalgebra types and `lerp`
+  impls from `calyx_core`.
+- **`input`**: `Input` over egui's input state and the connected gamepads, and
+  `ActionMap`, named actions and axes over key, pointer and gamepad bindings.
+  An action takes gamepad buttons; an axis sums its two digital bindings with
+  any sticks, each with a dead zone, and button pairs. A project ships its bindings as the
   `input.cxinput` asset (`PROJECT_ACTION_MAP_NAME`), which
   `GameContext::new` and `HeadlessSceneRunner::from_scene` follow, hot reloads
   included; the default map, and a project without one, binds nothing.
+  `GamepadReader` (`input/gamepad_reader.rs`) reads every connected pad with
+  `gilrs` and merges them, since they all control the one local player. The
+  player and the editor each own one and hand its `GamepadState` to
+  `InputState::set_gamepad` every frame (`GamepadState` and the other plain
+  gamepad types come from `calyx_ui`), and a project's DLL only ever sees
+  that state. Gamepad bindings act only while the game holds input focus, as
+  keys do, and the host's window is focused. The HUD takes some of the inputs
+  while it uses them ([Gamepad](../design/hud-ui/runtime.md#gamepad)). A pad that disconnects releases
+  what it held. Game code needs no egui: `Input` returns movement as
+  `nalgebra_glm::Vec2`, and the pointer position and the game view's
+  rectangle as `UiPoint` and `UiRect`. The module re-exports `Key`,
+  `PointerButton` and `Modifiers`, the egui types that bindings hold.
 - **`logging`**: `Log` and `DefaultLogger` (timestamped log files and an
   in-memory history the editor's terminal shows), and `warn_once`.
-- **`math`**: `Transform`, `Curve` and `Gradient` (keys over time, evaluated on
-  the CPU and, through `render`, the GPU), and Bezier and Catmull-Rom helpers.
+- **`math`**: `Transform`, `Color`, the 8-bit sRGB colour with premultiplied
+  alpha that components and assets store, `Curve` and `Gradient` (keys over
+  time, evaluated on the CPU and, through `render`, the GPU), `ScalarValue` (a
+  constant, a random value or a curve), and Bezier and Catmull-Rom helpers. The
+  runtime UI's `UiColor` is not premultiplied.
 - **`net`**: Renet client/server multiplayer with the server as the only
   relay, per-peer network id ranges, transform sync and join snapshots.
   `Network` holds the `NetworkObjectIndex` (`object_index.rs`), which finds
@@ -142,7 +195,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   messages: types implementing `NetMessage`, sent with `Network::send` along
   each value's `Relay`, which the server enforces, and read with
   `Network::receive::<M>()`, with connection `NetEvent`s from
-  `Network::take_events`. See [Networking](../design/net/networking.md).
+  `Network::take_events`. A session runs over UDP or through a Steam lobby:
+  `client.rs` and `server.rs` each hold an enum over the two transports, and
+  `steam.rs` holds the Steam ones. See [Networking](../design/net/networking.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
   shape queries, and the frame's collision and contact-force events. The
   scene holds the `PhysicsContext` (`Scene::physics`); each frame the
@@ -151,7 +206,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   primitive (sphere, capsule, cuboid or cone), or the convex hull or the
   triangles of a mesh asset. Primitives remain the default for gameplay; the
   mesh shapes are for geometry primitives fit poorly. See
-  [Physics](../design/engine/physics.md).
+  [Physics](../design/engine/physics.md). A query takes a `PhysicsQuery`
+  (collision groups, an excluded game object, a filter by game object) and
+  returns the game object it hit, so a game needs no `rapier3d` dependency.
 - **`plugin`**: the host side of loading a project assembly:
   `PluginMain`, `register_plugin`, and what a plugin load hands across the
   boundary in the `TypeRegistry` (`PluginHandoff`): the host's logger in,
@@ -171,6 +228,15 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   Scenes, assets, renderers and the editor all take it. Readers load the pair
   as a snapshot and hold it as a `RegistryHandle`;
   `Registries::reload_types` builds and publishes a new pair in one call.
+- **`remote`**: remote control of a running host by `calyx_ctl`, enabled only
+  when `CALYX_REMOTE_PORT` is set. `server.rs` owns the localhost TCP
+  connections and the discovery file, `runtime.rs` the responses and the
+  replies that wait on later frames (`RemoteRuntime`), `input.rs` compiles
+  input scripts into the events of the coming frames, `scene.rs` reads
+  objects and components, and `capture.rs` paints the HUD into a screenshot and
+  writes the PNG. The host, the editor or the player, runs the
+  commands and says where each coordinate space is on screen. See
+  [Agent Editor Loop](../process/agent-loop.md).
 - **`render`**: the wgpu renderer. `RenderContext` (eframe or headless),
   `SceneRenderer` with its deferred G-buffer path, the `DrawCollection`, the
   `Shader` asset and `AssetShaderLoader`, lights, shadows, particles,
@@ -182,6 +248,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (`reflection.rs`, which needs no device), the pipeline caches
   (`pipelines.rs`) and bind groups by name (`bindings.rs`). SSAO
   (`ssao.rs`) sits beside the deferred lighting pass that consumes it.
+  `motion_vectors.rs` writes a view's motion vectors on the frames whose
+  post-processing chain reads them, as TAA (`postprocess/taa.rs`) does.
   `draw_collection.rs` is the only render code that reads the scene, apart
   from the gizmo overlay and the particle simulation step: it gathers the
   draws, lights, sky lights, grass field, particle emitters and post-process
@@ -210,12 +278,20 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
-  scene with. The built-ins are plain fields (`time`, `network`, `input`,
-  `physics_configuration`, `host_commands`); the resources a project or the
-  host adds go in `extensions`, a `ResourceMap` keyed by type.
+  scene with. The built-ins are plain fields (`time`, `audio`, `network`, `input`,
+  `physics_configuration`, `host_commands`, `steam`); the resources a project or the
+  host adds go in `extensions`, a `ResourceMap`. The trait and the map come
+  from `core`.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. See
+  `run_player`. `headless.rs` holds what a player and an editor without a
+  window share: `CALYX_HEADLESS`, the GPU, the view size and the time step.
+  Under `player/`, `startup.rs` loads the game off the window's thread,
+  `scene_assets.rs` loads a scene's assets before its first frame, `game.rs`
+  runs one frame of the game and its HUD, `player/headless.rs` runs those
+  frames without a window, and `remote.rs` holds the commands the player
+  supports, with screenshots in
+  `remote/capture.rs`. See
   [Standalone Player](../design/project/standalone-player.md).
 - **`scene`**: `Scene` (a `SceneId`, the ECS world, physics, and the scene
   graph, object store, transform cache, change journal and disabled-component
@@ -240,6 +316,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   every `GameObjectRef` in it remapped. See
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
+- **`steam`**: `Steam`, the connection to the Steam client that the player
+  starts when the `steam` feature is on, with the friends' join requests and
+  the invite dialog. `steam/lobby.rs` leaves a lobby when nothing uses it. See
+  [Steam](../design/project/standalone-player.md#steam).
 - **`terrain`**: heightmap terrain as one feature module: the `Heightfield`
   read from a heightmap image (`heightfield.rs`), `ComponentTerrain` and its
   ground sampling (`component.rs`), and the `TerrainCache` that meshes each
@@ -250,11 +330,22 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   with the `test-support` feature, which the engine's, editor's, sandbox's and
   demos' dev-dependencies enable. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
-- **`ui`**: the backend-neutral runtime UI the HUD is built with: layout,
-  styles, text, paint commands, `UiRuntime` and the `UiBackend` boundary with
-  its egui backend. See [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md).
-- **`utils`**: `TypeUuid`, `ContextSeed`, `lib_file_name` (a library's platform file name) and other small
-  utilities.
+  `TestAssets` opens the tracked asset folders read-only, without copying them.
+  A test that changes files under them, opens them other than through
+  `TestAssets::registries`, or uses the editor's thumbnail cache, which is kept
+  by asset path, calls `copied()` for a temporary copy of its own. So does one
+  that reloads an engine shader or counts its pipelines, because registries
+  over the tracked folders share the loaded engine shaders. A test that only
+  adds a file uses `with_file()` or `added_path()`, which copy nothing.
+- **`ui`**: exports the UI library, `calyx_ui`, and its egui backend,
+  `calyx_ui_egui`. What needs a scene is in `scene/lifecycle/hud.rs`:
+  `SceneHud`, the owner of the scene's `UiHost`, and the texture assets its
+  images paint. See
+  [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md#crates).
+- **`utils`**: `TypeUuid`, `lib_file_name` (a library's platform file name) and
+  other small utilities from `calyx_core`, and `ContextSeed`. That one stays in
+  the engine because the engine implements serde's `DeserializeSeed` for it,
+  which Rust allows only in the crate that defines the type.
 - **`water`**: river water as one feature module: the faceted surface and
   bank meshes (`mesh.rs`), the waterlines meshes cut and the footprints foam
   rings (`waterline.rs`), `ComponentWater` and its gizmos (`component.rs`),
@@ -276,32 +367,57 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 
 ## `calyx_editor` modules
 
-- **`main.rs`**: reads the project directory argument, builds the window
-  and runs `EditorApp`.
-- **`lib.rs`**: `EditorApp`, its frame loop, and `EditorAppState`, what
-  the panels share: the session, the view state, and the inspector and
-  asset-opener registries, thumbnails and pinned components they draw with.
+- **`entry.rs`**: starts the editor for `main.rs` and for a project's own
+  editor binary: reads the project directory argument, then builds the window
+  and runs `EditorApp`, or with `CALYX_HEADLESS` set runs `headless.rs`.
+- **`lib.rs`**: `EditorApp`, the window: the panels, menus, dialogs,
+  prompts and window title around the `EditorAppState` it runs.
   Besides `EditorApp`, its one public item is `test_support`, what the
   integration tests in `tests/` use.
+- **`app_state.rs`**: `EditorAppState`, the editor without its window: the
+  session, the view state, remote control, and the inspector and
+  asset-opener registries, thumbnails and pinned components the panels draw
+  with. It opens a project on any `RenderContext`, a headless one included,
+  and runs the parts of a frame that need no window and no panels, in this
+  order: `begin_frame` (a finished build, remote commands, the views),
+  `update_game` and `end_frame` (deletes, the scene document, asset reloads,
+  deferred remote replies). `EditorApp` draws its panels and prompts between
+  them.
+- **`headless.rs`**: the host without a window. It runs the
+  `EditorAppState` for remote commands and gives it a frame only while a
+  command waits for one. Each frame advances time by the fixed step, unless
+  the game is paused, and shows the game and its HUD over the whole view, so
+  scripted input reaches them. Screenshots and `pick` render their view when
+  the command arrives, without a frame. `EditorSession::headless` marks such an
+  editor where behavior differs: no recovery files, deletes that wait for no
+  frame, input that always goes to the game, and refusals in place of prompts
+  and of anything that opens on the desktop.
 - **`session.rs`**: `EditorSession`, the editor's domain state: the game,
   the background executor, the authoring scene's document, the selection,
   prefab mode, the project path, the scene open waiting on the unsaved-scene
   prompt, the panel a command asked to bring to the front, whether the Game
   tab holds the cursor, the objects deletes queued for the end of the frame,
-  and the `ProjectManager`, which answers whether the project assembly is
-  loaded. Scene commands, prefab mode, asset opening and the prefab instance
+  whether the editor is headless, and the `ProjectManager`, which answers
+  whether the project assembly is loaded. Scene commands, prefab mode, asset opening and the prefab instance
   update are operations on it.
 - **`commands.rs`**: the scene operations both panels and remote control
   run: create, delete, reparent, and add, remove, enable and disable a
   component. Each is one undo step under the label it owns. A delete queues
   its objects in the session, not the scene, whose prepare in the game
   update would remove them unrecorded, and `flush_deletes` removes them at
-  the end of the frame and records the step then. A reparent keeps the
+  the end of the frame and records the step then. A headless editor's delete
+  command flushes at once. A reparent keeps the
   world transform and refuses a parent inside the object's subtree, a
   zero-scale parent and one that would shear the object.
 - **`project_settings.rs`**: the Project Settings window, opened from the
   Edit menu. It edits a copy of the `Project`, which `Project::save_settings`
   writes back. `settings_fields` draws the fields in any window.
+- **`package_dialog.rs`**: `PackageDialog`, the Package Game dialog, opened
+  from the File menu. It saves the settings and the open scene or prefab,
+  runs the packager on the background executor and shows its progress and
+  result, which it keeps while it is closed. Its module `zip_folder` writes
+  the zip. See
+  [The Package Game dialog](../design/project/standalone-player.md#the-package-game-dialog).
 - **`view_state.rs`**: `EditorViewState`, how the editor shows the
   session: the Scene and Game view renderers and their shared draws, the
   editor camera, the viewport's display options, the rects and responses
@@ -314,16 +430,19 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `EditorSession::focus_panel`, which the frame loop applies before the
   panels draw.
 - **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
-  asset panels draw with. `InspectorRegistry` holds the type inspectors
-  (bool, number, string, color, transform, vector, curve, gradient, asset
-  and game object references, collider, rigid body, UUID, blend mode, local
-  volume shape, particle spawn shape) and the asset inspectors (Material,
-  Shader, Prefab, Scene, AnimationGraph, PostProcessProfile);
+  asset panels draw with. The color inspector converts `Color` to and from
+  egui's colour. `InspectorRegistry` holds the type inspectors
+  (bool, number, string, color, transform, vector, curve, scalar value,
+  gradient, asset and game object references, collider, rigid body, UUID,
+  blend mode, local volume shape, particle spawn shape) and the asset
+  inspectors (Material, Shader, Prefab, Scene, AnimationGraph,
+  PostProcessProfile, ActionMap, AudioClip);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors draw with an `InspectorContext` and asset
   inspectors with an `AssetInspectorContext`, which carry the registries and
   the thumbnail handle. A type inspector reports what its widgets did as an
-  `InspectorResponse`; an asset inspector reports nothing. Also here:
+  `InspectorResponse`; an asset inspector reports only the audio clip to play,
+  in `AssetInspectorContext::audio_preview`. Also here:
   the component inspector, the edit tracker, the pinned component order and
   the shared widgets, whose searchable selectors keep their state in egui's
   memory under their widget id. The edit tracker, `InspectorEditTracker`,
@@ -338,13 +457,14 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
   `EditorSession`, and the unsaved-scene prompt.
-- **`remote/`**: the remote control server `calyx_ctl` drives, enabled only
-  when `CALYX_REMOTE_PORT` is set; see [Agent Editor Loop](../process/agent-loop.md).
-  `server.rs` owns the TCP connections, `runtime.rs` the replies that wait
-  on later frames, `hud_capture.rs` paints the HUD into a sized game
-  capture, and `handlers.rs` runs the frame hooks and routes each command to
-  one domain module under `handlers/`: `simulation`, `scene`, `object`,
-  `component`, `asset`, `capture`, `input` and `package`. Their scene edits go through
+- **`remote/`**: the editor's remote control commands, answered through
+  `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
+  `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
+  rects and the replies only editor commands wait on (window screenshots,
+  profiles and packages). `handlers.rs` runs the frame hooks and routes each
+  command to one domain module under `handlers/`, whose handlers are methods
+  of `EditorAppState`: `simulation`, `scene`, `object`, `component`, `asset`,
+  `capture`, `input` and `package`. Their scene edits go through
   `commands.rs`, except instantiating a prefab and creating a
   post-processing profile, which open a `SceneEdit` around the function the
   panels call. A delete's reply waits for the end-of-frame flush.
@@ -358,16 +478,18 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   Prefab Instances action; see [Prefab Links](../design/scene/prefab-links.md).
 - **`project_manager.rs`**: `ProjectManager`, owned by the session: holds
   the open `Project`, shared with the inspector's pinned components, starts
-  the simulation, and owns the loaded project DLL. Its modules do the
+  the simulation, and loads the project DLL. Its modules do the
   assembly work: `build` runs cargo on the background executor and queues
   finished builds for the UI thread, `shadow_copy` copies each build to a
   folder of its own and removes stale copies, and `loader` loads a copy and
   registers its types. See
   [Project Assembly](../design/project/project-assembly.md).
 - **`packager.rs`**: `package_project`, which builds a project's player and
-  puts it in a folder with its assets, to run on another PC. Its module
-  `player_build` finds the player binary and runs cargo. It is a plain
-  function that remote control calls on the background executor; see
+  puts it in a folder with its packed assets, to run on another PC. Its
+  modules are `player_build`, which finds the player binary and runs cargo, and
+  `icon`, which writes the executable's icon resource. It is a plain
+  function that the dialog and remote control call on the background
+  executor; see
   [Making a package](../design/project/standalone-player.md#making-a-package).
 - **`camera.rs`**: `EditorCamera` (orbit and fly) with its own `ActionMap`,
   and `CameraLike`, the per-frame update the viewport drives it through.
@@ -387,13 +509,23 @@ entry point that registers its types and post-process passes, and as an
 `rlib` for its standalone player binary.
 
 - **`sandbox`**: the tank game: `arena`, `tank` (the tank controller, which
-  composes `hull`, `turret` and `tank_camera`), `health`, `projectile`
-  (rounds, damage and targets), `sentry`, `spawn`, `combat` and `combat_vfx`,
-  `match_rules` and `game_state`, `vision` (fog of war and the ground-plane
+  composes `hull`, `turret` and `tank_camera`), `tank_input` (the input value
+  the hull, turret and gun act on), `remote_input` (the host's check of its
+  clients' inputs), `match_snapshot` (what it sends them of the match),
+  `prediction` (a client's own tank ahead of the host), `combat_events` (the
+  shots and hits the host tells of),
+  `health`, `projectile`
+  (rounds, damage and targets), `sentry`, `session` (hosting, joining and
+  other players' tanks), `sandbox_message` (the kills the host sends its
+  clients), `spawn`, `combat`, `combat_vfx` and `combat_sounds`,
+  `match_rules`, `game_state`, `match_sounds` and `restart`, `vision` (what a side sees, its
+  lines of sight, the fog of war effect with its pass, and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`
-  (`MapPalette`, the map palettes, which model generation shares) and the
-  `hud`. `poise` is a throwaway knockout prototype, off outside its own scenes. `sandbox_authoring` holds the arena and water scene builders. See
+  (`MapPalette`, the map palettes, which model generation shares),
+  `player_volumes` (the file with the player's volumes) and the `hud`.
+  `poise` is the knockout prototype, off outside its own scenes.
+  `sandbox_authoring` holds the arena and water scene builders. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
 - **`demos`**: demo scenes, with the terrain demo's rover as its only code.
@@ -404,6 +536,13 @@ The interfaces that hold between modules. Extend through them.
 
 - **`Asset`** (`assets/asset.rs`): a type the registry loads by file
   extension, reloads in place and hands out as `AssetRef<T>`.
+- **`AssetSource`** (`assets/asset_source.rs`): lists, resolves and opens the
+  files of the asset roots, and gives the id and name of each asset. The
+  registry holds one, and an `Asset` reads its file and any file it refers to
+  through `AssetRegistry::source`. `FolderSource` reads folders on disk, and
+  `ArchiveSource` (`assets/archive.rs`) a read-only `.cxassets` file.
+  `AssetFiles` (`assets/asset_files.rs`) picks the roots and the source a
+  registry opens over.
 - **`ContextSeed`** (`utils/deserialize_context.rs`): a serde
   `DeserializeSeed` that carries a context through deserialization, so asset
   references resolve as a scene or asset loads. Component data does not go
@@ -413,8 +552,8 @@ The interfaces that hold between modules. Extend through them.
   reads and writes its own component through the scene, with no copy; see
   [Components](../design/scene/components.md#hooks).
 - **`ShaderLoader`** (`calyx_shader`): resolves and reads a shader's files for
-  the preprocessor; `AssetShaderLoader` reads the asset roots and
-  `MemoryLoader` serves tests.
+  the preprocessor; `AssetShaderLoader` reads the registry's
+  `AssetSource` and `MemoryLoader` serves tests.
 - **`DrawCollection`** (`render/draw_collection.rs`): what one scene draws in
   a frame, collected once and shared by every view of it.
 - **`ComponentGrassField::benders`** (`component/grass.rs`): what game code
@@ -424,13 +563,18 @@ The interfaces that hold between modules. Extend through them.
 - **`PostProcessPass`** (`render/postprocess/pass.rs`): one full-screen pass
   of the chain: its stage, the scene inputs it reads, whether it runs, and
   how it prepares and records. Project code adds its own passes to every
-  scene renderer's chain with `TypeRegistry::register_post_process_pass`
-  from `plugin_main`; the sandbox adds fog of war this way.
+  scene renderer's chain with
+  `PostProcessPassRegistration::register_post_process_pass` from
+  `plugin_main`; the sandbox adds fog of war this way.
 - **`BlendEffect`** (`render/postprocess/blend.rs`): how an effect component
   blends field by field when a local volume applies over the settings below,
-  and its neutral value to fade in from.
-- **`UiBackend`** (`ui/backend.rs`): the paint backend the runtime UI renders
-  through.
+  and its neutral value to fade in from. Project effects implement it too,
+  as the sandbox's `ComponentFogOfWar` does.
+- **`UiBackend`** and **`TextMeasurer`** (`calyx_ui`): the backend the runtime
+  UI paints through, and what measures its text. `calyx_ui_egui` implements
+  both with the same fonts.
+- **`UiHost`** (`calyx_ui_egui`): runs and paints one UI for an owner that gives
+  it the elements, the input and the textures of the images. `SceneHud` is one.
 - **`HostCommand`** (`runtime/host_command.rs`): the one channel from game
   code to its host (today only `Quit`). A hook pushes a command into the
   `HostCommands` resource (`Resources::host_commands`), and
@@ -451,7 +595,8 @@ The interfaces that hold between modules. Extend through them.
   it through `plugin::register_plugin` inside `Registries::reload_types`, so
   the type and component registries change together. `plugin_main` also
   registers the project's post-process passes
-  (`register_post_process_pass`), which reload with its types.
+  (`register_post_process_pass`), which reload with its types. The registry
+  keeps them in `project_registrations` without knowing their type.
 - **`SceneEdit`** (`calyx_editor/src/scene_edit.rs`): the editor's write
   transaction on the authoring scene. It captures the scene at its first
   write, commits everything written as one undo step, and records nothing
@@ -484,6 +629,9 @@ The interfaces that hold between modules. Extend through them.
 - Windows links with `rust-lld.exe` and `-Cprefer-dynamic` for fast
   iteration (`.cargo/config.toml`); Linux passes
   `-Clink-arg=-Wl,--undefined-version` for shared library compatibility.
+- Linux builds need the development files of libudev and ALSA (`libudev-dev`
+  and `libasound2-dev` on Debian and Ubuntu) and `pkg-config`, which gamepad
+  support and audio link with.
 - The pinned nightly and the sccache workaround are in
   [Toolchain](../process/toolchain.md).
 - The project DLL links its own engine copy, so engine features must resolve

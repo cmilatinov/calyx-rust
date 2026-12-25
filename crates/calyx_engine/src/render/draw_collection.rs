@@ -9,7 +9,7 @@ use crate::assets::mesh::{BoneTransform, Mesh};
 use crate::assets::skybox::Skybox;
 use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
-use crate::assets::{AssetAccess, AssetId, AssetRef, AssetRegistry, ResolvedRefs};
+use crate::assets::{AssetAccess, AssetId, AssetRef, AssetRegistry, BackgroundLoad, ResolvedRefs};
 use crate::component::{
     ComponentFoliage, ComponentGrassField, ComponentMesh, ComponentParticleSystem,
     ComponentSkinnedMesh, ComponentSkyLight, ParticleRendering, PostProcessVolumes,
@@ -29,6 +29,7 @@ use nalgebra_glm::Mat4;
 use static_batch::{BatchContext, Bounds, StaticBatches, BATCHED_OBJECT_ID};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 use uuid::Uuid;
 
 pub(crate) mod lights;
@@ -251,6 +252,22 @@ impl DrawCollection {
         self.scene
     }
 
+    /// The bone transforms `draw`, one of this collection's draws, is posed
+    /// by; empty for a draw without bones.
+    pub(crate) fn bone_palette(&self, draw: &DrawListElement) -> &[BoneTransform] {
+        let (Ok(index), Some(palettes), Some(mesh)) = (
+            usize::try_from(draw.bone_transform_index),
+            self.bone_palettes.get(&draw.mesh_id),
+            self.assets.mesh(draw.mesh_id),
+        ) else {
+            return &[];
+        };
+        let num_bones = mesh.read().bones.len();
+        palettes
+            .get(index * num_bones..(index + 1) * num_bones)
+            .unwrap_or_default()
+    }
+
     /// Collects what `scene` draws now, replacing the previous collection.
     pub fn collect(&mut self, scene: &Scene) {
         if self.scene != Some(scene.id()) {
@@ -423,7 +440,7 @@ impl DrawCollection {
     }
 
     /// Drops the collected post-process effects, whose types a project
-    /// assembly may define. Call it before unloading the assembly; the next
+    /// assembly may define. Call it before a reload replaces the assembly; the next
     /// collection gathers them again.
     pub fn clear_post_process_volumes(&mut self) {
         self.post_process.clear();
@@ -752,6 +769,16 @@ impl DrawCollection {
             .entry(shader_ref.id())
             .or_insert(shader_ref);
         true
+    }
+}
+
+/// Waits until the skies that light `scene` have loaded or failed to, so the
+/// next view drawn shows them.
+pub fn wait_for_skies(scene: &Scene, context: &Registries) {
+    for sky_light in collect_sky_lights(scene) {
+        while let BackgroundLoad::Loading = sky_light.skybox.get_ref_in_background(context) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }
 

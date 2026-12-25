@@ -1,3 +1,4 @@
+use indexmap::IndexSet;
 use legion::storage::ComponentTypeId;
 use legion::world::{Allocate, Entry, EntryRef};
 use legion::{Entity, EntityStore, IntoQuery, World};
@@ -1087,7 +1088,7 @@ impl Scene {
     /// also queued are skipped, so each queued subtree is removed exactly once
     /// regardless of queue order.
     pub fn flush_deletes(&mut self) {
-        let queued: HashSet<GameObject> = self
+        let queued: IndexSet<GameObject> = self
             .store
             .drain_deletions()
             .into_iter()
@@ -1197,8 +1198,10 @@ impl Scene {
     }
 
     /// The object owning `collider`, if it is still live.
-    pub fn collider_object(&self, collider: ColliderHandle) -> Option<GameObject> {
-        self.game_object_from_entity(self.physics.collider_entity(collider)?)
+    pub(crate) fn collider_object(&self, collider: ColliderHandle) -> Option<GameObject> {
+        self.physics
+            .collider_object(collider)
+            .filter(|&object| self.contains(object))
     }
 
     /// The scene's physics world, for queries such as ray and shape casts and

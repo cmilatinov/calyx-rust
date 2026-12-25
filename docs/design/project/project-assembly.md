@@ -13,10 +13,10 @@ named `lobster-tank` builds `lobster_tank.dll`, not `lobster-tank.dll`.
 
 Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`) and
 its modules `build.rs` (the cargo command and the build queue),
-`shadow_copy.rs` and `loader.rs` (`LoadedAssembly`, type registration),
+`shadow_copy.rs` and `loader.rs` (`load_assembly`, type registration),
 `crates/calyx_engine/src/registries.rs` (`Registries::reload_types`),
-`crates/calyx_engine/src/plugin.rs` (`register_plugin`, `PluginHandoff`),
-`crates/calyx_engine/src/reflect/type_registry.rs`
+`crates/calyx_core/src/plugin.rs` (`register_plugin`, `PluginHandoff`),
+`crates/calyx_core/src/reflect/type_registry.rs`
 (`TypeRegistry::register_crate`, `next_pass`),
 `crates/calyx_engine/src/scene/scene_manager.rs` (`suspend_scenes`,
 `resume_scenes`), `crates/calyx_engine_feature_pins/`,
@@ -31,7 +31,19 @@ its modules `build.rs` (the cargo command and the build queue),
   share the engine build.
 - The DLL is built in a separate `cargo build --lib`, so engine's
   dependencies must resolve to the same features there as in the editor
-  build, or the DLL gets another engine build with other `TypeId`s.
+  build, or the DLL gets another engine build with other `TypeId`s. The same
+  holds for the crates whose types `calyx_engine` exports, `calyx_core`,
+  `calyx_ui` and `calyx_ui_egui`.
+- `calyx_core` holds the type registry, reflection and the plugin handoff.
+  `calyx_engine` exports it under the paths games use, which is temporary; the
+  [architecture overview](../../architecture/overview.md#workspace-crates) says
+  what belongs in it. Two different builds of `calyx_engine` can link the same
+  build of `calyx_core`, for example when only one has the `steam` feature. So
+  a `TypeId` from `calyx_core` cannot show whether an assembly links the
+  editor's engine. `calyx_engine` therefore submits the `TypeId` of one of its
+  own types to `inventory` as an `EngineBuildId`. `register_crate` records the
+  one linked into the assembly, and `register_plugin` compares it with the
+  editor's.
 - `crates/calyx_engine_feature_pins` pins the editor's features, and under
   `[build-dependencies]` the host-side features a `cargo test --workspace`
   adds, since the editor's tests load the sandbox assembly too. Its
@@ -40,16 +52,25 @@ its modules `build.rs` (the cargo command and the build queue),
   engine's metadata hash. The editor's tests therefore build the sandbox
   assembly with `--features calyx_engine/test-support`, so it links the tests'
   engine build. The editor itself never enables that feature.
+- A project that turns on engine's `steam` feature does so for its assembly
+  and its editor package. [Steam](standalone-player.md#steam) has the
+  manifests.
 - The workspace's `[profile.dev.build-override]` keeps full debug info for
   build scripts and proc macros, so the two builds compile engine's proc
   macros the same way.
+- The workspace's `[profile.dev.package.*]` tables optimize a few
+  dependencies. Profiles belong to a workspace, so a project outside this one
+  builds them without optimization, in both its editor and its assembly. It
+  can copy the tables to get the faster physics.
 - `crates/calyx_editor/tests/project_assembly_features.rs` fails when the
   features drift, for the editor's own build and for the test build, and the
   editor logs an error when it loads an assembly built against another
   engine.
 - `crates/calyx_editor/tests/project_assembly_type_ids.rs` loads the sandbox
   assembly and downcasts its trait metadata and engine-typed fields in the
-  editor, and builds the post-process pass it registers.
+  editor, and builds the post-process pass it registers. It also builds the
+  demos assembly with other engine features, so that it shares the test
+  program's `calyx_core` but not its engine, and checks that it is reported.
 
 ## A project outside the workspace
 
@@ -113,7 +134,8 @@ the project (`crates/calyx_ctl/src/launch.rs`):
   with this checkout as its working directory, so its logs and relative
   `scene load` paths behave as for the workspace editor. It puts the toolchain's library directory on the library
   search path, as `cargo run` would, since the binary links `std`
-  dynamically;
+  dynamically, and the folder with Steam's DLL when the project has
+  [Steam support](standalone-player.md#steam);
 - a project with its own workspace and no editor package is refused with
   these instructions.
 
@@ -131,22 +153,20 @@ sets its icon at runtime.
 
 The engine's own assets (shaders, built-in materials, meshes, textures and
 skyboxes) are in `assets/engine/` of calyx-rust, so their names start with
-`engine/`, as in `engine/shaders/mesh/pbr`. A project cannot be packaged with
-a file or folder of its own called `engine` at the top of its `assets/`.
+`engine/`, as in `engine/shaders/mesh/pbr`.
 
 An asset registry has two roots: the project's `assets/` and the `assets/`
-folder of calyx-rust. In a package both are one folder, so the registry has
-one root there. The editor and the standalone player find the engine's root
-with `calyx_engine::assets::engine_assets_directory`
+folder of calyx-rust. In a [package](standalone-player.md#package-folder) both
+are parts of one `.cxassets` file. Elsewhere the editor and the standalone
+player find the engine's root with
+`calyx_engine::assets::engine_assets_directory`
 (`crates/calyx_engine/src/assets/engine_assets.rs`), in this order:
 
-1. `assets/` in the [package folder](standalone-player.md#package-folder)
-   the player runs from, if any;
-2. `CALYX_ENGINE_ASSETS`, when set and not empty;
-3. `assets/` of the checkout `calyx_engine` was compiled from, recorded at
+1. `CALYX_ENGINE_ASSETS`, when set and not empty;
+2. `assets/` of the checkout `calyx_engine` was compiled from, recorded at
    build time from its `CARGO_MANIFEST_DIR`: this checkout for a path
    dependency, or Cargo's checkout of the repository for a git dependency;
-4. `assets/` in the working directory, for a binary whose build checkout is
+3. `assets/` in the working directory, for a binary whose build checkout is
    gone.
 
 So a project's editor runs from any directory, for example
@@ -171,6 +191,27 @@ the DLL sees the DLL's copy, not the editor's. The ones that matter:
   `SwappableSnapshot`, which keeps its state in itself and not in statics, so
   the DLL's code and the editor's read and replace the same pair.
 
+**`parking_lot_core`'s queue of sleeping threads** (`HASHTABLE`) must exist only
+once. `wgpu` locks the GPU device, which both sides use, with `parking_lot`. A
+thread that sleeps in one copy of the queue is not woken when the other side
+unlocks, and it sleeps forever. So `[patch.crates-io]` in the workspace's
+`Cargo.toml` takes `parking_lot_core` from the branch `vendor/parking_lot_core`,
+which adds `crate-type = ["rlib", "dylib"]` to an unchanged 0.9.12. With
+`-Cprefer-dynamic` both sides then load one `parking_lot_core` library, as they
+do `std`. A package is built without `-Cprefer-dynamic` and links it statically.
+
+- Patches belong to a workspace. A project outside this one needs the same
+  `[patch.crates-io]` lines and `-Cprefer-dynamic`; `cargo.template` has the lines.
+- When `parking_lot` moves to a newer `parking_lot_core`, Cargo warns that the
+  patch is unused. Add a commit with the new version to the branch, and name it
+  in `Cargo.toml` and `cargo.template`.
+- `crates/calyx_editor/tests/project_assembly_locks.rs` has threads of both sides
+  use one device at the same time.
+- On Linux the flags have no `-Cprefer-dynamic`, so each side still has its own copy
+  and a thread can sleep forever (#928).
+- Legion uses `parking_lot_core` 0.8.6, which still exists twice. No thread was
+  seen to sleep forever there.
+
 Safe as they are:
 
 - the scene id counter (`SceneId`): the DLL's copy starts over, but the only
@@ -184,38 +225,46 @@ Safe as they are:
 - `inventory` registrations (each copy collects its own, which is how
   `register_crate` finds only the DLL's types).
 
-### Thread-locals
+### Cached assets
 
-An engine `thread_local!` that project code can reach must not need drop. A
-thread-local whose type needs drop registers a destructor the first time a
-thread uses it. When the DLL's copy makes that first use, the destructor is
-the DLL's code, and it goes into the destructor list of the shared `std`,
-which outlives the DLL. The editor unloads the DLL on a reload and when it
-drops `EditorApp` at shutdown. A thread that ends after that runs the
-destructor in unmapped code and the process dies with `0xC0000005` in
-`sandbox.dll_unloaded`. The editor's main thread always ends after the
-shutdown unload.
+The asset registry outlives the DLL, and so do the assets in it that project
+code created with `AssetRegistry::create` or `create_or_update`. The cache keeps
+each as an `AssetHandle<dyn Asset>`, whose function table belongs to the build
+that erased its type. `AssetRegistry::cache_handle` therefore erases the type
+with a function that the editor or player set when it registered the asset type.
+The GPU objects inside a texture or mesh come from the host's device and have
+the host's function tables.
 
-A thread-local is safe when its value is a `Copy` type in a `Cell` with a
-`const` initializer, because then it registers no destructor. Per-thread state
-that owns memory goes in a `static` keyed by `ThreadId` instead:
-`AssetLoadRecord` keeps its records in `LOAD_RECORDS`, a
-`Mutex<HashMap<ThreadId, Vec<Uuid>>>`, for this reason.
-`crates/calyx_editor/tests/project_assembly_type_ids.rs` loads an asset
-through the sandbox assembly on a thread, unloads the assembly, then ends the
-thread.
+An asset type that the host did not register has no such function, so project
+code must not cache one.
 
-Thread-locals in the DLL's copy of third-party crates have the same problem,
-and the engine cannot change them. Among those that need drop are
-`parking_lot_core`'s `THREAD_DATA` (used when a contended lock parks),
-`crossbeam-epoch`'s `HANDLE`, `puffin`'s `THREAD_PROFILER` (used while
-profiling scopes are on) and `tracing-core`'s `CURRENT_STATE`. Project code
-on the main thread that reaches one of them still crashes the editor at exit.
+An asset must not keep a `&'static str` that project code passes in either. A
+string literal is part of the DLL and is out of date after a reload. A shader therefore keys its
+pipelines on a `PipelineOptions` that owns the name of its entry point.
+
+### An assembly stays loaded
+
+The editor never unloads an assembly, on a reload or on exit. A thread-local
+whose type needs drop registers a destructor the first time a thread uses it.
+When the DLL's copy makes that first use, the destructor is the DLL's code, and
+it goes into the destructor list of the shared `std`. The thread runs it when it
+ends, which can be long after a reload. In an unloaded DLL that is unmapped code,
+and the process dies with `0xC0000005` in `sandbox.dll_unloaded`. The crates an
+assembly links have such thread-locals, for example `parking_lot_core` 0.8.6's
+`THREAD_DATA`, `crossbeam-epoch`'s `HANDLE` and `puffin`'s `THREAD_PROFILER`.
+
+The cost is the memory of one library for each reload, until the editor exits.
+The shadow copy on disk stays too. A later editor removes copies of other
+processes that are older than an hour.
+
+Tests that load the sandbox assembly keep it loaded as well.
 
 ## Reload
 
-Reloading the project DLL after a rebuild unloads the previous one, and
-everything its code backs must go first: Legion storages of project
+Reloading the project DLL after a rebuild replaces the previous one, which
+[stays loaded](#an-assembly-stays-loaded). The new DLL's types are other types,
+even when their source is the same, so everything made from the old ones must go:
+Legion storages of project
 components (their drop, clone and serialize code is the DLL's), the
 `allocate_entity` pointer of a scene the DLL created, the DLL's type
 registrations and the component binders made from them, and the
@@ -224,21 +273,21 @@ factories, which the editor drops with
 `SceneRenderer::clear_post_process_settings` and the next render builds
 again.
 
-So `ProjectManager` loads the new DLL, then, while the old one is still
-loaded, has `SceneManager::suspend_scenes` snapshot and empty every scene it
+So `ProjectManager` loads the new DLL, then has `SceneManager::suspend_scenes` snapshot and empty every scene it
 reaches and calls `Registries::reload_types`. That builds a type registry of
 the editor's own types (so types the new build removed are gone), registers
 the new DLL's types into it through `plugin::register_plugin`, builds the
 component registry from it and publishes the pair at once; it returns once
-no reader holds the old pair, which it then drops, while the old DLL is still
-loaded. `ProjectManager` then unloads the old DLL and rebuilds each scene
-from its snapshot with `SceneManager::resume_scenes`. A reload:
+no reader holds the old pair, which it then drops. `ProjectManager` then
+rebuilds each scene from its snapshot with `SceneManager::resume_scenes`. A reload:
 
 - keeps the authoring scene with its unsaved edits, its file and dirty state,
   the selection, and the undo and redo history, which are all serialized;
 - keeps each cached scene asset and the scene manager's default scene, even
   one the cache has evicted, rebuilt in place behind the same reference;
   prefabs are serialized data and stay as they are;
+- rebuilds each cached post-process profile in place the same way, since its
+  entries may be effects of the DLL;
 - stops a running or paused simulation and drops its scene, as Stop does;
   Play starts a fresh one;
 - commits pending inspector edits before the reload and takes the inspector's
@@ -255,6 +304,5 @@ The editor loads the project DLL with `libloading`, which hands `dlopen` and
 `dlsym` NUL-terminated strings (`sharedlib`, used before, passed unterminated
 ones on Linux, so no assembly ever loaded there). Every load is of a fresh
 shadow copy under its own folder, so on Linux `dlopen` returns a new handle
-for each build, and dropping the previous one `dlclose`s and unmaps it: after
-a reload only the new copy is mapped. Linux runs `calyx_editor`'s assembly
+for each build. Linux runs `calyx_editor`'s assembly
 reload test like Windows does.

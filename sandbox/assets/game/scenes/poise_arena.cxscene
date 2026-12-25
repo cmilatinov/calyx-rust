@@ -7845,10 +7845,7 @@
       }
     },
     "19bd8707-9744-4471-bbfc-f54f17fedc7a": {
-      "01421efa-8077-4d4a-b80e-6d5942597cd4": {
-        "screen_margin": 30.0,
-        "show_controls": true
-      },
+      "01421efa-8077-4d4a-b80e-6d5942597cd4": {},
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "19bd8707-9744-4471-bbfc-f54f17fedc7a",
         "name": "Tank",
@@ -7878,8 +7875,6 @@
         "vision_range": 15.0
       },
       "5f74cef2-5b9d-46bd-922a-3b5a6f111a30": {
-        "anchor_cooldown": 5.0,
-        "anchor_duration": 1.0,
         "boost_carry": 0.15000000596046448,
         "boost_cooldown": 1.0,
         "boost_lift": 11.0,
@@ -7899,6 +7894,7 @@
         "dodge_perfect_window": 0.18000000715255737,
         "dodge_speed": 24.0,
         "dodge_time": 0.20000000298023224,
+        "first": "Hook",
         "hook_aim_assist": 5.0,
         "hook_bounce": 0.550000011920929,
         "hook_break_time": 0.6000000238418579,
@@ -7918,12 +7914,14 @@
         "perfect_slow_scale": 0.25,
         "perfect_slow_time": 0.4000000059604645,
         "reel_speed": 12.0,
+        "second": "Boot",
         "swing_damping": 7.0,
         "swing_height": 0.699999988079071,
         "swing_max_acceleration": 70.0,
         "swing_max_speed": 6.0,
         "swing_radius": 5.5,
         "swing_stiffness": 60.0,
+        "third": "Block",
         "throw_damage": 12.0,
         "throw_lift": 0.4000000059604645,
         "throw_strength": 0.44999998807907104,
@@ -8066,9 +8064,14 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.25
       },
       "f302e8ac-c334-46dd-8339-6a7d878dc8e8": {
+        "block_broken_time": 5.0,
+        "block_regrow": 8.0,
+        "block_strength": 45.0,
+        "block_time": 3.0,
         "immunity_time": 0.6000000238418579,
         "impact_damage_per_speed": 0.800000011920929,
         "impact_min_speed": 6.0,
@@ -14709,10 +14712,7 @@
       }
     },
     "2e0f8c4d-0cbc-4f1c-97b6-b1c1f8fdab69": {
-      "01421efa-8077-4d4a-b80e-6d5942597cd4": {
-        "screen_margin": 30.0,
-        "show_controls": true
-      },
+      "01421efa-8077-4d4a-b80e-6d5942597cd4": {},
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "2e0f8c4d-0cbc-4f1c-97b6-b1c1f8fdab69",
         "name": "Tank",
@@ -14757,8 +14757,6 @@
         "throttle": 0.6000000238418579
       },
       "5f74cef2-5b9d-46bd-922a-3b5a6f111a30": {
-        "anchor_cooldown": 5.0,
-        "anchor_duration": 1.0,
         "boost_carry": 0.15000000596046448,
         "boost_cooldown": 1.0,
         "boost_lift": 11.0,
@@ -14778,6 +14776,7 @@
         "dodge_perfect_window": 0.18000000715255737,
         "dodge_speed": 24.0,
         "dodge_time": 0.20000000298023224,
+        "first": "Hook",
         "hook_aim_assist": 5.0,
         "hook_bounce": 0.550000011920929,
         "hook_break_time": 0.6000000238418579,
@@ -14797,12 +14796,14 @@
         "perfect_slow_scale": 0.25,
         "perfect_slow_time": 0.4000000059604645,
         "reel_speed": 12.0,
+        "second": "Boot",
         "swing_damping": 7.0,
         "swing_height": 0.699999988079071,
         "swing_max_acceleration": 70.0,
         "swing_max_speed": 6.0,
         "swing_radius": 5.5,
         "swing_stiffness": 60.0,
+        "third": "Block",
         "throw_damage": 12.0,
         "throw_lift": 0.4000000059604645,
         "throw_strength": 0.44999998807907104,
@@ -14945,9 +14946,14 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.25
       },
       "f302e8ac-c334-46dd-8339-6a7d878dc8e8": {
+        "block_broken_time": 5.0,
+        "block_regrow": 8.0,
+        "block_strength": 45.0,
+        "block_time": 3.0,
         "immunity_time": 0.6000000238418579,
         "impact_damage_per_speed": 0.800000011920929,
         "impact_min_speed": 6.0,
@@ -24424,7 +24430,8 @@
       },
       "e2c5c2a6-6f1d-4d8b-9f5f-7a0d1a3b8c46": {
         "points_per_second": 1.0,
-        "target_score": 120.0
+        "target_score": 120.0,
+        "time_limit": 300.0
       }
     },
     "48e3373e-3e54-270a-1532-258f13abd7b6": {
@@ -34096,10 +34103,7 @@
       }
     },
     "6095abd3-2ee5-45d8-9db1-bf5b5fdd74e4": {
-      "01421efa-8077-4d4a-b80e-6d5942597cd4": {
-        "screen_margin": 30.0,
-        "show_controls": true
-      },
+      "01421efa-8077-4d4a-b80e-6d5942597cd4": {},
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "6095abd3-2ee5-45d8-9db1-bf5b5fdd74e4",
         "name": "Tank",
@@ -34144,8 +34148,6 @@
         "throttle": 0.6000000238418579
       },
       "5f74cef2-5b9d-46bd-922a-3b5a6f111a30": {
-        "anchor_cooldown": 5.0,
-        "anchor_duration": 1.0,
         "boost_carry": 0.15000000596046448,
         "boost_cooldown": 1.0,
         "boost_lift": 11.0,
@@ -34165,6 +34167,7 @@
         "dodge_perfect_window": 0.18000000715255737,
         "dodge_speed": 24.0,
         "dodge_time": 0.20000000298023224,
+        "first": "Hook",
         "hook_aim_assist": 5.0,
         "hook_bounce": 0.550000011920929,
         "hook_break_time": 0.6000000238418579,
@@ -34184,12 +34187,14 @@
         "perfect_slow_scale": 0.25,
         "perfect_slow_time": 0.4000000059604645,
         "reel_speed": 12.0,
+        "second": "Boot",
         "swing_damping": 7.0,
         "swing_height": 0.699999988079071,
         "swing_max_acceleration": 70.0,
         "swing_max_speed": 6.0,
         "swing_radius": 5.5,
         "swing_stiffness": 60.0,
+        "third": "Block",
         "throw_damage": 12.0,
         "throw_lift": 0.4000000059604645,
         "throw_strength": 0.44999998807907104,
@@ -34332,9 +34337,14 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.25
       },
       "f302e8ac-c334-46dd-8339-6a7d878dc8e8": {
+        "block_broken_time": 5.0,
+        "block_regrow": 8.0,
+        "block_strength": 45.0,
+        "block_time": 3.0,
         "immunity_time": 0.6000000238418579,
         "impact_damage_per_speed": 0.800000011920929,
         "impact_min_speed": 6.0,
@@ -40389,10 +40399,7 @@
       }
     },
     "72b3a9d1-243c-4444-9154-a6b2d30f5f94": {
-      "01421efa-8077-4d4a-b80e-6d5942597cd4": {
-        "screen_margin": 30.0,
-        "show_controls": true
-      },
+      "01421efa-8077-4d4a-b80e-6d5942597cd4": {},
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "72b3a9d1-243c-4444-9154-a6b2d30f5f94",
         "name": "Tank",
@@ -40437,8 +40444,6 @@
         "throttle": 0.6000000238418579
       },
       "5f74cef2-5b9d-46bd-922a-3b5a6f111a30": {
-        "anchor_cooldown": 5.0,
-        "anchor_duration": 1.0,
         "boost_carry": 0.15000000596046448,
         "boost_cooldown": 1.0,
         "boost_lift": 11.0,
@@ -40458,6 +40463,7 @@
         "dodge_perfect_window": 0.18000000715255737,
         "dodge_speed": 24.0,
         "dodge_time": 0.20000000298023224,
+        "first": "Hook",
         "hook_aim_assist": 5.0,
         "hook_bounce": 0.550000011920929,
         "hook_break_time": 0.6000000238418579,
@@ -40477,12 +40483,14 @@
         "perfect_slow_scale": 0.25,
         "perfect_slow_time": 0.4000000059604645,
         "reel_speed": 12.0,
+        "second": "Boot",
         "swing_damping": 7.0,
         "swing_height": 0.699999988079071,
         "swing_max_acceleration": 70.0,
         "swing_max_speed": 6.0,
         "swing_radius": 5.5,
         "swing_stiffness": 60.0,
+        "third": "Block",
         "throw_damage": 12.0,
         "throw_lift": 0.4000000059604645,
         "throw_strength": 0.44999998807907104,
@@ -40625,9 +40633,14 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.25
       },
       "f302e8ac-c334-46dd-8339-6a7d878dc8e8": {
+        "block_broken_time": 5.0,
+        "block_regrow": 8.0,
+        "block_strength": 45.0,
+        "block_time": 3.0,
         "immunity_time": 0.6000000238418579,
         "impact_damage_per_speed": 0.800000011920929,
         "impact_min_speed": 6.0,
@@ -57467,7 +57480,10 @@
       },
       "c19ff2b7-c3ed-4f04-9dfa-e026efdedf82": {
         "edge_threshold": 0.16599999368190765,
+        "feedback": 0.949999988079071,
+        "method": "Fxaa",
         "quality": "High",
+        "sharpness": 0.25,
         "subpixel": 0.75
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
@@ -73474,10 +73490,7 @@
       }
     },
     "ce1d4edd-e582-49da-8996-6a20a2500865": {
-      "01421efa-8077-4d4a-b80e-6d5942597cd4": {
-        "screen_margin": 30.0,
-        "show_controls": true
-      },
+      "01421efa-8077-4d4a-b80e-6d5942597cd4": {},
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "ce1d4edd-e582-49da-8996-6a20a2500865",
         "name": "Tank",
@@ -73522,8 +73535,6 @@
         "throttle": 0.6000000238418579
       },
       "5f74cef2-5b9d-46bd-922a-3b5a6f111a30": {
-        "anchor_cooldown": 5.0,
-        "anchor_duration": 1.0,
         "boost_carry": 0.15000000596046448,
         "boost_cooldown": 1.0,
         "boost_lift": 11.0,
@@ -73543,6 +73554,7 @@
         "dodge_perfect_window": 0.18000000715255737,
         "dodge_speed": 24.0,
         "dodge_time": 0.20000000298023224,
+        "first": "Hook",
         "hook_aim_assist": 5.0,
         "hook_bounce": 0.550000011920929,
         "hook_break_time": 0.6000000238418579,
@@ -73562,12 +73574,14 @@
         "perfect_slow_scale": 0.25,
         "perfect_slow_time": 0.4000000059604645,
         "reel_speed": 12.0,
+        "second": "Boot",
         "swing_damping": 7.0,
         "swing_height": 0.699999988079071,
         "swing_max_acceleration": 70.0,
         "swing_max_speed": 6.0,
         "swing_radius": 5.5,
         "swing_stiffness": 60.0,
+        "third": "Block",
         "throw_damage": 12.0,
         "throw_lift": 0.4000000059604645,
         "throw_strength": 0.44999998807907104,
@@ -73710,9 +73724,14 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.25
       },
       "f302e8ac-c334-46dd-8339-6a7d878dc8e8": {
+        "block_broken_time": 5.0,
+        "block_regrow": 8.0,
+        "block_strength": 45.0,
+        "block_time": 3.0,
         "immunity_time": 0.6000000238418579,
         "impact_damage_per_speed": 0.800000011920929,
         "impact_min_speed": 6.0,
@@ -79933,10 +79952,7 @@
       }
     },
     "e05b8ac7-c2c7-4e31-8cbd-e5568dea8414": {
-      "01421efa-8077-4d4a-b80e-6d5942597cd4": {
-        "screen_margin": 30.0,
-        "show_controls": true
-      },
+      "01421efa-8077-4d4a-b80e-6d5942597cd4": {},
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "e05b8ac7-c2c7-4e31-8cbd-e5568dea8414",
         "name": "Tank",
@@ -79981,8 +79997,6 @@
         "throttle": 0.6000000238418579
       },
       "5f74cef2-5b9d-46bd-922a-3b5a6f111a30": {
-        "anchor_cooldown": 5.0,
-        "anchor_duration": 1.0,
         "boost_carry": 0.15000000596046448,
         "boost_cooldown": 1.0,
         "boost_lift": 11.0,
@@ -80002,6 +80016,7 @@
         "dodge_perfect_window": 0.18000000715255737,
         "dodge_speed": 24.0,
         "dodge_time": 0.20000000298023224,
+        "first": "Hook",
         "hook_aim_assist": 5.0,
         "hook_bounce": 0.550000011920929,
         "hook_break_time": 0.6000000238418579,
@@ -80021,12 +80036,14 @@
         "perfect_slow_scale": 0.25,
         "perfect_slow_time": 0.4000000059604645,
         "reel_speed": 12.0,
+        "second": "Boot",
         "swing_damping": 7.0,
         "swing_height": 0.699999988079071,
         "swing_max_acceleration": 70.0,
         "swing_max_speed": 6.0,
         "swing_radius": 5.5,
         "swing_stiffness": 60.0,
+        "third": "Block",
         "throw_damage": 12.0,
         "throw_lift": 0.4000000059604645,
         "throw_strength": 0.44999998807907104,
@@ -80169,9 +80186,14 @@
       },
       "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
         "hit_count": 0,
+        "hit_height": 0.0,
         "hit_radius": 1.25
       },
       "f302e8ac-c334-46dd-8339-6a7d878dc8e8": {
+        "block_broken_time": 5.0,
+        "block_regrow": 8.0,
+        "block_strength": 45.0,
+        "block_time": 3.0,
         "immunity_time": 0.6000000238418579,
         "impact_damage_per_speed": 0.800000011920929,
         "impact_min_speed": 6.0,

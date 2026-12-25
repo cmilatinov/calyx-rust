@@ -16,6 +16,7 @@ use crate::net::{
 };
 use crate::registries::Registries;
 use crate::scene::{GameObject, Prefab, Scene};
+use crate::steam::{LobbyId, Steam};
 use crate::utils::TypeUuid;
 use renet::ClientId;
 use std::collections::HashMap;
@@ -89,16 +90,40 @@ impl Network {
     /// Starts a local host server and assigns a local client ID, and the
     /// first network object id range, to the host peer.
     pub fn host(&mut self, socket_addr: SocketAddr) -> Result<(), BoxedError> {
-        let local_id = Client::generate_client_id();
-        let mut server = Server::new(socket_addr, local_id)?;
+        self.start_hosting(Server::new(socket_addr, Client::generate_client_id())?)
+    }
+
+    /// Hosts a session for the player's Steam friends: opens a friends-only
+    /// Steam lobby for `max_players`, this player included, and accepts only
+    /// its members. Each peer's id is its Steam account's id.
+    ///
+    /// First leaves any earlier session. This peer hosts at once, and the
+    /// lobby opens over the next frames: friends can be invited once
+    /// [`Network::lobby`] has it. If Steam cannot open it, this peer stops
+    /// hosting and gets a [`NetEvent::Disconnected`]. Fails when Steam is
+    /// unavailable or `max_players` is not from 1 to 250.
+    pub fn host_steam(&mut self, steam: &Steam, max_players: u32) -> Result<(), BoxedError> {
+        self.leave();
+        self.start_hosting(Server::over_steam(steam, max_players)?)
+    }
+
+    fn start_hosting(&mut self, mut server: Server) -> Result<(), BoxedError> {
+        let local_id = server.host_id();
         let range = server
             .reserve_id_range(local_id)
             .ok_or("no network object id range left for the host")?;
+        self.client = Client::default();
         self.client.network_ids.assign(range);
         self.server = Some(server);
         self.local_id = Some(local_id);
         self.start_session(Some(local_id));
         Ok(())
+    }
+
+    /// Leaves the session and its Steam lobby, if any. A host ends the
+    /// session for everyone. Dropping the network does the same.
+    pub fn leave(&mut self) {
+        *self = Self::new(self.tick_rate);
     }
 
     /// Forgets the game messages and events of any earlier session.
@@ -197,6 +222,10 @@ impl Network {
             && self.client.is_disconnected()
         {
             self.reported_disconnect = true;
+            self.inbox.push_event(NetEvent::Disconnected);
+        }
+        if self.server.as_ref().is_some_and(Server::has_failed) {
+            self.leave();
             self.inbox.push_event(NetEvent::Disconnected);
         }
         self.queue.receive_messages(
@@ -358,8 +387,31 @@ impl Network {
     /// calls; [`Network::is_connected`] tells when it has.
     pub fn connect(&mut self, server_addr: SocketAddr) -> Result<(), BoxedError> {
         self.client.connect(server_addr)?;
+        self.server = None;
         self.start_session(None);
         Ok(())
+    }
+
+    /// Enters the Steam `lobby` and connects to its host.
+    ///
+    /// First leaves any earlier session. The rest happens over the following
+    /// frames and ends in a [`NetEvent::Connected`], or in a
+    /// [`NetEvent::Disconnected`] when the lobby is full or gone or its host
+    /// does not answer. A failed connection is tried again for 15 seconds, so
+    /// a game need not retry. Fails when Steam is unavailable.
+    pub fn join_steam(&mut self, steam: &mut Steam, lobby: LobbyId) -> Result<(), BoxedError> {
+        self.leave();
+        self.client.connect_steam(steam, lobby)
+    }
+
+    /// Returns the Steam lobby this peer is in, for
+    /// [`Steam::open_invite_dialog`]. `None` while Steam still opens or
+    /// enters it, once the session ended, and in a session over an address.
+    pub fn lobby(&self) -> Option<LobbyId> {
+        match &self.server {
+            Some(server) => server.lobby(),
+            None => self.client.lobby(),
+        }
     }
 
     /// Returns whether the local client is connected to a server.
@@ -396,9 +448,9 @@ impl Network {
     }
 
     /// Returns the address the local host server is bound to, or `None` when
-    /// this peer is not hosting.
+    /// this peer is not hosting or hosts over Steam.
     pub fn host_addr(&self) -> Option<SocketAddr> {
-        self.server.as_ref().map(Server::bound_addr)
+        self.server.as_ref().and_then(Server::udp_addr)
     }
 
     /// Returns whether this network resource is hosting a local server.

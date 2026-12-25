@@ -1,5 +1,5 @@
-//! Wire protocol shared between the editor's remote control server and the
-//! `calyx_ctl` CLI.
+//! Wire protocol shared between the remote control server of the editor and
+//! the standalone player and the `calyx_ctl` CLI.
 //!
 //! The transport is newline-delimited JSON over TCP on localhost: each request
 //! and each response is a single JSON object on its own line. Requests carry a
@@ -7,7 +7,7 @@
 //! arrive out of order (commands such as [`Command::StepFrames`] complete
 //! several frames after they were issued).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -99,7 +99,14 @@ pub enum ErrorKind {
     Internal,
 }
 
-/// Commands accepted by the editor's remote control server.
+/// Commands accepted by the remote control server.
+///
+/// The editor runs all of them. The standalone player runs [`Command::Ping`],
+/// [`Command::Info`], [`Command::Shutdown`], [`Command::Play`],
+/// [`Command::Pause`], [`Command::StepFrames`], [`Command::WaitFrames`],
+/// [`Command::ListObjects`], [`Command::GetObject`],
+/// [`Command::GetComponent`], [`Command::InjectInput`] and
+/// [`Command::Screenshot`], and answers the others with [`ErrorKind::Unsupported`].
 ///
 /// Object selectors (`object` fields) accept either a game-object UUID or a
 /// game-object name; component selectors (`component` fields) accept either a
@@ -202,15 +209,16 @@ pub enum Command {
     /// Opens an asset as a double-click in the content browser does, through
     /// the editor's open-asset dispatch: a scene loads into the scene view, a
     /// prefab opens in prefab mode, an animation graph opens in the Animator
-    /// panel, a shader opens in the OS default app, and any other asset is
-    /// selected for the inspector. Responds with what the open did.
+    /// panel, a shader opens in the OS default app (a headless editor refuses
+    /// it), and any other asset is selected for the inspector. Responds with what the open did.
     OpenAsset {
         /// Path to the asset file, absolute or relative to the editor's
         /// working directory.
         path: PathBuf,
         /// How to answer the prompt about the open scene's unsaved changes
         /// when opening a scene raises it. Without it the prompt stays open
-        /// in the editor and the response reports `prompted`.
+        /// in the editor and the response reports `prompted`, or a headless
+        /// editor refuses the open.
         #[serde(default)]
         unsaved_scene: Option<UnsavedSceneAnswer>,
     },
@@ -403,12 +411,12 @@ pub enum Command {
         /// What to capture.
         #[serde(default)]
         target: CaptureTarget,
-        /// Destination PNG path, absolute or relative to the editor's working
-        /// directory.
+        /// Destination PNG path, absolute or relative to the working directory
+        /// of the editor or player.
         path: PathBuf,
         /// `[width, height]` in pixels to render the game view at offscreen,
-        /// with the HUD painted over it, instead of the Game tab's size. Only
-        /// for the `game` target.
+        /// with the HUD painted over it, instead of the size of the
+        /// Game tab or the player's window. Only for the `game` target.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<[u32; 2]>,
     },
@@ -451,7 +459,6 @@ pub enum Command {
 
 /// Which kind of package `package` makes. Both hold the same optimized build.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum PackageBuild {
     /// No console, logs at `info`.
@@ -463,7 +470,6 @@ pub enum PackageBuild {
 
 /// How to answer the editor's prompt about the open scene's unsaved changes.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum UnsavedSceneAnswer {
     /// Save the open scene to its file, then open the other scene. Refused
@@ -478,7 +484,6 @@ pub enum UnsavedSceneAnswer {
 
 /// What the editor's scene view shows, as its view mode menu lists it.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum SceneView {
     /// The lit, post-processed scene.
@@ -496,7 +501,6 @@ pub enum SceneView {
 
 /// Coordinate spaces for pointer coordinates.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum CoordSpace {
     /// Egui points in window space (what `query_panels` reports).
@@ -510,7 +514,6 @@ pub enum CoordSpace {
 
 /// Render targets for `pick`.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum PickTarget {
     /// The editor viewport renderer.
@@ -522,7 +525,6 @@ pub enum PickTarget {
 
 /// Capture targets for `screenshot`.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureTarget {
     /// The whole editor window including UI.
@@ -547,7 +549,6 @@ pub enum TransformSpace {
 
 /// Pointer buttons for synthetic pointer events.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum PointerButtonSpec {
     /// Left mouse button.
@@ -678,13 +679,48 @@ pub enum InputEventSpec {
     },
 }
 
-/// Contents of the discovery file the editor writes next to the project when
-/// remote control is enabled (`<project>/.calyx/remote.json`).
+/// A program that remote control can drive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteHost {
+    /// The editor.
+    Editor,
+    /// The editor started without a window.
+    HeadlessEditor,
+    /// The standalone player.
+    Player,
+}
+
+impl RemoteHost {
+    /// The discovery file this program writes for the project in
+    /// `project_directory`. Each has its own, so an editor, a headless
+    /// editor and a player on one project can all be found.
+    pub fn discovery_path(self, project_directory: &Path) -> PathBuf {
+        let file = match self {
+            Self::Editor => "remote.json",
+            Self::HeadlessEditor => "remote-headless.json",
+            Self::Player => "remote-player.json",
+        };
+        project_directory.join(".calyx").join(file)
+    }
+}
+
+impl std::fmt::Display for RemoteHost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Editor => "editor",
+            Self::HeadlessEditor => "headless editor",
+            Self::Player => "player",
+        })
+    }
+}
+
+/// Contents of the [discovery file](RemoteHost::discovery_path) the editor
+/// and the player write next to the project while remote control is enabled.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DiscoveryInfo {
     /// TCP port the server is listening on (localhost only).
     pub port: u16,
-    /// Process id of the editor.
+    /// Process id of the editor or the player.
     pub pid: u32,
 }
 

@@ -6,8 +6,10 @@
 use crate::drive_surface::aimed_surface_point;
 use crate::hull::{hull_tilt, level_rotation, update_hull};
 use crate::projectile::{shot_direction, spawn_round, ComponentProjectile};
+use crate::session::ComponentRemoteTank;
 use crate::spawn::ComponentRespawnState;
 use crate::tank_camera::{cursor_ray, ground_intersection, update_tank_camera};
+use crate::tank_input::TankInput;
 use crate::turret::update_turret;
 use crate::vision::flatten_xz;
 use calyx_engine::component::{
@@ -17,7 +19,7 @@ use calyx_engine::core::TimeType;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
 use calyx_engine::resource::Resources;
-use calyx_engine::scene::GameObjectRef;
+use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::Vec3;
 
@@ -77,6 +79,10 @@ pub struct ComponentTankController {
     #[serde(skip)]
     #[reflect_skip]
     pub speed: f32,
+    /// How many inputs the local player sent the host.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) inputs_sent: u32,
 }
 
 impl Default for ComponentTankController {
@@ -106,6 +112,7 @@ impl Default for ComponentTankController {
             fire_cooldown_remaining: 0.0,
             reload_remaining: 0.0,
             speed: 0.0,
+            inputs_sent: 0,
         }
     }
 }
@@ -137,19 +144,27 @@ impl ComponentUpdate for ComponentTankController {
         resources: &mut Resources,
         input: &Input,
     ) {
+        let previous_tank_transform = scene.world_transform(game_object);
+        let following = crate::session::follows_host(scene);
+        // Local input drives only the local player's tank.
+        if scene.has::<ComponentRemoteTank>(game_object) {
+            if following {
+                crate::session::show_host_tank(scene, game_object);
+            }
+            return;
+        }
+        if following {
+            let Some(replay) = crate::session::correct_own_tank(scene, game_object) else {
+                // It waits for the host to give it a place.
+                return;
+            };
+            replay_inputs(scene, game_object, replay);
+        }
         let Some(mut controller) = this.read(scene, |component| *component) else {
             return;
         };
 
-        if crate::game_state::combat_paused(scene)
-            || scene
-                .read_component::<ComponentRespawnState, _, _>(game_object, |state| {
-                    state.is_gameplay_locked()
-                })
-                .unwrap_or(false)
-        {
-            // A dead or respawning tank comes back at rest, and every tank
-            // stops outside play and once the match is over.
+        if is_halted(scene, game_object) {
             let _ = this.write(scene, |component| {
                 component.speed = 0.0;
             });
@@ -157,11 +172,18 @@ impl ComponentUpdate for ComponentTankController {
         }
 
         let dt = resources.time.delta_time();
-        let previous_tank_transform = scene.world_transform(game_object);
         // PROTOTYPE (#610): a tank with a prototype knockout meter may be
         // knocked down, hooked, frozen by a hit or driven by a dummy or bot
         // instead of the player. Tanks without those components always take
         // the player's input.
+        let simulated = |throttle, steer, aim_point| TankInput {
+            number: 0,
+            duration: dt,
+            throttle,
+            steer,
+            aim_point,
+            fire: false,
+        };
         match crate::poise::tank_control(scene, game_object) {
             crate::poise::TankControl::Player => {}
             crate::poise::TankControl::Locked { camera_focus } => {
@@ -176,7 +198,8 @@ impl ComponentUpdate for ComponentTankController {
                 return;
             }
             crate::poise::TankControl::Dummy { throttle, steer } => {
-                update_hull(scene, game_object, throttle, steer, dt, &mut controller);
+                let moves = simulated(throttle, steer, None);
+                update_hull(scene, game_object, &moves, &mut controller);
                 let _ = this.write(scene, |component| component.speed = controller.speed);
                 return;
             }
@@ -187,84 +210,182 @@ impl ComponentUpdate for ComponentTankController {
                 aim,
                 fire,
             } => {
+                let moves = simulated(throttle, steer, Some(aim));
                 let tank_transform =
                     crate::poise::drive::drive(scene, game_object, way, dt, &mut controller)
                         .unwrap_or_else(|| {
-                            update_hull(scene, game_object, throttle, steer, dt, &mut controller)
+                            update_hull(scene, game_object, &moves, &mut controller)
                         });
                 update_turret(
                     scene,
-                    dt,
+                    &moves,
                     &controller,
                     &previous_tank_transform,
                     &tank_transform,
-                    Some(aim),
                 );
                 crate::poise::guns::fire(scene, game_object, fire, Some(aim), dt);
                 let _ = this.write(scene, |component| component.speed = controller.speed);
                 return;
             }
         }
+        let mut tank_input = TankInput::from_controls(input, dt);
+        let start = scene.world_transform(game_object);
         // PROTOTYPE (#610): a tank with quick driving goes where the keys point.
         let keys = crate::poise::drive::keys(input);
         let tank_transform =
             crate::poise::drive::drive(scene, game_object, keys, dt, &mut controller)
-                .unwrap_or_else(|| {
-                    update_hull(
-                        scene,
-                        game_object,
-                        input.axis("move_forward"),
-                        input.axis("move_right"),
-                        dt,
-                        &mut controller,
-                    )
-                });
+                .unwrap_or_else(|| update_hull(scene, game_object, &tank_input, &mut controller));
         // Follow with the camera first, so the cursor aims through the view
         // this frame draws.
         update_camera(
             scene,
             input,
-            dt,
+            tank_input.duration,
             &controller,
             &previous_tank_transform,
             &tank_transform,
         );
         // PROTOTYPE (#610): hits shake a prototype tank's camera.
         crate::poise::shake_camera(scene, game_object, controller.camera);
-        let aim_point = cursor_aim_point(scene, input, &controller, tank_transform.position.y);
-        update_crosshair(scene, &controller, aim_point);
-        update_turret(
-            scene,
-            dt,
-            &controller,
-            &previous_tank_transform,
-            &tank_transform,
-            aim_point,
-        );
-        // PROTOTYPE (#610): a tank with the prototype's guns fires those.
-        let shoot = input.action("shoot").pressed();
-        if !crate::poise::guns::fire(scene, game_object, shoot, aim_point, dt) {
-            update_shooting(
-                scene,
-                game_object,
-                shoot,
-                dt,
-                &mut controller,
-                &tank_transform,
-                aim_point,
-            );
+        tank_input.aim_point =
+            cursor_aim_point(scene, input, &controller, tank_transform.position.y);
+        update_crosshair(scene, &controller, tank_input.aim_point);
+        if following {
+            tank_input.number = controller.inputs_sent.wrapping_add(1);
         }
-        let _ = this.write(scene, |component| {
-            component.fire_cooldown_remaining = controller.fire_cooldown_remaining;
-            component.reload_remaining = controller.reload_remaining;
-            component.ammo = controller.ammo;
-            component.speed = controller.speed;
-        });
-        if tank_transform.position != previous_tank_transform.position {
-            // Moving changes what this tank sees, or whether it is seen.
-            crate::vision::refresh(scene, &[game_object]);
+        // PROTOTYPE (#610): a tank with the prototype's guns fires those.
+        let trigger = tank_input.fire;
+        if scene.has::<crate::poise::guns::ComponentTankGuns>(game_object) {
+            tank_input.fire = false;
+        }
+        let fired = aim_and_fire(
+            scene,
+            game_object,
+            &tank_input,
+            &mut controller,
+            &start,
+            &tank_transform,
+            true,
+        );
+        crate::poise::guns::fire(scene, game_object, trigger, tank_input.aim_point, dt);
+        keep_controller(scene, game_object, &controller);
+        refresh_moved(scene, game_object, &start);
+        if following {
+            // The host drives this tank too, by the same inputs.
+            let _ = this.write(scene, |component| {
+                component.inputs_sent = tank_input.number;
+            });
+            crate::session::remember_prediction(scene, game_object, tank_input);
+            if fired {
+                crate::session::remember_shot(scene, tank_input.number);
+            }
+            resources.network.send(tank_input);
         }
     }
+}
+
+/// Whether `tank` has to stand still. A dead or respawning tank comes back at
+/// rest, and every tank stops outside play and once the match is over.
+pub(crate) fn is_halted(scene: &Scene, tank: GameObject) -> bool {
+    crate::game_state::combat_paused(scene)
+        || scene
+            .read_component::<ComponentRespawnState, _, _>(tank, |state| state.is_gameplay_locked())
+            .unwrap_or(false)
+}
+
+/// Drives `tank` by `inputs`, one step each. Its ammo, cooldown and reload
+/// here decide whether it fires.
+pub(crate) fn drive_tank(scene: &mut Scene, tank: GameObject, inputs: &[TankInput]) {
+    let start = scene.world_transform(tank);
+    if is_halted(scene, tank) {
+        let _ = scene.write_component::<ComponentTankController, _>(tank, |controller| {
+            controller.speed = 0.0;
+        });
+        return;
+    }
+    for input in inputs {
+        drive_step(scene, tank, input);
+    }
+    refresh_moved(scene, tank, &start);
+}
+
+/// Simulates `inputs` again from where the host has the local player's
+/// `tank`.
+fn replay_inputs(scene: &mut Scene, tank: GameObject, inputs: Vec<TankInput>) {
+    if inputs.is_empty() {
+        return;
+    }
+    let start = scene.world_transform(tank);
+    let halted = is_halted(scene, tank);
+    for input in inputs {
+        if !halted {
+            drive_step(scene, tank, &input);
+        }
+        crate::session::remember_prediction(scene, tank, input);
+    }
+    refresh_moved(scene, tank, &start);
+}
+
+fn drive_step(scene: &mut Scene, tank: GameObject, input: &TankInput) {
+    let Some(mut controller) =
+        scene.read_component::<ComponentTankController, _, _>(tank, |component| *component)
+    else {
+        return;
+    };
+    let previous = scene.world_transform(tank);
+    let current = update_hull(scene, tank, input, &mut controller);
+    // On a client this step was shown before, or the host will tell of its
+    // shot.
+    let shows_round = !crate::session::follows_host(scene);
+    aim_and_fire(
+        scene,
+        tank,
+        input,
+        &mut controller,
+        &previous,
+        &current,
+        shows_round,
+    );
+    keep_controller(scene, tank, &controller);
+}
+
+/// Keeps what a step changed in `controller`.
+fn keep_controller(scene: &mut Scene, tank: GameObject, controller: &ComponentTankController) {
+    let _ = scene.write_component::<ComponentTankController, _>(tank, |component| {
+        component.fire_cooldown_remaining = controller.fire_cooldown_remaining;
+        component.reload_remaining = controller.reload_remaining;
+        component.ammo = controller.ammo;
+        component.speed = controller.speed;
+    });
+}
+
+/// Moving from `start` changes what `tank` sees, or whether it is seen.
+fn refresh_moved(scene: &mut Scene, tank: GameObject, start: &Transform) {
+    if scene.world_transform(tank).position != start.position {
+        crate::vision::refresh(scene, &[tank]);
+    }
+}
+
+/// Turns the turret and works the gun as `input` asks, once [`update_hull`]
+/// has moved the tank from `previous_tank_transform` to `tank_transform`.
+/// Returns whether it fired. Without `shows_round` a shot only counts.
+fn aim_and_fire(
+    scene: &mut calyx_engine::scene::Scene,
+    tank: calyx_engine::scene::GameObject,
+    input: &TankInput,
+    controller: &mut ComponentTankController,
+    previous_tank_transform: &Transform,
+    tank_transform: &Transform,
+    shows_round: bool,
+) -> bool {
+    update_turret(
+        scene,
+        input,
+        controller,
+        previous_tank_transform,
+        tank_transform,
+    );
+    update_shooting(scene, tank, input, controller, tank_transform, shows_round)
 }
 
 fn update_crosshair(
@@ -312,33 +433,34 @@ fn update_camera(
 fn update_shooting(
     scene: &mut calyx_engine::scene::Scene,
     tank: calyx_engine::scene::GameObject,
-    shoot_pressed: bool,
-    dt: TimeType,
+    input: &TankInput,
     controller: &mut ComponentTankController,
     tank_transform: &Transform,
-    aim_point: Option<Vec3>,
-) {
+    shows_round: bool,
+) -> bool {
     controller.fire_cooldown_remaining =
-        advance_fire_cooldown(controller.fire_cooldown_remaining, dt);
-    advance_reload(controller, dt);
+        advance_fire_cooldown(controller.fire_cooldown_remaining, input.duration);
+    advance_reload(controller, input.duration);
     if is_reloading(controller) {
-        return;
+        return false;
     }
     if !can_fire(
-        shoot_pressed,
+        input.fire,
         controller.fire_cooldown_remaining,
         controller.ammo,
     ) {
-        return;
+        return false;
     }
 
-    if spawn_projectile(scene, tank, controller, tank_transform, aim_point) {
+    let fired = !shows_round || spawn_projectile(scene, tank, controller, tank_transform, input);
+    if fired {
         controller.ammo = controller.ammo.saturating_sub(1);
         controller.fire_cooldown_remaining = controller.fire_cooldown;
         if controller.ammo == 0 {
             controller.reload_remaining = controller.reload_duration;
         }
     }
+    fired
 }
 
 fn advance_fire_cooldown(remaining: f32, dt: f32) -> f32 {
@@ -382,7 +504,7 @@ fn spawn_projectile(
     tank: calyx_engine::scene::GameObject,
     controller: &ComponentTankController,
     tank_transform: &Transform,
-    aim_point: Option<Vec3>,
+    input: &TankInput,
 ) -> bool {
     let Some(barrel_object) = controller.barrel.game_object(scene) else {
         return false;
@@ -401,7 +523,7 @@ fn spawn_projectile(
     });
     let muzzle = barrel_transform.position + tilt * heading * controller.muzzle_offset;
     let gun_height = muzzle.y - tank_transform.position.y;
-    let direction = shot_direction(muzzle, heading, gun_height, aim_point);
+    let direction = shot_direction(muzzle, heading, gun_height, input.aim_point);
 
     spawn_round(
         scene,
@@ -416,6 +538,8 @@ fn spawn_projectile(
             lifetime_remaining: controller.projectile_lifetime,
             radius: controller.projectile_radius,
             shooter: GameObjectRef::new(scene.uuid(tank)),
+            input: input.number,
+            ..Default::default()
         },
     );
     true

@@ -1,6 +1,6 @@
 use super::*;
 use crate::commands::tests::{find, house_and_roof, test_session};
-use crate::remote::runtime::tests::test_runtime;
+use crate::remote::runtime::tests::test_remote;
 use calyx_engine::component::ComponentID;
 
 /// "Lid" child, removed on drop.
@@ -163,7 +163,7 @@ fn a_prefab_under_an_unknown_parent_instantiates_nothing() {
 #[test]
 fn a_remote_delete_answers_after_the_end_of_frame_flush() {
     let mut session = test_session(calyx_engine::test_support::test_game_context());
-    let mut runtime = test_runtime();
+    let mut runtime = test_remote().runtime;
     let slot = ResponseSlot {
         client: 1,
         request_id: 7,
@@ -181,11 +181,10 @@ fn a_remote_delete_answers_after_the_end_of_frame_flush() {
     );
     assert_eq!(runtime.pending.len(), 1);
 
-    // The end of the frame, in the order `EditorApp::update` runs it.
+    // The end of the frame, in the order `EditorAppState::end_frame` runs it.
     commands::flush_deletes(&mut session);
     runtime.frame_index += 1;
-    let render_context = session.game.registries.render_context().clone();
-    runtime.poll_pending(&render_context, false);
+    runtime.poll_pending(session.game.registries.render_context(), false);
 
     assert!(runtime.pending.is_empty(), "the reply has gone");
     assert!(find(&session, "House").is_none());
@@ -201,7 +200,7 @@ fn a_remote_delete_answers_after_the_end_of_frame_flush() {
 #[test]
 fn a_remote_delete_of_an_unknown_object_is_not_found() {
     let mut session = test_session(calyx_engine::test_support::test_game_context());
-    let mut runtime = test_runtime();
+    let mut runtime = test_remote().runtime;
     let slot = ResponseSlot {
         client: 1,
         request_id: 7,

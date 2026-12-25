@@ -3,15 +3,16 @@
 
 use crate::component::{
     ComponentAmbientOcclusion, ComponentAntiAliasing, ComponentBloom, ComponentColorGrading,
-    ComponentDepthOfField, ComponentFog, ComponentFogOfWar, ComponentOutline, ComponentTonemap,
-    ComponentVignette, OutlineStyle, MAX_OUTLINE_STYLES,
+    ComponentDepthOfField, ComponentFog, ComponentOutline, ComponentTonemap, ComponentVignette,
+    OutlineStyle, MAX_OUTLINE_STYLES,
 };
-use egui::{Color32, Rgba};
+use crate::math::Color;
 
 /// An effect component a local volume can blend over the value below it.
 ///
-/// `f32` fields and colours interpolate, colours in linear space; integer
-/// and enum fields switch to the target at a factor of 0.5.
+/// `f32` fields and colours interpolate, colours in linear space ([`lerp`]
+/// and [`lerp_color`]); integer and enum fields switch to the target at a
+/// factor of 0.5 ([`switch`]).
 pub trait BlendEffect: Clone {
     /// `self` blended toward `target` by `factor`: `self` at 0, `target` at
     /// 1.
@@ -60,12 +61,12 @@ pub fn blend_effect<T: BlendEffect>(below: Option<T>, effect: Option<T>, factor:
 }
 
 /// `a` at 0 and exactly `b` at 1.
-fn lerp(a: f32, b: f32, factor: f32) -> f32 {
+pub fn lerp(a: f32, b: f32, factor: f32) -> f32 {
     a * (1.0 - factor) + b * factor
 }
 
 /// `a` below a factor of 0.5, `b` from it.
-pub(crate) fn switch<T>(a: T, b: T, factor: f32) -> T {
+pub fn switch<T>(a: T, b: T, factor: f32) -> T {
     if factor >= 0.5 {
         b
     } else {
@@ -74,20 +75,15 @@ pub(crate) fn switch<T>(a: T, b: T, factor: f32) -> T {
 }
 
 /// `a` blended toward `b` in linear space.
-fn lerp_color(a: Color32, b: Color32, factor: f32) -> Color32 {
+pub fn lerp_color(a: Color, b: Color, factor: f32) -> Color {
     if factor <= 0.0 {
         return a;
     }
     if factor >= 1.0 {
         return b;
     }
-    let (a, b) = (Rgba::from(a), Rgba::from(b));
-    Color32::from(Rgba::from_rgba_premultiplied(
-        lerp(a.r(), b.r(), factor),
-        lerp(a.g(), b.g(), factor),
-        lerp(a.b(), b.b(), factor),
-        lerp(a.a(), b.a(), factor),
-    ))
+    let (a, b) = (a.to_linear(), b.to_linear());
+    Color::from_linear(std::array::from_fn(|i| lerp(a[i], b[i], factor)))
 }
 
 impl BlendEffect for ComponentTonemap {
@@ -160,43 +156,6 @@ impl BlendEffect for ComponentFog {
             opacity: 0.0,
             ..*target
         })
-    }
-}
-
-impl BlendEffect for ComponentFogOfWar {
-    fn copy_in_place(&mut self, source: &Self) {
-        self.color = source.color;
-        self.opacity = source.opacity;
-        // Reuses the viewers' reach storage once warm.
-        self.sight.clone_from(&source.sight);
-    }
-
-    /// The colour and opacity interpolate. The sight is game state, not a
-    /// look, so it switches to the target's at 0.5, and stays where the
-    /// target has none.
-    fn blend(&self, target: &Self, factor: f32) -> Self {
-        let sight = match (&self.sight, &target.sight) {
-            (Some(_), None) => self.sight.clone(),
-            _ => switch(&self.sight, &target.sight, factor).clone(),
-        };
-        Self {
-            color: lerp_color(self.color, target.color, factor),
-            opacity: lerp(self.opacity, target.opacity, factor),
-            sight,
-        }
-    }
-
-    /// No darkening.
-    fn neutral(target: &Self) -> Option<Self> {
-        Some(Self {
-            opacity: 0.0,
-            ..target.clone()
-        })
-    }
-
-    fn reset_neutral_in_place(&mut self) -> bool {
-        self.opacity = 0.0;
-        true
     }
 }
 
@@ -355,13 +314,16 @@ impl OutlineStyle {
 impl BlendEffect for ComponentAntiAliasing {
     fn blend(&self, target: &Self, factor: f32) -> Self {
         Self {
+            method: switch(self.method, target.method, factor),
             edge_threshold: lerp(self.edge_threshold, target.edge_threshold, factor),
             subpixel: lerp(self.subpixel, target.subpixel, factor),
             quality: switch(self.quality, target.quality, factor),
+            feedback: lerp(self.feedback, target.feedback, factor),
+            sharpness: lerp(self.sharpness, target.sharpness, factor),
         }
     }
 
-    /// FXAA has no setting that leaves the image as it is.
+    /// No method has a setting that leaves the image as it is.
     fn neutral(_target: &Self) -> Option<Self> {
         None
     }

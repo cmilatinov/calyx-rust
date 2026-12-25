@@ -4,8 +4,8 @@
 //! scene's document, the selection, prefab mode, the project path, the scene
 //! open waiting on the unsaved-scene prompt, the panel a command asked to
 //! bring to the front, whether the Game tab holds the cursor, the objects
-//! deletes queued for the end of the frame, and the open project with its
-//! assembly. Scene commands (`commands.rs`), prefab mode
+//! deletes queued for the end of the frame, whether the editor is headless,
+//! and the open project with its assembly. Scene commands (`commands.rs`), prefab mode
 //! (`prefab_mode.rs`), asset opening (`asset_open.rs`) and the prefab
 //! instance update (`prefab_instances.rs`) are operations on it. Renderers,
 //! the editor camera and other per-view state live in
@@ -51,14 +51,16 @@ pub(crate) struct EditorSession {
     /// The objects deletes queued this frame, with the scene they are in,
     /// for [`crate::commands::flush_deletes`] to remove and record.
     pub(crate) queued_deletes: Option<(SceneId, Vec<GameObject>)>,
-    /// The open project and its assembly. Last, so the assembly unloads
-    /// after everything above that holds its code has dropped.
+    /// Whether the editor runs without a window: nobody can answer a prompt,
+    /// and nothing may open on the desktop.
+    pub(crate) headless: bool,
+    /// The open project and its assembly.
     pub(crate) project: ProjectManager,
 }
 
 impl EditorSession {
     /// A session editing `document` of `project`, launched with
-    /// `project_path`.
+    /// `project_path`, in an editor with a window.
     pub(crate) fn new(
         game: GameContext,
         document: SceneDocument,
@@ -77,6 +79,7 @@ impl EditorSession {
             focus_request: None,
             cursor_grabbed: false,
             queued_deletes: None,
+            headless: false,
             project,
         }
     }
@@ -164,6 +167,26 @@ impl EditorSession {
             return Err("a prefab is open; close it to save the scene".into());
         }
         self.document.save(&mut self.game, file)
+    }
+
+    /// Saves what is open, as File > Save does: the prefab in prefab mode,
+    /// else the scene, to the file `pick_save_file` chooses when it has none.
+    /// Returns whether it was saved, which it is not without a chosen file.
+    pub(crate) fn save_open(
+        &mut self,
+        pick_save_file: impl FnOnce() -> Option<PathBuf>,
+    ) -> Result<bool, String> {
+        if self.prefab_mode.is_open() {
+            self.save_prefab()
+                .inspect_err(|error| log::error!("{error}"))?;
+            return Ok(true);
+        }
+        let file = self.game.scenes.current_scene_meta().file.clone();
+        let Some(file) = file.or_else(pick_save_file) else {
+            return Ok(false);
+        };
+        self.save_current_scene(file)?;
+        Ok(true)
     }
 
     pub(crate) fn update_scene_document(&mut self) {

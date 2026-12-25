@@ -106,7 +106,7 @@ fn every_shader_of_the_assets_loads() {
 
 #[test]
 fn each_compute_entry_point_binds_only_what_it_uses_and_is_cached() {
-    let assets = TestAssets::engine();
+    let assets = TestAssets::engine().copied();
     let context = assets.registries();
     let shader = context
         .assets()

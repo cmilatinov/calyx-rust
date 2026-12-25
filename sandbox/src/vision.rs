@@ -2,7 +2,7 @@
 //!
 //! A side sees a ground point when the point lies within any of its live
 //! tanks' vision range and no block of arena cover stands between that tank
-//! and the point. [`TeamVision`] answers that question; the minimap, the HUD
+//! and the point ([`line_of_sight`]). [`TeamVision`] answers that question; the minimap, the HUD
 //! and [`apply_fog`] all ask it, so the map and the main view always agree.
 //!
 //! Fog only changes what the local player sees. A hidden object keeps its
@@ -28,63 +28,14 @@ use crate::spawn::ComponentRespawnState;
 use crate::tank::ComponentTankController;
 use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentParticleSystem, ComponentPointLight,
-    FogOfWarBlocker, FogOfWarBorder, FogOfWarSight,
 };
-use calyx_engine::math::Transform;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::utils::Uuid;
 use calyx_engine::water::{ComponentWater, WaterPath};
+use line_of_sight::{clear_line, GroundRect, SightBorder, TOUCHING};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use std::collections::HashMap;
-
-/// A rectangle on the ground: its centre and the two half-axes from the
-/// centre to the middle of two adjacent sides. Ground positions are `(x, z)`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct GroundRect {
-    pub center: Vec2,
-    pub half_axes: [Vec2; 2],
-}
-
-impl GroundRect {
-    /// A rectangle of `size` along X and Z, centred on `center`.
-    #[cfg(test)]
-    pub fn axis_aligned(center: Vec2, size: Vec2) -> Self {
-        Self {
-            center,
-            half_axes: [vec2(size.x * 0.5, 0.0), vec2(0.0, size.y * 0.5)],
-        }
-    }
-
-    /// The ground under a rectangle of `size` along its local X and Z,
-    /// centred on `center` in the local space of `transform`.
-    pub fn placed(transform: &Transform, center: Vec3, size: Vec2) -> Self {
-        let half_axis = |local: Vec3| ground(transform.transform_direction(&local));
-        Self {
-            center: ground(transform.transform_position(&center)),
-            half_axes: [
-                half_axis(vec3(size.x * 0.5, 0.0, 0.0)),
-                half_axis(vec3(0.0, 0.0, size.y * 0.5)),
-            ],
-        }
-    }
-
-    /// The corners, in order round the rectangle.
-    pub fn corners(&self) -> [Vec2; 4] {
-        let [a, b] = self.half_axes;
-        [
-            self.center - a - b,
-            self.center + a - b,
-            self.center + a + b,
-            self.center - a + b,
-        ]
-    }
-
-    /// Distance from the centre to the farthest corner.
-    fn reach(&self) -> f32 {
-        self.half_axes[0].norm() + self.half_axes[1].norm()
-    }
-}
 
 /// The ground position of a world position.
 pub(crate) fn ground(position: Vec3) -> Vec2 {
@@ -107,54 +58,16 @@ pub(crate) fn yaw_rotation(direction: &Vec3) -> UnitQuaternion<f32> {
     UnitQuaternion::from_euler_angles(0.0, direction.x.atan2(direction.z), 0.0)
 }
 
-/// Where the segment `start`..`end` is inside a transformed ground footprint,
-/// as fractions of the segment. Inverting the two half axes handles rotated,
-/// scaled and sheared arena parents without axis-aligned leaks.
-fn cover_span(start: Vec2, end: Vec2, cover: GroundRect) -> Option<(f32, f32)> {
-    let [a, b] = cover.half_axes;
-    let det = a.x * b.y - a.y * b.x;
-    if det.abs() < 1e-6 {
-        return None;
-    }
-    let local = |v: Vec2| vec2((v.x * b.y - v.y * b.x) / det, (a.x * v.y - a.y * v.x) / det);
-    let origin = local(start - cover.center);
-    let direction = local(end - start);
-    let mut near = f32::NEG_INFINITY;
-    let mut far = f32::INFINITY;
-    for axis in 0..2 {
-        if direction[axis].abs() < 1e-6 {
-            if origin[axis].abs() > 1.0 {
-                return None;
-            }
-        } else {
-            let a = (-1.0 - origin[axis]) / direction[axis];
-            let b = (1.0 - origin[axis]) / direction[axis];
-            near = near.max(a.min(b));
-            far = far.min(a.max(b));
-            if near > far {
-                return None;
-            }
-        }
-    }
-    (far >= 0.0 && near <= 1.0).then_some((near.max(0.0), far))
-}
-
-/// The fraction of `start`..`end` where it enters `cover`, if it does.
-pub(crate) fn cover_entry(start: Vec2, end: Vec2, cover: GroundRect) -> Option<f32> {
-    cover_span(start, end, cover).map(|(near, _)| near)
-}
-
 /// Whether an authored arena collider named `name` is part of the border,
 /// whatever it is built of.
 fn is_border(name: &str) -> bool {
     name.starts_with("Arena Wall Border") || name.starts_with("Arena Cover Border")
 }
 
-/// The bridge an authored arena collider named `name` is a rail of, as
-/// `Arena Bridge Rail {bridge} {side}`.
-fn bridge_of_rail(name: &str) -> Option<&str> {
-    let (bridge, _side) = name.strip_prefix("Arena Bridge Rail ")?.rsplit_once(' ')?;
-    Some(bridge)
+/// Whether an authored arena collider named `name` is one of the two rails
+/// of the bridge that holds it.
+fn is_bridge_rail(name: &str) -> bool {
+    name.starts_with("Arena Bridge Rail")
 }
 
 /// Whether an authored arena collider named `name` blocks sight: the walls,
@@ -186,7 +99,7 @@ pub(crate) struct ArenaGeometry {
     pub sight_blockers: Vec<GroundRect>,
     /// The wall round the arena, as fog of war bounds sight by it, in
     /// world ground positions; empty when the arena gives none.
-    pub border: FogOfWarBorder,
+    pub border: SightBorder,
     /// The playable area's edge, as one closed ring of world ground
     /// positions: the inner face of the [`Self::border`], or else the
     /// floor's rectangle.
@@ -252,7 +165,7 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
             .map(|point| ground(transform.transform_position(&vec3(point.x, 0.0, point.y))))
             .collect::<Vec<_>>()
     });
-    let border = FogOfWarBorder { inner, outer };
+    let border = SightBorder { inner, outer };
     let edge = if border.is_empty() {
         floor.corners().to_vec()
     } else {
@@ -322,24 +235,23 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
     // actual pose, including edits.
     let mut cover = Vec::new();
     let mut sight_blockers = Vec::new();
-    // Each bridge's first rail, by the name both its rails share, until the
-    // second is found.
+    // Each bridge's first rail, by the bridge, until the second is found.
     let mut rails = HashMap::new();
     let mut bridges = Vec::new();
     for child in scene.descendants(object) {
-        let (is_cover, blocks_by_name, border_solid, rail) = scene
+        let (is_cover, blocks_by_name, border_solid, is_rail) = scene
             .read_component::<ComponentID, _, _>(child, |id| {
                 (
                     id.name.starts_with("Arena Cover"),
                     blocks_sight(&id.name),
                     is_border(&id.name),
-                    bridge_of_rail(&id.name).map(str::to_string),
+                    is_bridge_rail(&id.name),
                 )
             })
             .unwrap_or_default();
         let blocks =
             blocks_by_name && in_sight_group(&child) && !(border_solid && !border.is_empty());
-        if (!is_cover && !blocks_by_name && rail.is_none()) || !live(&child) {
+        if (!is_cover && !blocks_by_name && !is_rail) || !live(&child) {
             continue;
         }
         // The solids of the border and of the perimeter's strips, the
@@ -360,7 +272,8 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
             Vec3::zeros(),
             vec2(half_extents.x * 2.0, half_extents.z * 2.0),
         );
-        if let Some(bridge) = rail {
+        if is_rail {
+            let bridge = scene.parent(child);
             match rails.remove(&bridge) {
                 Some(first) => bridges.push(deck_between([first, rect])),
                 None => {
@@ -455,25 +368,13 @@ pub(crate) struct Viewer {
     pub range: f32,
 }
 
-/// How far each of a viewer's evenly spaced sight rays reaches, for drawing
-/// vision as an area rather than testing single points. Ray `i` of `n`
-/// points at the angle `i * 2π / n` counterclockwise from +X on the ground.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct SightRays {
-    pub viewer: Viewer,
-    /// Where each ray meets cover, carried on through the touching blocks
-    /// it meets so the cover itself is not in shadow, or where the border
-    /// stops it, or its full range.
-    pub through: Vec<f32>,
-}
-
 /// Everything one side can currently see.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct TeamVision {
     pub viewers: Vec<Viewer>,
     pub cover: Vec<GroundRect>,
     /// The wall round the arena, past which the side sees nothing.
-    pub border: FogOfWarBorder,
+    pub border: SightBorder,
     /// The enemy tanks brush hides from the side wherever they are in its
     /// sight; see [`crate::brush`].
     pub concealed: Vec<Uuid>,
@@ -537,7 +438,7 @@ impl TeamVision {
         Self {
             viewers,
             cover,
-            border: FogOfWarBorder::default(),
+            border: SightBorder::default(),
             concealed,
         }
     }
@@ -552,19 +453,7 @@ impl TeamVision {
     /// first, so only ground past that run's far side is out of sight, and
     /// never past the border.
     pub fn clear_line(&self, from: Vec2, to: Vec2) -> bool {
-        FogOfWarSight {
-            viewers: Vec::new(),
-            blockers: self
-                .cover
-                .iter()
-                .map(|cover| FogOfWarBlocker {
-                    center: cover.center,
-                    half_axes: cover.half_axes,
-                })
-                .collect(),
-            border: self.border.clone(),
-        }
-        .clear_line(from, to)
+        clear_line(&self.cover, &self.border, from, to)
     }
 
     /// Whether the side sees the ground point `point`.
@@ -582,9 +471,9 @@ impl TeamVision {
         !self.concealed.contains(&id) && self.visible(position)
     }
 
-    /// [`Self::visible`] for many points, with the cover read once rather
-    /// than for every point.
-    pub fn points(&self) -> VisiblePoints {
+    /// [`Self::visible`] for many points, with the cover out of each viewer's
+    /// reach left out once rather than tested for every point.
+    pub fn points(&self) -> VisiblePoints<'_> {
         VisiblePoints {
             viewers: self
                 .viewers
@@ -593,112 +482,38 @@ impl TeamVision {
                     // A line of sight is at most the viewer's range long, so
                     // cover beyond that, and the touching margin, from the
                     // viewer never meets one.
-                    let blockers = self
+                    let near = self
                         .cover
                         .iter()
+                        .copied()
                         .filter(|cover| {
                             (cover.center - viewer.position).norm()
-                                <= viewer.range + cover.reach() + FogOfWarSight::TOUCHING + 1.0
-                        })
-                        .map(|cover| FogOfWarBlocker {
-                            center: cover.center,
-                            half_axes: cover.half_axes,
+                                <= viewer.range + cover.radius() + TOUCHING + 1.0
                         })
                         .collect();
-                    (
-                        viewer,
-                        FogOfWarSight {
-                            viewers: Vec::new(),
-                            blockers,
-                            border: self.border.clone(),
-                        },
-                    )
+                    (viewer, near)
                 })
                 .collect(),
+            border: &self.border,
         }
-    }
-
-    /// `count` evenly spaced sight rays of every viewer.
-    pub fn sight_rays(&self, count: usize) -> Vec<SightRays> {
-        let count = count.max(3);
-        self.viewers
-            .iter()
-            .map(|&viewer| {
-                let near = self
-                    .cover
-                    .iter()
-                    .copied()
-                    .filter(|cover| {
-                        (cover.center - viewer.position).norm() <= viewer.range + cover.reach()
-                    })
-                    .collect::<Vec<_>>();
-                let through = (0..count)
-                    .map(|index| {
-                        let angle = index as f32 * std::f32::consts::TAU / count as f32;
-                        let direction = vec2(angle.cos(), angle.sin());
-                        ray_through_cover(viewer, direction, &near).min(self.border.reach(
-                            viewer.position,
-                            direction,
-                            viewer.range,
-                        ))
-                    })
-                    .collect();
-                SightRays { viewer, through }
-            })
-            .collect()
     }
 }
 
-/// How far a sight ray reaches once it carries on through the run of
-/// touching blocks of cover it meets first.
-fn ray_through_cover(viewer: Viewer, direction: Vec2, cover: &[GroundRect]) -> f32 {
-    // Reach a little past the range so a block straddling the edge of sight
-    // is still carried through.
-    let length = viewer.range + 4.0;
-    let start = viewer.position;
-    let end = start + direction * length;
-    let spans = cover
-        .iter()
-        .filter_map(|cover| cover_span(start, end, *cover))
-        .map(|(near, far)| (near * length, far.min(1.0) * length))
-        .collect::<Vec<_>>();
-    let Some(&(_, mut exit)) = spans
-        .iter()
-        .filter(|(near, _)| *near < viewer.range)
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-    else {
-        return viewer.range;
-    };
-    // Blocks of one prop touch or overlap; walk through all of them.
-    loop {
-        let further = spans
-            .iter()
-            .filter(|(near, far)| *near <= exit + FogOfWarSight::TOUCHING && *far > exit)
-            .map(|(_, far)| *far)
-            .fold(exit, f32::max);
-        if further <= exit {
-            break;
-        }
-        exit = further;
-    }
-    exit
-}
-
-/// Whether `object` is a tank that is alive and in play.
 /// What a side sees, ready to ask about many points; see
 /// [`TeamVision::points`].
-pub(crate) struct VisiblePoints {
+pub(crate) struct VisiblePoints<'a> {
     /// Each viewer, with the cover near enough to block its sight.
-    viewers: Vec<(Viewer, FogOfWarSight)>,
+    viewers: Vec<(Viewer, Vec<GroundRect>)>,
+    border: &'a SightBorder,
 }
 
-impl VisiblePoints {
+impl VisiblePoints<'_> {
     /// Whether the side sees the ground point `point`, as
     /// [`TeamVision::visible`] says.
     pub fn visible(&self, point: Vec2) -> bool {
         self.viewers.iter().any(|(viewer, near)| {
             (point - viewer.position).norm() <= viewer.range
-                && near.clear_line(viewer.position, point)
+                && clear_line(near, self.border, viewer.position, point)
         })
     }
 }
@@ -740,7 +555,8 @@ fn each_once(objects: impl Iterator<Item = GameObject>) -> Vec<GameObject> {
     objects.filter(|object| seen.insert(*object)).collect()
 }
 
-fn is_live_tank(scene: &Scene, object: GameObject) -> bool {
+/// Whether `object` is a tank that is alive and in play.
+pub(crate) fn is_live_tank(scene: &Scene, object: GameObject) -> bool {
     is_tank_combatant(scene, object)
         && scene
             .read_component::<ComponentRespawnState, _, _>(object, |state| state.alive)
@@ -1063,6 +879,8 @@ pub(crate) fn refresh(scene: &mut Scene, objects: &[GameObject]) {
     });
 }
 
+pub mod fog_of_war;
+pub mod line_of_sight;
 pub(crate) mod sight;
 #[cfg(test)]
 mod tests;

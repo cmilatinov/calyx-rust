@@ -7,21 +7,28 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use calyx_engine::assets::engine_assets_directory;
-use calyx_project::package::{BuildKind, PackageManifest};
+use calyx_engine::assets::texture::Texture;
+use calyx_engine::assets::{engine_assets_directory, pack_assets, Asset, AssetSelection};
+use calyx_engine::render::RenderContext;
+use calyx_engine::scene::Scene;
+use calyx_project::package::{BuildKind, PackageManifest, ASSETS_FILE_NAME};
 use calyx_project::{Project, PROJECT_FILE_NAME};
 use uuid::Uuid;
 
+mod icon;
 mod player_build;
+
+use player_build::{BuiltPlayer, STEAM_DLL};
 
 /// The folder of a project that holds its packages unless another output
 /// folder is given.
 const PACKAGES_FOLDER: &str = "dist";
 
-/// The folder that holds the engine's assets in its asset root, and in the
-/// `assets` folder of a package.
-const ENGINE_FOLDER: &str = "engine";
+/// Why a package cannot be made while another one is. Two at once could
+/// write the same folder.
+pub(crate) const ALREADY_PACKAGING: &str = "A package is already being made.";
 
 /// Where `project` is packaged unless another output folder is given:
 /// `dist/<executable name>-release` or `-debug` in the project.
@@ -36,22 +43,33 @@ pub(crate) fn default_output(project: &Project, build: BuildKind) -> PathBuf {
         .join(format!("{}-{kind}", project.executable_name()))
 }
 
+/// A finished package.
+#[derive(Debug)]
+pub(crate) struct Package {
+    /// Its absolute path.
+    pub(crate) folder: PathBuf,
+    /// The names of the assets it does not hold because nothing uses them.
+    pub(crate) left_out: Vec<String>,
+}
+
 /// Builds the player of the project in `project_directory` and packages it
-/// into `output`, or into [`default_output`]. Returns the package's absolute
-/// path.
+/// into `output`, or into [`default_output`].
 ///
 /// It reads the project as saved on disk. It replaces `output` only when that
 /// is missing, empty or a package, and only once the new package is complete:
-/// after an error the folder is as it was.
+/// after an error the folder is as it was. Models are imported through
+/// `render_context`, as [`pack_assets`] says.
 pub(crate) fn package_project(
+    render_context: &Arc<RenderContext>,
     project_directory: &Path,
     output: Option<&Path>,
     build: BuildKind,
-) -> Result<PathBuf, String> {
+) -> Result<Package, String> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("Packaging works only on 64-bit Windows.".to_owned());
     }
     package_with(
+        render_context,
         project_directory,
         output,
         build,
@@ -60,15 +78,16 @@ pub(crate) fn package_project(
     )
 }
 
-/// [`package_project`] with the asset root `engine_assets` and the
-/// executable at the path `build_player` returns.
+/// [`package_project`] with the asset root `engine_assets` and the player
+/// `build_player` returns when given the resource file of its icon.
 fn package_with(
+    render_context: &Arc<RenderContext>,
     project_directory: &Path,
     output: Option<&Path>,
     build: BuildKind,
     engine_assets: &Path,
-    build_player: impl FnOnce(&Project) -> Result<PathBuf, String>,
-) -> Result<PathBuf, String> {
+    build_player: impl FnOnce(&Project, &[u8]) -> Result<BuiltPlayer, String>,
+) -> Result<Package, String> {
     let project_directory = dunce::canonicalize(project_directory)
         .map_err(|error| failed("open the project", project_directory, error))?;
     let project = Project::load(project_directory).map_err(|error| error.to_string())?;
@@ -79,10 +98,10 @@ fn package_with(
     };
     check_outside_assets(&output, &project.assets_directory())?;
     check_replaceable(&output)?;
-    check_engine_name_is_free(&project.assets_directory())?;
     let paths = PackagedPaths::of(&project)?;
+    let icon = icon::icon_resource(&project)?;
 
-    let executable = build_player(&project)?;
+    let player = build_player(&project, &icon)?;
 
     let parent = output
         .parent()
@@ -93,20 +112,36 @@ fn package_with(
     }
     let staging = beside(&output, "partial");
     fs::create_dir(&staging).map_err(|error| failed("create", &staging, error))?;
-    let result = assemble(
-        &staging,
-        &project,
-        &paths,
-        build,
-        engine_assets,
-        &executable,
-    )
-    .and_then(|()| swap_in(&staging, &output));
+    let result = assemble(&staging, &project, &paths, build, &player)
+        .and_then(|()| {
+            let assets = staging.join(ASSETS_FILE_NAME);
+            pack_assets(
+                &project.assets_directory(),
+                engine_assets,
+                &assets,
+                &paths.selection(&project),
+                project.max_sky_width(),
+                render_context.clone(),
+            )
+            .map_err(|error| format!("Failed to pack the assets: {error}"))
+        })
+        .and_then(|left_out| swap_in(&staging, &output).map(|()| left_out));
     if result.is_err() {
         // This run created the folder, so nothing else can be in it.
         let _ = fs::remove_dir_all(&staging);
     }
-    result.map(|()| output)
+    let left_out = result?;
+    if !left_out.is_empty() {
+        log::info!(
+            "Left {} unused assets out of the package:\n{}",
+            left_out.len(),
+            left_out.join("\n")
+        );
+    }
+    Ok(Package {
+        folder: output,
+        left_out,
+    })
 }
 
 fn failed(action: &str, path: &Path, error: impl std::fmt::Display) -> String {
@@ -174,23 +209,6 @@ fn check_replaceable(output: &Path) -> Result<Replaceable, String> {
     ))
 }
 
-/// Refuses assets with a file or folder where the package holds the engine's
-/// assets. Windows ignores case in names.
-fn check_engine_name_is_free(assets: &Path) -> Result<(), String> {
-    let entries = fs::read_dir(assets).map_err(|error| failed("read", assets, error))?;
-    for entry in entries {
-        let entry = entry.map_err(|error| failed("read", assets, error))?;
-        if entry.file_name().eq_ignore_ascii_case(ENGINE_FOLDER) {
-            return Err(format!(
-                "The name of '{}' is reserved for the engine's assets, which a package holds in \
-                 'assets/{ENGINE_FOLDER}'. Rename it.",
-                entry.path().display()
-            ));
-        }
-    }
-    Ok(())
-}
-
 /// The project's settings that name files, as the packaged `project.toml`
 /// holds them.
 struct PackagedPaths {
@@ -199,9 +217,10 @@ struct PackagedPaths {
 }
 
 enum PackagedIcon {
-    /// Packaged with the project's assets, at this path from the root.
+    /// Packed with the project's assets, from this path below the root.
     Asset(PathBuf),
-    /// Outside the assets, so copied to the package's root under this name.
+    /// Not among the project's textures, so copied to the package's root under
+    /// this name.
     Copied { source: PathBuf, name: PathBuf },
 }
 
@@ -226,10 +245,10 @@ impl PackagedPaths {
                 scene.display()
             ));
         }
-        let startup_scene = packaged_asset_path(project, &scene).ok_or_else(|| {
+        let startup_scene = packaged_asset_path::<Scene>(project, &scene).ok_or_else(|| {
             format!(
-                "The startup scene '{}' is not in the project's assets, so the package would \
-                 not contain it. Move it into '{}'.",
+                "The startup scene '{}' is not a scene in the project's assets, so the package \
+                 would not contain it. Move it into '{}'.",
                 scene.display(),
                 project.assets_directory().display()
             )
@@ -245,7 +264,7 @@ impl PackagedPaths {
                         source.display()
                     ));
                 }
-                Some(match packaged_asset_path(project, &source) {
+                Some(match packaged_asset_path::<Texture>(project, &source) {
                     Some(path) => PackagedIcon::Asset(path),
                     None => {
                         let extension = source.extension().unwrap_or_default();
@@ -260,50 +279,59 @@ impl PackagedPaths {
             icon,
         })
     }
+
+    /// What to pack: the assets these settings name and the `extra_assets` of
+    /// `project`, with what they use.
+    fn selection(&self, project: &Project) -> AssetSelection {
+        let icon = match &self.icon {
+            Some(PackagedIcon::Asset(path)) => Some(path),
+            _ => None,
+        };
+        let settings = std::iter::once(&self.startup_scene).chain(icon);
+        let names = settings.map(|path| {
+            let path = path.strip_prefix("assets").unwrap_or(path);
+            path.with_extension("").to_string_lossy().replace('\\', "/")
+        });
+        AssetSelection {
+            used: names
+                .chain(project.extra_assets().iter().cloned())
+                .collect(),
+            leave_out_project_assets: project.leave_out_unused_assets(),
+        }
+    }
 }
 
-/// `path` relative to a package's root, with forward slashes, when the
-/// package holds it among the project's assets.
-fn packaged_asset_path(project: &Project, path: &Path) -> Option<PathBuf> {
+/// `path` relative to the project's root, with forward slashes, when it is an
+/// asset of type `A` in the project's assets, which are packed.
+fn packaged_asset_path<A: Asset>(project: &Project, path: &Path) -> Option<PathBuf> {
+    let extension = path.extension()?.to_str()?;
+    if !A::file_extensions().contains(&extension) {
+        return None;
+    }
     let assets = dunce::canonicalize(project.assets_directory()).ok()?;
     let path = dunce::canonicalize(path).ok()?;
     let mut packaged = "assets".to_owned();
     for part in path.strip_prefix(assets).ok()? {
-        let part = part.to_str()?;
-        if !is_packaged(part) {
-            return None;
-        }
-        packaged = format!("{packaged}/{part}");
+        packaged = format!("{packaged}/{}", part.to_str()?);
     }
     Some(PathBuf::from(packaged))
 }
 
-/// Whether a file or folder called `name` among the assets goes into a
-/// package. Rust sources, which a project may keep there, and hidden entries
-/// such as `.git` stay out.
-fn is_packaged(name: &str) -> bool {
-    !name.starts_with('.') && !name.to_ascii_lowercase().ends_with(".rs")
-}
-
-/// Fills the empty folder `staging` with the package.
+/// Fills the empty folder `staging` with the package, but for its assets.
 fn assemble(
     staging: &Path,
     project: &Project,
     paths: &PackagedPaths,
     build: BuildKind,
-    engine_assets: &Path,
-    executable: &Path,
+    player: &BuiltPlayer,
 ) -> Result<(), String> {
     copy_file(
-        executable,
+        &player.executable,
         &staging.join(format!("{}.exe", project.executable_name())),
     )?;
-    let assets = staging.join("assets");
-    copy_assets(&project.assets_directory(), &assets)?;
-    copy_assets(
-        &engine_assets.join(ENGINE_FOLDER),
-        &assets.join(ENGINE_FOLDER),
-    )?;
+    if let Some(steam_dll) = &player.steam_dll {
+        copy_file(steam_dll, &staging.join(STEAM_DLL))?;
+    }
     if let Some(PackagedIcon::Copied { source, name }) = &paths.icon {
         copy_file(source, &staging.join(name))?;
     }
@@ -325,26 +353,6 @@ fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
     fs::copy(from, to)
         .map(drop)
         .map_err(|error| failed("copy", from, error))
-}
-
-/// Copies the packaged files under `from` into the new folder `to`.
-fn copy_assets(from: &Path, to: &Path) -> Result<(), String> {
-    fs::create_dir(to).map_err(|error| failed("create", to, error))?;
-    let entries = fs::read_dir(from).map_err(|error| failed("read", from, error))?;
-    for entry in entries {
-        let entry = entry.map_err(|error| failed("read", from, error))?;
-        let name = entry.file_name();
-        if !is_packaged(&name.to_string_lossy()) {
-            continue;
-        }
-        let (source, target) = (entry.path(), to.join(name));
-        if source.is_dir() {
-            copy_assets(&source, &target)?;
-        } else {
-            copy_file(&source, &target)?;
-        }
-    }
-    Ok(())
 }
 
 /// Moves the finished package at `staging` to `output`, in place of what a

@@ -328,11 +328,8 @@ fn a_blended_mesh_blends_over_the_sky() {
         eprintln!("skipping: the test adapter cannot filter Rgba32Float skyboxes");
         return;
     }
-    let assets = TestAssets::engine();
-    write_test_hdr(
-        &assets.engine_root().join("engine/skyboxes/test_sky.hdr"),
-        64,
-    );
+    let mut assets = TestAssets::engine();
+    write_test_hdr(&assets.added_path("engine/skyboxes/test_sky.hdr"), 64);
     let context = assets.registries();
     let skybox_id = context
         .assets()

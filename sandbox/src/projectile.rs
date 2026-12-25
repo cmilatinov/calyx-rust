@@ -1,8 +1,10 @@
 //! Rounds in flight, the targets they hit and the damage they deal.
 
 use crate::collision::static_obstacles;
-use crate::combat::{record_damage, record_kill, ComponentCombatStats, KillEvent};
+use crate::combat::{record_damage, ComponentCombatStats};
+use crate::combat_events::CombatEvent;
 use crate::health::ComponentHealth;
+use crate::sandbox_message::report_kill;
 use crate::spawn::ComponentRespawnState;
 use calyx_engine::component::{
     component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentID,
@@ -10,12 +12,13 @@ use calyx_engine::component::{
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
+use calyx_engine::net::Network;
+use calyx_engine::physics::PhysicsQuery;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::scene::Scene;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::prelude::{Collider, ColliderHandle};
 
 /// The steepest a shot climbs or dives towards the aimed ground, in radians.
 const MAX_SHOT_PITCH: f32 = 0.5;
@@ -35,6 +38,15 @@ pub struct ComponentProjectile {
     /// The object that fired the round, credited with the kill when the
     /// round destroys its target.
     pub shooter: GameObjectRef,
+    /// The host's number for the round, or 0 outside a session and until the
+    /// host confirms it.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) round: u32,
+    /// The number of the player's input that fired the round.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) input: u32,
 }
 
 impl Default for ComponentProjectile {
@@ -46,6 +58,8 @@ impl Default for ComponentProjectile {
             lifetime_remaining: 2.0,
             radius: 0.18,
             shooter: Default::default(),
+            round: 0,
+            input: 0,
         }
     }
 }
@@ -57,7 +71,8 @@ impl ComponentUpdate for ComponentProjectile {
         resources: &mut Resources,
         _input: &Input,
     ) {
-        update_projectile(scene, this.game_object(), resources.time.delta_time());
+        let dt = resources.time.delta_time();
+        update_projectile(scene, &mut resources.network, this.game_object(), dt);
     }
 }
 
@@ -67,6 +82,9 @@ impl ComponentUpdate for ComponentProjectile {
 #[serde(default)]
 pub struct ComponentProjectileTarget {
     pub hit_radius: f32,
+    /// How far above the object the centre of its hit sphere is, in metres. A
+    /// tank stands on its origin, and rounds fly at the height of its gun.
+    pub hit_height: f32,
     pub hit_count: u32,
 }
 
@@ -74,6 +92,7 @@ impl Default for ComponentProjectileTarget {
     fn default() -> Self {
         Self {
             hit_radius: 1.0,
+            hit_height: 0.0,
             hit_count: 0,
         }
     }
@@ -124,8 +143,13 @@ pub(crate) fn spawn_round(
     scene: &mut Scene,
     position: Vec3,
     rotation: UnitQuaternion<f32>,
-    projectile: ComponentProjectile,
+    mut projectile: ComponentProjectile,
 ) {
+    if let Some(round) =
+        crate::session::tell_clients_of_round(scene, &projectile, position, rotation)
+    {
+        projectile.round = round;
+    }
     let projectile_object = scene.create(
         Some(ComponentID {
             name: "Projectile".to_string(),
@@ -173,6 +197,7 @@ pub(crate) fn spawn_round(
 
 pub(crate) fn update_projectile(
     scene: &mut calyx_engine::scene::Scene,
+    network: &mut Network,
     game_object: calyx_engine::scene::GameObject,
     dt: f32,
 ) {
@@ -208,17 +233,37 @@ pub(crate) fn update_projectile(
     let obstacle_time = first_obstacle_time(scene, start, end, projectile.radius);
     let reach = obstacle_time.map_or(end, |time| start + (end - start) * time);
     let shooter = projectile.shooter.game_object(scene);
+    // On a client a round only flies. The host tells what it hit.
+    let following = crate::session::follows_host(scene);
     if let Some((target, hit_position)) =
         first_projectile_hit(scene, game_object, shooter, start, reach, projectile.radius)
     {
+        if following {
+            scene.delete(game_object);
+            return;
+        }
+        crate::session::tell_clients(scene, |_| CombatEvent::Impact {
+            round: projectile.round,
+            position: hit_position,
+            target: true,
+        });
         let impact = crate::combat_vfx::spawn_impact(scene, hit_position, true);
-        apply_projectile_damage(scene, target, projectile.damage, shooter);
+        apply_projectile_damage(scene, network, target, projectile.damage, shooter);
         scene.delete(game_object);
         // A hit out of the player's sight never flashes into view.
         crate::vision::refresh(scene, &[impact]);
         return;
     }
     if obstacle_time.is_some() {
+        if following {
+            scene.delete(game_object);
+            return;
+        }
+        crate::session::tell_clients(scene, |_| CombatEvent::Impact {
+            round: projectile.round,
+            position: reach,
+            target: false,
+        });
         let impact = crate::combat_vfx::spawn_impact(scene, reach, false);
         scene.delete(game_object);
         crate::vision::refresh(scene, &[impact]);
@@ -251,11 +296,7 @@ pub(crate) fn first_obstacle_time(
     radius: f32,
 ) -> Option<f32> {
     let obstacles = static_obstacles(scene);
-    let is_obstacle = |collider: ColliderHandle, _: &Collider| {
-        scene
-            .collider_object(collider)
-            .is_some_and(|object| obstacles.contains(&object))
-    };
+    let is_obstacle = |object| obstacles.contains(&object);
     scene
         .physics()
         .cast_shape(
@@ -264,17 +305,16 @@ pub(crate) fn first_obstacle_time(
             UnitQuaternion::identity(),
             end - start,
             1.0,
-            crate::collision::ROUNDS
-                .query_filter()
-                .predicate(&is_obstacle),
+            PhysicsQuery::in_groups(crate::collision::ROUNDS).filtered(&is_obstacle),
         )
-        .map(|hit| hit.hit.time_of_impact.clamp(0.0, 1.0))
+        .map(|hit| hit.time_of_impact.clamp(0.0, 1.0))
 }
 
-/// Damages `target` by `damage` and, when the hit kills it, records the kill
+/// Damages `target` by `damage` and, when the hit kills it, reports the kill
 /// for `shooter`.
-fn apply_projectile_damage(
+pub(crate) fn apply_projectile_damage(
     scene: &mut calyx_engine::scene::Scene,
+    network: &mut Network,
     target: calyx_engine::scene::GameObject,
     damage: f32,
     shooter: Option<calyx_engine::scene::GameObject>,
@@ -304,8 +344,7 @@ fn apply_projectile_damage(
         .is_some();
     record_damage(scene, target, shooter, removed, max_health);
     if killed {
-        let event = KillEvent::new(scene, shooter, target);
-        record_kill(scene, &event);
+        report_kill(scene, network, shooter, target);
     }
 
     if !damaged_health {
@@ -343,7 +382,8 @@ fn first_projectile_hit(
         .find_map(|candidate| {
             scene
                 .read_component::<ComponentProjectileTarget, _, _>(candidate, |target| {
-                    let center = scene.world_transform(candidate).position;
+                    let center =
+                        scene.world_transform(candidate).position + Vec3::y() * target.hit_height;
                     segment_sphere_entry(start, end, center, projectile_radius + target.hit_radius)
                         .map(|time| (candidate, start + (end - start) * time))
                 })

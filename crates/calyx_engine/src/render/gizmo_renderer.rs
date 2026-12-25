@@ -663,7 +663,7 @@ impl GizmoRenderer {
         let path = asset_paths
             .iter()
             .map(|asset_path| asset_path.join(relative_path))
-            .find(|path| path.exists())
+            .find(|path| game.assets().source().resolve(path).is_some())
             .ok_or_else(|| SceneRendererError::MissingAsset { name: name() })?;
         Shader::from_file(game, &path)
             .map(|loaded| loaded.asset)

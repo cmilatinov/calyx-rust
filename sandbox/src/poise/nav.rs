@@ -6,10 +6,10 @@ use crate::collision::HULL;
 use crate::drive_surface::{drive_surfaces, surface_height_below};
 use crate::hull::hull_obstacles;
 use calyx_engine::component::ColliderShape;
+use calyx_engine::physics::PhysicsQuery;
 use calyx_engine::scene::Scene;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
-use rapier3d::prelude::{Collider, ColliderHandle};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -41,30 +41,15 @@ impl NavGrid {
     /// Samples `scene`'s ground, or `None` without any.
     pub fn build(scene: &Scene) -> Option<Self> {
         let surfaces = drive_surfaces(scene);
-        let bounds = scene
-            .physics()
-            .colliders
+        let (least, most) = surfaces
             .iter()
-            .filter(|(handle, _)| {
-                scene
-                    .collider_object(*handle)
-                    .is_some_and(|object| surfaces.contains(&object))
-            })
-            .map(|(_, collider)| collider.compute_aabb())
-            .reduce(|mut all, one| {
-                all.mins = all.mins.inf(&one.mins);
-                all.maxs = all.maxs.sup(&one.maxs);
-                all
-            })?;
-        let min = vec3(bounds.mins.x, 0.0, bounds.mins.z);
-        let columns = ((bounds.maxs.x - min.x) / CELL).ceil() as usize + 1;
-        let rows = ((bounds.maxs.z - min.z) / CELL).ceil() as usize + 1;
+            .filter_map(|&surface| scene.physics().collider_bounds(surface))
+            .reduce(|all, one| (all.0.inf(&one.0), all.1.sup(&one.1)))?;
+        let min = vec3(least.x, 0.0, least.z);
+        let columns = ((most.x - min.x) / CELL).ceil() as usize + 1;
+        let rows = ((most.z - min.z) / CELL).ceil() as usize + 1;
         let obstacles = hull_obstacles(scene);
-        let is_obstacle = |collider: ColliderHandle, _: &Collider| {
-            scene
-                .collider_object(collider)
-                .is_some_and(|object| obstacles.contains(&object))
-        };
+        let is_obstacle = |object| obstacles.contains(&object);
         let height = |at: Vec3| {
             let above = vec3(at.x, TOP, at.z);
             surface_height_below(scene, &surfaces, above, TOP * 2.0)
@@ -86,7 +71,7 @@ impl NavGrid {
                         },
                         vec3(at.x, y + 0.7, at.z),
                         UnitQuaternion::identity(),
-                        HULL.query_filter().predicate(&is_obstacle),
+                        PhysicsQuery::in_groups(HULL).filtered(&is_obstacle),
                     )
                     .is_some()
             };

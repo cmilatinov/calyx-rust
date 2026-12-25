@@ -1,0 +1,277 @@
+{
+  "data": {
+    "components": {
+      "02fdc985-9d1c-6f5e-ecfd-9f02e69bdc28": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "02fdc985-9d1c-6f5e-ecfd-9f02e69bdc28",
+          "name": "Arena Wall Straight collision 0",
+          "visible": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "density": 100.0,
+          "friction": 0.800000011920929,
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                3.5999999046325684,
+                1.0,
+                0.6000000238418579
+              ]
+            }
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "can_sleep": false,
+          "gravity_scale": 0.0,
+          "mass": 100.0,
+          "ty": "Fixed"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              3.0,
+              1.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "48baee15-8a07-c05c-2c88-8ea51fab3233": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "48baee15-8a07-c05c-2c88-8ea51fab3233",
+          "name": "Arena Wall Straight 1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              3.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "4a3a0069-ba26-f957-53f7-52f7e9e7b6ef": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4a3a0069-ba26-f957-53f7-52f7e9e7b6ef",
+          "name": "body",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "4dfb63e3-33f9-51c3-bc0b-4d6fe83895da",
+          "mesh": "d725368d-ef01-5bbb-aa08-e4d39fabd64a"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "5f91b2c9-6b36-3f12-6022-1dded594401e": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5f91b2c9-6b36-3f12-6022-1dded594401e",
+          "name": "body",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "4dfb63e3-33f9-51c3-bc0b-4d6fe83895da",
+          "mesh": "e42be759-8562-5292-8c00-a5b308e81514"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "cc9783ce-7788-1946-5bee-f79086c93d06": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "cc9783ce-7788-1946-5bee-f79086c93d06",
+          "name": "Arena Wall Straight 2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              6.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              1.0,
+              0.0,
+              -4.371138828673793e-8
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "f0879d94-c87d-8d6c-5174-8aaef3656d64": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "f0879d94-c87d-8d6c-5174-8aaef3656d64",
+          "name": "Arena Wall Straight 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "f103993f-c5d1-e2c3-8491-aefe5025e1b8": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "f103993f-c5d1-e2c3-8491-aefe5025e1b8",
+          "name": "Arena Wall Straight",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "f345e396-4715-16ed-fbf3-8c5e19bc9411": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "f345e396-4715-16ed-fbf3-8c5e19bc9411",
+          "name": "body",
+          "visible": true
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "cast_shadows": true,
+          "material": "4dfb63e3-33f9-51c3-bc0b-4d6fe83895da",
+          "mesh": "d725368d-ef01-5bbb-aa08-e4d39fabd64a"
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      }
+    },
+    "hierarchy": {
+      "48baee15-8a07-c05c-2c88-8ea51fab3233": [
+        "5f91b2c9-6b36-3f12-6022-1dded594401e"
+      ],
+      "cc9783ce-7788-1946-5bee-f79086c93d06": [
+        "f345e396-4715-16ed-fbf3-8c5e19bc9411"
+      ],
+      "f0879d94-c87d-8d6c-5174-8aaef3656d64": [
+        "4a3a0069-ba26-f957-53f7-52f7e9e7b6ef"
+      ],
+      "f103993f-c5d1-e2c3-8491-aefe5025e1b8": [
+        "f0879d94-c87d-8d6c-5174-8aaef3656d64",
+        "48baee15-8a07-c05c-2c88-8ea51fab3233",
+        "cc9783ce-7788-1946-5bee-f79086c93d06",
+        "02fdc985-9d1c-6f5e-ecfd-9f02e69bdc28"
+      ]
+    },
+    "roots": [
+      "f103993f-c5d1-e2c3-8491-aefe5025e1b8"
+    ]
+  },
+  "root": "f103993f-c5d1-e2c3-8491-aefe5025e1b8"
+}

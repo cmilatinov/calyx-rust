@@ -241,7 +241,7 @@ pub(crate) fn cursor_ray(
         .unwrap_or_else(|| ComponentCamera::default().camera(aspect));
     camera.screen_ray(
         camera_transform,
-        vec2(cursor.x - rect.left(), cursor.y - rect.top()),
+        vec2(cursor.x - rect.min.x, cursor.y - rect.min.y),
         vec2(rect.width(), rect.height()),
     )
 }

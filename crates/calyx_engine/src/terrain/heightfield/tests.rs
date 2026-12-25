@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::FolderSource;
 use approx::assert_abs_diff_eq;
 use image::{ImageBuffer, Luma};
 
@@ -166,9 +167,9 @@ fn a_heightmap_file_loads_at_full_precision() {
     ImageBuffer::from_fn(4, 4, |x, y| Luma([(x * 4 + y) as u16 * 4000]))
         .save(&path)
         .unwrap();
-    let field = Heightfield::load(&path).unwrap();
+    let field = Heightfield::load(&FolderSource, &path).unwrap();
     assert_eq!((field.columns(), field.rows()), (4, 4));
     assert_abs_diff_eq!(field.height(3, 2), 56000.0 / 65535.0, epsilon = 1e-7);
-    assert!(Heightfield::load(&dir.join("missing.png")).is_err());
+    assert!(Heightfield::load(&FolderSource, &dir.join("missing.png")).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }

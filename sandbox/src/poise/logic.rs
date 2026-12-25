@@ -28,6 +28,55 @@ pub struct MeterTuning {
     pub immunity_time: f32,
     pub respawn_delay: f32,
     pub respawn_invulnerability: f32,
+    pub block: BlockTuning,
+}
+
+/// How much a block shield takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockTuning {
+    /// Seconds a full shield can be held up.
+    pub time: f32,
+    /// Percent of damage a full shield takes.
+    pub strength: f32,
+    /// Seconds an empty shield takes to be full again.
+    pub regrow: f32,
+    /// Seconds a broken shield cannot be raised.
+    pub broken: f32,
+}
+
+/// A shield a tank holds up in front of every hit. Holding it and taking
+/// hits wear it down, and it breaks once it is worn through.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shield {
+    pub up: bool,
+    /// Percent of damage it has taken; at the strength it breaks.
+    pub worn: f32,
+    /// Seconds until a broken one can be raised again.
+    pub broken: f32,
+}
+
+impl Shield {
+    fn tick(&mut self, dt: f32, tuning: &BlockTuning) {
+        let strength = tuning.strength.max(1e-3);
+        if self.broken > 0.0 {
+            self.broken = (self.broken - dt).max(0.0);
+        } else if self.up {
+            self.worn += strength * dt / tuning.time.max(1e-3);
+            if self.worn >= strength {
+                self.up = false;
+                self.broken = tuning.broken.max(0.0);
+                // It comes back half full.
+                self.worn = strength * 0.5;
+            }
+        } else {
+            self.worn = (self.worn - strength * dt / tuning.regrow.max(1e-3)).max(0.0);
+        }
+    }
+
+    /// How much of it is left, 0 to 1.
+    pub fn left(&self, tuning: &BlockTuning) -> f32 {
+        (1.0 - self.worn / tuning.strength.max(1e-3)).clamp(0.0, 1.0)
+    }
 }
 
 /// A change of stance [`MeterState::tick`] asks the scene to carry out.
@@ -52,8 +101,7 @@ pub struct MeterState {
     pub immunity: f32,
     /// Seconds left, after a respawn, in which hits do nothing at all.
     pub invulnerable: f32,
-    /// Seconds left of an anchor: hits add to the meter but move nothing.
-    pub anchored: f32,
+    pub shield: Shield,
     /// How many times the tank has been knocked out.
     pub knockouts: u32,
 }
@@ -65,7 +113,7 @@ impl Default for MeterState {
             stance: Stance::Upright,
             immunity: 0.0,
             invulnerable: 0.0,
-            anchored: 0.0,
+            shield: Shield::default(),
             knockouts: 0,
         }
     }
@@ -74,7 +122,7 @@ impl Default for MeterState {
 /// What a hit does to a tank, besides its meter.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Reaction {
-    /// Nothing: the tank is invulnerable, anchored, righting, hooked or out.
+    /// Nothing: the tank is invulnerable, righting, hooked or out.
     Ignored,
     /// A shove at this speed, in metres per second; the tank keeps driving.
     Shove(f32),
@@ -82,6 +130,8 @@ pub enum Reaction {
     Launch(f32),
     /// A push at this speed to a tank already tumbling.
     Juggle(f32),
+    /// The tank's shield took it.
+    Blocked,
 }
 
 /// How hard any hit knocks a tank back, Smash-style: `base` metres per
@@ -146,8 +196,8 @@ impl MeterState {
         self.invulnerable > 0.0
     }
 
-    pub fn is_anchored(&self) -> bool {
-        self.anchored > 0.0
+    pub fn is_blocking(&self) -> bool {
+        self.is_upright() && self.shield.up && self.shield.broken <= 0.0
     }
 
     /// Takes a hit of `damage` percent pushing at `speed` (already scaled by
@@ -158,6 +208,14 @@ impl MeterState {
         if self.is_invulnerable() || self.is_knocked_out() {
             return Reaction::Ignored;
         }
+        if self.is_blocking() {
+            self.shield.worn += if damage.is_finite() {
+                damage.max(0.0)
+            } else {
+                0.0
+            };
+            return Reaction::Blocked;
+        }
         if damage.is_finite() {
             self.percent += damage.max(0.0);
         }
@@ -166,9 +224,6 @@ impl MeterState {
         } else {
             0.0
         };
-        if self.is_anchored() {
-            return Reaction::Ignored;
-        }
         match self.stance {
             Stance::Upright if speed >= launch_threshold && !self.is_immune() => {
                 Reaction::Launch(speed)
@@ -184,6 +239,7 @@ impl MeterState {
     /// Puts the tank down on physics.
     pub fn knock_down(&mut self) {
         self.immunity = 0.0;
+        self.shield.up = false;
         self.stance = Stance::KnockedDown { elapsed: 0.0 };
     }
 
@@ -193,7 +249,7 @@ impl MeterState {
             self.knockouts += 1;
             self.stance = Stance::KnockedOut { elapsed: 0.0 };
             self.immunity = 0.0;
-            self.anchored = 0.0;
+            self.shield = Shield::default();
         }
     }
 
@@ -203,7 +259,8 @@ impl MeterState {
     pub fn tick(&mut self, dt: f32, tuning: &MeterTuning, grounded: bool) -> Option<Transition> {
         let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
         self.invulnerable = (self.invulnerable - dt).max(0.0);
-        self.anchored = (self.anchored - dt).max(0.0);
+        self.shield.up &= self.is_upright();
+        self.shield.tick(dt, &tuning.block);
         match self.stance {
             Stance::Upright => {
                 self.immunity = (self.immunity - dt).max(0.0);
@@ -460,6 +517,12 @@ mod tests {
             immunity_time: 1.0,
             respawn_delay: 1.0,
             respawn_invulnerability: 2.0,
+            block: BlockTuning {
+                time: 3.0,
+                strength: 45.0,
+                regrow: 8.0,
+                broken: 5.0,
+            },
         }
     }
 
@@ -590,15 +653,27 @@ mod tests {
     }
 
     #[test]
-    fn an_anchor_takes_the_meter_but_no_knockback() {
-        let mut state = MeterState {
-            anchored: 1.0,
-            ..Default::default()
-        };
-        assert_eq!(state.hit(16.0, 40.0, 11.0), Reaction::Ignored);
-        assert_eq!(state.percent, 16.0);
-        state.tick(1.1, &tuning(), true);
+    fn a_raised_shield_takes_hits_until_it_breaks() {
+        let tuning = tuning();
+        let mut state = MeterState::default();
+        state.shield.up = true;
+        assert_eq!(state.hit(16.0, 40.0, 11.0), Reaction::Blocked);
+        assert_eq!(state.percent, 0.0);
+        state.tick(0.1, &tuning, true);
+        assert!(state.is_blocking());
+        assert_eq!(state.hit(30.0, 40.0, 11.0), Reaction::Blocked);
+        state.tick(0.1, &tuning, true);
+        // Worn through: the next hit lands, however hard the key is held.
+        state.shield.up = true;
+        assert!(!state.is_blocking());
         assert_eq!(state.hit(16.0, 40.0, 11.0), Reaction::Launch(40.0));
+        state.shield.up = false;
+        state.tick(5.1, &tuning, true);
+        state.shield.up = true;
+        assert!(state.is_blocking());
+        // Held up for too long, it breaks by itself.
+        state.tick(3.0, &tuning, true);
+        assert!(!state.is_blocking());
     }
 
     #[test]

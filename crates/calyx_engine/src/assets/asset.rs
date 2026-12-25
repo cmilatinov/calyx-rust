@@ -11,6 +11,7 @@ use calyx_engine_derive::{impl_extern_type_uuid, impl_reflect_value};
 
 use crate as calyx_engine;
 use crate::assets::animation_graph::AnimationGraph;
+use crate::assets::audio_clip::AudioClip;
 use crate::assets::error::AssetError;
 use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
@@ -44,7 +45,8 @@ pub trait Asset: Any + Send + Sync {
     {
         &[]
     }
-    /// Loads an asset value from `path`.
+    /// Loads an asset value from the file at `path`, reading it and any file
+    /// it refers to through [`AssetRegistry::source`](crate::assets::AssetRegistry::source).
     fn from_file(assets: &Registries, path: &Path) -> Result<LoadedAsset<Self>, AssetError>
     where
         Self: Sized;
@@ -203,6 +205,7 @@ impl_extern_type_uuid!(AssetRef<Shader>, "c8689617-519a-4e5e-8b47-50af43c4bb68")
 impl_extern_type_uuid!(AssetRef<Texture>, "a3007cc8-f56c-4310-8a57-17d9d8580e56");
 impl_extern_type_uuid!(AssetRef<Material>, "eae48303-d3b8-46d3-9647-adad3765a2a2");
 impl_extern_type_uuid!(AssetRef<Skybox>, "7ed82d25-fa2a-4705-afa8-7865749b5839");
+impl_extern_type_uuid!(AssetRef<AudioClip>, "272727c4-c54f-474c-90d3-0d70844d8270");
 impl_extern_type_uuid!(AssetRef<Animation>, "8ea7e7bd-2481-4096-a682-9bf5793e0bfa");
 impl_extern_type_uuid!(
     AssetRef<AnimationGraph>,
@@ -219,6 +222,7 @@ impl_reflect_value!(AssetRef<Shader>(AssetAccess));
 impl_reflect_value!(AssetRef<Texture>(AssetAccess));
 impl_reflect_value!(AssetRef<Material>(AssetAccess));
 impl_reflect_value!(AssetRef<Skybox>(AssetAccess));
+impl_reflect_value!(AssetRef<AudioClip>(AssetAccess));
 impl_reflect_value!(AssetRef<Animation>(AssetAccess));
 impl_reflect_value!(AssetRef<AnimationGraph>(AssetAccess));
 impl_reflect_value!(AssetRef<Prefab>(AssetAccess));

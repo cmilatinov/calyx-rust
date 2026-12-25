@@ -4,6 +4,7 @@
 //! goes to the target's knockout meter ([`super::strike`]).
 
 use super::logic::Evade;
+use super::tally::{Attack, Cause};
 use super::{
     are_enemies, enemies_of, evade, flash, perfect_dodge, strike, ComponentKnockout, FlashKind, Hit,
 };
@@ -50,15 +51,6 @@ impl Gun {
         Self::RailGun,
         Self::RocketLauncher,
     ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Rifle => "RIFLE",
-            Self::MachineGun => "MACHINE GUN",
-            Self::RailGun => "RAIL GUN",
-            Self::RocketLauncher => "ROCKETS",
-        }
-    }
 
     fn index(self) -> usize {
         self as usize
@@ -462,6 +454,10 @@ pub struct ComponentGunRound {
     /// How far it still flies, in metres.
     pub reach: f32,
     pub tuning: GunTuning,
+    /// Whether a perfect dodge sent it back.
+    #[serde(skip)]
+    #[reflect_skip]
+    returned: bool,
     /// Tanks that dodged it: it never hits them any more.
     #[serde(skip)]
     #[reflect_skip]
@@ -476,6 +472,7 @@ impl Default for ComponentGunRound {
             direction: Vec3::z(),
             reach: 0.0,
             tuning: GunTuning::default(),
+            returned: false,
             dodged: Vec::new(),
         }
     }
@@ -525,6 +522,7 @@ pub(crate) fn spawn_gun_round(
             direction,
             reach,
             tuning,
+            returned: false,
             dodged: Vec::new(),
         },
     );
@@ -596,8 +594,9 @@ fn tanks_in_path(
     hits
 }
 
-fn gun_hit(tuning: &GunTuning, direction: Vec3) -> Hit {
+fn gun_hit(tuning: &GunTuning, direction: Vec3, attack: Attack) -> Hit {
     Hit {
+        attack: Some(attack),
         damage: tuning.damage,
         knockback: tuning.knockback,
         direction,
@@ -630,12 +629,16 @@ pub(crate) fn advance_round(scene: &mut Scene, object: GameObject, dt: f32) {
             continue;
         }
         let point = start + (end - start) * time;
+        let attack = Attack {
+            perfect: round.returned,
+            ..Attack::new(scene, owner, Cause::Gun(round.gun))
+        };
         match evade(scene, tank) {
             Evade::Hit => {
                 if round.tuning.blast > 0.0 {
-                    explode(scene, owner, point, &round.tuning);
+                    explode(scene, attack, owner, point, &round.tuning);
                 } else {
-                    strike(scene, tank, gun_hit(&round.tuning, round.direction));
+                    strike(scene, tank, gun_hit(&round.tuning, round.direction, attack));
                     if round.gun == Gun::Rifle || scatter(object_seed(point)) > 0.2 {
                         spawn_impact(scene, point, true);
                     }
@@ -658,6 +661,7 @@ pub(crate) fn advance_round(scene: &mut Scene, object: GameObject, dt: f32) {
                 };
                 round.owner = GameObjectRef::new(scene.uuid(tank));
                 round.dodged.clear();
+                round.returned = true;
                 perfect_dodge(scene, tank, point);
                 transform.position = point;
                 transform.rotation = facing(round.direction);
@@ -671,7 +675,11 @@ pub(crate) fn advance_round(scene: &mut Scene, object: GameObject, dt: f32) {
     if wall.is_some() || round.reach <= 1e-3 {
         let point = start + (end - start) * stop;
         if round.tuning.blast > 0.0 {
-            explode(scene, owner, point, &round.tuning);
+            let attack = Attack {
+                perfect: round.returned,
+                ..Attack::new(scene, owner, Cause::Gun(round.gun))
+            };
+            explode(scene, attack, owner, point, &round.tuning);
         } else if wall.is_some() && (round.gun == Gun::Rifle || scatter(object_seed(point)) > 0.4) {
             spawn_impact(scene, point, false);
         }
@@ -691,7 +699,13 @@ fn object_seed(point: Vec3) -> u32 {
 /// A rocket's blast at `point`: every enemy of `owner` in it is knocked out
 /// from its centre, half as hard at its edge, and so is `owner`, which is
 /// how a rocket jump works.
-pub(crate) fn explode(scene: &mut Scene, owner: GameObject, point: Vec3, tuning: &GunTuning) {
+pub(crate) fn explode(
+    scene: &mut Scene,
+    attack: Attack,
+    owner: GameObject,
+    point: Vec3,
+    tuning: &GunTuning,
+) {
     let tanks: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
     for tank in tanks {
         let own = tank == owner;
@@ -715,7 +729,7 @@ pub(crate) fn explode(scene: &mut Scene, owner: GameObject, point: Vec3, tuning:
             direction,
             lift: Some(0.7),
             shake: 0.6 * share,
-            ..gun_hit(tuning, direction)
+            ..gun_hit(tuning, direction, attack)
         };
         let hit = if own {
             Hit {
@@ -769,7 +783,11 @@ fn rail(
             }
             Evade::Perfect | Evade::Pass => {}
             Evade::Hit => {
-                strike(scene, tank, gun_hit(tuning, direction));
+                let attack = Attack {
+                    perfect: returned,
+                    ..Attack::new(scene, shooter, Cause::Gun(Gun::RailGun))
+                };
+                strike(scene, tank, gun_hit(tuning, direction, attack));
                 spawn_impact(scene, point, true);
                 spawn_impact(scene, point + direction * 1.5, true);
             }

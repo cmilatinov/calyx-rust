@@ -7,12 +7,12 @@
 use calyx_engine::runtime::HostCommand;
 use calyx_engine::scene::{GameObject, Scene, SceneHud};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
-use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
+use calyx_engine::ui::{PaintCommand, UiFrame, UiInput, UiPoint, UiRect, UiSize};
 use nalgebra_glm::vec3;
 use sandbox::combat::ComponentCombatStats;
 use sandbox::game_state::{ComponentGameState, GamePhase};
 use sandbox::health::ComponentHealth;
-use sandbox::hud::{menu_buttons, MenuAction, MenuScreen};
+use sandbox::hud::MenuAction;
 use sandbox::match_rules::{match_over, ComponentMatchRules};
 use sandbox::projectile::ComponentProjectile;
 use sandbox::spawn::ComponentRespawnState;
@@ -54,17 +54,19 @@ fn phase(runner: &HeadlessSceneRunner) -> GamePhase {
         .expect("the arena should carry a Game State")
 }
 
-fn hud_text(scene: &Scene) -> Vec<String> {
+fn hud_frame(scene: &Scene) -> UiFrame {
     let viewport = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(SCREEN.0, SCREEN.1));
-    let frame = SceneHud::default()
+    SceneHud::default()
         .frame(scene, viewport, UiInput::default())
-        .expect("the arena should draw a HUD");
-    frame
+        .expect("the arena should draw a HUD")
+}
+
+fn hud_text(scene: &Scene) -> Vec<String> {
+    hud_frame(scene)
         .paint_commands
         .iter()
         .filter_map(|command| match command {
-            PaintCommand::Text { text, .. } => Some(text.clone()),
-            PaintCommand::Label(label) => Some(label.text.clone()),
+            PaintCommand::Text(text) => Some(text.text.clone()),
             _ => None,
         })
         .collect()
@@ -77,23 +79,23 @@ fn assert_shows(scene: &Scene, expected: &[&str]) {
     }
 }
 
-/// Clicks `action`'s button on `screen` with the mouse, as a press and a
+/// Clicks `action`'s button with the mouse, as a press and a
 /// release a frame apart, then lets the Game State act on it: a frame for
 /// the click the HUD reported to reach the menu's update, one for the
 /// choice to reach the Game State, whichever hook updates first, and one
 /// more for the objects a match reset deletes to go. Returns the commands
 /// the game issued its host meanwhile.
-fn click(
-    runner: &mut HeadlessSceneRunner,
-    screen: MenuScreen,
-    action: MenuAction,
-) -> Vec<HostCommand> {
-    let button = menu_buttons(screen, SCREEN.0, SCREEN.1)
-        .into_iter()
-        .find(|button| button.action == action)
-        .unwrap_or_else(|| panic!("{screen:?} should offer {action:?}"));
-    let (x, y) = button.center();
-    let position = egui::pos2(x, y);
+fn click(runner: &mut HeadlessSceneRunner, action: MenuAction) -> Vec<HostCommand> {
+    let frame = hud_frame(runner.scene());
+    let button = frame
+        .layout
+        .find(&action.element_id().into())
+        .unwrap_or_else(|| panic!("the screen should offer {action:?}"))
+        .rect;
+    let position = egui::pos2(
+        (button.min.x + button.max.x) * 0.5,
+        (button.min.y + button.max.y) * 0.5,
+    );
     runner.move_pointer(position);
     let mut commands = runner.step();
     runner.press_pointer_button(position, egui::PointerButton::Primary);
@@ -155,20 +157,20 @@ fn the_arena_plays_menu_lobby_match_end_screen_and_rematch() {
     // The arena opens on the main menu.
     runner.step();
     assert_eq!(phase(&runner), GamePhase::MainMenu);
-    assert_shows(runner.scene(), &["TANK ARENA", "PLAY", "QUIT"]);
+    assert_shows(runner.scene(), &["Tank Arena", "Play", "Quit"]);
 
-    click(&mut runner, MenuScreen::MainMenu, MenuAction::Play);
+    click(&mut runner, MenuAction::Play);
     assert_eq!(phase(&runner), GamePhase::Lobby);
     assert_shows(
         runner.scene(),
-        &["LOBBY", "Tank", "NOT READY", "READY", "MAIN MENU"],
+        &["Lobby", "You", "Not ready", "Ready", "Main menu"],
     );
 
     // Readying starts the match, without the click firing the gun.
-    click(&mut runner, MenuScreen::Lobby, MenuAction::Ready);
+    click(&mut runner, MenuAction::Ready);
     assert_eq!(phase(&runner), GamePhase::Playing);
     assert!(rounds(runner.scene()).is_empty(), "the Ready click fired");
-    assert_shows(runner.scene(), &["05:00"]);
+    assert_shows(runner.scene(), &["5:00"]);
 
     // Destroying Target A reaches the kill limit and ends the match. The
     // turret follows the cursor, left over the Ready button: put the target
@@ -188,13 +190,7 @@ fn the_arena_plays_menu_lobby_match_end_screen_and_rematch() {
     assert_eq!(kills(runner.scene(), tank), 1);
     assert_shows(
         runner.scene(),
-        &[
-            "SCOREBOARD",
-            "VICTORY",
-            "KILL LIMIT REACHED",
-            "REMATCH",
-            "MAIN MENU",
-        ],
+        &["Victory", "Kill limit reached", "Play again", "Main menu"],
     );
 
     // Rematch: back to the lobby, with the totals cleared and the tank back
@@ -202,7 +198,7 @@ fn the_arena_plays_menu_lobby_match_end_screen_and_rematch() {
     runner.press_key(egui::Key::W);
     runner.step_many(10);
     runner.release_key(egui::Key::W);
-    click(&mut runner, MenuScreen::GameOver, MenuAction::Rematch);
+    click(&mut runner, MenuAction::Rematch);
     assert_eq!(phase(&runner), GamePhase::Lobby);
     assert!(!match_over(runner.scene()));
     assert_eq!(kills(runner.scene(), tank), 0);
@@ -212,7 +208,7 @@ fn the_arena_plays_menu_lobby_match_end_screen_and_rematch() {
         "the tank should be back at its spawn point, not {at_spawn:?}"
     );
 
-    click(&mut runner, MenuScreen::Lobby, MenuAction::Ready);
+    click(&mut runner, MenuAction::Ready);
     assert_eq!(phase(&runner), GamePhase::Playing);
     assert!(!match_over(runner.scene()), "the rematch is a new match");
 
@@ -225,9 +221,9 @@ fn the_arena_plays_menu_lobby_match_end_screen_and_rematch() {
         });
     runner.step();
     assert_eq!(phase(&runner), GamePhase::GameOver);
-    click(&mut runner, MenuScreen::GameOver, MenuAction::MainMenu);
+    click(&mut runner, MenuAction::MainMenu);
     assert_eq!(phase(&runner), GamePhase::MainMenu);
-    assert_shows(runner.scene(), &["PLAY", "QUIT"]);
+    assert_shows(runner.scene(), &["Play", "Quit"]);
 
     // Enter picks each screen's main choice.
     runner.press_key(egui::Key::Enter);
@@ -243,15 +239,16 @@ fn quit_asks_the_host_to_leave_play() {
     let mut runner = HeadlessSceneRunner::from_scene(load_arena(&copy, &assets));
     assert!(runner.step().is_empty());
     assert!(
-        click(&mut runner, MenuScreen::MainMenu, MenuAction::Play).is_empty(),
+        click(&mut runner, MenuAction::Play).is_empty(),
         "only Quit asks anything of the host"
     );
-    click(&mut runner, MenuScreen::Lobby, MenuAction::MainMenu);
-    assert_eq!(
-        click(&mut runner, MenuScreen::MainMenu, MenuAction::Quit),
-        [HostCommand::Quit]
-    );
-    assert!(runner.step().is_empty(), "the host gets Quit once");
+    click(&mut runner, MenuAction::MainMenu);
+    let mut commands = click(&mut runner, MenuAction::Quit);
+    assert!(commands.is_empty(), "the click is heard first");
+    for _ in 0..600 {
+        commands.extend(runner.step());
+    }
+    assert_eq!(commands, [HostCommand::Quit], "the host gets Quit once");
     assert_eq!(phase(&runner), GamePhase::MainMenu);
 }
 
@@ -295,7 +292,7 @@ fn combat_is_frozen_outside_play() {
         );
     };
     still(&mut runner, "the main menu");
-    click(&mut runner, MenuScreen::MainMenu, MenuAction::Play);
+    click(&mut runner, MenuAction::Play);
     assert_eq!(phase(&runner), GamePhase::Lobby);
     still(&mut runner, "the lobby");
 
@@ -314,7 +311,7 @@ fn combat_is_frozen_outside_play() {
             .unwrap()
     };
     assert!(!alive(&runner), "the tank respawned in the lobby");
-    click(&mut runner, MenuScreen::Lobby, MenuAction::Ready);
+    click(&mut runner, MenuAction::Ready);
     runner.step_many(10);
     assert!(alive(&runner), "the tank respawns once the match starts");
 
@@ -339,8 +336,8 @@ fn rounds_in_flight_freeze_at_the_end_and_go_on_rematch() {
     scene.flush_deletes();
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.step();
-    click(&mut runner, MenuScreen::MainMenu, MenuAction::Play);
-    click(&mut runner, MenuScreen::Lobby, MenuAction::Ready);
+    click(&mut runner, MenuAction::Play);
+    click(&mut runner, MenuAction::Ready);
     assert_eq!(phase(&runner), GamePhase::Playing);
 
     runner.press_key(egui::Key::Space);
@@ -366,10 +363,10 @@ fn rounds_in_flight_freeze_at_the_end_and_go_on_rematch() {
     assert_eq!(runner.scene().world_transform(round).position, position);
 
     // The rematch clears them, so they cannot resume in the next match.
-    click(&mut runner, MenuScreen::GameOver, MenuAction::Rematch);
+    click(&mut runner, MenuAction::Rematch);
     assert_eq!(phase(&runner), GamePhase::Lobby);
     assert!(rounds(runner.scene()).is_empty());
-    click(&mut runner, MenuScreen::Lobby, MenuAction::Ready);
+    click(&mut runner, MenuAction::Ready);
     runner.step_many(60);
     assert!(rounds(runner.scene()).is_empty());
 }

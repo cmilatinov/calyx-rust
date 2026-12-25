@@ -3,21 +3,18 @@
 
 use std::path::PathBuf;
 
+use calyx_engine::remote::{RemoteRuntime, ResponseSlot};
 use calyx_remote_protocol::response::{InfoResponse, InputDebug};
 use calyx_remote_protocol::ErrorKind;
 
 use super::scene::scene_file;
 use super::{respond, CommandResult};
-use crate::remote::runtime::{PendingOp, RemoteRuntime, ResponseSlot};
-use crate::EditorApp;
+use crate::remote::runtime::EditorRemote;
+use crate::EditorAppState;
 
-impl EditorApp {
-    pub(super) fn remote_info(
-        &self,
-        ctx: &egui::Context,
-        runtime: &RemoteRuntime,
-    ) -> CommandResult {
-        let assemblies_loaded = self.state.session.assemblies_loaded();
+impl EditorAppState {
+    pub(super) fn remote_info(&self, ctx: &egui::Context, remote: &EditorRemote) -> CommandResult {
+        let assemblies_loaded = self.session.assemblies_loaded();
         let (keys_down, pointer_pos) = ctx.input(|input| {
             (
                 input
@@ -28,35 +25,35 @@ impl EditorApp {
                 input.pointer.latest_pos().map(|pos| [pos.x, pos.y]),
             )
         });
-        let loaded_assets = self.state.session.game.registries.assets().loaded_count();
-        let scenes = &self.state.session.game.scenes;
+        let loaded_assets = self.session.game.registries.assets().loaded_count();
+        let scenes = &self.session.game.scenes;
         respond(InfoResponse {
             input_debug: InputDebug {
                 game_focused: self.is_game_focused(),
                 keys_down,
                 pointer_pos,
-                game_rect_known: runtime.last_game_rect.is_some(),
+                game_rect_known: remote.last_game_rect.is_some(),
             },
             version: env!("CARGO_PKG_VERSION").to_string(),
-            project_path: self.state.session.project_path.display().to_string(),
+            project_path: self.session.project_path.display().to_string(),
             assemblies_loaded,
             is_simulating: scenes.is_simulating(),
             has_simulation_scene: scenes.has_simulation_scene(),
-            frame_index: runtime.frame_index,
+            frame_index: remote.runtime.frame_index,
             scene_file: scene_file(scenes),
             scene_name: scenes.current_scene_meta().asset_name.clone(),
             object_count: scenes.simulation_scene().objects().count(),
             loaded_assets,
             prefab: self.remote_prefab_state(),
-            port: runtime.server.bound_port(),
+            port: remote.runtime.server.bound_port(),
         })
     }
 
-    pub(super) fn remote_shutdown(&mut self, ctx: &egui::Context) -> CommandResult {
+    pub(super) fn remote_shutdown(&mut self) -> CommandResult {
         // A scripted shutdown does not wait on the unsaved-prefab
         // prompt.
-        self.state.session.prefab_mode.confirm_close();
-        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        self.session.prefab_mode.confirm_close();
+        self.shutdown_requested = true;
         Ok(Some(serde_json::Value::Null))
     }
 
@@ -69,13 +66,13 @@ impl EditorApp {
 
     pub(super) fn remote_pause(&mut self, runtime: &mut RemoteRuntime) -> CommandResult {
         runtime.cancel_pending_steps("simulation was paused before the step finished");
-        self.state.session.game.scenes.pause_simulation();
+        self.session.game.scenes.pause_simulation();
         Ok(Some(serde_json::Value::Null))
     }
 
     pub(super) fn remote_stop(&mut self, runtime: &mut RemoteRuntime) -> CommandResult {
         runtime.cancel_pending_steps("simulation was stopped before the step finished");
-        self.state.session.game.scenes.stop_simulation();
+        self.session.game.scenes.stop_simulation();
         Ok(Some(serde_json::Value::Null))
     }
 
@@ -85,28 +82,16 @@ impl EditorApp {
         slot: &ResponseSlot,
         frames: u32,
     ) -> CommandResult {
-        if frames == 0 {
-            return Err((ErrorKind::BadRequest, "frames must be at least 1".into()));
-        }
-        if runtime.has_pending_step() {
-            return Err((
-                ErrorKind::BadRequest,
-                "a step_frames operation is already in progress".into(),
-            ));
-        }
+        runtime.check_step(frames)?;
         self.start_simulation()
             .map_err(|error| (ErrorKind::Internal, error))?;
-        runtime.pending.push(PendingOp::StepFrames {
-            slot: ResponseSlot { ..*slot },
-            remaining: frames,
-        });
-        Ok(None)
+        runtime.step_frames(slot, frames)
     }
 
     /// Resolves the scene a `play` names, refusing it while a simulation
     /// scene exists, since a resumed simulation keeps the scene it runs.
     fn remote_play_scene(&self, path: PathBuf) -> Result<PathBuf, (ErrorKind, String)> {
-        if self.state.session.game.scenes.has_simulation_scene() {
+        if self.session.game.scenes.has_simulation_scene() {
             return Err((
                 ErrorKind::BadRequest,
                 "a simulation is running or paused; stop it before playing another scene".into(),
@@ -120,17 +105,4 @@ impl EditorApp {
             )
         })
     }
-}
-
-/// Answers once `frames` more frames, at least one, have run.
-pub(super) fn wait_frames(
-    runtime: &mut RemoteRuntime,
-    slot: &ResponseSlot,
-    frames: u32,
-) -> CommandResult {
-    runtime.pending.push(PendingOp::WaitFrames {
-        slot: ResponseSlot { ..*slot },
-        done_at_frame: runtime.frame_index + frames.max(1) as u64,
-    });
-    Ok(None)
 }

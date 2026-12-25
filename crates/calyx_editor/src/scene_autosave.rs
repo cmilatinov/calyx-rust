@@ -18,7 +18,9 @@ use crate::task_id::TaskId;
 
 pub struct EditorSceneAutosave {
     save_state: SceneSaveState,
-    storage: SceneAutosave,
+    /// Where the recovery files are, or `None` for a document that keeps none:
+    /// it never reads, writes or removes one.
+    storage: Option<SceneAutosave>,
     pending: Option<PendingSceneAutosave>,
     recovery: Option<SceneRecovery>,
 }
@@ -30,10 +32,11 @@ struct PendingSceneAutosave {
 }
 
 impl EditorSceneAutosave {
-    pub fn new(project_path: &Path) -> Self {
+    /// Dirty state that keeps its recovery files in `storage`, if any.
+    pub fn new(storage: Option<SceneAutosave>) -> Self {
         Self {
             save_state: SceneSaveState::default(),
-            storage: SceneAutosave::new(project_path),
+            storage,
             pending: None,
             recovery: None,
         }
@@ -68,7 +71,8 @@ impl EditorSceneAutosave {
             .current_scene_meta()
             .file
             .as_deref()
-            .and_then(|file| self.storage.recovery_for_scene(file));
+            .zip(self.storage.as_ref())
+            .and_then(|(file, storage)| storage.recovery_for_scene(file));
         if let Some(recovery) = &self.recovery {
             log::info!(
                 "Detected newer scene recovery file: source={} autosave={}",
@@ -92,6 +96,9 @@ impl EditorSceneAutosave {
     }
 
     pub fn update(&mut self, game: &GameContext, background: &Shared<Background>) {
+        let Some(storage) = self.storage.clone() else {
+            return;
+        };
         self.poll_task(game);
         if self.pending.is_some() {
             return;
@@ -106,7 +113,6 @@ impl EditorSceneAutosave {
         };
         let revision = self.save_state.current_revision();
         let snapshot = game.scenes.current_scene().snapshot();
-        let storage = self.storage.clone();
         let worker_file = file.clone();
         let (sender, receiver) = mpsc::sync_channel(1);
         background.write().execute(TaskId::Autosave, move || {
@@ -176,7 +182,12 @@ impl EditorSceneAutosave {
         self.save_state.mark_clean(fingerprint);
     }
 
+    /// Writes the recovery file now if the scene needs one. `false` when that
+    /// failed.
     fn write_now(&mut self, game: &GameContext) -> bool {
+        let Some(storage) = self.storage.clone() else {
+            return true;
+        };
         self.poll_task(game);
         let Some(file) = game.scenes.current_scene_meta().file.clone() else {
             return true;
@@ -192,7 +203,7 @@ impl EditorSceneAutosave {
         }
         let snapshot = game.scenes.current_scene().snapshot();
         self.save_state.mark_autosave_started(Instant::now());
-        let success = self.write_file(&file, &snapshot);
+        let success = write_file(&storage, &file, &snapshot);
         self.save_state.mark_autosave_finished(revision, success);
         if success {
             self.pending = None;
@@ -260,23 +271,6 @@ impl EditorSceneAutosave {
         }
     }
 
-    fn write_file(&self, file: &Path, snapshot: &SceneSnapshot) -> bool {
-        match self.storage.write(file, snapshot) {
-            Ok(autosave_file) => {
-                log::info!(
-                    "Autosaved scene recovery file: source={} autosave={}",
-                    file.display(),
-                    autosave_file.display()
-                );
-                true
-            }
-            Err(error) => {
-                log::warn!("Failed to autosave scene {}: {}", file.display(), error);
-                false
-            }
-        }
-    }
-
     fn recover_scene(&mut self, game: &mut GameContext, recovery: SceneRecovery) -> bool {
         let (source_fingerprint, loaded) = {
             let assets = game.registries.clone();
@@ -324,8 +318,28 @@ impl EditorSceneAutosave {
     }
 
     fn discard_file(&self, source_file: &Path) {
-        if let Err(error) = self.storage.discard(source_file) {
+        let Some(storage) = &self.storage else {
+            return;
+        };
+        if let Err(error) = storage.discard(source_file) {
             log::warn!("{error}");
+        }
+    }
+}
+
+fn write_file(storage: &SceneAutosave, file: &Path, snapshot: &SceneSnapshot) -> bool {
+    match storage.write(file, snapshot) {
+        Ok(autosave_file) => {
+            log::info!(
+                "Autosaved scene recovery file: source={} autosave={}",
+                file.display(),
+                autosave_file.display()
+            );
+            true
+        }
+        Err(error) => {
+            log::warn!("Failed to autosave scene {}: {}", file.display(), error);
+            false
         }
     }
 }

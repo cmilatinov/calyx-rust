@@ -1,9 +1,13 @@
-use super::{ActionMap, Input, InputBinding, InputState, ModifierBinding};
+use super::{
+    ActionMap, GamepadAxisBinding, GamepadButton, GamepadState, GamepadStickAxis, Input,
+    InputBinding, InputState, ModifierBinding, DEFAULT_DEAD_ZONE,
+};
 use crate::assets::{Asset, LoadedAsset};
 use crate::context::GameContext;
 use crate::test_support::test_registries_with_assets;
-use crate::ui::{FocusRequest, UiInput};
+use crate::ui::{FocusRequest, HudEvents, UiInput, UiPoint, UiRect};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Sense, Vec2};
+use nalgebra_glm::vec2;
 use uuid::Uuid;
 
 fn binds_nothing(state: &InputState) -> bool {
@@ -49,8 +53,8 @@ fn axis_bindings_are_configurable() {
     );
 
     let axis = &map.axes["move_forward"];
-    assert_eq!(axis.positive, InputBinding::Key(Key::W));
-    assert_eq!(axis.negative, InputBinding::Key(Key::S));
+    assert_eq!(axis.positive, Some(InputBinding::Key(Key::W)));
+    assert_eq!(axis.negative, Some(InputBinding::Key(Key::S)));
 }
 
 #[test]
@@ -103,8 +107,11 @@ fn action_maps_load_from_asset_files() {
     )
     .expect("failed to write action map asset");
 
-    let loaded =
-        LoadedAsset::<ActionMap>::from_json_file(&asset_path).expect("action map should load");
+    let loaded = LoadedAsset::<ActionMap>::from_json_file(
+        &crate::test_support::test_registries(),
+        &asset_path,
+    )
+    .expect("action map should load");
 
     assert_eq!(ActionMap::file_extensions(), &["cxinput"]);
     assert_eq!(loaded.asset.actions["save"].len(), 1);
@@ -134,13 +141,13 @@ fn pointer_state_is_read_only_while_input_is_active() {
     let active = Input::from_ctx(&ctx, None, &mut state, true);
     let inactive = Input::from_ctx(&ctx, None, &mut state, false);
 
-    assert_eq!(active.pointer_pos(), Some(Pos2::new(20.0, 30.0)));
-    assert_eq!(active.pointer_motion(), Vec2::new(4.0, -2.0));
+    assert_eq!(active.pointer_pos(), Some(UiPoint::new(20.0, 30.0)));
+    assert_eq!(active.pointer_motion(), vec2(4.0, -2.0));
     assert_eq!(active.surface_rect(), None);
     assert_eq!(active.drag_delta(PointerButton::Primary), None);
     assert_eq!(inactive.pointer_pos(), None);
-    assert_eq!(inactive.pointer_motion(), Vec2::ZERO);
-    assert_eq!(inactive.scroll_delta(), Vec2::ZERO);
+    assert_eq!(inactive.pointer_motion(), vec2(0.0, 0.0));
+    assert_eq!(inactive.scroll_delta(), vec2(0.0, 0.0));
     let _ = ctx.end_pass();
 }
 
@@ -148,14 +155,18 @@ fn pointer_state_is_read_only_while_input_is_active() {
 fn drag_delta_reports_surface_drags_by_the_given_button() {
     let ctx = egui::Context::default();
     let mut state = InputState::default();
-    let surface = Rect::from_min_size(Pos2::ZERO, Vec2::splat(100.0));
+    let surface = Rect::from_min_max(Pos2::new(10.0, 20.0), Pos2::new(100.0, 90.0));
+    let surface_rect = UiRect {
+        min: UiPoint::new(10.0, 20.0),
+        max: UiPoint::new(100.0, 90.0),
+    };
     let mut frame = |events: Vec<Event>| {
         ctx.begin_pass(pass(events, Modifiers::NONE));
         let mut drags = None;
         egui::CentralPanel::default().show(&ctx, |ui| {
             let res = ui.interact(surface, ui.id().with("surface"), Sense::drag());
             let input = Input::from_ctx(&ctx, Some(&res), &mut state, true);
-            assert_eq!(input.surface_rect(), Some(surface));
+            assert_eq!(input.surface_rect(), Some(surface_rect));
             drags = Some((
                 input.drag_delta(PointerButton::Secondary),
                 input.drag_delta(PointerButton::Primary),
@@ -176,7 +187,7 @@ fn drag_delta_reports_surface_drags_by_the_given_button() {
     frame(vec![Event::PointerMoved(Pos2::new(70.0, 50.0))]);
     let (secondary, primary) = frame(vec![Event::PointerMoved(Pos2::new(80.0, 55.0))]);
 
-    assert_eq!(secondary, Some(Vec2::new(10.0, 5.0)));
+    assert_eq!(secondary, Some(vec2(10.0, 5.0)));
     assert_eq!(primary, None);
 }
 
@@ -211,15 +222,146 @@ fn modifier_bindings_hold_while_their_modifiers_are_held() {
     let _ = ctx.end_pass();
 }
 
+fn hud_input(state: &mut InputState) -> UiInput {
+    state.hud_input(&egui::Context::default(), true)
+}
+
+#[test]
+fn the_hud_leaves_to_a_game_the_directions_it_binds() {
+    use GamepadButton::{DPadLeft, DPadRight, South, West};
+    let binds = |bind: &dyn Fn(&mut ActionMap)| {
+        let mut map = ActionMap::new();
+        bind(&mut map);
+        let input = hud_input(&mut InputState::new(map));
+        (input.game_binds_dpad, input.game_binds_left_stick)
+    };
+    let button = InputBinding::GamepadButton;
+    let pair = |positive, negative| GamepadAxisBinding::Buttons { positive, negative };
+    let stick = GamepadAxisBinding::stick;
+    assert_eq!(binds(&|_| {}), (false, false));
+    let action = |it| move |map: &mut ActionMap| map.bind_action("a", button(it));
+    assert_eq!(binds(&action(DPadLeft)), (true, false));
+    assert_eq!(binds(&action(South)), (false, false));
+    let digital = |map: &mut ActionMap| map.bind_axis("x", button(South), button(DPadLeft));
+    assert_eq!(binds(&digital), (true, false));
+    let axis = |it| move |map: &mut ActionMap| map.bind_gamepad_axis("x", it);
+    assert_eq!(binds(&axis(pair(West, DPadRight))), (true, false));
+    assert_eq!(binds(&axis(pair(West, South))), (false, false));
+    assert_eq!(binds(&axis(stick(GamepadStickAxis::LeftY))), (false, true));
+    assert_eq!(
+        binds(&axis(stick(GamepadStickAxis::RightX))),
+        (false, false)
+    );
+}
+
+#[test]
+fn the_hud_gets_the_gamepad_only_while_the_game_has_it() {
+    let mut state = InputState::default();
+    let mut gamepad = GamepadState::default();
+    gamepad.set_button(GamepadButton::South, true);
+    state.set_gamepad(gamepad);
+    let ctx = egui::Context::default();
+    let mut presses = |focused, is_active| {
+        ctx.begin_pass(RawInput {
+            focused,
+            ..pass(Vec::new(), Modifiers::NONE)
+        });
+        let input = state.hud_input(&ctx, is_active);
+        let _ = ctx.end_pass();
+        input.gamepad.button(GamepadButton::South).just_pressed()
+    };
+    assert!(presses(true, true));
+    assert!(!presses(true, false));
+    assert!(!presses(false, true));
+}
+
+#[test]
+fn the_game_gets_nothing_the_hud_has_until_the_player_lets_go() {
+    use GamepadButton::{DPadUp, East, North, South};
+    let mut map = ActionMap::new();
+    for (name, button) in [("a", South), ("b", East), ("y", North), ("up", DPadUp)] {
+        map.bind_action(name, InputBinding::GamepadButton(button));
+    }
+    for (name, axis) in [
+        ("move", GamepadStickAxis::LeftX),
+        ("look", GamepadStickAxis::RightX),
+    ] {
+        map.bind_gamepad_axis(name, GamepadAxisBinding::stick(axis));
+    }
+    let mut state = InputState::new(map);
+    let ctx = egui::Context::default();
+    let mut frame = |hud_uses: bool, down: &[GamepadButton], stick: f32| {
+        let mut gamepad = GamepadState::default();
+        for button in down {
+            gamepad.set_button(*button, true);
+        }
+        gamepad.set_stick(GamepadStickAxis::LeftX, stick);
+        gamepad.set_stick(GamepadStickAxis::RightX, 1.0);
+        ctx.begin_pass(pass(Vec::new(), Modifiers::NONE));
+        state.set_gamepad(gamepad);
+        state.set_hud_events(HudEvents {
+            focus_keys_captured: hud_uses,
+            ..Default::default()
+        });
+        let input = Input::from_ctx(&ctx, None, &mut state, true);
+        assert_eq!(input.axis("look"), 1.0);
+        let actions = ["a", "b", "y", "up"].into_iter().filter(|name| {
+            let action = input.action(name);
+            action.pressed() || action.just_pressed() || action.just_released()
+        });
+        let read = (actions.collect::<Vec<_>>(), input.axis("move"));
+        let _ = ctx.end_pass();
+        read
+    };
+    let all = [South, East, North, DPadUp];
+    assert_eq!(frame(true, &all, 1.0), (vec!["y"], 0.0));
+    // The HUD lets go of the gamepad while the player holds everything.
+    assert_eq!(frame(false, &all, 1.0), (vec!["y"], 0.0));
+    assert_eq!(frame(false, &[East], 0.6), (vec!["y"], 0.0));
+    assert_eq!(frame(false, &[East], 0.2).0, [""; 0]);
+    // A new press is the game's, also while another is still the HUD's.
+    assert_eq!(frame(false, &[East, South], 1.0), (vec!["a"], 1.0));
+    assert_eq!(frame(false, &[], 0.0), (vec!["a"], 0.0));
+    assert_eq!(frame(false, &all, -1.0), (vec!["a", "b", "y", "up"], -1.0));
+}
+
+#[test]
+fn a_number_field_has_the_right_stick_until_the_player_lets_go() {
+    let mut map = ActionMap::new();
+    let fire = GamepadButton::RightTrigger;
+    map.bind_action("fire", InputBinding::GamepadButton(fire));
+    let look = GamepadAxisBinding::stick(GamepadStickAxis::RightX);
+    map.bind_gamepad_axis("look", look);
+    let mut state = InputState::new(map);
+    let ctx = egui::Context::default();
+    let mut frame = |right_stick_captured: bool, held: f32| {
+        let mut gamepad = GamepadState::default();
+        gamepad.set_button(fire, held > 0.0);
+        gamepad.set_stick(GamepadStickAxis::RightX, held);
+        ctx.begin_pass(pass(Vec::new(), Modifiers::NONE));
+        state.set_gamepad(gamepad);
+        state.set_hud_events(HudEvents {
+            right_stick_captured,
+            ..Default::default()
+        });
+        let input = Input::from_ctx(&ctx, None, &mut state, true);
+        let read = (input.axis("look"), input.action("fire").pressed());
+        let _ = ctx.end_pass();
+        read
+    };
+    assert_eq!(frame(true, 1.0), (0.0, false));
+    assert_eq!(frame(false, 1.0), (0.0, false));
+    assert_eq!(frame(false, 0.0), (0.0, false));
+    assert_eq!(frame(false, 1.0), (1.0, true));
+}
+
 #[test]
 fn the_hud_leaves_tab_to_a_game_that_binds_it() {
     let tab_with = |modifiers| InputBinding::key_combo(Key::Tab, modifiers);
     let game_binds_tab = |binding: InputBinding| {
         let mut map = ActionMap::new();
         map.bind_axis("side", InputBinding::Key(Key::D), binding);
-        InputState::new(map)
-            .hud_input(UiInput::default())
-            .game_binds_tab
+        hud_input(&mut InputState::new(map)).game_binds_tab
     };
     assert!(game_binds_tab(InputBinding::Key(Key::Tab)));
     assert!(game_binds_tab(tab_with(Modifiers::SHIFT)));
@@ -233,10 +375,117 @@ fn a_hud_frame_takes_the_last_focus_request_once() {
     let mut state = InputState::default();
     state.clear_hud_focus();
     state.focus_hud("chat");
-    let request = |state: &mut InputState| state.hud_input(UiInput::default()).focus_request;
+    let request = |state: &mut InputState| hud_input(state).focus_request;
     assert_eq!(
         request(&mut state),
         Some(FocusRequest::Focus("chat".into()))
     );
     assert_eq!(request(&mut state), None);
+}
+
+#[test]
+fn an_action_map_saved_before_gamepads_loads_and_saves_unchanged() {
+    let saved = serde_json::json!({
+        "actions": {
+            "shoot": [{ "PointerButton": "Primary" }, { "Key": "Space" }],
+            "save": [{
+                "ModifiedKey": {
+                    "key": "S",
+                    "modifiers": {
+                        "modifiers": {
+                            "alt": false,
+                            "ctrl": true,
+                            "shift": false,
+                            "mac_cmd": false,
+                            "command": false
+                        },
+                        "allow_extra": false
+                    }
+                }
+            }]
+        },
+        "axes": {
+            "move_forward": { "positive": { "Key": "W" }, "negative": { "Key": "S" } }
+        }
+    });
+
+    let map: ActionMap = serde_json::from_value(saved.clone()).unwrap();
+
+    let axis = &map.axes["move_forward"];
+    assert_eq!(axis.positive, Some(InputBinding::Key(Key::W)));
+    assert_eq!(axis.negative, Some(InputBinding::Key(Key::S)));
+    assert!(axis.gamepad.is_empty());
+    assert_eq!(
+        map.actions["shoot"],
+        [
+            InputBinding::PointerButton(PointerButton::Primary),
+            InputBinding::Key(Key::Space),
+        ]
+    );
+    assert_eq!(serde_json::to_value(&map).unwrap(), saved);
+}
+
+#[test]
+fn gamepad_bindings_load_from_a_saved_map() {
+    let map: ActionMap = serde_json::from_value(serde_json::json!({
+        "actions": { "jump": [{ "GamepadButton": "South" }] },
+        "axes": {
+            "look": { "gamepad": [
+                { "Stick": { "axis": "RightX", "dead_zone": 0.3 } },
+                { "Stick": { "axis": "LeftX" } },
+                { "Buttons": { "positive": "DPadRight", "negative": "DPadLeft" } }
+            ] }
+        }
+    }))
+    .unwrap();
+
+    assert_eq!(
+        map.actions["jump"],
+        [InputBinding::GamepadButton(GamepadButton::South)]
+    );
+    let axis = &map.axes["look"];
+    assert_eq!((&axis.positive, &axis.negative), (&None, &None));
+    assert_eq!(
+        axis.gamepad,
+        [
+            GamepadAxisBinding::Stick {
+                axis: GamepadStickAxis::RightX,
+                dead_zone: 0.3,
+            },
+            GamepadAxisBinding::Stick {
+                axis: GamepadStickAxis::LeftX,
+                dead_zone: DEFAULT_DEAD_ZONE,
+            },
+            GamepadAxisBinding::Buttons {
+                positive: GamepadButton::DPadRight,
+                negative: GamepadButton::DPadLeft,
+            },
+        ]
+    );
+}
+
+#[test]
+fn gamepad_input_is_ignored_while_the_window_is_not_focused() {
+    let mut map = ActionMap::new();
+    map.bind_action("jump", InputBinding::GamepadButton(GamepadButton::South));
+    map.bind_gamepad_axis("look", GamepadAxisBinding::stick(GamepadStickAxis::RightX));
+    let mut state = InputState::new(map);
+    let mut gamepad = GamepadState::default();
+    gamepad.set_button(GamepadButton::South, true);
+    gamepad.set_stick(GamepadStickAxis::RightX, 1.0);
+    let ctx = egui::Context::default();
+    let mut frame = |focused| {
+        ctx.begin_pass(RawInput {
+            focused,
+            ..pass(Vec::new(), Modifiers::NONE)
+        });
+        state.set_gamepad(gamepad);
+        let input = Input::from_ctx(&ctx, None, &mut state, true);
+        let read = (input.action("jump").pressed(), input.axis("look"));
+        let _ = ctx.end_pass();
+        read
+    };
+
+    assert_eq!(frame(false), (false, 0.0));
+    assert_eq!(frame(true), (true, 1.0));
 }

@@ -1,13 +1,15 @@
 use egui_wgpu::wgpu;
-use image::{ColorType, DynamicImage, ImageReader};
+use image::{ColorType, DynamicImage, ImageFormat, ImageReader};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use super::LoadedAsset;
 use crate::assets::error::AssetError;
 use crate::assets::import::{ImportedSampler, ImportedTexture, TextureFilter, TextureWrap};
-use crate::assets::Asset;
 use crate::assets::AssetHandle;
+use crate::assets::{packed_sky, Asset, AssetSource};
+use crate::error::BoxedError;
 use crate::registries::Registries;
 use crate::render::{PipelineOptions, RenderContext, RenderUtils, Shader};
 use crate::terrain::Heightfield;
@@ -47,11 +49,32 @@ pub struct Texture {
     pub descriptor: wgpu::TextureDescriptor<'static>,
     /// Stored view descriptor used to recreate derived views.
     pub view_descriptor: wgpu::TextureViewDescriptor<'static>,
-    /// The image file the texture was loaded from, if any.
-    source: Option<PathBuf>,
+    /// The image file the texture was loaded from and the source holding it,
+    /// if any.
+    source: Option<(Arc<dyn AssetSource>, PathBuf)>,
     /// [`Texture::heightfield`], read from `source` the first time it is
     /// asked for. A reload replaces the whole texture, and with it this.
     heightfield: OnceLock<Option<Arc<Heightfield>>>,
+}
+
+/// A reader decoding `bytes`, the content of the image file `path`, in the
+/// format its extension names.
+pub(crate) fn image_reader<B: AsRef<[u8]>>(bytes: B, path: &Path) -> ImageReader<Cursor<B>> {
+    let mut reader = ImageReader::new(Cursor::new(bytes));
+    if let Ok(format) = ImageFormat::from_path(path) {
+        reader.set_format(format);
+    }
+    reader
+}
+
+/// The image in the file at `path` in `source`: an image file, or a sky as a
+/// `.cxassets` file stores it.
+fn decode_image(source: &dyn AssetSource, path: &Path) -> Result<DynamicImage, BoxedError> {
+    let bytes = source.read(path)?;
+    if let Some(sky) = packed_sky::unpack(&bytes) {
+        return sky;
+    }
+    Ok(image_reader(bytes, path).decode()?)
 }
 
 impl Asset for Texture {
@@ -76,14 +99,12 @@ impl Asset for Texture {
                     .with_type(Self::asset_name())
                     .with_source("file name is missing or not valid UTF-8")
             })?;
-        let reader = ImageReader::open(path)
-            .map_err(|err| AssetError::LoadError.with_path(path).with_source(err))?;
-        let image = reader
-            .decode()
+        let source = game.assets().source();
+        let image = decode_image(source.as_ref(), path)
             .map_err(|err| AssetError::LoadError.with_path(path).with_source(err))?;
         let mut texture = Self::from_image(game, texture_name, image)
             .map_err(|err| err.with_path(path).with_type(Self::asset_name()))?;
-        texture.source = Some(path.to_path_buf());
+        texture.source = Some((source.clone(), path.to_path_buf()));
         log::info!(
             "Loaded texture {} ({}x{}, {:?}, {} mips)",
             path.display(),
@@ -323,8 +344,8 @@ impl Texture {
     pub fn heightfield(&self) -> Option<Arc<Heightfield>> {
         self.heightfield
             .get_or_init(|| {
-                let path = self.source.as_ref()?;
-                Heightfield::load(path)
+                let (source, path) = self.source.as_ref()?;
+                Heightfield::load(source.as_ref(), path)
                     .map(Arc::new)
                     .inspect_err(|err| {
                         log::warn!("Heightmap {} is not usable: {err}", path.display())

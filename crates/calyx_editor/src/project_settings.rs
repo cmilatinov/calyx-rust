@@ -1,14 +1,22 @@
 //! The Project Settings window: the title, executable name, icon, window
-//! size and startup scene of the project's `project.toml`.
+//! size, startup scene, maximum sky size, volumes and packaged assets of the
+//! project's `project.toml`.
 
 use std::path::{Path, PathBuf};
 
 use calyx_engine::core::Shared;
 use calyx_project::Project;
-use egui::{Align, DragValue, Grid, Layout, Response, TextEdit, Ui};
+use egui::{Align, ComboBox, DragValue, Grid, Layout, Response, ScrollArea, Slider, TextEdit, Ui};
 
 /// Width of the text fields.
 const FIELD_WIDTH: f32 = 280.0;
+
+/// Height the extra assets scroll in.
+const EXTRA_ASSETS_HEIGHT: f32 = 90.0;
+
+/// Width of the label column, so that the rows a dialog adds below the
+/// fields line up with them.
+pub(crate) const LABEL_WIDTH: f32 = 110.0;
 
 /// The open window: a copy of the project holding the edits until they are
 /// saved.
@@ -67,7 +75,10 @@ impl ProjectSettingsWindow {
 /// title or executable name shows its default as a hint.
 pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
     let root = project.root_directory().clone();
-    Grid::new("project_settings").num_columns(2).show(ui, |ui| {
+    let fields = Grid::new("project_settings")
+        .num_columns(2)
+        .min_col_width(LABEL_WIDTH);
+    fields.show(ui, |ui| {
         ui.label("Title");
         let hint = project.name().clone();
         optional_text(ui, "Title", &mut project.window_mut().title, &hint);
@@ -86,9 +97,8 @@ pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
             ui,
             "Icon",
             &mut project.window_mut().icon,
-            &root,
             "Calyx icon",
-            ("Image", &["png", "jpg", "jpeg", "webp"]),
+            || pick_file(&root, "Image", &["png", "jpg", "jpeg", "webp"]),
         );
         ui.end_row();
 
@@ -113,12 +123,92 @@ pub(crate) fn settings_fields(ui: &mut Ui, project: &mut Project) {
             ui,
             "Startup scene",
             project.startup_scene_mut(),
-            &root,
             "None",
-            ("Calyx Scene", &["cxscene"]),
+            || pick_file(&root, "Calyx Scene", &["cxscene"]),
         );
         ui.end_row();
+
+        ui.label("Maximum sky size");
+        max_sky_width(ui, project.max_sky_width_mut());
+        ui.end_row();
+
+        let volume = project.volume_mut();
+        for (name, percent) in [
+            ("Master volume", &mut volume.master),
+            ("Music volume", &mut volume.music),
+            ("Effects volume", &mut volume.effects),
+            ("UI volume", &mut volume.ui),
+        ] {
+            ui.label(name);
+            ui.add(Slider::new(percent, 0..=100).suffix("%"));
+            ui.end_row();
+        }
+
+        ui.label("Extra assets");
+        extra_assets(ui, project.extra_assets_mut());
+        ui.end_row();
+
+        ui.label("");
+        let leave_out = project.leave_out_unused_assets_mut();
+        ui.checkbox(leave_out, "Leave unused project assets out of packages")
+            .on_hover_text(
+                "Packages only the project assets that the startup scene and the extra assets \
+                 use. Unused engine assets are always left out.",
+            );
+        ui.end_row();
     });
+}
+
+/// A text field with one of `names` per line.
+fn extra_assets(ui: &mut Ui, names: &mut Vec<String>) {
+    let mut text = names.join("\n");
+    ScrollArea::vertical()
+        .id_salt("Extra assets")
+        .max_height(EXTRA_ASSETS_HEIGHT)
+        .show(ui, |ui| {
+            let field = TextEdit::multiline(&mut text)
+                .id_salt("Extra assets")
+                .hint_text("models/die\ncards/")
+                .desired_rows(3)
+                .desired_width(FIELD_WIDTH);
+            let response = ui.add(field).on_hover_text(
+                "Assets that only code loads, one per line: an asset's path without its \
+                 extension, or a folder's with / at the end. Packages hold them and what they use.",
+            );
+            if response.changed() {
+                *names = lines(&text);
+            }
+        });
+}
+
+/// The lines of `text`, blank ones included, so that joining them gives `text`
+/// again while it is typed.
+fn lines(text: &str) -> Vec<String> {
+    match text {
+        "" => Vec::new(),
+        _ => text.split('\n').map(Into::into).collect(),
+    }
+}
+
+/// A choice between no maximum and the usual panorama widths, each with its
+/// height. A width the project file has from elsewhere shows as it is.
+fn max_sky_width(ui: &mut Ui, width: &mut Option<u32>) {
+    let name = |width: Option<u32>| match width {
+        None | Some(0) => "No maximum".to_owned(),
+        Some(width) => format!("{width} x {}", width / 2),
+    };
+    ComboBox::from_id_salt("Maximum sky size")
+        .selected_text(name(*width))
+        .show_ui(ui, |ui| {
+            for choice in [None, Some(8192), Some(4096), Some(2048), Some(1024)] {
+                ui.selectable_value(width, choice, name(choice));
+            }
+        })
+        .response
+        .on_hover_text(
+            "Packaging shrinks larger skies to this size, which makes the package smaller and \
+             can make them look blurrier. The files in the project stay as they are.",
+        );
 }
 
 /// A text field showing `hint` while `value` is unset. Emptying it unsets
@@ -137,15 +227,14 @@ fn optional_text(ui: &mut Ui, id: &str, value: &mut Option<String>, hint: &str) 
     response
 }
 
-/// A text field for a file, with a button that picks one matching `filter`,
-/// a name and its extensions.
-fn optional_path(
+/// A text field for a path, with a Browse button that sets it to the one
+/// `pick` returns.
+pub(crate) fn optional_path(
     ui: &mut Ui,
     id: &str,
     value: &mut Option<PathBuf>,
-    root: &Path,
     hint: &str,
-    filter: (&str, &[&str]),
+    pick: impl FnOnce() -> Option<PathBuf>,
 ) {
     ui.horizontal(|ui| {
         let mut text = value
@@ -155,15 +244,21 @@ fn optional_path(
             *value = text.map(PathBuf::from);
         }
         if ui.button("Browse").clicked() {
-            let picked = rfd::FileDialog::new()
-                .set_directory(root)
-                .add_filter(filter.0, filter.1)
-                .pick_file();
-            if let Some(path) = picked {
-                *value = Some(project_relative(root, &path));
+            if let Some(path) = pick() {
+                *value = Some(path);
             }
         }
     });
+}
+
+/// Asks for a file of the kind `name`, with one of `extensions`, starting in
+/// the project's folder `root`.
+fn pick_file(root: &Path, name: &str, extensions: &[&str]) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_directory(root)
+        .add_filter(name, extensions)
+        .pick_file()
+        .map(|path| project_relative(root, &path))
 }
 
 /// `path` as the project file stores it: relative to `root` with forward

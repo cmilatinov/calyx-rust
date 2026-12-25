@@ -15,9 +15,11 @@ pub struct RenderTarget {
     pub view: wgpu::TextureView,
     /// A linear, edge-clamped sampler for passes that sample the target.
     pub sampler: wgpu::Sampler,
-    /// The egui handle that shows the target in the UI, for a target made with
-    /// [`RenderTarget::with_ui_handle`].
-    pub handle: Option<egui::TextureHandle>,
+    /// The egui texture that shows the target in the UI, for a target made with
+    /// [`RenderTarget::with_ui_texture`]. The target registers it with the egui renderer and
+    /// frees it when dropped. egui's texture manager does not know it, so it must not be put in
+    /// an [`egui::TextureHandle`], which would free it there too.
+    pub ui_texture_id: Option<egui::TextureId>,
     /// The target's descriptor, without its label.
     pub descriptor: wgpu::TextureDescriptor<'static>,
 }
@@ -28,9 +30,9 @@ impl RenderTarget {
         Self::create(render_context, descriptor, &Default::default(), false)
     }
 
-    /// Creates a target from `descriptor`, viewed through `view_descriptor`, with an egui handle
-    /// for that view so the UI can show it. A headless context makes no handle.
-    pub fn with_ui_handle(
+    /// Creates a target from `descriptor`, viewed through `view_descriptor`, with an egui
+    /// texture for that view so the UI can show it. A headless context makes no egui texture.
+    pub fn with_ui_texture(
         render_context: Arc<RenderContext>,
         descriptor: &wgpu::TextureDescriptor,
         view_descriptor: &wgpu::TextureViewDescriptor,
@@ -42,7 +44,7 @@ impl RenderTarget {
         render_context: Arc<RenderContext>,
         descriptor: &wgpu::TextureDescriptor,
         view_descriptor: &wgpu::TextureViewDescriptor,
-        create_handle: bool,
+        create_ui_texture: bool,
     ) -> Self {
         let device = render_context.device();
         let texture = device.create_texture(descriptor);
@@ -57,19 +59,18 @@ impl RenderTarget {
             mipmap_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let handle = (create_handle && !render_context.is_headless()).then(|| {
-            let texture_id = render_context.renderer().write().register_native_texture(
+        let ui_texture_id = (create_ui_texture && !render_context.is_headless()).then(|| {
+            render_context.renderer().write().register_native_texture(
                 device,
                 &view,
                 wgpu::FilterMode::Linear,
-            );
-            egui::TextureHandle::new(render_context.texture_manager(), texture_id)
+            )
         });
         Self {
             texture,
             view,
             sampler,
-            handle,
+            ui_texture_id,
             descriptor: wgpu::TextureDescriptor {
                 label: None,
                 size: descriptor.size,
@@ -87,11 +88,8 @@ impl RenderTarget {
 
 impl Drop for RenderTarget {
     fn drop(&mut self) {
-        if let Some(handle) = &self.handle {
-            self.render_context
-                .renderer()
-                .write()
-                .free_texture(&handle.id());
+        if let Some(id) = &self.ui_texture_id {
+            self.render_context.renderer().write().free_texture(id);
         }
     }
 }

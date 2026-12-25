@@ -1,3 +1,4 @@
+use crate::audio::{AudioHold, AudioOutput};
 use crate::input::Input;
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext};
@@ -16,6 +17,9 @@ pub struct GameContext {
     /// GPU particle simulation of the scene that updates, which every view of
     /// that scene draws from.
     pub particles: ParticleSimulation,
+    /// Makes the sounds of [`Resources::audio`] heard. It is silent until a
+    /// host with a window opens an audio device.
+    pub audio: AudioOutput,
 }
 
 /// Which scene of a [`GameContext`] a frame updates.
@@ -49,6 +53,7 @@ impl GameContext {
             registries,
             resources,
             particles: ParticleSimulation::new(),
+            audio: AudioOutput::silent(),
         }
     }
 
@@ -128,10 +133,45 @@ impl GameContext {
             .prepare(scene, self.registries.render_context());
     }
 
-    /// Advances time, networking, and the current scene's network sync.
+    /// Plays the sounds game code asked for since the last call, and pauses or
+    /// ends those of `target`'s scene with its simulation. The host calls it at
+    /// the end of every frame, also one that updated no scene. `hold` is what
+    /// the host itself holds.
+    pub fn update_audio(&mut self, target: UpdatedScene, hold: AudioHold) {
+        let (scene, running) = match target {
+            UpdatedScene::Simulation | UpdatedScene::Editor { .. } => (
+                self.scenes
+                    .has_simulation_scene()
+                    .then(|| self.scenes.simulation_scene()),
+                self.scenes.is_simulating(),
+            ),
+            UpdatedScene::Current => (Some(self.scenes.current_scene()), true),
+        };
+        self.audio.update(
+            &mut self.resources.audio,
+            &self.registries,
+            scene,
+            if running { hold } else { AudioHold::Everything },
+            self.resources.time.static_delta_time(),
+        );
+    }
+
+    /// Advances time by the wall clock, then networking and the current
+    /// scene's network sync.
     pub fn update(&mut self) {
+        self.resources.time.update_time();
+        self.update_network();
+    }
+
+    /// As [`Self::update`], with `delta` seconds passing whatever the wall
+    /// clock says.
+    pub fn update_by(&mut self, delta: f64) {
+        self.resources.time.advance_by(delta);
+        self.update_network();
+    }
+
+    fn update_network(&mut self) {
         let Resources { network, time, .. } = &mut self.resources;
-        time.update_time();
         network.update(time);
         let scene = self.scenes.current_scene_mut();
         network.update_scene(scene, &self.registries);

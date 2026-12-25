@@ -1,11 +1,10 @@
 use crate::assets::{AssetAccess, AssetRef};
 use crate::component::*;
+use crate::math::{Color, ScalarValue};
 use crate::net::ComponentNetworkObject;
 use crate::scene::SceneData;
 use crate::test_support::{test_registries, test_scene};
-use egui::Color32;
 use nalgebra_glm::Vec3;
-use rapier3d::dynamics::RigidBodyType;
 use uuid::Uuid;
 
 #[test]
@@ -145,7 +144,7 @@ fn all_components_round_trip() {
     scene.add_component(
         go,
         ComponentAmbientLight {
-            color: Color32::BLUE,
+            color: Color::BLUE,
             intensity: 0.33,
             ..Default::default()
         },
@@ -223,12 +222,12 @@ fn all_components_round_trip() {
     particle_system.local_space = true;
     particle_system.emission = ParticleEmission {
         looping: false,
-        rate: 12.0,
+        rate: ScalarValue::Constant(12.0),
         burst_count: 3,
         max_particles: 64,
         duration: 2.0,
     };
-    particle_system.lifetime = ParticleScalarRange { min: 0.5, max: 1.5 };
+    particle_system.lifetime = ScalarValue::RandomBetween { min: 0.5, max: 1.5 };
     particle_system.shape = ParticleSpawnShape::Sphere { radius: 2.0 };
     particle_system.velocity = ParticleVelocity {
         initial: Vec3::new(0.0, 5.0, 0.0),
@@ -239,8 +238,8 @@ fn all_components_round_trip() {
     };
     particle_system.size = ParticleSizeOverLifetime::linear(0.5, 0.0, 0.1);
     particle_system.color = ParticleColorOverLifetime::linear(
-        Color32::RED,
-        Color32::from_rgba_unmultiplied(255, 255, 0, 0),
+        Color::RED,
+        Color::from_rgba_unmultiplied(255, 255, 0, 0),
     );
     particle_system.rendering = ParticleRendering {
         blend_mode: ParticleBlendMode::Alpha,
@@ -279,7 +278,7 @@ fn all_components_round_trip() {
     assert!(!restored.is_component_enabled::<ComponentDirectionalLight>(rgo));
     assert_eq!(
         restored.read_component::<ComponentAmbientLight, _, _>(rgo, |c| (c.color, c.intensity)),
-        Some((Color32::BLUE, 0.33))
+        Some((Color::BLUE, 0.33))
     );
     assert_eq!(
         restored.read_component::<ComponentPointLight, _, _>(rgo, |c| (c.radius, c.intensity)),
@@ -324,8 +323,8 @@ fn all_components_round_trip() {
             (
                 c.active,
                 c.local_space,
-                c.emission,
-                c.lifetime,
+                c.emission.clone(),
+                c.lifetime.clone(),
                 c.shape,
                 c.velocity,
                 c.forces,
@@ -343,12 +342,12 @@ fn all_components_round_trip() {
             true,
             ParticleEmission {
                 looping: false,
-                rate: 12.0,
+                rate: ScalarValue::Constant(12.0),
                 burst_count: 3,
                 max_particles: 64,
                 duration: 2.0,
             },
-            ParticleScalarRange { min: 0.5, max: 1.5 },
+            ScalarValue::RandomBetween { min: 0.5, max: 1.5 },
             ParticleSpawnShape::Sphere { radius: 2.0 },
             ParticleVelocity {
                 initial: Vec3::new(0.0, 5.0, 0.0),
@@ -359,8 +358,8 @@ fn all_components_round_trip() {
             },
             ParticleSizeOverLifetime::linear(0.5, 0.0, 0.1),
             ParticleColorOverLifetime::linear(
-                Color32::RED,
-                Color32::from_rgba_unmultiplied(255, 255, 0, 0)
+                Color::RED,
+                Color::from_rgba_unmultiplied(255, 255, 0, 0)
             ),
             ParticleBlendMode::Alpha,
             particle_texture_id,
@@ -378,4 +377,26 @@ fn a_light_saved_before_light_sizes_loads_with_hard_shadows() {
     let spot: ComponentSpotLight = serde_json::from_value(saved).expect("the spot light loads");
     assert_eq!(sun.light_size, 0.0);
     assert_eq!(spot.light_size, 0.0);
+}
+
+/// The names scenes save the body types under.
+#[test]
+fn rigid_body_types_keep_their_saved_names() {
+    for (ty, name) in [
+        (RigidBodyType::Dynamic, "Dynamic"),
+        (RigidBodyType::Fixed, "Fixed"),
+        (
+            RigidBodyType::KinematicPositionBased,
+            "KinematicPositionBased",
+        ),
+        (
+            RigidBodyType::KinematicVelocityBased,
+            "KinematicVelocityBased",
+        ),
+    ] {
+        assert_eq!(serde_json::to_value(ty).unwrap(), name);
+        let body: ComponentRigidBody =
+            serde_json::from_value(serde_json::json!({ "ty": name })).unwrap();
+        assert_eq!(body.ty, ty);
+    }
 }

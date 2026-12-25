@@ -1,28 +1,6 @@
-//! Backend-neutral runtime UI and HUD composition APIs.
+//! The runtime UI and HUD composition APIs. The library is `calyx_ui`, and
+//! `calyx_ui_egui` measures its text, paints it and reads its input with egui.
+//! What needs a scene is in [`SceneHud`](crate::scene::SceneHud).
 
-pub mod backend;
-pub mod events;
-pub mod geometry;
-pub mod layout;
-pub mod paint;
-pub mod runtime;
-pub mod scroll_area;
-pub mod style;
-pub mod text;
-pub mod text_field;
-pub mod widgets;
-
-pub use backend::*;
-pub use events::*;
-pub use geometry::*;
-pub use layout::*;
-pub use paint::*;
-pub use runtime::*;
-pub use scroll_area::*;
-pub use style::*;
-pub use text::*;
-pub use text_field::*;
-pub use widgets::*;
-
-#[cfg(test)]
-mod tests;
+pub use calyx_ui::*;
+pub use calyx_ui_egui::*;

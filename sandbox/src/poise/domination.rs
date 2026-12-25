@@ -99,6 +99,15 @@ pub struct Score {
 }
 
 impl Score {
+    /// The time is up: the team ahead wins, and on a tie the match goes on
+    /// until one is.
+    pub fn time_up(&mut self) {
+        let [blue, red] = self.points;
+        if self.winner.is_none() && blue != red {
+            self.winner = Some(TEAMS[usize::from(red > blue)]);
+        }
+    }
+
     /// Adds `dt` seconds of the zones each team owns, at `rate` points a
     /// second each. The first past `target` wins; on a tie of both in one
     /// frame, the higher.
@@ -129,6 +138,12 @@ pub struct ComponentDomination {
     /// Points a second for each zone owned.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub points_per_second: f32,
+    /// Seconds a match lasts at most.
+    #[reflect_attr(min = 0.0, speed = 1.0)]
+    pub time_limit: f32,
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) elapsed: f32,
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) score: Score,
@@ -143,6 +158,8 @@ impl Default for ComponentDomination {
         Self {
             target_score: 120.0,
             points_per_second: 1.0,
+            time_limit: 300.0,
+            elapsed: 0.0,
             score: Score::default(),
             nav: None,
         }
@@ -207,6 +224,10 @@ impl ComponentUpdate for ComponentDomination {
             match_
                 .score
                 .advance(owned, dt, match_.points_per_second, match_.target_score);
+            match_.elapsed += dt;
+            if match_.elapsed >= match_.time_limit {
+                match_.score.time_up();
+            }
         });
     }
 }
@@ -259,6 +280,7 @@ pub(crate) fn reset(scene: &mut Scene) {
     for object in matches {
         let _ = scene.write_component::<ComponentDomination, _>(object, |match_| {
             match_.score = Score::default();
+            match_.elapsed = 0.0;
         });
     }
 }

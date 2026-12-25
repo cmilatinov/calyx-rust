@@ -1,6 +1,6 @@
 use super::*;
 use calyx_engine::scene::SceneHud;
-use calyx_engine::ui::{UiInput, UiPoint, UiSize};
+use calyx_engine::ui::{UiFrame, UiInput, UiPoint, UiSize};
 fn setup() -> (Scene, GameObject) {
     let mut scene = calyx_engine::test_support::test_scene();
     let tank = scene.create(None, None);
@@ -25,6 +25,15 @@ fn setup() -> (Scene, GameObject) {
     (scene, tank)
 }
 
+/// Every text of `commands`.
+fn texts(commands: &[PaintCommand]) -> Vec<&str> {
+    let text = |command| match command {
+        &PaintCommand::Text(ref label) => Some(label.text.as_str()),
+        _ => None,
+    };
+    commands.iter().filter_map(text).collect()
+}
+
 fn commands(scene: &Scene, width: f32, height: f32) -> Vec<PaintCommand> {
     SceneHud::default()
         .frame(
@@ -37,129 +46,109 @@ fn commands(scene: &Scene, width: f32, height: f32) -> Vec<PaintCommand> {
 }
 
 #[test]
-fn timer_and_radar_remain_without_removed_bottom_instrument_panels() {
+fn a_match_shows_its_time_and_both_scores_and_no_other_words() {
     let (scene, _) = setup();
     for (width, height) in [(1672.0, 941.0), (960.0, 540.0)] {
         let commands = commands(&scene, width, height);
-        let text = commands
-            .iter()
-            .filter_map(|c| {
-                if let PaintCommand::Label(label) = c {
-                    Some(label.text.as_str())
-                } else {
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
-        assert!(text.contains(&"05:00"));
-        assert!(text.contains(&"N"));
-        assert!(!text
-            .iter()
-            .any(|s| s.contains("HULL") || s.contains("CANNON") || s.contains("RELOAD")));
+        assert_eq!(texts(&commands), ["0", "5:00", "0"]);
     }
 }
 
 #[test]
-fn health_bar_width_is_fixed_and_anchor_clears_projected_top() {
-    let far = hp_anchor(ScreenBounds {
-        left: 100.0,
-        right: 180.0,
-        top: 200.0,
-    });
-    let near = hp_anchor(ScreenBounds {
-        left: 100.0,
-        right: 260.0,
-        top: 200.0,
-    });
-    let tiny = hp_anchor(ScreenBounds {
-        left: 0.0,
-        right: 10.0,
-        top: 80.0,
-    });
-    assert_eq!(far, (140.0, 192.0, HP_BAR_WIDTH));
-    assert_eq!(near, (180.0, 192.0, HP_BAR_WIDTH));
-    assert_eq!(tiny, (5.0, 72.0, HP_BAR_WIDTH));
+fn a_card_over_a_tank_is_centred_and_clears_it() {
+    let bounds = |left, right, top| ScreenBounds {
+        left,
+        right,
+        top,
+        bottom: top + 50.0,
+    };
+    let (x, y) = over(bounds(100.0, 180.0, 200.0), 1.0);
+    assert_eq!(x, 140.0);
+    assert!(y < 200.0);
+    assert_eq!(over(bounds(100.0, 260.0, 200.0), 1.0), (180.0, y));
 }
 
-/// The outer frame of the one world health bar in a HUD frame: a black
-/// fill directly followed by its panel fill and its friendly cyan fill.
-fn health_bar_frame(commands: &[PaintCommand]) -> UiRect {
-    let frames = commands
-        .windows(3)
+/// The outer frame of every health card in a HUD frame painted at `u`: an
+/// ink fill directly followed by its paper.
+fn health_cards(commands: &[PaintCommand], u: f32) -> Vec<UiRect> {
+    let height = (HEALTH_CARD.1 + 2.0) * u;
+    commands
+        .windows(2)
         .filter_map(|window| match window {
             [PaintCommand::FillRect {
-                rect, color: BLACK, ..
-            }, PaintCommand::FillRect {
-                color: paint::PANEL,
-                ..
-            }, PaintCommand::FillRect { color: CYAN, .. }] => Some(*rect),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(frames.len(), 1, "expected one health bar");
-    frames[0]
-}
-
-/// The ammo notches of a HUD frame, left to right, each with whether its
-/// round is loaded.
-fn ammo_notches(commands: &[PaintCommand]) -> Vec<(UiRect, bool)> {
-    commands
-        .iter()
-        .filter_map(|command| match command {
-            PaintCommand::FillRect { rect, color, .. }
-                if (rect.height() - NOTCH_HEIGHT).abs() < 1e-3
-                    && [LIGHT, paint::SPENT].contains(color) =>
+                rect, color: INK, ..
+            }, PaintCommand::FillRect { color: PAPER, .. }]
+                if (rect.height() - height).abs() < 1e-3 =>
             {
-                Some((*rect, *color == LIGHT))
+                Some(*rect)
             }
             _ => None,
         })
         .collect()
 }
 
-/// The ammo row alone, under a bar at a fixed place.
-fn ammo_row(ammo: u32, max_ammo: u32, reload: Option<f32>) -> Vec<PaintCommand> {
-    let mut p = Painter::at(UiPoint::new(0.0, 0.0));
-    paint_ammo(&mut p, (200.0, 100.0, HP_BAR_WIDTH), ammo, max_ammo, reload);
+/// The ammo pips of a HUD frame painted at `u`, left to right, each with
+/// whether its round is loaded.
+fn ammo_pips(commands: &[PaintCommand], u: f32) -> Vec<(UiRect, bool)> {
+    commands
+        .iter()
+        .filter_map(|command| match command {
+            PaintCommand::FillRect { rect, color, .. }
+                if (rect.height() - 8.0 * u).abs() < 1e-3
+                    && [PAPER, GREY].contains(color)
+                    // Not the back of a health bar, which is as high.
+                    && (rect.width() - (HEALTH_CARD.0 - 6.0) * u).abs() > 1e-3 =>
+            {
+                Some((*rect, *color == PAPER))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The ammo strip alone, under a card at a fixed place.
+fn ammo_strip(loaded: u32, magazine: u32, reload: Option<f32>) -> Vec<PaintCommand> {
+    let mut p = Painter::at(UiPoint::ZERO);
+    ammo(&mut p, 200.0, 100.0, loaded, magazine, reload, 1.0);
     p.commands
 }
 
 #[test]
-fn ammo_row_has_a_notch_per_round_and_lights_the_loaded_ones() {
-    for (ammo, max_ammo) in [(6, 6), (2, 6), (0, 6), (4, 4), (11, 12)] {
-        let loaded = ammo_notches(&ammo_row(ammo, max_ammo, None))
+fn the_ammo_strip_has_a_pip_per_round_and_lights_the_loaded_ones() {
+    for (loaded, magazine) in [(6, 6), (2, 6), (0, 6), (1, 1), (11, 12)] {
+        let lit: Vec<_> = ammo_pips(&ammo_strip(loaded, magazine, None), 1.0)
             .into_iter()
-            .map(|(_, loaded)| loaded)
-            .collect::<Vec<_>>();
-        let expected = (0..max_ammo).map(|round| round < ammo).collect::<Vec<_>>();
-        assert_eq!(loaded, expected, "{ammo} of {max_ammo}");
+            .map(|(_, lit)| lit)
+            .collect();
+        let expected: Vec<_> = (0..magazine).map(|round| round < loaded).collect();
+        assert_eq!(lit, expected, "{loaded} of {magazine}");
     }
-    assert!(ammo_row(0, 0, None).is_empty(), "a tank with no cannon");
+    assert!(ammo_strip(0, 0, None).is_empty(), "a tank with no cannon");
 }
 
 #[test]
-fn ammo_row_keeps_the_bar_width_and_narrows_its_gaps_for_more_rounds() {
-    let mut last_gap = f32::INFINITY;
-    for max_ammo in 4..=12 {
-        let notches = ammo_notches(&ammo_row(max_ammo, max_ammo, None));
-        let (first, last) = (notches[0].0, notches[notches.len() - 1].0);
-        // The bar's fill spans its width and one unit more on each side.
-        assert!((first.min.x - (200.0 - HP_BAR_WIDTH * 0.5 - 1.0)).abs() < 1e-3);
-        assert!((last.max.x - (200.0 + HP_BAR_WIDTH * 0.5 + 1.0)).abs() < 1e-3);
-        let gap = notches[1].0.min.x - first.max.x;
-        assert!(gap < last_gap, "{max_ammo} rounds: gap {gap}");
-        assert!(gap >= 1.0 && first.width() >= 4.0, "{max_ammo} rounds");
-        last_gap = gap;
+fn the_ammo_strip_keeps_its_width_for_every_magazine() {
+    let ends = |magazine| {
+        let pips = ammo_pips(&ammo_strip(magazine, magazine, None), 1.0);
+        (pips.len(), pips[0].0.min.x, pips[pips.len() - 1].0.max.x)
+    };
+    let (_, left, right) = ends(1);
+    for magazine in [4, 8, 12, 60] {
+        let (pips, first, last) = ends(magazine);
+        assert!((first - left).abs() < 1e-3 && (last - right).abs() < 1e-3);
+        assert!(pips <= 15, "{magazine} rounds have {pips} pips");
     }
+    // One round of a large magazine still shows.
+    assert!(ammo_pips(&ammo_strip(1, 60, None), 1.0)[0].1);
 }
 
 #[test]
-fn a_reload_fills_a_bar_under_the_spent_notches() {
-    let reload_bar = |commands: &[PaintCommand]| {
+fn a_reload_fills_the_ammo_strip() {
+    let filled = |commands: &[PaintCommand]| {
         commands.iter().find_map(|command| match command {
             PaintCommand::FillRect {
-                rect, color: LIGHT, ..
-            } if (rect.height() - RELOAD_BAR_THICKNESS).abs() < 1e-3 => Some(*rect),
+                rect, color: AMBER, ..
+            } => Some(rect.width()),
             _ => None,
         })
     };
@@ -172,16 +161,14 @@ fn a_reload_fills_a_bar_under_the_spent_notches() {
     for (remaining, progress) in [(2.0, 0.0), (1.5, 0.25), (0.5, 0.75)] {
         tank.reload_remaining = remaining;
         assert_eq!(tank.reload_progress(), Some(progress));
-        let row = ammo_row(0, 6, tank.reload_progress());
-        let notches = ammo_notches(&row);
-        assert!(notches.iter().all(|(_, loaded)| !loaded));
-        let bar = reload_bar(&row).unwrap();
-        assert!((bar.width() - (HP_BAR_WIDTH + 2.0) * progress).abs() < 1e-3);
-        assert!(bar.min.y > notches[0].0.max.y, "under the notches");
+        let strip = ammo_strip(0, 6, tank.reload_progress());
+        let whole = ammo_strip(0, 6, Some(1.0));
+        let share = filled(&strip).unwrap() / filled(&whole).unwrap();
+        assert!((share - progress).abs() < 1e-3);
     }
     tank.ammo = 2;
     assert_eq!(tank.reload_progress(), None);
-    assert!(reload_bar(&ammo_row(2, 6, None)).is_none());
+    assert!(filled(&ammo_strip(2, 6, None)).is_none());
 }
 
 #[test]
@@ -258,6 +245,7 @@ fn turning_a_tank_in_place_keeps_its_bar_sizes_and_only_the_player_shows_ammo() 
         .matrix(),
     );
     let (width, height) = (1326.0, 746.0);
+    let u = unit(width, height);
     let projection = Projection::scene(&scene, width, height).unwrap();
     let mut bounds = Vec::new();
     let mut frames = Vec::new();
@@ -274,36 +262,30 @@ fn turning_a_tank_in_place_keeps_its_bar_sizes_and_only_the_player_shows_ammo() 
         let projected = projection.visual_bounds(&scene, tank).unwrap();
         bounds.push(projected.right - projected.left);
         let commands = commands(&scene, width, height);
-        let enemy_bars = commands
+        let cards = health_cards(&commands, u);
+        assert_eq!(cards.len(), 2, "both tanks' cards are in view");
+        let center = (projected.left + projected.right) * 0.5 + 30.0;
+        let own = cards
             .iter()
-            .filter(|c| {
-                matches!(c, PaintCommand::FillRect { rect, color: RED, .. }
-                    if (rect.height() - (HP_BAR_THICKNESS + 2.0)).abs() < 1e-3)
-            })
-            .count();
-        assert_eq!(enemy_bars, 1, "the other tank's bar is in view");
-        let frame = health_bar_frame(&commands);
-        let notches = ammo_notches(&commands);
-        assert_eq!(notches.len(), 6, "only the player's six rounds");
-        // Inside the bar's outline, right under it.
-        assert!((notches[0].0.min.x - (frame.min.x + 2.0)).abs() < 1e-3);
-        assert!((notches[5].0.max.x - (frame.max.x - 2.0)).abs() < 1e-3);
-        assert!((notches[0].0.min.y - frame.max.y).abs() < 1e-3);
-        frames.push(frame);
+            .find(|card| ((card.min.x + card.max.x) * 0.5 - center).abs() < 1e-2)
+            .expect("the player's card is over its tank");
+        let pips = ammo_pips(&commands, u);
+        assert_eq!(pips.len(), 6, "only the player's six rounds");
+        // Under the card.
+        assert!(pips[0].0.min.x > own.min.x - 4.0 && pips[5].0.max.x < own.max.x + 4.0);
+        assert!(pips[0].0.min.y > own.max.y);
+        frames.push(*own);
     }
     // The projected bounds really do change as the tank turns ...
     let (narrow, wide) = bounds.iter().fold((f32::INFINITY, 0.0f32), |(lo, hi), w| {
         (lo.min(*w), hi.max(*w))
     });
     assert!(wide > narrow * 1.2, "bounds widths {bounds:?}");
-    // ... but the bar keeps one width and thickness.
+    // ... but the card keeps one width and thickness.
     for frame in &frames {
         assert!(
-            (frame.width() - (HP_BAR_WIDTH + 6.0)).abs() < 1e-3,
-            "{frames:?}"
-        );
-        assert!(
-            (frame.height() - (HP_BAR_THICKNESS + 6.0)).abs() < 1e-3,
+            (frame.width() - frames[0].width()).abs() < 1e-3
+                && (frame.height() - frames[0].height()).abs() < 1e-3,
             "{frames:?}"
         );
     }
@@ -314,7 +296,7 @@ fn timer_uses_simulation_delta_resets_with_scene_and_reads_match_state() {
     let (scene, _) = setup();
     let mut hud = ComponentTankHud::default();
     hud.advance(1.2);
-    assert_eq!(format_time(hud.time(&scene)), "04:59");
+    assert_eq!(pieces::clock(hud.time(&scene)), "4:59");
     hud.advance(0.0);
     assert!((hud.time(&scene) - 298.8).abs() < 0.001);
     hud.advance(-1.0);
@@ -324,7 +306,7 @@ fn timer_uses_simulation_delta_resets_with_scene_and_reads_match_state() {
         serde_json::from_value(serde_json::to_value(&hud).unwrap()).unwrap();
     assert_eq!(restored.elapsed, 0.0);
     hud.timer_duration = 0.0;
-    assert_eq!(format_time(hud.time(&scene)), "00:01");
+    assert_eq!(pieces::clock(hud.time(&scene)), "0:01");
     let mut scene = scene;
     let state = scene.create(None, None);
     scene.add_component(
@@ -334,12 +316,12 @@ fn timer_uses_simulation_delta_resets_with_scene_and_reads_match_state() {
             ..Default::default()
         },
     );
-    assert_eq!(format_time(hud.time(&scene)), "02:03");
+    assert_eq!(pieces::clock(hud.time(&scene)), "2:03");
     scene.write_component::<ComponentGameState, _>(state, |state| {
         state.match_duration = 0.0;
         state.phase_elapsed = 42.0;
     });
-    assert_eq!(format_time(hud.time(&scene)), "00:42");
+    assert_eq!(pieces::clock(hud.time(&scene)), "0:42");
 }
 
 #[test]
@@ -365,17 +347,17 @@ fn scoreboard_is_held_and_bounded_with_many_real_rows() {
     }
     assert!(!commands(&scene, 960.0, 540.0)
         .iter()
-        .any(|c| matches!(c,PaintCommand::Label(label)if label.text=="SCOREBOARD")));
+        .any(|c| matches!(c,PaintCommand::Text(label)if label.text=="Scoreboard")));
     scene.write_component::<ComponentTankHud, _>(tank, |hud| hud.scoreboard_open = true);
     let commands = commands(&scene, 960.0, 540.0);
     assert!(commands
         .iter()
-        .any(|c| matches!(c,PaintCommand::Label(label)if label.text=="SCOREBOARD")));
+        .any(|c| matches!(c,PaintCommand::Text(label)if label.text=="Scoreboard")));
     assert!(commands
         .iter()
-        .any(|c| matches!(c,PaintCommand::Label(label)if label.text.starts_with("PAGE 1/"))));
+        .any(|c| matches!(c,PaintCommand::Text(label)if label.text.starts_with("Page 1 of "))));
     for command in commands {
-        if let PaintCommand::Label(label) = command {
+        if let PaintCommand::Text(label) = command {
             assert!(label.position.y <= 590.0, "text overflow {label:?}");
         }
     }
@@ -422,7 +404,7 @@ fn a_finished_free_for_all_shows_one_ranked_list_and_the_result() {
     let playing = commands(&scene, 960.0, 540.0);
     assert!(playing
         .iter()
-        .any(|c| matches!(c, PaintCommand::Label(label) if label.text == "01:00")));
+        .any(|c| matches!(c, PaintCommand::Text(label) if label.text == "1:00")));
     assert!(update_match_rules(&mut scene, rules, 60.0).is_some());
 
     // No key is held: the final scoreboard opens by itself.
@@ -430,30 +412,18 @@ fn a_finished_free_for_all_shows_one_ranked_list_and_the_result() {
     let labels = commands
         .iter()
         .filter_map(|c| match c {
-            PaintCommand::Label(label) => Some(label),
+            PaintCommand::Text(label) => Some(label),
             _ => None,
         })
         .collect::<Vec<_>>();
     let text = labels.iter().map(|l| l.text.as_str()).collect::<Vec<_>>();
-    for expected in [
-        "SCOREBOARD",
-        "VICTORY",
-        "TIME LIMIT REACHED",
-        "PAGE 1/2  /  SCROLL",
-    ] {
+    for expected in ["Victory", "Time limit reached", "Page 1 of 2", "You"] {
         assert!(text.contains(&expected), "{expected} in {text:?}");
     }
-    assert!(!text.contains(&"01:00"), "gameplay overlays hide");
-    // One list ranks the twelve leaders, the player first in its colour.
-    for rank in 1..=12 {
-        assert!(text.contains(&rank.to_string().as_str()), "rank {rank}");
-    }
-    assert!(!text.contains(&"No combatants"));
-    let first_bot = labels
-        .iter()
-        .find(|l| l.text.starts_with("Bot "))
-        .expect("bots are listed");
-    assert_eq!(first_bot.color, RED);
+    assert!(!text.contains(&"1:00"), "gameplay overlays hide");
+    // One list ranks the twelve leaders.
+    let bots = text.iter().filter(|text| text.starts_with("Bot "));
+    assert_eq!(bots.count(), 11);
     for label in labels {
         assert!(label.position.y <= 590.0, "text overflow {label:?}");
     }
@@ -509,4 +479,62 @@ fn scoreboard_blur_is_local_reused_and_removed_without_touching_world_effects() 
     scene.delete(owner);
     scene.flush_deletes();
     assert!(blur.game_object(&scene).is_none());
+}
+
+#[test]
+fn the_menus_sliders_set_the_volumes_and_the_next_start_has_them() {
+    let file = player_volumes::tests::TestFile::new("menu-sliders");
+    let project = Volumes {
+        music: 0.4,
+        ..Volumes::default()
+    };
+    let (mut scene, _) = setup();
+    let state = scene.create(None, None);
+    scene.add_component(state, ComponentGameState::default());
+    let update = |scene: &mut Scene, volumes: &mut Volumes, frame: Option<&UiFrame>| {
+        let tank = scene.objects_with::<ComponentTankHud>().next().unwrap();
+        let mut hud = scene
+            .read_component::<ComponentTankHud, _, _>(tank, Clone::clone)
+            .unwrap();
+        let moved = |slider: &str| frame.and_then(|frame| frame.slider(slider));
+        hud.update_volumes(volumes, moved, Some(file.path()));
+        let _ = scene.write_component::<ComponentTankHud, _>(tank, |shown| *shown = hud);
+    };
+    let mut volumes = project;
+    update(&mut scene, &mut volumes, None);
+    assert_eq!(volumes, project, "nothing is saved yet");
+
+    let size = UiSize::new(1280.0, 720.0);
+    let viewport = UiRect::from_min_size(UiPoint::ZERO, size);
+    let mut host = SceneHud::default();
+    let mut expected = project;
+    for (slider, volume) in VolumeSlider::ALL.into_iter().zip([0.5, 0.0, 1.0, 0.5]) {
+        let frame = host.frame(&scene, viewport, UiInput::default()).unwrap();
+        let node = frame.layout.find(&slider.element_id().into()).unwrap();
+        assert_eq!(node.style.text_color, INK);
+        let rect = node.rect;
+        for pressed in [false, true, false] {
+            let x = rect.min.x + 1.0 + volume * (rect.width() - 2.0);
+            let input = UiInput {
+                pointer_position: Some(UiPoint::new(x, rect.min.y + rect.height() * 0.5)),
+                pointer_down: pressed,
+                ..Default::default()
+            };
+            let frame = host.frame(&scene, viewport, input).unwrap();
+            update(&mut scene, &mut volumes, Some(&frame));
+            let lit = &frame
+                .layout
+                .find(&slider.element_id().into())
+                .unwrap()
+                .style;
+            assert_eq!(lit.text_color, BLUE, "{slider:?} under the pointer");
+        }
+        *slider.volume(&mut expected) = volume;
+        assert_eq!(volumes, expected, "{slider:?}");
+    }
+
+    let (mut scene, _) = setup();
+    let mut next = project;
+    update(&mut scene, &mut next, None);
+    assert_eq!(next, expected, "the next start");
 }

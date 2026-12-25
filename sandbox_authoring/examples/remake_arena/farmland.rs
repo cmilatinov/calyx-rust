@@ -12,9 +12,9 @@
 
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::ComponentCollider;
+use calyx_engine::math::Color;
 use calyx_engine::scene::GameObject;
 use calyx_engine::water::{ComponentWater, WaterObstacle, WaterPoint, WaterSection, WaterShading};
-use egui::Color32;
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use sandbox::collision::TANK_BLOCKER;
@@ -258,21 +258,21 @@ impl Creek {
         ))));
         let (deep_color, shallow_color, foam_color, glint_strength) = match palette {
             MapPalette::Sunny => (
-                Color32::from_rgb(0x2F, 0x7C, 0xA0),
-                Color32::from_rgb(0x5D, 0xB4, 0xBF),
-                Color32::from_rgb(0xE6, 0xF4, 0xEE),
+                Color::from_rgb(0x2F, 0x7C, 0xA0),
+                Color::from_rgb(0x5D, 0xB4, 0xBF),
+                Color::from_rgb(0xE6, 0xF4, 0xEE),
                 1.5,
             ),
             MapPalette::Sunbaked => (
-                Color32::from_rgb(0x2E, 0x74, 0x7A),
-                Color32::from_rgb(0x6A, 0xA8, 0x9C),
-                Color32::from_rgb(0xEC, 0xE6, 0xD6),
+                Color::from_rgb(0x2E, 0x74, 0x7A),
+                Color::from_rgb(0x6A, 0xA8, 0x9C),
+                Color::from_rgb(0xEC, 0xE6, 0xD6),
                 1.5,
             ),
             MapPalette::Moonlit => (
-                Color32::from_rgb(0x1B, 0x35, 0x4E),
-                Color32::from_rgb(0x2C, 0x5A, 0x73),
-                Color32::from_rgb(0x9C, 0xBD, 0xCC),
+                Color::from_rgb(0x1B, 0x35, 0x4E),
+                Color::from_rgb(0x2C, 0x5A, 0x73),
+                Color::from_rgb(0x9C, 0xBD, 0xCC),
                 5.0,
             ),
         };
@@ -511,6 +511,7 @@ impl Author {
             for chunk in chunks.iter().filter(|chunk| chunk.len() >= 2) {
                 let block = block(chunk);
                 self.tank_blocker(
+                    self.arena,
                     &format!("Arena Creek Blocker {count}"),
                     block.center,
                     block.size,
@@ -544,6 +545,7 @@ impl Author {
                 let z0 = ends.iter().copied().fold(f32::MAX, f32::min);
                 let z1 = ends.iter().copied().fold(f32::MIN, f32::max);
                 self.tank_blocker(
+                    self.arena,
                     &format!("Arena Creek Blocker Bridge {name} {side}"),
                     frame.world(vec2((lo + hi) * 0.5, (z0 + z1) * 0.5)),
                     vec2(hi - lo, z1 - z0),
@@ -582,20 +584,25 @@ impl Author {
     /// across.
     fn bridge(&mut self, name: &str, section: &WaterSection) {
         let frame = BridgeFrame::new(section);
-        self.kit(
+        self.obstacle(
             "bridge",
             &format!("Arena Prop Bridge {name}"),
             vec3(frame.center.x, 0.0, frame.center.y),
             frame.yaw,
+            |author| {
+                let bridge = author.kit("bridge", "Arena Prop Bridge", Vec3::zeros(), 0.0);
+                for (i, side) in [-1.0, 1.0].into_iter().enumerate() {
+                    author.tank_blocker(
+                        bridge,
+                        &format!("Arena Bridge Rail {i}"),
+                        vec2(side * (BRIDGE_HALF_WIDTH + RAIL_THICKNESS * 0.5), 0.0),
+                        vec2(RAIL_THICKNESS, BRIDGE_LENGTH),
+                        0.0,
+                    );
+                }
+                bridge
+            },
         );
-        for (i, side) in [-1.0, 1.0].into_iter().enumerate() {
-            self.tank_blocker(
-                &format!("Arena Bridge Rail {name} {i}"),
-                frame.world(vec2(side * (BRIDGE_HALF_WIDTH + RAIL_THICKNESS * 0.5), 0.0)),
-                vec2(RAIL_THICKNESS, BRIDGE_LENGTH),
-                frame.yaw,
-            );
-        }
     }
 
     /// The ruined farmhouse: two corners of the kit's walls, its chimney
@@ -713,10 +720,10 @@ impl Author {
     }
 
     /// A box collider turned `yaw` degrees, `size` across (x) and along
-    /// (z), in the Arena's frame, that stops tanks only.
-    fn tank_blocker(&mut self, name: &str, center: Vec2, size: Vec2, yaw: f32) {
+    /// (z), in `parent`'s frame on the ground, that stops tanks only.
+    fn tank_blocker(&mut self, parent: GameObject, name: &str, center: Vec2, size: Vec2, yaw: f32) {
         let object = self.tilted_collider(
-            self.arena,
+            parent,
             name,
             vec3(center.x, (BLOCKER_BOTTOM + BLOCKER_TOP) * 0.5, center.y),
             vec3(size.x, BLOCKER_TOP - BLOCKER_BOTTOM, size.y),

@@ -20,6 +20,15 @@ name = "tests"
 run = ["cargo", "test", "--workspace"]
 on = ["validate"]
 
+[[check]]
+name = "steam"
+run = ["cargo", "build", "-p", "calyx_engine", "--features", "steam"]
+on = ["validate"]
+
+# An independent review of the branch has to pass before a pull request opens.
+[review]
+provider = "claude"
+
 [tasks]
 project_number = 1
 project_owner = "cmilatinov"

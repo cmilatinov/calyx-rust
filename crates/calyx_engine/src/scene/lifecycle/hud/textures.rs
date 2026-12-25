@@ -1,6 +1,6 @@
 //! The textures a scene's HUD paints its image widgets with.
 //!
-//! An image widget names a texture with a key, `UiArena::image(key)`. The key
+//! An image widget names a texture with a key, `ui::image(key)`. The key
 //! is a texture asset's canonical name, its path under an asset root without
 //! the extension (`engine/textures/red`), or its asset id. [`HudTextures`] loads the
 //! asset in the background the first time a key is painted, registers a
@@ -13,56 +13,19 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use std::sync::Arc;
 
-use egui::epaint;
 use egui_wgpu::wgpu;
 use uuid::Uuid;
 
 use crate::assets::texture::Texture;
 use crate::assets::{AssetRegistry, BackgroundLoad};
+use crate::ui::{UiImage, UiTextureBackend};
 use crate::utils::TypeUuid;
 
 /// How many HUD frames a texture stays registered after the last frame that
 /// painted it. A card that leaves the hand and comes back within this many
 /// frames is not uploaded again.
 pub(crate) const EVICT_AFTER_FRAMES: u64 = 600;
-
-/// Registers texture views with the egui renderer that paints the HUD, and
-/// frees them.
-pub(crate) trait HudTextureBackend: Send + Sync {
-    /// Registers `view`, an `Rgba8UnormSrgb` view, and returns the egui id
-    /// that paints it.
-    fn register(&mut self, device: &wgpu::Device, view: &wgpu::TextureView) -> egui::TextureId;
-    /// Frees a texture [`HudTextureBackend::register`] returned.
-    fn free(&mut self, id: egui::TextureId);
-}
-
-/// The egui-wgpu renderer of the window or offscreen pass that paints the HUD.
-pub(crate) struct RendererTextures(pub Arc<epaint::mutex::RwLock<egui_wgpu::Renderer>>);
-
-impl HudTextureBackend for RendererTextures {
-    fn register(&mut self, device: &wgpu::Device, view: &wgpu::TextureView) -> egui::TextureId {
-        self.0.write().register_native_texture_with_sampler_options(
-            device,
-            view,
-            wgpu::SamplerDescriptor {
-                label: Some("hud_image"),
-                address_mode_u: wgpu::AddressMode::ClampToEdge,
-                address_mode_v: wgpu::AddressMode::ClampToEdge,
-                address_mode_w: wgpu::AddressMode::ClampToEdge,
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                mipmap_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            },
-        )
-    }
-
-    fn free(&mut self, id: egui::TextureId) {
-        self.0.write().free_texture(&id);
-    }
-}
 
 /// Why a HUD image key paints the missing texture.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,7 +62,13 @@ pub(crate) fn resolve_image_key(
 ) -> Result<Uuid, MissingHudImage> {
     let id = Uuid::parse_str(key)
         .ok()
-        .filter(|id| assets.asset_meta_from_id(*id).is_some())
+        .filter(|id| {
+            let registered = assets.asset_meta_from_id(*id).is_some();
+            if !registered {
+                assets.report_missing_asset(*id);
+            }
+            registered
+        })
         .or_else(|| assets.asset_id(key))
         .ok_or(MissingHudImage::NotFound)?;
     let meta = assets
@@ -119,7 +88,7 @@ fn egui_samples(texture: &Texture) -> bool {
 /// Registers with `backend` the premultiplied copy of `texture` egui paints,
 /// and returns the copy, which must outlive the registration, with its id.
 fn register(
-    backend: &mut dyn HudTextureBackend,
+    backend: &mut dyn UiTextureBackend,
     assets: &AssetRegistry,
     device: &wgpu::Device,
     texture: &Texture,
@@ -164,19 +133,10 @@ struct Fallback {
     registered: bool,
 }
 
-/// The texture a HUD image key paints in this frame.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum HudImage {
-    /// Paint the image with this texture.
-    Texture(egui::TextureId),
-    /// The texture is still loading: skip the image this frame.
-    Loading,
-}
-
 /// The HUD's image textures, keyed by image key. See the module docs.
 #[derive(Default)]
 pub(crate) struct HudTextures {
-    backend: Option<Box<dyn HudTextureBackend>>,
+    backend: Option<Box<dyn UiTextureBackend>>,
     entries: HashMap<String, Entry>,
     /// The built-in missing texture, registered the first time a key misses.
     fallback: Option<Fallback>,
@@ -196,7 +156,7 @@ impl HudTextures {
 
     /// Registers textures with `backend` from now on, freeing what the
     /// previous backend holds.
-    pub(crate) fn set_backend(&mut self, backend: Box<dyn HudTextureBackend>) {
+    pub(crate) fn set_backend(&mut self, backend: Box<dyn UiTextureBackend>) {
         self.clear();
         self.backend = Some(backend);
     }
@@ -230,7 +190,7 @@ impl HudTextures {
         assets: &AssetRegistry,
         device: &wgpu::Device,
         key: &str,
-    ) -> HudImage {
+    ) -> UiImage {
         let frame = self.frame;
         let entry = self.entries.entry(key.to_owned()).or_insert_with(|| {
             let slot = match resolve_image_key(assets, key) {
@@ -248,7 +208,7 @@ impl HudTextures {
         entry.last_used = frame;
         if let Slot::Loading(id) = entry.slot {
             entry.slot = match assets.load_by_id_in_background::<Texture>(id) {
-                BackgroundLoad::Loading => return HudImage::Loading,
+                BackgroundLoad::Loading => return UiImage::Loading,
                 BackgroundLoad::Failed(error) => {
                     warn_once(
                         &mut self.warned,
@@ -276,9 +236,9 @@ impl HudTextures {
             };
         }
         match entry.slot {
-            Slot::Ready { id, .. } => HudImage::Texture(id),
-            Slot::Missing => HudImage::Texture(self.fallback(assets, device)),
-            Slot::Loading(_) => HudImage::Loading,
+            Slot::Ready { id, .. } => UiImage::Texture(id),
+            Slot::Missing => UiImage::Texture(self.fallback(assets, device)),
+            Slot::Loading(_) => UiImage::Loading,
         }
     }
 
@@ -348,7 +308,7 @@ impl Drop for HudTextures {
     }
 }
 
-fn free_slot(backend: &mut Option<Box<dyn HudTextureBackend>>, slot: &Slot) {
+fn free_slot(backend: &mut Option<Box<dyn UiTextureBackend>>, slot: &Slot) {
     if let (Some(backend), Slot::Ready { id, .. }) = (backend, slot) {
         backend.free(*id);
     }

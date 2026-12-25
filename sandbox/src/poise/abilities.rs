@@ -3,7 +3,9 @@
 //! boost in the air, an anchor against knockback, bumper mines and the
 //! gravity well.
 
+use super::loadout::{self, Ability, CHANGE_ACTIONS, SLOT_ACTIONS};
 use super::logic::{boot_hit, hook_lets_go, Stance, Swing, SwingTuning};
+use super::tally::{Attack, Cause};
 use super::well::ComponentGravityWell;
 use super::{
     body_velocity, bot, drive, enemies_of, flash, knock_down, line_clear, place, slam, strike,
@@ -24,20 +26,12 @@ use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 
-/// The input action that fires the spring boot.
-pub const BOOT_ACTION: &str = "boot";
-/// The input action that fires, holds and releases the hook.
-pub const HOOK_ACTION: &str = "hook";
 /// The input action that dodges, and air-boosts out of a tumble.
 pub const BOOST_ACTION: &str = "boost";
-/// The input action that drops anchor.
-pub const ANCHOR_ACTION: &str = "anchor";
-/// The input action that drops a bumper mine.
-pub const MINE_ACTION: &str = "mine";
-/// The input action that throws the gravity well.
-pub const WELL_ACTION: &str = "well";
 /// The input action that resets the prototype round.
 pub const RESET_ACTION: &str = "reset";
+/// The input action that leaves a finished match.
+pub const LEAVE_ACTION: &str = "leave_match";
 
 /// How high above a tank's origin the hook line attaches, in metres.
 const HOOK_HEIGHT: f32 = 1.0;
@@ -245,12 +239,10 @@ pub struct ComponentTankAbilities {
     /// Seconds between air boosts; one per tumble at most.
     #[reflect_attr(min = 0.0, speed = 0.05)]
     pub boost_cooldown: f32,
-    /// Seconds an anchor lasts: hits add to the meter but move nothing.
-    #[reflect_attr(min = 0.0, speed = 0.05)]
-    pub anchor_duration: f32,
-    /// Seconds between anchors.
-    #[reflect_attr(min = 0.0, speed = 0.05)]
-    pub anchor_cooldown: f32,
+    /// The abilities on the three slots.
+    pub first: Ability,
+    pub second: Ability,
+    pub third: Ability,
     /// The most bumper mines a tank keeps out; another replaces the oldest.
     #[reflect_attr(min = 1.0, speed = 0.05)]
     pub mine_count: u32,
@@ -308,9 +300,6 @@ pub struct ComponentTankAbilities {
     pub(crate) boost_cooldown_remaining: f32,
     #[serde(skip)]
     #[reflect_skip]
-    pub(crate) anchor_cooldown_remaining: f32,
-    #[serde(skip)]
-    #[reflect_skip]
     pub(crate) mine_cooldown_remaining: f32,
     #[serde(skip)]
     #[reflect_skip]
@@ -360,14 +349,11 @@ pub struct ComponentTankAbilities {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) hook_origin: Vec3,
-    /// Whether the boost and anchor keys were held last frame: they are
+    /// Whether the boost key was held last frame: it is
     /// modifier keys, which report no presses of their own.
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) boost_held: bool,
-    #[serde(skip)]
-    #[reflect_skip]
-    pub(crate) anchor_held: bool,
 }
 
 impl Default for ComponentTankAbilities {
@@ -412,8 +398,9 @@ impl Default for ComponentTankAbilities {
             boost_lift: 11.0,
             boost_carry: 0.15,
             boost_cooldown: 1.0,
-            anchor_duration: 1.0,
-            anchor_cooldown: 5.0,
+            first: Ability::Hook,
+            second: Ability::Boot,
+            third: Ability::Block,
             mine_count: 2,
             mine_arm_time: 0.6,
             mine_radius: 2.0,
@@ -432,7 +419,6 @@ impl Default for ComponentTankAbilities {
             boot_cooldown_remaining: 0.0,
             hook_cooldown_remaining: 0.0,
             boost_cooldown_remaining: 0.0,
-            anchor_cooldown_remaining: 0.0,
             mine_cooldown_remaining: 0.0,
             well_cooldown_remaining: 0.0,
             dodge_cooldown_remaining: 0.0,
@@ -448,12 +434,15 @@ impl Default for ComponentTankAbilities {
             hook: Hook::Idle,
             hook_origin: Vec3::zeros(),
             boost_held: false,
-            anchor_held: false,
         }
     }
 }
 
 impl ComponentTankAbilities {
+    pub(crate) fn slots(&self) -> [Ability; 3] {
+        [self.first, self.second, self.third]
+    }
+
     /// These abilities with their tuning and every runtime state as new: no
     /// cooldowns, no boot out, no hook.
     pub(crate) fn reset(&self) -> Self {
@@ -462,7 +451,6 @@ impl ComponentTankAbilities {
             boot_cooldown_remaining: fresh.boot_cooldown_remaining,
             hook_cooldown_remaining: fresh.hook_cooldown_remaining,
             boost_cooldown_remaining: fresh.boost_cooldown_remaining,
-            anchor_cooldown_remaining: fresh.anchor_cooldown_remaining,
             mine_cooldown_remaining: fresh.mine_cooldown_remaining,
             well_cooldown_remaining: fresh.well_cooldown_remaining,
             dodge_cooldown_remaining: fresh.dodge_cooldown_remaining,
@@ -478,7 +466,6 @@ impl ComponentTankAbilities {
             hook: fresh.hook,
             hook_origin: fresh.hook_origin,
             boost_held: fresh.boost_held,
-            anchor_held: fresh.anchor_held,
             ..*self
         }
     }
@@ -573,7 +560,7 @@ struct Requests {
     hook_held: bool,
     hook_pressed: bool,
     boost: bool,
-    anchor: bool,
+    block: bool,
     mine: bool,
     well: bool,
     /// Which way the movement keys point, for the air boost.
@@ -605,8 +592,8 @@ impl ComponentUpdate for ComponentTankAbilities {
         }
         // A won match only waits for its reset.
         if super::domination::winner(scene).is_some() {
-            if super::is_player(scene, game_object) && input.action(RESET_ACTION).just_pressed() {
-                super::reset_round(scene);
+            if super::is_player(scene, game_object) {
+                finished_match(scene, resources, input);
             }
             return;
         }
@@ -626,17 +613,29 @@ impl ComponentUpdate for ComponentTankAbilities {
             }
             None => {
                 let boost_held = input.action(BOOST_ACTION).pressed();
-                let anchor_held = input.action(ANCHOR_ACTION).pressed();
+                for (index, action) in CHANGE_ACTIONS.into_iter().enumerate() {
+                    if input.action(action).just_pressed() {
+                        let slots = loadout::change(abilities.slots(), index);
+                        [abilities.first, abilities.second, abilities.third] = slots;
+                    }
+                }
+                let slots = abilities.slots();
+                let slot = |ability| slots.iter().position(|&other| other == ability);
+                let pressed = |ability| {
+                    slot(ability).is_some_and(|i| input.action(SLOT_ACTIONS[i]).just_pressed())
+                };
+                let held = |ability| {
+                    slot(ability).is_some_and(|i| input.action(SLOT_ACTIONS[i]).pressed())
+                };
                 let requests = Requests {
-                    boot: input.action(BOOT_ACTION).just_pressed(),
-                    hook_held: input.action(HOOK_ACTION).pressed(),
-                    hook_pressed: input.action(HOOK_ACTION).just_pressed(),
+                    boot: pressed(Ability::Boot),
+                    hook_held: held(Ability::Hook),
+                    hook_pressed: pressed(Ability::Hook),
                     boost: (boost_held && !abilities.boost_held)
                         || input.action(BOOST_ACTION).just_pressed(),
-                    anchor: (anchor_held && !abilities.anchor_held)
-                        || input.action(ANCHOR_ACTION).just_pressed(),
-                    mine: input.action(MINE_ACTION).just_pressed(),
-                    well: input.action(WELL_ACTION).just_pressed(),
+                    block: held(Ability::Block),
+                    mine: pressed(Ability::Mine),
+                    well: pressed(Ability::Well),
                     steer: vec3(input.axis("move_right"), 0.0, input.axis("move_forward")),
                     dodge: match drive::quick(scene, game_object) {
                         Some(_) if drive::keys(input) != Vec3::zeros() => {
@@ -653,7 +652,6 @@ impl ComponentUpdate for ComponentTankAbilities {
                     },
                 };
                 abilities.boost_held = boost_held;
-                abilities.anchor_held = anchor_held;
                 requests
             }
         };
@@ -661,7 +659,6 @@ impl ComponentUpdate for ComponentTankAbilities {
             &mut abilities.boot_cooldown_remaining,
             &mut abilities.hook_cooldown_remaining,
             &mut abilities.boost_cooldown_remaining,
-            &mut abilities.anchor_cooldown_remaining,
             &mut abilities.mine_cooldown_remaining,
             &mut abilities.well_cooldown_remaining,
             &mut abilities.dodge_cooldown_remaining,
@@ -700,7 +697,14 @@ impl ComponentUpdate for ComponentTankAbilities {
             return;
         }
 
+        let blocking = scene
+            .write_component::<ComponentKnockout, _>(game_object, |knockout| {
+                knockout.state.shield.up = requests.block;
+                knockout.state.is_blocking()
+            })
+            .unwrap_or(false);
         if requests.boot
+            && !blocking
             && abilities.boot_cooldown_remaining <= 0.0
             && matches!(abilities.boot, Boot::Idle)
         {
@@ -716,18 +720,11 @@ impl ComponentUpdate for ComponentTankAbilities {
             requests.hook_pressed,
             dt,
         );
-        if requests.anchor && abilities.anchor_cooldown_remaining <= 0.0 {
-            let duration = abilities.anchor_duration;
-            let _ = scene.write_component::<ComponentKnockout, _>(game_object, |knockout| {
-                knockout.state.anchored = duration;
-            });
-            abilities.anchor_cooldown_remaining = abilities.anchor_cooldown;
-        }
-        if requests.mine && abilities.mine_cooldown_remaining <= 0.0 {
+        if requests.mine && !blocking && abilities.mine_cooldown_remaining <= 0.0 {
             drop_mine(scene, game_object, &abilities);
             abilities.mine_cooldown_remaining = abilities.mine_cooldown;
         }
-        if requests.well && abilities.well_cooldown_remaining <= 0.0 {
+        if requests.well && !blocking && abilities.well_cooldown_remaining <= 0.0 {
             throw_well(scene, game_object, &abilities);
             abilities.well_cooldown_remaining = abilities.well_cooldown;
         }
@@ -746,6 +743,21 @@ impl ComponentUpdate for ComponentTankAbilities {
             update_dodge(scene, game_object, &mut abilities, dt);
         }
         let _ = this.write(scene, |component| *component = abilities);
+    }
+}
+
+/// Plays again or leaves, as the player picks under a finished match.
+fn finished_match(scene: &mut Scene, resources: &mut Resources, input: &Input) {
+    let again = input.action(RESET_ACTION).just_pressed()
+        || input.action("menu_confirm").just_pressed()
+        || input.hud_clicked(super::hud::AGAIN_BUTTON);
+    let leave =
+        input.action(LEAVE_ACTION).just_pressed() || input.hud_clicked(super::hud::LEAVE_BUTTON);
+    if again {
+        super::reset_round(scene);
+    } else if leave {
+        let click = crate::match_sounds::click(scene, resources);
+        crate::match_sounds::quit_after(scene, resources, click);
     }
 }
 
@@ -1014,7 +1026,11 @@ fn land_kick(
     direction: Vec3,
     at: f32,
 ) {
-    strike(scene, target, kick(abilities, direction));
+    let hit = Hit {
+        attack: Some(Attack::new(scene, tank, Cause::Ability(Ability::Boot))),
+        ..kick(abilities, direction)
+    };
+    strike(scene, target, hit);
     let hitstop = abilities.boot_hitstop;
     let shake = abilities.boot_shake * 0.8;
     let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
@@ -1095,7 +1111,6 @@ fn hook_target(
                     let state = &knockout.state;
                     !state.is_immune()
                         && !state.is_invulnerable()
-                        && !state.is_anchored()
                         && matches!(state.stance, Stance::Upright | Stance::KnockedDown { .. })
                 })
                 .unwrap_or(false);
@@ -1123,6 +1138,7 @@ fn turret_angle(scene: &Scene, tank: GameObject) -> Option<f32> {
 /// Throws the hooked `target` along its swing, harder the higher its meter.
 fn throw(
     scene: &mut Scene,
+    tank: GameObject,
     target: GameObject,
     swing: &Swing,
     abilities: &mut ComponentTankAbilities,
@@ -1137,6 +1153,7 @@ fn throw(
         .unwrap_or(0.0);
     let velocity = swing.velocity();
     let hit = Hit {
+        attack: Some(Attack::new(scene, tank, Cause::Ability(Ability::Hook))),
         damage: abilities.throw_damage,
         knockback: velocity.magnitude() * abilities.throw_strength,
         direction: flatten_xz(velocity),
@@ -1263,7 +1280,7 @@ fn update_hook(
                 abilities.hook_break_time,
             ) {
                 // Let go, or the line snapped: thrown along the swing.
-                throw(scene, target_object, &swing, abilities);
+                throw(scene, tank, target_object, &swing, abilities);
                 return;
             }
             let from = scene.world_transform(target_object);
@@ -1354,7 +1371,7 @@ fn latch(
     super::set_body_type(
         scene,
         target_object,
-        rapier3d::prelude::RigidBodyType::KinematicPositionBased,
+        calyx_engine::component::RigidBodyType::KinematicPositionBased,
         &knockout,
     );
     let center = scene.world_transform(tank).position;
@@ -1623,6 +1640,7 @@ impl ComponentUpdate for ComponentBumperMine {
         {
             return;
         }
+        let attack = Attack::new(scene, owner, Cause::Ability(Ability::Mine));
         for (tank, offset, _) in near {
             let mut away = flatten_xz(offset);
             if away == Vec3::zeros() {
@@ -1639,6 +1657,7 @@ impl ComponentUpdate for ComponentBumperMine {
                     launches: true,
                     hitstop: 0.06,
                     shake: 0.6,
+                    attack: Some(attack),
                 },
             );
         }

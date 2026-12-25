@@ -1,6 +1,9 @@
 [workspace]
 members = [
     "crates/calyx_shader",
+    "crates/calyx_ui",
+    "crates/calyx_ui_egui",
+    "crates/calyx_core",
     "crates/calyx_engine",
     "crates/calyx_editor",
     "crates/calyx_project",
@@ -25,10 +28,65 @@ resolver = "2"
 [profile.dev.build-override]
 debug = true
 
+# The few dependencies the tests spend the most time in are optimized: the
+# physics engine with its math libraries, and the image decoders. They were
+# picked by measuring the engine's tests and a clean build with and without
+# them. Optimizing every dependency doubled the time of a clean build, and
+# naga, wgpu and the zstd library cost more to compile than the tests gained.
+[profile.dev.package.rapier3d]
+opt-level = 2
+
+[profile.dev.package.parry3d]
+opt-level = 2
+
+[profile.dev.package.nalgebra]
+opt-level = 2
+
+[profile.dev.package.simba]
+opt-level = 2
+
+[profile.dev.package.libm]
+opt-level = 2
+
+[profile.dev.package.image]
+opt-level = 2
+
+[profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.fdeflate]
+opt-level = 2
+
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+
+[profile.dev.package.flate2]
+opt-level = 2
+
+[profile.dev.package.simd-adler32]
+opt-level = 2
+
+[profile.dev.package.crc32fast]
+opt-level = 2
+
+[profile.dev.package.zune-jpeg]
+opt-level = 2
+
+[profile.dev.package.zune-core]
+opt-level = 2
+
 [profile.release-with-debug]
 inherits = "release"
 incremental = true
 debug = true
+
+# One copy of `parking_lot_core` for the editor and the project assembly it loads,
+# as a dynamic library. With a copy each, a thread that waits for a lock of the
+# shared GPU device can sleep forever. The source is upstream's, on the branch
+# `vendor/parking_lot_core`. A project outside this workspace needs the same lines.
+# See docs/design/project/project-assembly.md.
+[patch.crates-io]
+parking_lot_core = { git = "https://github.com/cmilatinov/calyx-rust", rev = "c646c6daadc7056dfdbf2bf7a2f7f556a1db73af" }
 
 [workspace.dependencies]
 approx = "0.5"
@@ -57,6 +115,9 @@ nalgebra-glm = { version = "0.19.0", features = ["serde-serialize", "convert-min
 # See docs/design/engine/physics.md#determinism for what it costs.
 rapier3d = { version = "0.25.1", features = ["serde-serialize", "debug-render", "enhanced-determinism"] }
 ufbx = "0.11"
+gilrs = "0.11.2"
+kira = { version = "0.12.6", default-features = false, features = ["cpal", "flac", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+symphonia = { version = "0.6", default-features = false }
 gltf = { version = "1.4.1", default-features = false, features = ["import", "utils", "names"] }
 urlencoding = "2.1.3"
 notify = "8.0.0"
@@ -87,6 +148,7 @@ convert_case = "0.8.0"
 re_ui = "0.23.1"
 rfd = "0.15.1"
 open = "5.3.2"
+zip = { version = "4.6.1", default-features = false, features = ["deflate-flate2"] }
 proc-macro2 = "1.0.69"
 syn = { version = "2.0.38", features = ["full", "extra-traits", "parsing"] }
 quote = "1.0.33"
@@ -94,6 +156,7 @@ darling = "0.20.11"
 paste = "1.0.15"
 renet = "1.0.0"
 renet_netcode = "1.0.0"
+renet_steam = "2.1.0"
 bincode = { version = "2.0.1", features = ["serde"] }
 lerp = { version = "0.5.0", features = ["derive"] }
 typed-builder = "0.21.0"
@@ -102,3 +165,5 @@ env_filter = "1.0.0"
 pollster = "0.4"
 resvg = { version = "0.37.0", default-features = false }
 puffin = "0.19.1"
+steamworks = "0.12.2"
+zstd = { version = "0.14", default-features = false }

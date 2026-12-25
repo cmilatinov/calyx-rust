@@ -36,9 +36,9 @@ fn water_is_registered_and_round_trips_through_a_scene() {
         wave_amplitude: 0.2,
         wave_length: 4.5,
         flow_speed: 0.4,
-        deep_color: Color32::from_rgb(1, 2, 3),
-        shallow_color: Color32::from_rgb(4, 5, 6),
-        foam_color: Color32::from_rgb(7, 8, 9),
+        deep_color: Color::from_rgb(1, 2, 3),
+        shallow_color: Color::from_rgb(4, 5, 6),
+        foam_color: Color::from_rgb(7, 8, 9),
         shore_distance: 2.5,
         foam_width: 0.75,
         foam_patches: 0.6,
@@ -125,7 +125,7 @@ fn every_field_is_reflected_for_the_inspector() {
         .unwrap();
     info.field("deep_color")
         .unwrap()
-        .set(water.as_reflect_mut(), Color32::RED)
+        .set(water.as_reflect_mut(), Color::RED)
         .unwrap();
     let points = info
         .field("points")
@@ -134,5 +134,5 @@ fn every_field_is_reflected_for_the_inspector() {
         .unwrap();
     assert_eq!(points.as_list().unwrap().len(), 4);
     assert_eq!(water.wave_amplitude, 0.5);
-    assert_eq!(water.deep_color, Color32::RED);
+    assert_eq!(water.deep_color, Color::RED);
 }

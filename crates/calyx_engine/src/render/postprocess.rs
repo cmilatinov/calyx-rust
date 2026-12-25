@@ -12,11 +12,11 @@ pub use color_grading::*;
 pub use depth::*;
 pub use dof::*;
 pub use fog::*;
-pub use fog_of_war::*;
 pub use fxaa::*;
 pub use ink_outline::*;
 pub use pass::*;
 pub use pool::*;
+pub use taa::*;
 pub use tonemap::*;
 
 mod blend;
@@ -26,11 +26,11 @@ mod color_grading;
 mod depth;
 mod dof;
 mod fog;
-mod fog_of_war;
 mod fxaa;
 mod ink_outline;
 mod pass;
 mod pool;
+mod taa;
 mod tonemap;
 
 #[cfg(test)]

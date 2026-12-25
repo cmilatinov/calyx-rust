@@ -125,7 +125,8 @@ All three look-dev rigs use 2 px inner ink; outer ink and thresholds are unchang
 
 ## Authored gameplay arena
 
-The gameplay arena uses linked Sunny kit instances inside a closed pen whose
+The gameplay arena uses linked instances of its obstacle prefabs (see
+Obstacle prefabs below) and of the Sunny kit inside a closed pen whose
 irregular border spans about 67 by 69 m (see the border below). The existing
 Arena object remains at world `(0, 0, 22)`; its 68 by 70 m extent, the
 border's bounding rectangle, supplies the minimap bounds. Its `generate_on_start` is off: saved kit children and their
@@ -152,8 +153,10 @@ the middle of the pen (see Farmland front), splitting it into three
 sections: the south team's bank in the southwest, the north team's in the
 northwest, and the contested east between the branches. The player's side
 spawns at the `Player Spawn`, at the origin (local `(0, -22)`); team 1 at
-the `North Spawn`, at local `(-10, 18.5)` facing south, on a gravel pad. Each
-corner has its own character:
+the `North Spawn`, at local `(-10, 18.5)` facing south, on a gravel pad. A
+second player of a side starts at `Player Spawn 2`, local `(5, -22)`, or
+`North Spawn 2`, local `(-13, 22.5)`; keep both clear of cover.
+Each corner has its own character:
 
 - **Southwest, the farm**: the ruined farmhouse, the water tower, a field,
   hedgerows, and the creek's deep bend into the south half.
@@ -246,21 +249,54 @@ floor does. Ramps and kerbs are slopes and edges, not cover: a level round
 passes over a ramp's low end, and a shot from the deck clears its rim.
 
 Each border segment has one continuous box, without internal collider
-seams. Crates use their solid box, and
-barriers and rocks use
-stacked boxes for their changing silhouette. Rock slabs are derived from the
-exported triangles, with narrower height bands at the crown (at most sixteen
-per rock); they conservatively approximate contours rather than exact convex
-geometry. Sandbags use three thin rows matching their stepped pile. Tree
-trunks, flag poles and lamp posts have collision; foliage, lifting loops and paint are decorative.
-This uses the engine's existing primitive colliders. The minimap reads the
-authored cover colliders' current transforms, including scene edits.
+seams. The minimap reads the authored cover colliders' current transforms,
+including scene edits.
+
+### Obstacle prefabs
+
+Each obstacle is a prefab in `assets/game/prefabs/obstacles/sunny/`, which
+holds the kit model's meshes and its colliders. The arena places linked
+instances of it, so a collider is fixed in one place, `remake_arena`'s
+`obstacles` module. The straight interior walls, the ramps, the platform, the
+bridges, the paddock's two fences and the brush patches are obstacle prefabs
+too. Pieces outside the border, the stones in the creek, the stacked depot
+crates and the grass tufts are instances of the kit's own prefabs, which have
+no collider. The border, the creek's blockers, the floor and the farmhouse,
+placed once, keep their colliders in the scene.
+
+An obstacle has one collider, a box, or an upright capsule for the silo. It
+rises to the shell-blocking top, so its widest part stops rounds and tanks
+at every height: a barrier's box covers its foot, a rock's the bounds of
+its body, and a sandbag pile's its bottom row. The box and the outline of
+the model's solid parts below 2 m lie within 0.5 m of each other, the widest
+gap that reads as closed. Foliage, lifting loops, paint, the flag's cloth and
+the fuel tank's hose and ladder are decorative.
+`an_obstacle_prefab_has_one_collider_that_follows_its_outline` in
+`sandbox/tests/feature_regressions.rs` checks both. Three obstacles need more:
+
+- a ramp has its slab, which tanks ride, and a kerb either side;
+- the platform has its deck, which tanks ride, the body that stops them
+  under it, and six kerbs, which leave the ramps' two openings;
+- a bridge has its two rails, with the way across between them.
+
+Brush patches keep a volume for each part of their outline, since the grass
+fills that outline. The farmhouse, placed once, has a box for each of its
+four wall runs and one for its chimney.
+
+The paddock's fences do not stop rounds: each has one box, 1.2 m high, in the
+`TANK_BLOCKER` groups, like the bridges' rails.
+
+A collider keeps the name its prefab gives it, and vision goes by that name,
+so an instance placed by hand is outlined and blocks sight like the
+arena's own.
 
 `cargo run --release -p sandbox_authoring --example remake_arena` rebuilds only the Arena object's
-authored children with deterministic ids and engine-created prefab links.
+authored children with deterministic ids and engine-created prefab links,
+and writes the obstacle prefabs they link to.
 It assigns the explicit actor placements and initial Far camera above,
 preserving other component data and all actor ids/prefab links. Run
-the model generator first after changing a tile or kit parameter file, and
+the model generator first after changing a tile or kit parameter file, since
+the obstacle prefabs hold a copy of the kit's parts, and
 `python sandbox/asset_sources/ground/ground_detail.py sandbox/assets/generated/ground`
 after changing the ground's detail textures. Run it in release: it builds
 in seconds there, where a debug build takes minutes painting the ground's
@@ -351,7 +387,8 @@ frame.
 - **Stable** (the `barn` model at 0.62 scale, `Arena Prop Stable`, at
   `(31, 34)`, not turned): in the lobe, its ridge running east to west,
   square to the barn's, as buildings in a corner stand at 90 degrees to
-  each other. Its solid is its scaled walls' box.
+  each other. An instance of the barn's prefab, whose box it
+  overrides with its scaled walls', since physics ignores an object's scale.
 - **Silo** (`silo`, `Arena Prop Silo`, at `(31, 15)`): a concrete stave
   tower (`barriers`) 3.4 m across and 9.6 m high on a stone footing, five
   steel hoops, a galvanised dome and vent cap, a ladder up the yard side;
@@ -360,7 +397,7 @@ frame.
   over 6 m wide to the south ramp's kerb. With the lobe's west end closed
   by the creek and the west ramp, that lane and the way round the
   platform's east side are how tanks reach the lobe. Its solid is an
-  octagon of four crossed boxes, 1.8 m from its centre to each side.
+  upright capsule of 1.9 m radius.
 - **Feed yard**: worn dirt in front of the barn's door at the ramp's foot,
   left open as a clearing.
 - **Paddock**: under the lobe's north wall, two runs of rail fence (the

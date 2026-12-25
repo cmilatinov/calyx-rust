@@ -11,12 +11,14 @@ use calyx_engine::assets::material::Material;
 use calyx_engine::assets::mesh::Mesh;
 use calyx_engine::assets::skybox::Skybox;
 use calyx_engine::assets::texture::Texture;
-use calyx_engine::assets::{Asset, AssetAccess, AssetLoadRecord, AssetRef, AssetRegistry};
+use calyx_engine::assets::{
+    saved_ids, Asset, AssetAccess, AssetLoadRecord, AssetRef, AssetRegistry,
+};
 use calyx_engine::component::{
     Component, ComponentAmbientLight, ComponentDirectionalLight, ComponentMesh,
     ComponentPointLight, ComponentSkinnedMesh, ComponentSkyLight, ComponentSpotLight,
 };
-use calyx_engine::math::Transform;
+use calyx_engine::math::{Color, Transform};
 use calyx_engine::registries::Registries;
 use calyx_engine::render::{
     Camera, RenderContext, RenderTarget, SceneRenderer, SceneRendererOptions, SceneView, Shader,
@@ -24,7 +26,6 @@ use calyx_engine::render::{
 use calyx_engine::scene::{GameObject, Prefab, Scene};
 use calyx_engine::utils::TypeUuid;
 use eframe::wgpu;
-use egui::Color32;
 use egui_wgpu::RenderState;
 use image::{ColorType, DynamicImage, ImageBuffer, ImageFormat, ImageReader, RgbaImage};
 use nalgebra::UnitQuaternion;
@@ -288,8 +289,7 @@ fn file_uuids(path: &Path, file_version: u64) -> Vec<Uuid> {
         .ok()
         .and_then(|file| serde_json::from_reader::<_, serde_json::Value>(file).ok())
         .map(|value| {
-            let mut ids = Vec::new();
-            collect_uuids_from_json(&value, &mut ids);
+            let mut ids = saved_ids(&value);
             ids.sort_unstable();
             ids.dedup();
             ids
@@ -303,27 +303,6 @@ fn file_uuids(path: &Path, file_version: u64) -> Vec<Uuid> {
     }
     memo.insert(path.to_path_buf(), (file_version, Arc::new(ids.clone())));
     ids
-}
-
-fn collect_uuids_from_json(value: &serde_json::Value, ids: &mut Vec<Uuid>) {
-    match value {
-        serde_json::Value::String(value) => {
-            if let Ok(id) = Uuid::parse_str(value) {
-                ids.push(id);
-            }
-        }
-        serde_json::Value::Array(values) => {
-            for value in values {
-                collect_uuids_from_json(value, ids);
-            }
-        }
-        serde_json::Value::Object(values) => {
-            for value in values.values() {
-                collect_uuids_from_json(value, ids);
-            }
-        }
-        _ => {}
-    }
 }
 
 fn thumbnail_asset_type_name(asset_type: Uuid) -> &'static str {

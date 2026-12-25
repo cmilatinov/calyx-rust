@@ -1,9 +1,13 @@
-use super::{aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus};
-use crate::EditorApp;
+use super::{
+    aspect_label, cursor_grabbed_after_input, game_image, hold_egui_focus, show_hud_cursor,
+    store_mute, stored_mute,
+};
+use crate::EditorAppState;
 use calyx_engine::input::{Input, InputState};
 use calyx_engine::math::Transform;
 use calyx_engine::render::Camera;
 use calyx_engine::scene::SceneHud;
+use calyx_engine::ui::{UiCursor, UiKeyboardEvent, UiPoint, UiRect};
 use egui::{pos2, vec2, Event, Pos2, Rect, Response, TextureId, Vec2};
 
 #[test]
@@ -40,9 +44,17 @@ fn image_frame(
                 let image = game_image(ui, Some(TextureId::User(99)), aspect);
                 let mut state = InputState::default();
                 let input = Input::from_ctx(ctx, Some(&image), &mut state, true);
-                assert_eq!(input.surface_rect(), Some(image.rect));
+                let (min, max) = (image.rect.min, image.rect.max);
+                let surface = UiRect {
+                    min: UiPoint::new(min.x, min.y),
+                    max: UiPoint::new(max.x, max.y),
+                };
+                assert_eq!(input.surface_rect(), Some(surface));
                 if let Some(pointer) = pointer {
-                    assert_eq!(input.pointer_pos(), Some(pointer));
+                    assert_eq!(
+                        input.pointer_pos(),
+                        Some(UiPoint::new(pointer.x, pointer.y))
+                    );
                     let hud_pointer = SceneHud::pointer_input(ui.ctx()).pointer_position.unwrap();
                     assert_eq!((hud_pointer.x, hud_pointer.y), (pointer.x, pointer.y));
                     assert_pointer_projects_to_image(ctx, &input, image.rect);
@@ -66,7 +78,9 @@ fn image_frame(
 }
 
 fn assert_pointer_projects_to_image(ctx: &egui::Context, input: &Input, rect: Rect) {
-    let local = input.pointer_pos().unwrap() - rect.min;
+    let pointer = input.pointer_pos().unwrap();
+    let pointer = pos2(pointer.x, pointer.y);
+    let local = pointer - rect.min;
     let transform = Transform::default();
     let input_camera = Camera::new(rect.aspect_ratio(), 64.0_f32.to_radians(), 0.1, 100.0);
     let ray = input_camera
@@ -76,7 +90,7 @@ fn assert_pointer_projects_to_image(ctx: &egui::Context, input: &Input, rect: Re
             nalgebra_glm::vec2(rect.width(), rect.height()),
         )
         .unwrap();
-    let (width, height) = EditorApp::game_physical_size(ctx, rect.size());
+    let (width, height) = EditorAppState::game_physical_size(ctx, rect.size());
     assert!((width as f32 - rect.width() * ctx.pixels_per_point()).abs() < 0.001);
     assert!((height as f32 - rect.height() * ctx.pixels_per_point()).abs() < 0.001);
     let render_camera = Camera::new(
@@ -92,7 +106,7 @@ fn assert_pointer_projects_to_image(ctx: &egui::Context, input: &Input, rect: Re
         (1.0 - clip.y / clip.w) * 0.5 * height as f32,
     );
     let screen = rect.min + pixel / ctx.pixels_per_point();
-    assert!((screen - input.pointer_pos().unwrap()).length() < 0.01);
+    assert!((screen - pointer).length() < 0.01);
 }
 
 #[test]
@@ -132,6 +146,48 @@ fn letterbox_bars_are_outside_the_game_input_surface() {
     assert!(!image_frame(&ctx, size, aspect, 1.0, Some(bar)).hovered());
     image_frame(&ctx, size, aspect, 1.0, Some(image.rect.center()));
     assert!(image_frame(&ctx, size, aspect, 1.0, Some(image.rect.center())).hovered());
+}
+
+#[test]
+fn the_hud_sets_the_cursor_only_while_the_pointer_is_the_game_views() {
+    let ctx = egui::Context::default();
+    // A panel of the editor to the left of the game view.
+    let frame = |events: Vec<Event>| {
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 100.0))),
+            events,
+            ..Default::default()
+        };
+        let output = ctx.run(raw, |ctx| {
+            egui::SidePanel::left("panel")
+                .exact_width(200.0)
+                .show(ctx, |_| {});
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let view = game_image(ui, None, None);
+                show_hud_cursor(&view, Some(UiCursor::Hand));
+            });
+        });
+        output.platform_output.cursor_icon
+    };
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let (panel, game) = (pos2(80.0, 50.0), pos2(300.0, 50.0));
+    let (arrow, hand) = (egui::CursorIcon::Default, egui::CursorIcon::PointingHand);
+    // Egui finds what is under the pointer in the frame before.
+    frame(vec![Event::PointerMoved(panel)]);
+    assert_eq!(frame(Vec::new()), arrow);
+    frame(vec![Event::PointerMoved(game)]);
+    assert_eq!(frame(Vec::new()), hand);
+    // A press that began on the game view stays its own over the panel.
+    frame(vec![button(game, true)]);
+    frame(vec![Event::PointerMoved(panel)]);
+    assert_eq!(frame(Vec::new()), hand);
+    frame(vec![button(panel, false)]);
+    assert_eq!(frame(Vec::new()), arrow);
 }
 
 #[test]
@@ -193,5 +249,49 @@ fn tab_and_arrows_do_not_move_egui_focus_off_a_grabbed_game_view() {
     ] {
         assert!(!frame(&[key]), "{key:?} moved egui's focus");
         assert!(!frame(&[]), "{key:?} moved egui's focus a frame later");
+    }
+}
+
+#[test]
+fn copy_cut_and_paste_reach_the_hud_only_while_the_game_holds_the_keyboard() {
+    let keyboard = |game_focused| {
+        let raw = egui::RawInput {
+            events: vec![Event::Copy, Event::Cut, Event::Paste("é".into())],
+            ..Default::default()
+        };
+        let mut keyboard = Vec::new();
+        let _ = egui::Context::default().run(raw, |ctx| {
+            keyboard = InputState::default().hud_input(ctx, game_focused).keyboard;
+        });
+        keyboard
+    };
+    let expected = [
+        UiKeyboardEvent::Copy,
+        UiKeyboardEvent::Cut,
+        UiKeyboardEvent::Text("é".into()),
+    ];
+    assert_eq!(keyboard(true), expected);
+    assert!(keyboard(false).is_empty());
+}
+
+#[test]
+fn the_editor_keeps_whether_the_game_is_muted() {
+    #[derive(Default)]
+    struct Storage(std::collections::HashMap<String, String>);
+    impl eframe::Storage for Storage {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.into(), value);
+        }
+        fn flush(&mut self) {}
+    }
+    assert!(!stored_mute(None));
+    let mut storage = Storage::default();
+    assert!(!stored_mute(Some(&storage)));
+    for muted in [true, false] {
+        store_mute(&mut storage, muted);
+        assert_eq!(stored_mute(Some(&storage)), muted);
     }
 }

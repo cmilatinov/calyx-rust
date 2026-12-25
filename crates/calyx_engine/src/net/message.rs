@@ -6,7 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use uuid::Uuid;
 
 /// Logical Renet channels used by the engine's multiplayer protocol.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameChannel {
     /// Unreliable channel for time-sensitive state that can be dropped.
     Unreliable,
@@ -116,6 +116,7 @@ pub enum GameMessage {
     Custom {
         from_client_id: ClientId,
         target: RelayTarget,
+        channel: GameChannel,
         kind: Uuid,
         payload: Vec<u8>,
     },
@@ -141,7 +142,9 @@ impl GameMessage {
         "component_uuid:Uuid,enabled:bool),",
         "JoinSnapshot(entries:Vec<SnapshotEntry>),",
         "SnapshotComponent(network_object_id:NetworkObjectId,component_uuid:Uuid,data:Vec<u8>),",
-        "Custom(from_client_id:ClientId,target:RelayTarget,kind:Uuid,payload:Vec<u8>)};",
+        "Custom(from_client_id:ClientId,target:RelayTarget,channel:GameChannel,kind:Uuid,",
+        "payload:Vec<u8>)};",
+        "GameChannel{Unreliable,ReliableUnordered,ReliableOrdered};",
         "RelayTarget{ToAll,ToHost,ToPeer(ClientId),ToOwnerOf(NetworkObjectId)};",
         "SnapshotEntry{Destroy(network_object_id:NetworkObjectId),",
         "Spawn(prefab_id:Uuid,network_object_ids:HashMap<u32,NetworkObjectId>,owner_id:ClientId),",
@@ -206,8 +209,8 @@ impl GameMessage {
             | Self::TransferOwnership { .. }
             | Self::SpawnPrefab { .. }
             | Self::DestroyGameObject { .. }
-            | Self::SetComponentEnabled { .. }
-            | Self::Custom { .. } => GameChannel::ReliableOrdered,
+            | Self::SetComponentEnabled { .. } => GameChannel::ReliableOrdered,
+            Self::Custom { channel, .. } => *channel,
         }
     }
 }

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "3e0e30db-97c5-43a4-98ac-bdbe1535281d",
+    "name": "game/hud/mg",
+    "display_name": "mg",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

@@ -147,24 +147,33 @@ fn transformed_cover_and_floor_share_world_geometry() {
     transform.rotation =
         nalgebra::UnitQuaternion::from_euler_angles(0.0, std::f32::consts::FRAC_PI_2, 0.0);
     let cover = GroundRect::placed(&transform, vec3(0.0, 0.0, 0.0), vec2(4.0, 2.0));
-    assert!((cover_entry(vec2(5.0, 3.0), vec2(15.0, 3.0), cover).unwrap() - 0.4).abs() < 1e-4);
+    let (entry, _) = cover.span(vec2(5.0, 3.0), vec2(1.0, 0.0), 10.0).unwrap();
+    assert!((entry - 4.0).abs() < 1e-3);
     let view = MinimapView::fitting(cover, vec2(1.0, 0.0));
     let rect = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(100.0, 100.0));
     assert_eq!(view.map_point(cover.center, rect), UiPoint::new(50.0, 50.0));
 }
 
 #[test]
-fn contour_clipping_handles_crossings_outside_and_tangents() {
-    assert_eq!(
-        clip_line_circle((-20.0, 0.0), (20.0, 0.0), (0.0, 0.0), 10.0),
-        Some(((-10.0, 0.0), (10.0, 0.0)))
-    );
-    assert!(clip_line_circle((-20.0, 11.0), (20.0, 11.0), (0.0, 0.0), 10.0).is_none());
-    assert!(clip_line_circle((-20.0, 10.0), (20.0, 10.0), (0.0, 0.0), 10.0).is_none());
-    assert_eq!(
-        clip_line_circle((0.0, 0.0), (5.0, 0.0), (0.0, 0.0), 10.0),
-        Some(((0.0, 0.0), (5.0, 0.0)))
-    );
+fn the_ground_is_filled_inside_an_edge_that_bends_inwards() {
+    // An L, given either way round.
+    let mut ring: Vec<_> = [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)]
+        .map(|(x, y)| vec2(x as f32, y as f32))
+        .to_vec();
+    for _ in 0..2 {
+        let covered: f32 = triangles(&ring)
+            .chunks(3)
+            .map(|t| {
+                let [a, b, c] = [0, 1, 2].map(|i| ring[t[i] as usize]);
+                assert!(within(&ring, (a + b + c) / 3.0));
+                let (d, e) = (b - a, c - a);
+                (d.x * e.y - d.y * e.x).abs() * 0.5
+            })
+            .sum();
+        assert!((covered - 12.0).abs() < 1e-4);
+        ring.reverse();
+    }
+    assert!(triangles(&[]).is_empty());
 }
 
 #[test]
@@ -277,7 +286,7 @@ fn the_map_marks_only_units_and_paints_the_player_last() {
 
 #[test]
 fn sight_rays_are_cast_again_only_when_the_sight_changes() {
-    use calyx_engine::component::{FogOfWarBlocker, FogOfWarViewer};
+    use crate::vision::fog_of_war::FogOfWarViewer;
     let viewer = FogOfWarViewer {
         position: vec2(0.0, 0.0),
         fade_start: 10.0,
@@ -287,7 +296,7 @@ fn sight_rays_are_cast_again_only_when_the_sight_changes() {
     };
     let mut sight = FogOfWarSight {
         viewers: vec![viewer],
-        blockers: vec![FogOfWarBlocker {
+        blockers: vec![GroundRect {
             center: vec2(4.0, 0.0),
             half_axes: [vec2(1.0, 0.0), vec2(0.0, 1.0)],
         }],
@@ -308,7 +317,7 @@ fn sight_rays_are_cast_again_only_when_the_sight_changes() {
     assert_eq!(moved, sight_rays(&sight, 64));
     assert_ne!(moved, first);
     assert_eq!(cache.sight_rays(&sight, 32).len(), 1);
-    assert_eq!(cache.sight_rays(&sight, 32)[0].through.len(), 32);
+    assert_eq!(cache.sight_rays(&sight, 32)[0].len(), 32);
 }
 
 /// The arena's map: one line along the inside of the border wall and none
@@ -399,7 +408,7 @@ fn the_arena_map_draws_one_edge_and_the_creek_open_at_its_fork_and_bridges() {
     }
     for &(a, b) in &banks {
         let mid = (a + b) * 0.5;
-        assert!(!arena.bridges.iter().any(|&deck| contains(deck, mid)));
+        assert!(!arena.bridges.iter().any(|deck| deck.contains(mid)));
         assert!(within(&arena.edge, mid));
         for path in &arena.water {
             for section in path.sections().unwrap() {

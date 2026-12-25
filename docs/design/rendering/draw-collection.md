@@ -34,10 +34,12 @@ and to the view when a frame may change it.
 | Type | Given to | Holds |
 | --- | --- | --- |
 | `SceneRendererOptions` | `SceneRenderer::new` | the editor grid, the mesh cull mode, the MSAA sample count, shadows, the object id pass and the profiler name |
-| `SceneView` | every `render_scene_base` and `render_scene_with` | the render `Camera` with its clear color, its transform, the view's own environment, the gizmo options and the G-buffer view |
+| `SceneView` | every `render_scene_base` and `render_scene_with` | the render `Camera` with its clear color, its transform, the view's own environment, the gizmo options, the G-buffer view and whether the view is `continuous` |
 
 `SceneView::new` shows the lit scene under its own sky without gizmos, and a
-caller sets the other fields it needs. The Scene view, the Game panel, the
+caller sets the other fields it needs. A view drawn every frame, without
+editor overlays, sets `continuous`, or TAA shows as FXAA in it
+([Temporal Anti-Aliasing](../post-processing/architecture.md#temporal-anti-aliasing)). The Scene view, the Game panel, the
 player, the thumbnails and the remote captures each build one for every
 render, so nothing carries over from the frame before. `finalize_scene`
 finishes the view rendered last.
@@ -65,7 +67,7 @@ when the game loop steps it, which is a simulation step, not a frame.
 
 The collected volumes hold boxed effects, whose types a project assembly may
 define. The editor calls `DrawCollection::clear_post_process_volumes` with
-`SceneRenderer::clear_post_process_settings` before it unloads the assembly.
+`SceneRenderer::clear_post_process_settings` before it replaces the assembly.
 
 ## Sharing a collection
 

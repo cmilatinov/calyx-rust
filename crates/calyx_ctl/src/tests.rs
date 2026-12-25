@@ -1,4 +1,7 @@
 use super::*;
+use calyx_remote_protocol::{
+    CaptureTarget, CoordSpace, PickTarget, PointerButtonSpec, SceneView, UnsavedSceneAnswer,
+};
 
 fn command(args: &[&str]) -> Command {
     let cli = Cli::try_parse_from(std::iter::once("calyx_ctl").chain(args.iter().copied()))
@@ -139,8 +142,7 @@ fn object_parent_needs_a_parent_or_root() {
     }
 }
 
-/// The value enums are the protocol's own, under the names the CLI took
-/// before.
+/// The value enums become the protocol's own.
 #[test]
 fn value_enums_parse_into_the_protocol_types() {
     assert_eq!(
@@ -204,4 +206,64 @@ fn responses_are_read_as_their_command_type() {
         component: "ComponentPointLight".into(),
     };
     assert!(read_response(&component, &serde_json::json!({ "radius": 10.0 })).is_ok());
+}
+
+#[test]
+fn only_a_headless_launch_starts_a_host_without_a_window() {
+    let options = launch::LaunchOptions {
+        port: 7,
+        release: false,
+        skip_build: true,
+        headless: false,
+    };
+    let variables = |headless| {
+        let mut run = std::process::Command::new("game");
+        launch::set_environment(
+            &mut run,
+            launch::LaunchOptions {
+                headless,
+                ..options
+            },
+        );
+        let variable = |name: &str| {
+            let mut variables = run.get_envs();
+            variables.find_map(|(key, value)| (key == name).then(|| value?.to_str()).flatten())
+        };
+        ["CALYX_REMOTE_PORT", "CALYX_HEADLESS"].map(|name| variable(name).map(str::to_owned))
+    };
+    assert_eq!(variables(true), [Some("7".into()), Some("1".into())]);
+    assert_eq!(variables(false), [Some("7".into()), None]);
+}
+
+/// Commands go to a headless editor only when asked, and to the player
+/// whether it is headless or not.
+#[test]
+fn the_options_choose_the_host_and_whether_it_has_a_window() {
+    for (args, host, headless) in [
+        (&["launch"][..], RemoteHost::Editor, false),
+        (&["info"], RemoteHost::Editor, false),
+        (&["--headless", "launch"], RemoteHost::HeadlessEditor, true),
+        (&["launch", "--headless"], RemoteHost::HeadlessEditor, true),
+        (&["info", "--headless"], RemoteHost::HeadlessEditor, true),
+        (&["--player", "info"], RemoteHost::Player, false),
+        (
+            &["launch", "--headless", "--player"],
+            RemoteHost::Player,
+            true,
+        ),
+        (
+            &["--player", "launch", "--headless"],
+            RemoteHost::Player,
+            true,
+        ),
+        (
+            &["--headless", "--player", "info"],
+            RemoteHost::Player,
+            true,
+        ),
+    ] {
+        let cli = Cli::try_parse_from(std::iter::once("calyx_ctl").chain(args.iter().copied()))
+            .expect("arguments should parse");
+        assert_eq!((cli.host(), cli.headless), (host, headless), "{args:?}");
+    }
 }

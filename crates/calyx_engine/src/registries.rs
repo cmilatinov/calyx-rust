@@ -1,7 +1,7 @@
 //! [`Registries`]: the render context and the asset, type and component
 //! registries that scenes, assets and the editor read, as one value.
 
-use crate::assets::AssetRegistry;
+use crate::assets::{AssetFiles, AssetRegistry};
 use crate::component::ComponentTypeRegistry;
 use crate::core::SwappableSnapshot;
 use crate::error::BoxedError;
@@ -9,7 +9,6 @@ use crate::reflect::type_registry::TypeRegistry;
 use crate::render::RenderContext;
 use crate::scene::Scene;
 use std::ops::Deref;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 /// The render context and the asset, type and component registries.
@@ -27,17 +26,11 @@ pub struct Registries {
 }
 
 impl Registries {
-    /// Builds the registries for a project rooted at `project_path`, with the
-    /// types linked into this binary.
-    pub fn new(
-        cc: &eframe::CreationContext,
-        project_path: impl Into<PathBuf>,
-    ) -> Result<Self, BoxedError> {
-        let project_path = project_path.into();
-        log::info!("Creating registries for {}", project_path.display());
-        let render_context = Arc::new(RenderContext::from_eframe(cc));
+    /// Builds the registries over the assets in `files`, with the types linked
+    /// into this binary. Assets load through `render_context`.
+    pub fn new(render_context: Arc<RenderContext>, files: AssetFiles) -> Result<Self, BoxedError> {
         let types = Self::host_types();
-        let assets = AssetRegistry::new(project_path, render_context, types)?;
+        let assets = AssetRegistry::new(files, render_context, types)?;
         Ok(assets.registries())
     }
 
@@ -97,8 +90,8 @@ impl Registries {
     /// the component registry from it and publishes both at once.
     ///
     /// Returns once no reader holds the pair it replaced, which is then
-    /// dropped: a plugin's registrations hold code in its assembly, so the
-    /// host reloads before it unloads that assembly. A caller must not hold a
+    /// dropped: a plugin's registrations are for the types of its assembly,
+    /// which the reload replaces. A caller must not hold a
     /// [`RegistryHandle`] across this call.
     pub fn reload_types(&self, register: impl FnOnce(&mut TypeRegistry)) {
         let mut types = self.type_registries().types.next_pass();
