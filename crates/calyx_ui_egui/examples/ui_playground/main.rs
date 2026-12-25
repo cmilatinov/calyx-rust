@@ -88,6 +88,7 @@ impl eframe::App for PlaygroundApp {
                     input.gamepad = self.gamepad;
                 }
                 let frame = self.host.frame(&root, &hud, viewport, input, &theme);
+                UiHost::show_cursor(ctx, frame.cursor);
                 let page = &mut self.pages[self.current];
                 page.update(&frame);
                 if let Some(size) = page.window_size() {

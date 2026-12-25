@@ -3,6 +3,7 @@ use crate::{icons, EditorAppState};
 use calyx_engine::context::GameContext;
 use calyx_engine::math::fit_aspect;
 use calyx_engine::scene::SceneHud;
+use calyx_engine::ui::{UiCursor, UiHost};
 use egui::emath::GuiRounding;
 use egui::{
     Color32, EventFilter, Key, Modifiers, Painter, PointerButton, Rect, Response, Sense, TextureId,
@@ -67,6 +68,7 @@ impl PanelGame {
             response.rect,
             app_state.session.cursor_grabbed,
         );
+        show_hud_cursor(&response, self.hud.cursor());
         response
     }
 
@@ -109,6 +111,15 @@ pub(crate) fn show_hud(
     let captured_escape = events.keyboard_captured || events.focus_keys_captured;
     game.resources.input.set_hud_events(events);
     captured_escape
+}
+
+/// Shows the HUD's cursor while the pointer is on the game view or holds a press
+/// that began there. The HUD also sees the pointer while it is over a panel or a
+/// popup that covers the game.
+fn show_hud_cursor(view: &Response, cursor: Option<UiCursor>) {
+    if view.hovered() || view.is_pointer_button_down_on() {
+        UiHost::show_cursor(&view.ctx, cursor);
+    }
 }
 
 fn aspect_label(aspect: Option<(u32, u32)>) -> String {
