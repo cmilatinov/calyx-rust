@@ -8,6 +8,12 @@ use crate::layout::LayoutNode;
 use crate::scroll_area::{ScrollDrag, ScrollLayout, ScrollPosition};
 use crate::widgets::ElementId;
 
+/// How close to the top or the bottom of an area, in points, a dragged element
+/// scrolls it.
+const EDGE: f32 = 24.0;
+/// How many points a second it scrolls right at the edge.
+const EDGE_SPEED: f32 = 600.0;
+
 impl InteractionState {
     pub(crate) fn scroll_position(&self, id: &ElementId) -> Option<ScrollPosition> {
         self.scroll_positions.get(id).copied()
@@ -72,6 +78,33 @@ impl UiRuntime {
         !under.is_empty()
     }
 
+    /// Scrolls the innermost area on `path` that has something to scroll to while the
+    /// player drags an element near its top or bottom edge. `point` is the pointer.
+    pub(super) fn scroll_at_edge(
+        &mut self,
+        point: UiPoint,
+        path: &[ElementId],
+        layout: &LayoutNode,
+        delta_time: f32,
+    ) {
+        let areas = path.iter().rev();
+        let mut areas = areas.filter_map(|id| Some((id, scroll_at(layout, id)?)));
+        let area = areas.find(|(_, (area, _))| area.max_offset() > 0.0);
+        let Some((id, (area, scale))) = area else {
+            return;
+        };
+        let view = area.view.scaled(scale);
+        let edge = EDGE.min(view.height() * 0.25);
+        // How far the pointer is into each edge, from 0 to 1.
+        let into = |distance: f32| (1.0 - distance / edge).clamp(0.0, 1.0);
+        let speed = into(view.max.y - point.y) - into(point.y - view.min.y);
+        if speed != 0.0 {
+            let distance = speed * EDGE_SPEED * delta_time.max(0.0) / scale;
+            let position = area.scrolled_to(area.offset + distance);
+            self.state.scroll_positions.insert(id.clone(), position);
+        }
+    }
+
     fn drag_scroll_bar(&mut self, drag: &ScrollDrag, point: Option<UiPoint>, layout: &LayoutNode) {
         let position = scroll_at(layout, &drag.id)
             .zip(point)
@@ -85,7 +118,10 @@ impl UiRuntime {
 }
 
 /// The scroll area `id`, and how many points one of its units takes.
-fn scroll_at<'a>(layout: &'a LayoutNode, id: &ElementId) -> Option<(&'a ScrollLayout, f32)> {
+pub(super) fn scroll_at<'a>(
+    layout: &'a LayoutNode,
+    id: &ElementId,
+) -> Option<(&'a ScrollLayout, f32)> {
     let node = layout.find(id)?;
     Some((node.scroll.as_ref()?, node.scale))
 }
