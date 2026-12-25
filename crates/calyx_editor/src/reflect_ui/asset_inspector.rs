@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use super::inspector_registry::InspectorRegistry;
 use crate::session::EditorSession;
 use crate::thumbnail::ThumbnailHandle;
@@ -25,6 +27,9 @@ pub struct AssetInspectorContext<'a> {
     pub inspectors: &'a InspectorRegistry,
     /// Draws asset thumbnails in asset selectors. `None` draws them without.
     pub thumbnails: Option<&'a ThumbnailHandle>,
+    /// The audio clip to play in this frame. A preview ends in the first frame
+    /// that leaves it `None`, so none goes on without a button to stop it.
+    pub audio_preview: &'a Cell<Option<Uuid>>,
     /// The asset being inspected.
     pub asset_id: Uuid,
 }
