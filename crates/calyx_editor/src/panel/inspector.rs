@@ -10,12 +10,12 @@ use calyx_engine::assets::post_process_profile::PostProcessProfile;
 use calyx_engine::reflect::TypeInfo;
 use calyx_engine::scene::GameObject;
 use calyx_engine::ui::{
-    column, row, text, AlignItems, EdgeInsets, Element, Menu, MenuItem, ScrollArea, Theme,
-    UiContext, UiFrame, UiImage, UiLength, UiPoint,
+    column, container, row, text, AlignItems, EdgeInsets, Element, Menu, MenuItem, ScrollArea,
+    Theme, UiContext, UiFrame, UiImage, UiLength, UiPoint,
 };
 use calyx_engine::utils::TypeUuid;
 use egui::scroll_area::ScrollBarVisibility;
-use egui::{Id, Ui};
+use egui::{pos2, Id, Rect, Ui};
 use re_ui::list_item::{LabelContent, ListItem};
 use re_ui::{DesignTokens, UiExt};
 use uuid::Uuid;
@@ -33,58 +33,38 @@ use crate::reflect_ui::type_inspector::InspectorContext;
 use crate::selection::SelectionType;
 use crate::thumbnail::{ThumbnailPriority, ThumbnailView};
 use crate::ui::theme::{action, hairline, icon, title, tool, PANEL_MARGIN, POPUP_MOTION};
-use crate::ui::{PanelHost, Screen};
+use crate::ui::{element_rect, Screen};
 use crate::EditorAppState;
 
 mod add_component;
 
+/// The elements that all of the inspector is in: its own, or the place left to egui.
+const SCROLL: &str = "inspector";
+const EGUI: &str = "inspector/egui";
 const CREATE_PROFILE: &str = "inspector/create-profile";
 const MORE: &str = "inspector/more";
 const MORE_MENU: &str = "inspector/more-menu";
 const SAVE: &str = "inspector/save";
 
-#[derive(Default)]
-pub struct PanelInspector {
-    host: PanelHost,
-    screen: InspectorScreen,
-}
-
 impl Panel for PanelInspector {
+    fn screen(&self) -> Option<&dyn Screen> {
+        Some(self)
+    }
+
+    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
+        Some(self)
+    }
+
+    fn egui_place(&self, frame: &UiFrame) -> Option<Rect> {
+        element_rect(frame, EGUI)
+    }
+
     fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
-        state.view.inspector_rect = Some(ui.clip_rect());
-        let shown = Shown::of(state);
-        let object = match shown {
-            Some(Shown::Object(object)) => Some(object),
-            _ => None,
-        };
-        let scene = state.session.game.scenes.simulation_scene();
-        let object = object.map(|object| scene.uuid(object));
-        state.session.select_inspector_object(object);
-        self.screen.prepare(shown, object_drag(ui));
-        if shown.is_some() {
-            self.host.show(ui, &mut self.screen, state);
-        } else {
-            Self::egui_panel(ui, state);
-        }
+        Self::egui_panel(ui, state);
     }
 }
 
-/// The object that is dragged from the Hierarchy, which egui draws.
-fn object_drag(ui: &Ui) -> ObjectDrag {
-    let Some(object) = egui::DragAndDrop::payload::<Uuid>(ui.ctx()) else {
-        return ObjectDrag::None;
-    };
-    let dropped = ui.input(|input| {
-        let released = input.pointer.any_released();
-        input.pointer.latest_pos().filter(|_| released)
-    });
-    match dropped.filter(|point| ui.clip_rect().contains(*point)) {
-        Some(point) => ObjectDrag::Dropped(*object, UiPoint::new(point.x, point.y)),
-        None => ObjectDrag::Dragged,
-    }
-}
-
-/// What the engine's UI library shows.
+/// What the engine's UI library shows. The rest is left to egui.
 #[derive(Clone, Copy, PartialEq)]
 enum Shown {
     Object(GameObject),
@@ -108,29 +88,61 @@ impl Shown {
 }
 
 #[derive(Default)]
-struct InspectorScreen {
+pub struct PanelInspector {
     view: InspectorView,
+    /// What the last frame showed.
     shown: Option<Shown>,
 }
 
-impl Screen for InspectorScreen {
+impl Screen for PanelInspector {
     fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
-        let content = match self.shown {
+        let content = match Shown::of(state) {
             Some(Shown::Object(object)) => self.build_object(ui, theme, state, object),
             Some(Shown::Profile(profile)) => self.build_profile(ui, theme, state, profile),
-            None => Vec::new(),
+            None => {
+                return container()
+                    .id(EGUI)
+                    .tab_stop(false)
+                    .width(UiLength::Fill)
+                    .height(UiLength::Fill)
+            }
         };
-        ScrollArea::new("inspector")
+        ScrollArea::new(SCROLL)
             .build()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .background(theme.colors.surface.color)
             .children(content)
     }
 
+    /// The ids of the elements hold that of what they show. So when another panel changed
+    /// the selection since the frame was built, the frame has nothing for the new one.
     fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
-        self.view.read(frame);
-        match self.shown {
+        let shown = Shown::of(state);
+        if self.shown != shown {
+            self.view.close_popup();
+            self.shown = shown;
+        }
+        let place = [SCROLL, EGUI].iter().find_map(|id| element_rect(frame, id));
+        state.view.inspector_rect = place;
+        self.view.object_drag = match state.view.object_drag {
+            ObjectDrag::Dropped(_, at)
+                if !place.is_some_and(|place| place.contains(pos2(at.x, at.y))) =>
+            {
+                ObjectDrag::None
+            }
+            drag => drag,
+        };
+        if let Some(place) = place {
+            self.view.read(place.width());
+        }
+        let object = match shown {
+            Some(Shown::Object(object)) => Some(object),
+            _ => None,
+        };
+        let scene = state.session.game.scenes.simulation_scene();
+        let object = object.map(|object| scene.uuid(object));
+        state.session.select_inspector_object(object);
+        match shown {
             Some(Shown::Object(object)) => self.update_object(frame, state, object),
             Some(Shown::Profile(profile)) => self.update_profile(frame, state, profile),
             None => {}
@@ -150,16 +162,7 @@ impl Screen for InspectorScreen {
     }
 }
 
-impl InspectorScreen {
-    /// Takes in what the next frame shows.
-    fn prepare(&mut self, shown: Option<Shown>, drag: ObjectDrag) {
-        if self.shown != shown {
-            self.view.close_popup();
-            self.shown = shown;
-        }
-        self.view.object_drag = drag;
-    }
-
+impl PanelInspector {
     /// The components of `object` in sections, under its name and the field that adds
     /// one.
     fn build_object(

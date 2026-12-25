@@ -95,7 +95,7 @@ impl InspectorHarness {
                     .height(UiLength::Fill)
                     .child(fields)
             });
-        self.view.read(&frame);
+        self.view.read(self.size.width);
         let mut inspector = InspectorUi::read(&frame, &mut self.view, OWNER.to_owned());
         show(&mut inspector, &ctx);
         let response = inspector.take_response();

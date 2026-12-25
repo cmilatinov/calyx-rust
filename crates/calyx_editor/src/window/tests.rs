@@ -21,6 +21,7 @@ use crate::scene_file::SceneAutosave;
 use crate::ui::element_rect;
 use crate::EditorAppState;
 
+mod inspector;
 mod layouts;
 mod prompts;
 mod shortcuts;

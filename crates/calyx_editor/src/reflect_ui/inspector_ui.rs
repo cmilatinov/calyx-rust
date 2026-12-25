@@ -53,6 +53,23 @@ pub enum ObjectDrag {
     Dropped(Uuid, UiPoint),
 }
 
+impl ObjectDrag {
+    /// What the user drags with egui in its current pass.
+    pub fn of(ctx: &egui::Context) -> Self {
+        let Some(object) = egui::DragAndDrop::payload::<Uuid>(ctx) else {
+            return Self::None;
+        };
+        let dropped = ctx.input(|input| {
+            let released = input.pointer.any_released();
+            input.pointer.latest_pos().filter(|_| released)
+        });
+        match dropped {
+            Some(point) => Self::Dropped(*object, UiPoint::new(point.x, point.y)),
+            None => Self::Dragged,
+        }
+    }
+}
+
 /// The list, menu or popover that is open.
 #[derive(Clone, Debug, PartialEq)]
 struct Popup {
@@ -61,9 +78,9 @@ struct Popup {
 }
 
 impl InspectorView {
-    /// Takes in what `frame` says of the inspector as a whole, before its fields are read.
-    pub fn read(&mut self, frame: &UiFrame) {
-        self.width = Some(frame.layout.rect.width());
+    /// Begins to read a frame in which the inspector was `width` wide.
+    pub fn read(&mut self, width: f32) {
+        self.width = Some(width);
         self.drop_mark = None;
     }
 

@@ -465,7 +465,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   and GPU time of recent frames and the scope breakdown over a window). A
   panel either has a `Screen` of the UI library, whose elements are part of
   the dock's, or draws itself with egui in the space the dock gives it. One
-  with a screen can put buttons at the right end of its tab strip.
+  with a screen can put buttons at the right end of its tab strip, and can
+  leave a place in it to egui with `Panel::egui_place`, as the Inspector does
+  for assets.
   Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again. The
   panels that are screens:
