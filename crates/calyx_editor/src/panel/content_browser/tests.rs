@@ -293,6 +293,20 @@ fn the_menus_create_and_open_assets() {
 }
 
 #[test]
+fn a_new_animation_graph_replaces_no_other_one() {
+    let mut it = Fixture::new();
+    let file = |it: &Fixture, name: &str| it.browser.root.join(name);
+    it.create();
+    it.click(NEW_ANIMATION_GRAPH);
+    fs::write(file(&it, "untitled.cxanim"), "mine").unwrap();
+    it.create();
+    it.click(NEW_ANIMATION_GRAPH);
+    let first = fs::read_to_string(file(&it, "untitled.cxanim")).unwrap();
+    assert_eq!(first, "mine");
+    assert!(file(&it, "untitled_1.cxanim").is_file());
+}
+
+#[test]
 fn the_menu_of_a_prefab_imports_it_and_updates_its_instances() {
     // A prefab before and after it got a "Lid".
     let mut authoring = test_game_context();

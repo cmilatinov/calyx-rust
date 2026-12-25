@@ -13,6 +13,7 @@ use calyx_engine::ui::ListOption;
 use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
+use super::free_path;
 use crate::file_dialog::{FileDialog, PickFile};
 use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorContext, ReflectAssetInspector,
@@ -132,7 +133,7 @@ impl PostProcessProfileInspector {
     /// Writes an empty profile at a free name in `folder`, which the asset
     /// registry picks up as a new asset, and returns its path.
     pub fn create_in_folder(folder: &Path) -> std::io::Result<PathBuf> {
-        let path = free_profile_path(folder);
+        let path = free_path(folder, NEW_PROFILE_STEM, "cxpostfx");
         PostProcessProfile::default().to_file(&path)?;
         Ok(path)
     }
@@ -232,18 +233,6 @@ impl PostProcessProfileInspector {
             }
         }
     }
-}
-
-/// `folder`'s first `post_process_profile[_N].cxpostfx` that does not exist.
-fn free_profile_path(folder: &Path) -> PathBuf {
-    let name = |n: usize| match n {
-        0 => format!("{NEW_PROFILE_STEM}.cxpostfx"),
-        n => format!("{NEW_PROFILE_STEM}_{n}.cxpostfx"),
-    };
-    (0..)
-        .map(|n| folder.join(name(n)))
-        .find(|path| !path.exists())
-        .expect("some numbered name is free")
 }
 
 #[cfg(test)]
