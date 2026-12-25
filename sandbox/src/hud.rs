@@ -450,6 +450,10 @@ pub(crate) fn finish_hud(mut p: Painter, viewport: UiRect, parts: Vec<Element>) 
         .pointer_events(PointerEvents::None)
         .child(world)
         .children(parts)
+        .child(pieces::fps_counter(unit(
+            viewport.width(),
+            viewport.height(),
+        )))
 }
 
 fn health_ratio(health: f32, max: f32) -> f32 {

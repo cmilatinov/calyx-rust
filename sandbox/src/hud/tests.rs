@@ -25,10 +25,10 @@ fn setup() -> (Scene, GameObject) {
     (scene, tank)
 }
 
-/// Every text of `commands`.
+/// Every text of `commands` but the frame rate, which changes.
 fn texts(commands: &[PaintCommand]) -> Vec<&str> {
     let text = commands.iter().filter_map(|command| match command {
-        PaintCommand::Text(label) => Some(label.text.as_str()),
+        PaintCommand::Text(label) if !label.text.ends_with(" FPS") => Some(label.text.as_str()),
         _ => None,
     });
     text.collect()

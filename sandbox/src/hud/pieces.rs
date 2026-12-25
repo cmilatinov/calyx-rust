@@ -1,6 +1,9 @@
 //! The pieces every HUD of the sandbox is put together from. `u` is always
 //! the size of a point in the 1920 by 1080 design.
 
+use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
+
 use super::paint::{
     icon_texture, Painter, AMBER, BLUE, GREY, ICON_MARGIN, INK, PAPER, RED, SKY, WAITING, WHITE,
 };
@@ -65,6 +68,28 @@ pub(crate) fn icon(name: &str, size: f32, color: UiColor) -> Element {
         .text_color(color)
         .width(px(size * ICON_MARGIN))
         .height(px(size * ICON_MARGIN))
+}
+
+/// Frames per second, for debugging, averaged over half a second. It counts
+/// itself: the HUD is built once a frame.
+pub(crate) fn fps_counter(u: f32) -> Element {
+    static COUNT: Mutex<Option<(Instant, u32, f32)>> = Mutex::new(None);
+    let now = Instant::now();
+    let mut count = COUNT.lock().unwrap_or_else(PoisonError::into_inner);
+    let (since, frames, shown) = count.get_or_insert((now, 0, 0.0));
+    let passed = now.duration_since(*since).as_secs_f32();
+    if passed >= 0.5 {
+        *shown = *frames as f32 / passed;
+        (*since, *frames) = (now, 0);
+    }
+    *frames += 1;
+    let label = words(format!("{shown:.0} FPS"), 16.0 * u, UiFont::Bold, INK);
+    let card = card(
+        label.padding(EdgeInsets::symmetric(10.0 * u, 5.0 * u)),
+        6.0 * u,
+    );
+    let edge = MARGIN * u;
+    pinned(card, Anchor::BottomLeft, edge, -edge).pointer_events(PointerEvents::None)
 }
 
 /// A key as it looks on the keyboard.
