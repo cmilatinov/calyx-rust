@@ -1,10 +1,12 @@
+use std::path::PathBuf;
+
 use calyx_engine::component::ComponentID;
 use calyx_engine::test_support::TestAssets;
 use calyx_engine::ui::gamepad::GamepadButton;
 
 use super::*;
 use crate::app_state::tests::test_state;
-use crate::ui::test_screen::{rect, texts_in, TestScreen};
+use crate::ui::test_screen::{rect, texts_in, TestScreen, WithTools};
 
 /// The tree over a scene with a "House", which has a "Roof" with a "Chimney" on it and a
 /// "Door", and a "Tree" beside it.
@@ -262,7 +264,12 @@ fn a_gamepad_goes_through_the_rows_and_selects() {
 fn a_new_object_goes_inside_the_selected_one() {
     let mut it = Fixture::new();
     it.click("Tree");
-    it.click_id(CREATE, Held::default());
+    let mut panel = PanelSceneHierarchy {
+        tree: std::mem::take(&mut it.tree),
+    };
+    it.screen
+        .click(&mut WithTools(&mut panel), &mut it.state, CREATE);
+    it.tree = panel.tree;
     assert_eq!(it.scene(), "House(Roof(Chimney) Door) Tree(Game Object)");
     assert_eq!(it.selected(), ["Tree"], "the button does not select");
     assert_eq!(it.rows(), ["House", "Tree", "Game Object"]);
@@ -431,12 +438,14 @@ fn an_object_selected_elsewhere_comes_into_view() {
 
 #[test]
 fn an_object_is_saved_as_a_prefab() {
-    let it = Fixture::new();
-    let folder = TestAssets::engine().copied();
-    let file = folder.engine_root().join("house.cxprefab");
-    let scene = scene(&it.state);
-    save_as_prefab(scene, scene.find(it.id("House")).unwrap(), &file);
-    let saved = std::fs::read_to_string(&file).unwrap();
+    fn file() -> PathBuf {
+        std::env::temp_dir().join(format!("calyx-house-{}.cxprefab", std::process::id()))
+    }
+    let mut it = Fixture::new();
+    it.state.pick_file = |dialog| (dialog == FileDialog::SavePrefab).then(file);
+    it.pick("House", SAVE_AS_PREFAB);
+    let saved = std::fs::read_to_string(file()).unwrap();
+    std::fs::remove_file(file()).unwrap();
     for name in ["House", "Roof", "Chimney", "Door"] {
         assert!(saved.contains(name), "no {name} in the prefab");
     }

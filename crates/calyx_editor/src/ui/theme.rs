@@ -56,6 +56,8 @@ pub const ERROR: UiColor = RED_TEXT;
 pub const WARNING: UiColor = UiColor::rgba(226, 178, 92, 255);
 /// The first color of a chart.
 pub const CHART: UiColor = AXES[2];
+/// What a chart shows behind its colors.
+pub const CHART_BACK: UiColor = UiColor::rgba(163, 169, 164, 115);
 
 /// The letters X, Y, Z and W in the fields of a vector.
 const AXES: [UiColor; 4] = [
@@ -143,6 +145,45 @@ pub const SETTING_NAME_WIDTH: f32 = 150.0;
 pub const PERCENT_WIDTH: f32 = 44.0;
 /// How high a box with long output gets before it scrolls.
 pub const OUTPUT_HEIGHT: f32 = 130.0;
+
+/// How far a row of a tree starts after the one it is in.
+pub const TREE_INDENT: f32 = 14.0;
+/// The side of the arrow before a row that opens, and of the one between two folders of a
+/// path.
+pub const ROW_ARROW: f32 = 12.0;
+
+/// How wide and high a thumbnail is until the user changes it.
+pub const THUMBNAIL: f32 = 72.0;
+/// The largest icon in place of a thumbnail.
+pub const LARGEST_ICON: f32 = 40.0;
+/// The room for the name and the kind of a file under its thumbnail.
+pub const TILE_TEXT: f32 = 40.0;
+/// The files with at least this width have the search beside the path and not under it.
+pub const WIDE_ASSETS: f32 = 440.0;
+/// The search beside the path.
+pub const ASSET_SEARCH_WIDTH: f32 = 180.0;
+/// The slider for the size of the thumbnails.
+pub const SIZE_SLIDER_WIDTH: f32 = 90.0;
+/// The least width of the folders and of the files beside them.
+pub const LEAST_FOLDERS: f32 = 90.0;
+pub const LEAST_FILES: f32 = 140.0;
+
+/// A field that holds one word or a number.
+pub const SHORT_FIELD_WIDTH: f32 = 110.0;
+/// The columns of the log with the time and the level.
+pub const LOG_TIME_WIDTH: f32 = 54.0;
+pub const LOG_LEVEL_WIDTH: f32 = 48.0;
+/// The most room the whole text of a line of the log takes.
+pub const WHOLE_LINE_HEIGHT: f32 = 120.0;
+
+/// A profiler with at least this width has the scopes beside the summary and not under it.
+pub const WIDE_PROFILER: f32 = 760.0;
+/// How wide the summary beside the scopes is, and how high the one over them.
+pub const SUMMARY_WIDTH: f32 = 380.0;
+pub const SUMMARY_HEIGHT: f32 = 210.0;
+pub const GRAPH_HEIGHT: f32 = 60.0;
+/// A column of numbers.
+pub const NUMBER_WIDTH: f32 = 62.0;
 
 /// The box of a checkbox has sharper corners than other controls.
 const CHECK_CORNER: f32 = 2.5;
@@ -377,7 +418,7 @@ pub fn tool(theme: &Theme, icon: &str) -> Element {
 /// A field that searches a panel for what the user types. While it holds text it has a
 /// button that empties it. [`searched`] reads both.
 pub fn search_field(theme: &Theme, id: &str, query: &str, placeholder: &str) -> Element {
-    let lens = icon("search", 14.0, theme.colors.muted.on).flex_shrink(0.0);
+    let lens = icon("search", SEARCH_ICON, theme.colors.muted.on).flex_shrink(0.0);
     let mut search = TextField::new(id, query)
         .placeholder(placeholder)
         .leading(lens);

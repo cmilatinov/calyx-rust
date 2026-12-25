@@ -34,11 +34,6 @@ const CLOSE: &str = "console/close";
 const HISTORY: usize = 1000;
 /// How many it keeps while the user reads older ones, which then stay in place.
 const HISTORY_WHILE_READING: usize = 10 * HISTORY;
-/// The most room the whole text of the selected line takes.
-const WHOLE_HEIGHT: f32 = 120.0;
-/// The height of the toolbar, and of what surrounds the whole text.
-const TOOLBAR_HEIGHT: f32 = 46.0;
-const AROUND_WHOLE: f32 = 42.0;
 
 /// The levels to show, each with those above it.
 const LEVEL_FILTERS: [(&str, LevelFilter); 5] = [
@@ -170,7 +165,7 @@ impl Console {
                 .leave(POPUP_MOTION)
         });
         let level = field(theme, Combobox::new(LEVEL, name).build())
-            .width(UiLength::Px(110.0))
+            .width(UiLength::Px(theme::SHORT_FIELD_WIDTH))
             .flex_shrink(0.0)
             .children(levels);
         row()
@@ -201,11 +196,11 @@ impl Console {
             .radius(CornerRadius::all(theme.corners.sm))
             .children([
                 quiet(theme, time)
-                    .width(UiLength::Px(54.0))
+                    .width(UiLength::Px(theme::LOG_TIME_WIDTH))
                     .flex_shrink(0.0),
                 text(level_name(entry.level))
                     .text_color(level_color(theme, entry.level))
-                    .width(UiLength::Px(48.0))
+                    .width(UiLength::Px(theme::LOG_LEVEL_WIDTH))
                     .flex_shrink(0.0),
                 text(message).width(UiLength::Fill),
             ])
@@ -240,8 +235,10 @@ impl Console {
             ]);
         let message = text(message).text_wrap(true).width(UiLength::Fill);
         // Half of the panel stays with the log.
-        let room = 0.5 * (self.height - TOOLBAR_HEIGHT) - AROUND_WHOLE;
-        let height = room.clamp(LINE_HEIGHT, WHOLE_HEIGHT);
+        let toolbar = CONTROL_HEIGHT + 2.0 * theme.spacing.md;
+        let around = CONTROL_HEIGHT + 2.0 * theme.spacing.xs + theme.spacing.md;
+        let room = 0.5 * (self.height - toolbar) - around;
+        let height = room.clamp(LINE_HEIGHT, theme::WHOLE_LINE_HEIGHT);
         let message = ScrollArea::new(WHOLE)
             .build()
             .width(UiLength::Fill)

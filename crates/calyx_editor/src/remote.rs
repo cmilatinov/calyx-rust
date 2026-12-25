@@ -10,5 +10,5 @@ mod handlers;
 mod runtime;
 
 #[cfg(test)]
-pub(crate) use runtime::tests::test_remote;
+pub(crate) use runtime::tests::{test_remote, CAPTURE};
 pub use runtime::EditorRemote;

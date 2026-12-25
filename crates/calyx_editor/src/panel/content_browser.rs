@@ -34,7 +34,7 @@ use crate::thumbnail::{
 };
 use crate::ui::theme::{
     self, caption, crumb_look, icon, quiet, quiet_look, row_look, search_field, searched, strong,
-    tool, CONTROL_HEIGHT, POPUP_MOTION, ROW_GAP,
+    tool, CONTROL_HEIGHT, POPUP_MOTION, ROW_ARROW, ROW_GAP, ROW_ICON, TREE_INDENT,
 };
 use crate::ui::{place_of, Held, Screen};
 use crate::EditorAppState;
@@ -60,17 +60,6 @@ const NEW_ANIMATION_GRAPH: &str = "assets/menu/new-animation-graph";
 const NEW_POST_PROCESS_PROFILE: &str = "assets/menu/new-post-process-profile";
 /// The key of the image of a thumbnail starts with this and ends with the asset's id.
 const THUMBNAIL: &str = "thumbnail/";
-
-/// How wide and high a thumbnail is until the user changes it.
-const DEFAULT_SIZE: f32 = 72.0;
-/// From this width on, the search lies beside the path and not under it.
-const WIDE: f32 = 440.0;
-const SEARCH_WIDTH: f32 = 180.0;
-/// The room for the name and the kind under a preview.
-const TILE_TEXT: f32 = 40.0;
-/// The largest icon in place of a thumbnail.
-const LARGEST_ICON: f32 = 40.0;
-const INDENT: f32 = 14.0;
 
 /// What the files with an extension are, and the icon that stands for one without a
 /// thumbnail.
@@ -111,6 +100,13 @@ impl Panel for PanelContentBrowser {
 
     fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
         Some(&mut self.browser)
+    }
+
+    fn tools(&self, theme: &Theme, _state: &EditorAppState) -> Vec<Element> {
+        let create = tool(theme, "plus")
+            .id(CREATE)
+            .tooltip(text("Create an asset in this folder"));
+        vec![create]
     }
 }
 
@@ -198,7 +194,7 @@ impl AssetBrowser {
             root,
             selected: None,
             query: String::new(),
-            size: DEFAULT_SIZE,
+            size: theme::THUMBNAIL,
             is_wide: true,
             shares: [0.22, 0.78],
             listings: FolderListings::default(),
@@ -247,14 +243,10 @@ impl AssetBrowser {
             THUMBNAIL_MIN_SIZE as f32..=THUMBNAIL_MAX_SIZE as f32,
         )
         .build()
-        .width(UiLength::Px(90.0))
+        .width(UiLength::Px(theme::SIZE_SLIDER_WIDTH))
         .height(UiLength::Px(CONTROL_HEIGHT))
         .flex_shrink(0.0)
         .tooltip(text("Thumbnail size"));
-        let create = tool(theme, "plus")
-            .id(CREATE)
-            .flex_shrink(0.0)
-            .tooltip(text("Create an asset in this folder"));
         let search = search_field(theme, SEARCH, &self.query, "Search in this folder");
         let line = || {
             row()
@@ -263,11 +255,12 @@ impl AssetBrowser {
                 .align_items(AlignItems::Center)
         };
         let lines = if self.is_wide {
-            let search = search.width(UiLength::Px(SEARCH_WIDTH)).flex_shrink(0.0);
-            vec![line().children([self.path(theme), search, size, create])]
+            let width = UiLength::Px(theme::ASSET_SEARCH_WIDTH);
+            let search = search.width(width).flex_shrink(0.0);
+            vec![line().children([self.path(theme), search, size])]
         } else {
             vec![
-                line().children([self.path(theme), size, create]),
+                line().children([self.path(theme), size]),
                 line().child(search),
             ]
         };
@@ -301,7 +294,7 @@ impl AssetBrowser {
                 .margin(EdgeInsets::symmetric(-spacing.xs, 0.0))
                 .radius(CornerRadius::all(theme.corners.sm))
                 .flex_shrink(0.0);
-            let next = icon("right", 12.0, theme.colors.muted.on).flex_shrink(0.0);
+            let next = icon("right", ROW_ARROW, theme.colors.muted.on).flex_shrink(0.0);
             [crumb, next]
         });
         row()
@@ -330,14 +323,14 @@ impl AssetBrowser {
                 .padding(EdgeInsets::ZERO)
                 .tab_stop(false)
         });
-        let side = UiLength::Px(12.0);
+        let side = UiLength::Px(ROW_ARROW);
         row()
             .id(id_of(FOLDER, &self.root, &folder.path))
             .cursor(UiCursor::Hand)
             .look(row_look(theme))
             .selected(is_chosen)
             .padding(EdgeInsets {
-                left: theme.spacing.sm + INDENT * folder.depth as f32,
+                left: theme.spacing.sm + TREE_INDENT * folder.depth as f32,
                 right: theme.spacing.xs,
                 ..EdgeInsets::ZERO
             })
@@ -346,7 +339,7 @@ impl AssetBrowser {
             .radius(CornerRadius::all(theme.corners.sm))
             .children([
                 arrow.width(side).height(side).flex_shrink(0.0),
-                icon("folder", 15.0, color).flex_shrink(0.0),
+                icon("folder", ROW_ICON, color).flex_shrink(0.0),
                 text(file_name_str(&folder.path).unwrap_or_default()).width(UiLength::Fill),
             ])
     }
@@ -370,7 +363,7 @@ impl AssetBrowser {
                 } else {
                     theme.colors.muted.on
                 };
-                let side = (0.4 * self.size).min(LARGEST_ICON);
+                let side = (0.4 * self.size).min(theme::LARGEST_ICON);
                 icon(kind.map_or("file", |(_, icon)| icon), side, color)
             }
         };
@@ -402,7 +395,7 @@ impl AssetBrowser {
         if let Some(more) = thumbnail.hover_text() {
             hint = format!("{hint}\n{more}");
         }
-        let line = EdgeInsets::symmetric(2.0, 0.0);
+        let line = EdgeInsets::symmetric(theme.spacing.xs, 0.0);
         column()
             .id(id_of(TILE, &self.root, &entry.path))
             .cursor(UiCursor::Hand)
@@ -421,7 +414,7 @@ impl AssetBrowser {
 
     fn grid(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
         let around = 2.0 * theme.spacing.sm;
-        let height = self.size + around + 2.0 * theme.spacing.xs + TILE_TEXT;
+        let height = self.size + around + 2.0 * theme.spacing.xs + theme::TILE_TEXT;
         let tiles = List::grid(GRID, self.size + around, height, self.entries.len())
             .gap(theme.spacing.xs)
             .build(ui, |index| self.tile(theme, state, &self.entries[index]))
@@ -684,7 +677,7 @@ fn run(state: &mut EditorAppState, action: AssetInspectorAction) {
             }
         }
         AssetInspectorAction::CreateMaterial(asset_id) => {
-            ShaderInspector::create_material(&mut state.session, asset_id);
+            ShaderInspector::create_material(&mut state.session, asset_id, state.pick_file);
         }
     }
 }
@@ -740,8 +733,8 @@ impl Screen for AssetBrowser {
             .height(UiLength::Fill)
             .children([self.toolbar(theme), self.grid(ui, theme, state)]);
         let parts = Split::row(PARTS)
-            .pane(self.shares[0], 90.0, folders)
-            .pane(self.shares[1], 140.0, files)
+            .pane(self.shares[0], theme::LEAST_FOLDERS, folders)
+            .pane(self.shares[1], theme::LEAST_FILES, files)
             .build();
         let menu = self.menu.as_ref().map(|menu| self.menu(state, menu));
         column()
@@ -755,7 +748,7 @@ impl Screen for AssetBrowser {
 
     fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
         self.place = place_of(frame, PLACE).unwrap_or(self.place);
-        self.is_wide = place_of(frame, SPACE).is_none_or(|it| it.width() >= WIDE);
+        self.is_wide = place_of(frame, SPACE).is_none_or(|it| it.width() >= theme::WIDE_ASSETS);
         if let Some(query) = searched(frame, SEARCH, &self.query) {
             self.query = query;
         }

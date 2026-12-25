@@ -1,4 +1,5 @@
 use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener};
+use crate::file_dialog::{FileDialog, PickFile};
 use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorAction, AssetMenuItem, ReflectAssetInspector,
 };
@@ -75,18 +76,18 @@ impl AssetInspector for ShaderInspector {
 
 impl ShaderInspector {
     /// Asks for a file and writes a material with the shader to it.
-    pub fn create_material(session: &mut EditorSession, asset_id: Uuid) {
+    pub(crate) fn create_material(
+        session: &mut EditorSession,
+        asset_id: Uuid,
+        pick_file: PickFile,
+    ) {
         let Ok(asset) = session.game.registries.assets().load_dyn_by_id(asset_id) else {
             return;
         };
         let Some(shader) = asset.try_downcast::<Shader>() else {
             return;
         };
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name("material.cxmat")
-            .add_filter("cxmat", &["cxmat"])
-            .save_file()
-        else {
+        let Some(path) = pick_file(FileDialog::SaveMaterial) else {
             return;
         };
         let Ok(file) = std::fs::OpenOptions::new()

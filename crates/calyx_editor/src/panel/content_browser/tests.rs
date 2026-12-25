@@ -1,12 +1,17 @@
 use std::fs;
+use std::time::Duration;
 
-use calyx_engine::test_support::TestAssets;
-
+use calyx_engine::component::ComponentID;
+use calyx_engine::scene::Prefab;
+use calyx_engine::test_support::{test_game_context, TestAssets};
 use calyx_engine::ui::FocusRequest;
 
 use super::*;
 use crate::app_state::tests::test_state;
-use crate::ui::test_screen::{rect, texts_in, TestScreen};
+use crate::file_dialog::FileDialog;
+use crate::panel::PanelId;
+use crate::scene_file::write_prefab_file;
+use crate::ui::test_screen::{rect, texts_in, TestScreen, WithTools};
 
 #[test]
 fn file_name_str_returns_last_component() {
@@ -51,6 +56,11 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::with(|_| {})
+    }
+
+    /// The same, with the files that `add` writes to the root.
+    fn with(add: impl FnOnce(&Path)) -> Self {
         let assets = TestAssets::engine().copied();
         let engine = dunce::canonicalize(assets.engine_root()).unwrap();
         let root = engine.parent().unwrap().join("project");
@@ -64,6 +74,7 @@ impl Fixture {
         ] {
             fs::write(root.join(file), "{}").unwrap();
         }
+        add(&root);
         let state = test_state(root.parent().unwrap(), vec![root.clone(), engine], true);
         Self {
             _assets: assets,
@@ -75,6 +86,32 @@ impl Fixture {
 
     fn click(&mut self, id: &str) {
         self.screen.click(&mut self.browser, &mut self.state, id);
+    }
+
+    fn create(&mut self) {
+        let browser = std::mem::replace(&mut self.browser, AssetBrowser::new(PathBuf::new()));
+        let mut panel = PanelContentBrowser { browser };
+        self.screen
+            .click(&mut WithTools(&mut panel), &mut self.state, CREATE);
+        self.browser = panel.browser;
+    }
+
+    /// Picks an item of the menu of a file.
+    fn pick(&mut self, file: &str, item: &str) {
+        let tile = format!("{TILE}{file}");
+        self.screen
+            .right_click(&mut self.browser, &mut self.state, &tile);
+        self.click(item);
+    }
+
+    /// Whether an animation graph was opened since the last call.
+    fn opened_graph(&mut self) -> bool {
+        self.state.session.take_focus_request() == Some(PanelId::Animator)
+    }
+
+    fn objects(&self) -> Vec<String> {
+        let scene = self.state.session.game.scenes.simulation_scene();
+        scene.objects().map(|object| scene.name(object)).collect()
     }
 
     fn double_click(&mut self, id: &str) {
@@ -141,8 +178,11 @@ fn a_search_finds_the_assets_under_the_open_folder() {
     it.screen
         .type_into(&mut it.browser, &mut it.state, SEARCH, "CRATE");
     assert_eq!(it.names(), ["crate_old.cxanim", "crate.cxanim"]);
-    it.double_click("assets/tile/props/crate.cxanim");
+    it.click("assets/tile/props/crate.cxanim");
     assert!(it.selected_asset().unwrap().ends_with("props/crate.cxanim"));
+    assert!(!it.opened_graph(), "one click only selects");
+    it.double_click("assets/tile/props/crate.cxanim");
+    assert!(it.opened_graph());
 
     it.click(&format!("{SEARCH}/clear"));
     it.double_click("assets/tile/props");
@@ -165,6 +205,9 @@ fn enter_opens_what_is_selected() {
     it.key(UiKey::Space);
     assert_eq!(it.folder(), "props");
     assert!(it.selected_asset().unwrap().ends_with("crate.cxanim"));
+    assert!(!it.opened_graph());
+    it.key(UiKey::Enter);
+    assert!(it.opened_graph());
     it.click("assets/tile/props/old");
     assert_eq!(it.selected_asset(), None);
     it.key(UiKey::Enter);
@@ -172,9 +215,24 @@ fn enter_opens_what_is_selected() {
 }
 
 #[test]
+fn a_gamepad_selects_with_the_first_press_and_opens_with_the_next() {
+    let mut it = Fixture::new();
+    it.click("assets/tile/props");
+    let mut press = |button| {
+        let held = Held::default();
+        it.screen
+            .press(&mut it.browser, &mut it.state, button, held);
+        (it.selected_asset().is_some(), it.opened_graph())
+    };
+    press(GamepadButton::DPadRight);
+    assert_eq!(press(GamepadButton::South), (true, false));
+    assert_eq!(press(GamepadButton::South), (true, true));
+}
+
+#[test]
 fn the_menus_create_and_open_assets() {
     let mut it = Fixture::new();
-    it.click(CREATE);
+    it.create();
     it.click(NEW_ANIMATION_GRAPH);
     assert!(it.browser.root.join("untitled.cxanim").is_file());
     it.double_click("assets/tile/props");
@@ -193,8 +251,68 @@ fn the_menus_create_and_open_assets() {
     let frame = it.screen.show(&mut it.browser, &mut it.state);
     assert!(rect(&frame, OPEN).is_some());
     it.click(OPEN);
+    assert!(it.opened_graph());
     let frame = it.screen.show(&mut it.browser, &mut it.state);
     assert!(rect(&frame, OPEN).is_none(), "the menu closed");
+}
+
+#[test]
+fn the_menu_of_a_prefab_imports_it_and_updates_its_instances() {
+    // A prefab before and after it got a "Lid".
+    let mut authoring = test_game_context();
+    let scene = authoring.scenes.current_scene_mut();
+    let named = |name: &str| ComponentID {
+        name: name.into(),
+        ..Default::default()
+    };
+    let object = scene.create(Some(named("Box")), None);
+    let before: Prefab = scene.create_prefab(object);
+    scene.create(Some(named("Lid")), Some(object));
+    let after = scene.create_prefab(object);
+
+    let file = "box.cxprefab";
+    let mut it = Fixture::with(|root| write_prefab_file(&root.join(file), &before).unwrap());
+    it.pick(file, "assets/menu/extra/1");
+    assert!(it.objects().is_empty(), "nothing to update yet");
+    it.key(UiKey::Escape);
+    it.pick(file, "assets/menu/extra/0");
+    assert_eq!(it.objects(), ["Box"]);
+    write_prefab_file(&it.browser.root.join(file), &after).unwrap();
+    it.pick(file, "assets/menu/extra/1");
+    assert_eq!(it.objects(), ["Box", "Lid"]);
+    it.state.session.undo_scene_edit();
+    assert_eq!(it.objects(), ["Box"]);
+    it.state.session.undo_scene_edit();
+    assert!(it.objects().is_empty());
+}
+
+#[test]
+fn the_menu_of_a_shader_creates_a_material() {
+    fn material() -> PathBuf {
+        std::env::temp_dir().join(format!("calyx-made-{}.cxmat", std::process::id()))
+    }
+    let mut it = Fixture::with(|root| {
+        let engine = TestAssets::engine();
+        let shader = engine.engine_root().join("engine/shaders/mesh/pbr.wgsl");
+        fs::copy(shader, root.join("clay.wgsl")).unwrap();
+    });
+    it.state.pick_file = |dialog| (dialog == FileDialog::SaveMaterial).then(material);
+    it.pick("clay.wgsl", "assets/menu/extra/0");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let written = || fs::read_to_string(material()).is_ok_and(|text| text.ends_with('}'));
+    while !written() {
+        assert!(Instant::now() < deadline, "no material was written");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    fs::remove_file(material()).unwrap();
+}
+
+#[test]
+fn the_slider_changes_the_thumbnail_size() {
+    let mut it = Fixture::new();
+    it.click(SIZE);
+    let middle = 0.5 * (THUMBNAIL_MIN_SIZE + THUMBNAIL_MAX_SIZE) as f32;
+    assert!((it.browser.size - middle).abs() <= 2.0);
 }
 
 #[test]
@@ -212,7 +330,7 @@ fn the_thumbnail_size_follows_the_wheel_with_ctrl() {
         ..Default::default()
     };
     // Over another panel it is not for the thumbnails.
-    for (x, larger) in [(-10.0, 0.0), (10.0, DEFAULT_SIZE)] {
+    for (x, larger) in [(-10.0, 0.0), (10.0, theme::THUMBNAIL)] {
         let input = UiInput {
             pointer_position: Some(UiPoint::new(x, 10.0)),
             ..Default::default()

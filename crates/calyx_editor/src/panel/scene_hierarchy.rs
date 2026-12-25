@@ -20,10 +20,11 @@ use uuid::Uuid;
 
 use self::rows::{collect_rows, Row};
 use crate::commands;
+use crate::file_dialog::FileDialog;
 use crate::panel::Panel;
 use crate::ui::theme::{
     icon, option_look, quiet, quiet_look, search_field, searched, tool, CONTROL_HEIGHT,
-    POPUP_MOTION, ROW_GAP,
+    POPUP_MOTION, ROW_ARROW, ROW_BUTTON, ROW_BUTTON_MARGIN, ROW_GAP, ROW_ICON, TREE_INDENT,
 };
 use crate::ui::{Held, Screen};
 use crate::{EditorAppState, Selection, SelectionType};
@@ -41,9 +42,6 @@ const SAVE_AS_PREFAB: &str = "objects/menu/save-as-prefab";
 const DELETE: &str = "objects/menu/delete";
 const CREATE_CHILD: &str = "objects/menu/create";
 
-/// How far a child starts after its parent.
-const INDENT: f32 = 16.0;
-const ARROW_SIDE: f32 = 12.0;
 /// The kind of value a dragged row carries, which is the id of its object.
 const OBJECT: &str = "object";
 /// The part of a row at its top and at its bottom that stands for the place before or
@@ -63,6 +61,13 @@ impl Panel for PanelSceneHierarchy {
 
     fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
         Some(&mut self.tree)
+    }
+
+    fn tools(&self, theme: &Theme, _state: &EditorAppState) -> Vec<Element> {
+        let create = tool(theme, "plus")
+            .id(CREATE)
+            .tooltip(text("Add an object, inside the selected one"));
+        vec![create]
     }
 }
 
@@ -232,22 +237,15 @@ impl ObjectTree {
     }
 
     fn toolbar(&self, theme: &Theme) -> Element {
-        let create = tool(theme, "plus")
-            .id(CREATE)
-            .flex_shrink(0.0)
-            .tooltip(text("Add an object, inside the selected one"));
+        let search = search_field(theme, SEARCH, &self.query, "Search objects");
         row()
             .width(UiLength::Fill)
             .padding(EdgeInsets {
                 bottom: theme.spacing.xs,
                 ..EdgeInsets::all(theme.spacing.md)
             })
-            .gap(theme.spacing.xs)
             .flex_shrink(0.0)
-            .children([
-                search_field(theme, SEARCH, &self.query, "Search objects"),
-                create,
-            ])
+            .child(search)
     }
 
     /// The row with a line where the dragged objects would go, before or after it.
@@ -308,7 +306,9 @@ impl ObjectTree {
             icon_button(if is_hidden { "hidden" } else { "eye" })
                 .id(format!("{EYE}{}", row.id))
                 .look(quiet_look(theme))
-                .padding(EdgeInsets::all(3.0))
+                .width(UiLength::Px(ROW_BUTTON))
+                .height(UiLength::Px(ROW_BUTTON))
+                .padding(EdgeInsets::all(ROW_BUTTON_MARGIN))
                 .flex_shrink(0.0)
                 .disabled(hidden_by_parent)
                 .tooltip(text(hint))
@@ -324,19 +324,19 @@ impl ObjectTree {
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .padding(EdgeInsets {
-                left: theme.spacing.md + INDENT * row.depth as f32,
+                left: theme.spacing.md + TREE_INDENT * row.depth as f32,
                 right: theme.spacing.xs,
                 ..EdgeInsets::ZERO
             })
-            .gap(7.0)
+            .gap(theme.spacing.sm)
             .align_items(AlignItems::Center)
             .radius(CornerRadius::all(theme.corners.sm))
             .children([
                 arrow
-                    .width(UiLength::Px(ARROW_SIDE))
-                    .height(UiLength::Px(ARROW_SIDE))
+                    .width(UiLength::Px(ROW_ARROW))
+                    .height(UiLength::Px(ROW_ARROW))
                     .flex_shrink(0.0),
-                icon(icon_of(scene, row.object), 15.0, mark).flex_shrink(0.0),
+                icon(icon_of(scene, row.object), ROW_ICON, mark).flex_shrink(0.0),
                 text(scene.name(row.object))
                     .text_color(color)
                     .width(UiLength::Fill),
@@ -399,11 +399,7 @@ impl ObjectTree {
             return;
         };
         if frame.clicked(SAVE_AS_PREFAB) {
-            let file = rfd::FileDialog::new()
-                .set_file_name("file_name.cxprefab")
-                .add_filter("cxprefab", &["cxprefab"])
-                .save_file();
-            if let Some(file) = file {
+            if let Some(file) = (state.pick_file)(FileDialog::SavePrefab) {
                 save_as_prefab(scene(state), game_object, &file);
             }
         }

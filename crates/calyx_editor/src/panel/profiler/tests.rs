@@ -1,8 +1,11 @@
 use calyx_engine::profiler::{FrameSample, GpuTimingStatus, ScopeSample, ThreadSample};
 use calyx_engine::test_support::TestAssets;
 
+use calyx_engine::ui::{UiKey, UiKeyboardEvent};
+
 use super::*;
 use crate::app_state::tests::test_state;
+use crate::remote::CAPTURE as CAPTURE_LOCK;
 use crate::ui::test_screen::{rect, texts, TestScreen};
 
 /// A profiler that shows a report of one frame of 16 ms, with 4 ms in "Panels", of which
@@ -38,13 +41,35 @@ fn profiler() -> Profiler {
 }
 
 #[test]
+fn the_toolbar_switches_capture_and_sets_how_many_frames_count() {
+    let _capture = CAPTURE_LOCK.lock();
+    let assets = TestAssets::engine();
+    let root = assets.engine_root().to_path_buf();
+    let state = &mut *test_state(root.parent().unwrap(), vec![root.clone()], true);
+    let profiler = &mut profiler();
+    let screen = &mut TestScreen::new(600.0, 500.0);
+    let before = profiler::capture_requested();
+    screen.click(profiler, state, CAPTURE);
+    assert_eq!(profiler::capture_requested(), !before);
+    screen.click(profiler, state, CAPTURE);
+    assert_eq!(profiler::capture_requested(), before);
+
+    screen.click(profiler, state, WINDOW);
+    screen.keyboard(profiler, state, UiKeyboardEvent::SelectAll, Held::default());
+    let text = UiKeyboardEvent::Text("30".into());
+    screen.keyboard(profiler, state, text, Held::default());
+    screen.key(profiler, state, UiKey::Enter);
+    assert_eq!(profiler.window, 30);
+}
+
+#[test]
 fn the_profiler_shows_the_summary_and_the_scopes() {
     let assets = TestAssets::engine();
     let root = assets.engine_root().to_path_buf();
     let state = &mut *test_state(root.parent().unwrap(), vec![root.clone()], true);
     let profiler = &mut profiler();
     // Under each other in the first size, and beside each other in the second.
-    for width in [WIDE - 100.0, WIDE + 100.0] {
+    for width in [-100.0, 100.0].map(|more| theme::WIDE_PROFILER + more) {
         let screen = &mut TestScreen::new(width, 500.0);
         let frame = screen.show(profiler, state);
         let texts = texts(&frame);

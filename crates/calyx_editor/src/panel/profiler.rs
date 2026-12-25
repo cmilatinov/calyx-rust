@@ -14,7 +14,7 @@ use calyx_engine::ui::{
 use crate::panel::Panel;
 use crate::ui::theme::{
     self, caption, check_box, field, hairline, icon, option_room, quiet, row_look, strong,
-    LINE_HEIGHT,
+    CONTROL_HEIGHT, LINE_HEIGHT, ROW_ARROW,
 };
 use crate::ui::{place_of, Held, Screen};
 use crate::EditorAppState;
@@ -29,18 +29,6 @@ const SCOPE: &str = "profiler/scope/";
 const DEFAULT_WINDOW: usize = 120;
 /// How often the shown report is rebuilt from the history.
 const REFRESH: Duration = Duration::from_millis(250);
-const GRAPH_HEIGHT: f32 = 60.0;
-/// The width of a column of numbers.
-const NUMBER_WIDTH: f32 = 62.0;
-const INDENT: f32 = 14.0;
-/// From this width on, the scopes lie beside the summary and not under it.
-const WIDE: f32 = 760.0;
-/// How wide the summary beside the scopes is.
-const SUMMARY_WIDTH: f32 = 380.0;
-/// The height of the toolbar with the space around what is under it.
-const TOOLBAR_HEIGHT: f32 = 62.0;
-/// The height of the summary over the scopes.
-const SUMMARY_HEIGHT: f32 = 210.0;
 /// With room for fewer scopes under the summary, the summary scrolls away and they get
 /// the whole panel.
 const FEWEST_SCOPES: f32 = 8.0;
@@ -144,7 +132,7 @@ impl Profiler {
             .decimals(0)
             .trailing(quiet(theme, "frames"))
             .build();
-        let window = field(theme, window).width(UiLength::Px(110.0));
+        let window = field(theme, window).width(UiLength::Px(theme::SHORT_FIELD_WIDTH));
         row()
             .width(UiLength::Fill)
             .padding(EdgeInsets::symmetric(theme::PANEL_MARGIN, theme.spacing.md))
@@ -166,7 +154,7 @@ impl Profiler {
         } else {
             0.0
         };
-        let [frame, cpu, gpu] = colors(theme);
+        let [frame, cpu, gpu] = COLORS;
         let rows = [
             summary_row(
                 theme,
@@ -218,17 +206,18 @@ impl Profiler {
     /// thread's CPU time over it, and a tick at its GPU time.
     fn graph(&self, theme: &Theme) -> Element {
         let recent = self.recent.clone();
-        let colors = colors(theme);
+
         let longest = recent
             .iter()
             .map(|it| it.frame.max(it.cpu).max(it.gpu.unwrap_or(0.0)))
             .fold(1.0_f64, f64::max);
-        let bars = custom_paint(move |rect| graph_bars(rect, &recent, longest, colors))
+        let thin = theme.borders.thin;
+        let bars = custom_paint(move |rect| graph_bars(rect, &recent, longest, thin))
             .width(UiLength::Fill)
             .height(UiLength::Fill);
         column()
             .width(UiLength::Fill)
-            .height(UiLength::Px(GRAPH_HEIGHT))
+            .height(UiLength::Px(theme::GRAPH_HEIGHT))
             .margin(EdgeInsets {
                 top: theme.spacing.xs,
                 ..EdgeInsets::ZERO
@@ -320,17 +309,14 @@ impl Profiler {
 }
 
 /// The colors of the frame, the CPU and the GPU.
-fn colors(theme: &Theme) -> [UiColor; 3] {
-    let frame = theme.colors.muted.on.with_alpha(0.45);
-    [frame, theme::CHART, theme::WARNING]
-}
+const COLORS: [UiColor; 3] = [theme::CHART_BACK, theme::CHART, theme::WARNING];
 
 fn number(theme: &Theme, value: Option<f64>, decimals: usize) -> Element {
     let shown = value.map_or("-".into(), |value| format!("{value:.decimals$}"));
     text(shown)
         .text_style(theme.text.body)
         .text_anchor(Anchor::CenterRight)
-        .width(UiLength::Px(NUMBER_WIDTH))
+        .width(UiLength::Px(theme::NUMBER_WIDTH))
         .flex_shrink(0.0)
 }
 
@@ -339,7 +325,7 @@ fn header(theme: &Theme, first: &str, names: &[&str]) -> Element {
     let names = names.iter().map(|name| {
         caption(theme, *name)
             .text_anchor(Anchor::CenterRight)
-            .width(UiLength::Px(NUMBER_WIDTH))
+            .width(UiLength::Px(theme::NUMBER_WIDTH))
             .flex_shrink(0.0)
     });
     line()
@@ -356,7 +342,7 @@ fn line() -> Element {
 }
 
 fn summary_row(theme: &Theme, name: &str, color: UiColor, time: Option<&TimeStats>) -> Element {
-    let side = 8.0;
+    let side = theme.spacing.md;
     let dot = sized_box()
         .width(UiLength::Px(side))
         .height(UiLength::Px(side))
@@ -381,9 +367,9 @@ fn summary_row(theme: &Theme, name: &str, color: UiColor, time: Option<&TimeStat
 
 fn scope_row(theme: &Theme, scope: &ScopeRow) -> Element {
     let arrow = match scope.is_open {
-        Some(true) => icon("down", 12.0, theme.colors.muted.on),
-        Some(false) => icon("right", 12.0, theme.colors.muted.on),
-        None => sized_box().width(UiLength::Px(12.0)),
+        Some(true) => icon("down", ROW_ARROW, theme.colors.muted.on),
+        Some(false) => icon("right", ROW_ARROW, theme.colors.muted.on),
+        None => sized_box().width(UiLength::Px(ROW_ARROW)),
     };
     let name = if scope.stats.is_some() {
         text(&scope.name)
@@ -400,7 +386,7 @@ fn scope_row(theme: &Theme, scope: &ScopeRow) -> Element {
     });
     let row = line()
         .padding(EdgeInsets {
-            left: theme.spacing.sm + INDENT * scope.depth as f32,
+            left: theme.spacing.sm + theme::TREE_INDENT * scope.depth as f32,
             right: theme.spacing.sm,
             ..EdgeInsets::ZERO
         })
@@ -421,18 +407,14 @@ fn scope_row(theme: &Theme, scope: &ScopeRow) -> Element {
         .look(row_look(theme))
 }
 
-fn graph_bars(
-    rect: UiRect,
-    recent: &[FrameTimes],
-    longest: f64,
-    [frame, cpu, gpu]: [UiColor; 3],
-) -> Vec<PaintCommand> {
+fn graph_bars(rect: UiRect, recent: &[FrameTimes], longest: f64, thin: f32) -> Vec<PaintCommand> {
+    let [frame, cpu, gpu] = COLORS;
     let column = rect.width() / recent.len().max(1) as f32;
     let top = |value: f64| rect.max.y - (value / longest) as f32 * rect.height();
     let mut commands = Vec::with_capacity(3 * recent.len());
     for (index, times) in recent.iter().enumerate() {
         let left = rect.min.x + index as f32 * column;
-        let right = (left + column - 1.0).max(left + 1.0);
+        let right = (left + column - thin).max(left + thin);
         let bar = |from: f32, to: f32, color| PaintCommand::FillRect {
             rect: UiRect {
                 min: UiPoint::new(left, from),
@@ -444,7 +426,7 @@ fn graph_bars(
         commands.push(bar(top(times.frame), rect.max.y, frame));
         commands.push(bar(top(times.cpu), rect.max.y, cpu));
         if let Some(at) = times.gpu.map(top) {
-            commands.push(bar(at - 1.0, at + 1.0, gpu));
+            commands.push(bar(at - thin, at + thin, gpu));
         }
     }
     commands
@@ -466,17 +448,19 @@ impl Screen for Profiler {
             Some(report) => {
                 let summary = self.summary(theme, report);
                 let breakdown = self.breakdown(ui, theme, report);
-                let parts = if self.size.width >= WIDE {
+                let parts = if self.size.width >= theme::WIDE_PROFILER {
                     let summary = ScrollArea::new(SUMMARY)
                         .build()
-                        .width(UiLength::Px(SUMMARY_WIDTH))
+                        .width(UiLength::Px(theme::SUMMARY_WIDTH))
                         .height(UiLength::Fill)
                         .flex_shrink(0.0)
                         .child(summary);
                     row().gap(theme.spacing.xl).children([summary, breakdown])
                 } else {
-                    let room = self.size.height - TOOLBAR_HEIGHT;
-                    let under = room - SUMMARY_HEIGHT;
+                    // The toolbar and the space around the parts take the rest.
+                    let taken = CONTROL_HEIGHT + 4.0 * theme.spacing.md + theme.borders.thin;
+                    let room = self.size.height - taken;
+                    let under = room - theme::SUMMARY_HEIGHT;
                     let height = if under >= FEWEST_SCOPES * LINE_HEIGHT {
                         under
                     } else {

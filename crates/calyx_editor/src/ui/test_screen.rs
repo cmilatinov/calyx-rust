@@ -2,12 +2,32 @@
 
 use calyx_engine::ui::gamepad::{GamepadButton, GamepadFrame, GamepadState};
 use calyx_engine::ui::{
-    standalone_ui_context, ElementId, PaintCommand, UiContext, UiFrame, UiHost, UiInput, UiKey,
-    UiKeyboardEvent, UiPoint, UiRect, UiSize,
+    column, row, standalone_ui_context, Element, ElementId, PaintCommand, Theme, UiContext,
+    UiFrame, UiHost, UiInput, UiKey, UiKeyboardEvent, UiPoint, UiRect, UiSize,
 };
 
 use super::{lay_out, theme, Held, Screen};
+use crate::panel::Panel;
 use crate::EditorAppState;
+
+/// A panel with its tools over its content, as the dock shows it.
+pub struct WithTools<'a>(pub &'a mut dyn Panel);
+
+impl Screen for WithTools<'_> {
+    fn prepare(&mut self, input: &mut UiInput, held: Held, state: &mut EditorAppState) {
+        self.0.screen_mut().unwrap().prepare(input, held, state);
+    }
+
+    fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
+        let tools = row().children(self.0.tools(theme, state));
+        let content = self.0.screen().unwrap().build(ui, theme, state);
+        column().children([tools, content])
+    }
+
+    fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
+        self.0.screen_mut().unwrap().update(frame, state);
+    }
+}
 
 /// A host that a test sends frames of input to.
 pub struct TestScreen {
