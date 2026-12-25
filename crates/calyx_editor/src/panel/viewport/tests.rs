@@ -1,10 +1,20 @@
-use super::{GizmoDrag, PanelViewport};
+use super::{has_pointer, GizmoDrag, PanelViewport, FIELD_OF_VIEW, PARTICLES, SHOWN};
+use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
+use crate::selection::SelectionType;
+use crate::ui::test_screen::{empty_project, TestScreen};
+use crate::EditorAppState;
+use calyx_engine::assets::AssetRef;
+use calyx_engine::component::ComponentMesh;
 use calyx_engine::context::GameContext;
-use calyx_engine::test_support::{test_game_context, test_registries_with_assets};
+use calyx_engine::render::GBufferView;
+use calyx_engine::test_support::{test_game_context, test_registries_with_assets, TestAssets};
+use calyx_engine::ui::UiKey;
+use egui::{pos2, vec2, Event, Pos2, Rect, Sense};
 use nalgebra_glm::{translation, vec3, Mat4};
 use std::path::{Path, PathBuf};
+use transform_gizmo_egui::GizmoMode;
 use uuid::Uuid;
 
 fn document() -> SceneDocument {
@@ -224,4 +234,266 @@ fn transform_shortcuts_require_viewport_focus() {
     assert!(PanelViewport::transform_shortcuts_enabled(true, false));
     assert!(!PanelViewport::transform_shortcuts_enabled(false, false));
     assert!(!PanelViewport::transform_shortcuts_enabled(true, true));
+}
+
+#[test]
+fn the_toolbar_changes_what_the_view_shows() {
+    let (_project, mut state) = empty_project();
+    let (mut screen, mut panel) = (TestScreen::new(500.0, 400.0), PanelViewport::default());
+
+    let mut pick = |state: &mut _, key| {
+        screen.click(&mut panel, state, SHOWN);
+        screen.show(&mut panel, state);
+        screen.key(&mut panel, state, key);
+        screen.key(&mut panel, state, UiKey::Enter);
+    };
+    pick(&mut *state, UiKey::ArrowDown);
+    assert_eq!(state.view.gbuffer_view, Some(GBufferView::Albedo));
+    pick(&mut *state, UiKey::ArrowUp);
+    assert_eq!(state.view.gbuffer_view, None);
+
+    screen.click(&mut panel, &mut state, PARTICLES);
+    assert!(!state.view.preview_particles);
+    screen.click(&mut panel, &mut state, PARTICLES);
+    assert!(state.view.preview_particles);
+
+    screen.type_into(&mut panel, &mut state, FIELD_OF_VIEW, "90");
+    screen.key(&mut panel, &mut state, UiKey::Enter);
+    let degrees = state.view.camera.camera.fov_x.to_degrees();
+    assert!((degrees - 90.0).abs() < 0.01, "{degrees}");
+}
+
+#[test]
+fn a_field_of_view_out_of_range_stays_until_it_is_edited() {
+    let (_project, mut state) = empty_project();
+    let (mut screen, mut panel) = (TestScreen::new(500.0, 400.0), PanelViewport::default());
+    let narrow = 12.4_f32.to_radians();
+    state.view.camera.camera.fov_x = narrow;
+
+    screen.click(&mut panel, &mut state, FIELD_OF_VIEW);
+    screen.key(&mut panel, &mut state, UiKey::Enter);
+    assert_eq!(state.view.camera.camera.fov_x, narrow);
+    for (typed, limit) in [("5", 30.0), ("500", 160.0)] {
+        screen.type_into(&mut panel, &mut state, FIELD_OF_VIEW, typed);
+        screen.key(&mut panel, &mut state, UiKey::Enter);
+        let degrees = state.view.camera.camera.fov_x.to_degrees();
+        assert!((degrees - limit).abs() < 0.01, "{degrees}");
+    }
+}
+
+#[test]
+fn a_drag_from_elsewhere_does_not_reach_the_view() {
+    let ctx = egui::Context::default();
+    let window = Rect::from_min_size(egui::Pos2::ZERO, vec2(200.0, 100.0));
+    let (tab, view) = window.split_left_right_at_fraction(0.5);
+    let frame = |events: Vec<Event>| {
+        let raw = egui::RawInput {
+            screen_rect: Some(window),
+            events,
+            ..Default::default()
+        };
+        let mut on_view = false;
+        let _ = ctx.run(raw, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.interact(tab, ui.id().with("tab"), Sense::click_and_drag());
+                let view = ui.interact(view, ui.id().with("view"), Sense::click_and_drag());
+                on_view = has_pointer(&view);
+            });
+        });
+        on_view
+    };
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let (on_tab, on_view) = (pos2(50.0, 50.0), pos2(150.0, 50.0));
+    frame(vec![Event::PointerMoved(on_view)]);
+    assert!(frame(Vec::new()));
+    assert!(frame(vec![button(on_view, true)]));
+    assert!(frame(vec![button(on_view, false)]));
+
+    frame(vec![Event::PointerMoved(on_tab)]);
+    frame(vec![button(on_tab, true)]);
+    frame(vec![Event::PointerMoved(on_view)]);
+    assert!(!frame(Vec::new()));
+    frame(vec![button(on_view, false)]);
+    assert!(frame(Vec::new()));
+}
+
+/// The view on a cube at the origin, which the camera looks at.
+struct ViewTest {
+    ctx: egui::Context,
+    panel: PanelViewport,
+    state: Box<EditorAppState>,
+    cube: Uuid,
+    /// Whether the window is in front of others.
+    is_in_front: bool,
+    _assets: TestAssets,
+}
+
+const MIDDLE: Pos2 = pos2(200.0, 150.0);
+
+impl ViewTest {
+    fn new() -> Self {
+        let (assets, mut state) = empty_project();
+        // Without a window the camera takes no input.
+        state.session.headless = false;
+        let game = &mut state.session.game;
+        let asset = |name| game.registries.assets().asset_id(name).unwrap();
+        let mesh = ComponentMesh {
+            mesh: AssetRef::from_id(asset("engine/meshes/cube")),
+            material: AssetRef::from_id(asset("engine/materials/default")),
+            ..Default::default()
+        };
+        let scene = game.scenes.current_scene_mut();
+        let cube = scene.create(None, None);
+        scene.add_component(cube, mesh);
+        let cube = scene.uuid(cube);
+        let mut test = Self {
+            ctx: egui::Context::default(),
+            panel: PanelViewport::default(),
+            state,
+            cube,
+            is_in_front: true,
+            _assets: assets,
+        };
+        test.point_at(MIDDLE);
+        test
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0));
+        let raw = egui::RawInput {
+            screen_rect: Some(window),
+            events,
+            focused: self.is_in_front,
+            ..Default::default()
+        };
+        let (panel, state) = (&mut self.panel, &mut self.state);
+        let _ = self.ctx.run(raw, |ctx| {
+            state.begin_frame(ctx);
+            let builder = egui::UiBuilder::new().max_rect(window);
+            let mut ui = egui::Ui::new(ctx.clone(), "panel".into(), builder);
+            panel.ui(&mut ui, state);
+            let simulated = state.update_game(ctx);
+            state.end_frame(simulated);
+        });
+    }
+
+    /// Moves the pointer and waits until the view has rendered with it there.
+    fn point_at(&mut self, at: Pos2) {
+        self.frame(vec![Event::PointerMoved(at)]);
+        for _ in 0..4 {
+            self.frame(Vec::new());
+        }
+    }
+
+    fn button(&mut self, at: Pos2, button: egui::PointerButton, pressed: bool) {
+        self.frame(vec![Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+    }
+
+    fn click(&mut self, at: Pos2) {
+        self.button(at, egui::PointerButton::Primary, true);
+        self.button(at, egui::PointerButton::Primary, false);
+    }
+
+    fn key(&mut self, key: egui::Key, pressed: bool) {
+        self.frame(vec![Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]);
+    }
+
+    fn is_selected(&self) -> bool {
+        let selection = &self.state.session.selection;
+        selection.contains(SelectionType::GameObject, self.cube)
+    }
+}
+
+#[test]
+fn the_object_under_the_pointer_is_outlined_and_a_click_selects_it() {
+    let mut test = ViewTest::new();
+    assert_eq!(test.state.view.hovered_game_object, Some(test.cube));
+    test.point_at(pos2(5.0, 5.0));
+    assert_eq!(test.state.view.hovered_game_object, None);
+    test.click(pos2(5.0, 5.0));
+    assert!(!test.is_selected());
+    test.point_at(MIDDLE);
+    test.click(MIDDLE);
+    assert!(test.is_selected());
+}
+
+#[test]
+fn a_drag_of_the_gizmo_moves_the_selected_object_in_one_undo_step() {
+    let mut test = ViewTest::new();
+    test.click(MIDDLE);
+    test.point_at(MIDDLE);
+    let before = local_matrix(&test.state.session.game, test.cube);
+    let primary = egui::PointerButton::Primary;
+    test.button(MIDDLE, primary, true);
+    for step in 1..=4 {
+        test.frame(vec![Event::PointerMoved(
+            MIDDLE + vec2(step as f32 * 10.0, 0.0),
+        )]);
+    }
+    let moved = local_matrix(&test.state.session.game, test.cube);
+    assert!((moved - before).norm() > 0.1, "{moved}");
+    test.button(MIDDLE + vec2(40.0, 0.0), primary, false);
+    let session = &mut test.state.session;
+    assert!(session.document.can_undo(&session.game));
+    assert!(test.is_selected());
+}
+
+#[test]
+fn the_keys_choose_the_gizmo_of_a_view_that_was_clicked() {
+    let mut test = ViewTest::new();
+    test.key(egui::Key::E, true);
+    assert_eq!(test.state.view.gizmo_modes, GizmoMode::all_translate());
+    test.key(egui::Key::E, false);
+    test.click(MIDDLE);
+    // The remote control sends keys to a window behind others.
+    test.is_in_front = false;
+    for (key, modes) in [
+        (egui::Key::E, GizmoMode::all_rotate()),
+        (egui::Key::R, GizmoMode::all_scale()),
+        (egui::Key::Q, GizmoMode::all_translate()),
+    ] {
+        test.key(key, true);
+        assert_eq!(test.state.view.gizmo_modes, modes, "{key:?}");
+        test.key(key, false);
+    }
+    let before = test.state.view.gizmo_orientation;
+    test.key(egui::Key::Z, true);
+    assert!(test.state.view.gizmo_orientation != before);
+}
+
+#[test]
+fn a_drag_with_the_secondary_button_turns_and_flies_the_camera() {
+    let mut test = ViewTest::new();
+    let camera = |test: &ViewTest| test.state.view.camera.transform.matrix();
+    let before = camera(&test);
+    test.key(egui::Key::W, true);
+    test.frame(Vec::new());
+    assert_eq!(camera(&test), before, "keys alone do not move it");
+
+    let secondary = egui::PointerButton::Secondary;
+    test.button(MIDDLE, secondary, true);
+    for step in 1..=4 {
+        test.frame(vec![Event::PointerMoved(
+            MIDDLE + vec2(step as f32 * 10.0, 0.0),
+        )]);
+    }
+    let after = camera(&test);
+    assert!((after.column(2) - before.column(2)).norm() > 0.001, "turns");
+    assert!((after.column(3) - before.column(3)).norm() > 0.001, "flies");
 }

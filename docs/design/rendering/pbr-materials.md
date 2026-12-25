@@ -6,10 +6,10 @@ declares, and the deferred pass lights the result ([G-Buffer](gbuffer.md)), or
 the forward pass for an alpha-blended material ([Blend mode](#blend-mode)).
 
 Code: `assets/engine/shaders/mesh/pbr.wgsl`,
-`crates/calyx_engine/src/assets/material.rs`,
-`crates/calyx_engine/src/render/material_cache.rs` (each view's uniform buffers
-and bind groups for a material), `crates/calyx_engine/src/assets/texture.rs`,
-`crates/calyx_engine/src/assets/import/tangents.rs`.
+`crates/calyx_scene/src/assets/material.rs`,
+`crates/calyx_render/src/render/material_cache.rs` (each view's uniform buffers
+and bind groups for a material), `crates/calyx_scene/src/assets/texture.rs`,
+`crates/calyx_scene/src/assets/import/tangents.rs`.
 
 ## Group 3
 

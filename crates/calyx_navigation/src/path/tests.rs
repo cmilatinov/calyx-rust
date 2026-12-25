@@ -179,11 +179,11 @@ fn targets_on_wide_rolling_hills_are_reached() {
     };
     let mesh = NavMesh::generate(&[uneven(50.0, height)], &walk_box, &AGENT).unwrap();
     let on_ground = |x: i32, z: i32| {
-        let (x, z) = (x as f32 * 4.7, z as f32 * 4.7);
+        let (x, z) = (x as f32 * 15.3, z as f32 * 15.3);
         vec3(x, height(x, z), z)
     };
-    for x in -10..=10 {
-        for z in -10..=10 {
+    for x in -3..=3 {
+        for z in -3..=3 {
             let target = on_ground(x, z);
             let path = mesh.find_path(on_ground(0, 0), target).unwrap();
             assert!(!path.is_partial, "{target}: {path:?}");

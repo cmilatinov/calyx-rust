@@ -1,40 +1,16 @@
-use calyx_engine::profiler::{FrameSample, GpuTimingStatus, ScopeSample, ThreadSample};
-
+use calyx_engine::profile_scope;
 use calyx_engine::ui::{UiKey, UiKeyboardEvent};
 
 use super::*;
 use crate::remote::CAPTURE as CAPTURE_LOCK;
 use crate::ui::test_screen::{empty_project, rect, texts, TestScreen};
 
-/// A profiler that shows a report of one frame of 16 ms, with 4 ms in "Panels", of which
-/// "Console" took 1, and 2 ms on the GPU.
-fn profiler() -> Profiler {
-    let ms = 1_000_000;
-    let console = ScopeSample::new("Console", ms, vec![]);
-    let frame = FrameSample {
-        index: 7,
-        frame_ns: 16 * ms,
-        main_thread: "main".into(),
-        threads: vec![ThreadSample {
-            name: "main".into(),
-            scopes: vec![ScopeSample::new("Panels", 4 * ms, vec![console])],
-        }],
-        gpu: Some(vec![ScopeSample::new("Shadows", 2 * ms, vec![])]),
-    };
-    let timing = GpuTimingStatus {
-        available: true,
-        reason: None,
-    };
-    Profiler {
-        report: Some(ProfileReport::from_frames(&[&frame], timing)),
-        recent: vec![FrameTimes {
-            frame: 16.0,
-            cpu: 4.0,
-            gpu: Some(2.0),
-        }],
-        // Keeps the report until long after the test.
-        refreshed: Some(Instant::now() + Duration::from_secs(3600)),
-        ..Default::default()
+/// Records a few frames with the scope "Panels".
+fn record_frames() {
+    let _capture = profiler::request_capture();
+    for _ in 0..4 {
+        profiler::new_frame();
+        profile_scope!("Panels");
     }
 }
 
@@ -43,13 +19,13 @@ fn the_toolbar_switches_capture_and_sets_how_many_frames_count() {
     let _capture = CAPTURE_LOCK.lock();
     let (_project, mut state) = empty_project();
     let state = &mut *state;
-    let profiler = &mut profiler();
+    let profiler = &mut Profiler::default();
     let screen = &mut TestScreen::new(600.0, 500.0);
-    let before = profiler::capture_requested();
+    let before = profiler::capture_switched_on();
     screen.click(profiler, state, CAPTURE);
-    assert_eq!(profiler::capture_requested(), !before);
+    assert_eq!(profiler::capture_switched_on(), !before);
     screen.click(profiler, state, CAPTURE);
-    assert_eq!(profiler::capture_requested(), before);
+    assert_eq!(profiler::capture_switched_on(), before);
 
     screen.click(profiler, state, WINDOW);
     screen.keyboard(profiler, state, UiKeyboardEvent::SelectAll, Held::default());
@@ -60,47 +36,36 @@ fn the_toolbar_switches_capture_and_sets_how_many_frames_count() {
 }
 
 #[test]
-fn the_profiler_shows_the_summary_and_the_scopes() {
+fn the_profile_shows_beside_or_over_its_scopes() {
+    let _capture = CAPTURE_LOCK.lock();
+    record_frames();
     let (_project, mut state) = empty_project();
     let state = &mut *state;
-    let profiler = &mut profiler();
-    // Under each other in the first size, and beside each other in the second.
-    for width in [-100.0, 100.0].map(|more| theme::WIDE_PROFILER + more) {
-        let screen = &mut TestScreen::new(width, 500.0);
+    // Only the frames above, and not those of other tests.
+    let profiler = &mut Profiler {
+        window: 3,
+        ..Default::default()
+    };
+    for (more, is_wide) in [(-100.0, false), (100.0, true)] {
+        // High enough for the scopes of tests that render meanwhile, which come first.
+        let screen = &mut TestScreen::new(theme::WIDE_PROFILER + more, 5_000.0);
         let frame = screen.show(profiler, state);
         let texts = texts(&frame);
         for shown in [
-            "Frame (62 fps)",
-            "16.00",
-            "CPU-bound",
-            "CPU: main",
+            "Frame (",
+            "frames from frame",
+            "Counters (average)",
+            "Draw calls",
+            "Slowest frames",
+            "CPU: ",
             "Panels",
-            "4.000",
-            "Console",
-            "1.000",
-            "Shadows",
-            "2.000",
         ] {
             let is_there = texts.iter().any(|text| text.contains(shown));
             assert!(is_there, "no {shown} in {texts:?}");
         }
+        let summary = rect(&frame, "profiler/reset").unwrap();
+        let scopes = rect(&frame, "profiler/scopes").unwrap();
+        assert_eq!(scopes.min.x > summary.max.x, is_wide);
+        assert_eq!(scopes.min.y > summary.max.y, !is_wide);
     }
-    // In a low panel the summary scrolls away and the scopes get its room.
-    let screen = &mut TestScreen::new(600.0, 200.0);
-    let frame = screen.show(profiler, state);
-    let scopes = rect(&frame, SCOPES).unwrap();
-    assert!(scopes.height() >= 4.0 * LINE_HEIGHT, "{scopes:?}");
-    let area = frame.layout.find(&SUMMARY.into()).unwrap();
-    let scroll = area.scroll.as_ref().unwrap();
-    let below = scopes.max.y - area.rect.max.y;
-    assert!(
-        scroll.max_offset() >= below - 0.5,
-        "{below} of the scopes stays hidden"
-    );
-
-    let screen = &mut TestScreen::new(600.0, 500.0);
-    screen.click(profiler, state, &format!("{SCOPE}cpu/main/Panels"));
-    assert!(!texts(&screen.show(profiler, state)).contains(&"Console"));
-    screen.click(profiler, state, &format!("{SCOPE}cpu/main/Panels"));
-    assert!(texts(&screen.show(profiler, state)).contains(&"Console"));
 }

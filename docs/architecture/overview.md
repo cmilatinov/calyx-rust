@@ -24,13 +24,24 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   builds and runs its tests without the engine: `cargo test -p calyx_core`.
   Code belongs in it when much of the engine uses it and it needs no other
   Calyx crate but `calyx_engine_derive`, and no egui, wgpu, Legion or physics
-  engine outside tests. `calyx_engine` exports its modules under the paths
-  they had there, such as `calyx_engine::math`, and games and the macros use
-  those paths. The exports are temporary. The crate names itself
-  `calyx_engine` (`extern crate self`), so the macros also work inside it.
-- **`calyx_engine`** (library): the runtime: assets, ECS components, scenes,
-  rendering, physics, networking and the standalone player. Its modules are
-  mapped below, with the ones it exports from `calyx_core`.
+  engine outside tests.
+- **`calyx_scene`** (library, depends on `calyx_core`): everything the
+  renderer draws from and what else needs no renderer: assets, ECS components,
+  scenes, physics, networking, audio, input and `test_support`, with the
+  lower side of `render`: the render context, shaders, cameras, gizmos and the
+  particle simulation. It never uses `calyx_render`.
+- **`calyx_render`** (library, depends on `calyx_scene`): the scene renderer:
+  the draw collection, the G-buffer, lighting, shadow and post-processing
+  passes, and the editor's overlays. After an edit in it, its tests build
+  without building the rest of the engine: `cargo test -p calyx_render`.
+- **`calyx_engine`** (library, depends on `calyx_render` and `calyx_scene`):
+  the engine as games and the editor use it. It holds `runtime`, with the
+  standalone player, and `remote`, and exports the modules of the three crates
+  below it under the paths they had there, such as `calyx_engine::math` and
+  `calyx_engine::render`. Games and the macros use those paths. The exports are
+  temporary. Each crate names itself `calyx_engine` (`extern crate self`), so
+  the macros also work inside it. An item that is public only because another
+  engine crate uses it is `#[doc(hidden)]` and not for games.
 - **`calyx_engine_derive`** (proc-macro): `#[component]` (declares a
   component: its serde derives, reflection, type UUID, `Component` impl, hook
   registration and the hidden `ComponentStorage` impl), `#[derive(Reflect)]`,
@@ -83,7 +94,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   agents; see
   [Agent Editor Loop](../process/agent-loop.md). `args.rs`
   declares the protocol's enums as command-line arguments, and each response
-  is read as its command's type before it is printed.
+  is read as its command's type before it is printed. `profiler_compare.rs`
+  compares two saved profiles without a host.
 - **`calyx_project`** (library, no engine dependency): the project file,
   `project.toml` (`Project`: name, startup scene, executable name, maximum sky
   width, packaged assets, `RuntimeSettings` with the window, and inspector
@@ -115,6 +127,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   demo scenes showing what the engine renders; its `README.md` lists them.
 
 ## `calyx_engine` modules
+
+`core`, `error`, `math`, `plugin`, `reflect` and most of `utils` are in
+`calyx_core`, `runtime` and `remote` in `calyx_engine`, `render` in
+`calyx_scene` and `calyx_render`, and every other module in `calyx_scene`.
 
 - **`assets`**: the `Asset` trait, the `AssetRegistry`
   (`assets/asset_registry.rs`: lookups by name, path and id) with its
@@ -223,8 +239,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   out. See [Project Assembly](../design/project/project-assembly.md).
 - **`profiler`**: the frame profiler: puffin CPU scopes (`profile_scope!`,
   `profile_function!`), GPU timings per pass (`GpuScope`), and a
-  `ProfileReport` over recent frames; the module rustdoc states its rules,
-  and `calyx_ctl profiler read` shows it
+  `ProfileReport` over recent frames with the slowest of them and with counters of
+  their draws, GPU memory and scene objects; the module
+  rustdoc states its rules, and `calyx_ctl profiler read` shows it
   ([Agent Editor Loop](../process/agent-loop.md#profiling)).
 - **`reflect`**: the `Reflect` trait, `TypeInfo`, `TypeRegistry` (keyed by
   type UUID, downcasting by `TypeId`) and trait metadata. See
@@ -286,14 +303,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   holds the half-float and sRGB helpers; `error.rs` holds
   `SceneRendererError`, the error every renderer and pass returns when an
   asset it draws with does not load. See the rendering docs below.
-  The module has two sides, which are to become two crates. The lower side is
+  The module is in two crates. In `calyx_scene` are
   `render_context.rs`, `shader.rs`, `shader_loader.rs`, `buffer.rs`,
   `bind_group_cache.rs`, `pipeline_options.rs`, `render_utils.rs`,
   `camera.rs`, `gizmos.rs`, `particle_simulation.rs`, `gpu_curve.rs`,
   `gpu_gradient.rs` and the tests' `test_kernel.rs`, with the folders beside
-  them. Every other file is on the upper side, as are the `runtime` and `remote`
-  modules. The lower side and the engine's other modules, their tests included,
-  use nothing from the upper side.
+  them. Every other file is in `calyx_render`, whose `render` module also
+  exports those of `calyx_scene`.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
   scene with. The built-ins are plain fields (`time`, `audio`, `network`, `input`,
   `physics_configuration`, `host_commands`, `steam`); the resources a project or the
@@ -301,12 +317,17 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   from `core`.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
-  `run_player`. `headless.rs` holds what a player and an editor without a
+  `run_player`. `profile_view.rs` has `ProfileView`, the graph, times, counters,
+  slowest frames and scope tree that the editor's Profiler panel and the player show.
+  `counters.rs` counts what a frame's scene holds for the profiler.
+  `headless.rs` holds what a player and an editor without a
   window share: `CALYX_HEADLESS`, the GPU, the view size and the time step.
   Under `player/`, `startup.rs` loads the game off the window's thread,
   `scene_assets.rs` loads a scene's assets before its first frame, `game.rs`
   runs one frame of the game and its HUD, `player/headless.rs` runs those
-  frames without a window, and `remote.rs` holds the commands the player
+  frames without a window, `overlay.rs` draws the profile over the game and takes
+  the pointer there, `switches.rs` holds the render scale, shadow and effect switches
+  in that view, and `remote.rs` holds the commands the player
   supports, with screenshots in
   `remote/capture.rs`. See
   [Standalone Player](../design/project/standalone-player.md).
@@ -322,7 +343,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   are private to the scene module, and `GameObject` is an opaque handle:
   other modules, render, physics and net included, go through its methods.
   Engine code that keys its own state by entity, such as the draw
-  collection and physics, gets the entity from a crate-internal accessor and
+  collection and physics, gets the entity from `GameObject::entity`, which is hidden from the docs, and
   follows the scene through its change journal. `lifecycle.rs`
   holds the passes that run component hooks: prepare, start, update, the
   reset hook of a newly bound component, and the HUD build (`lifecycle/hud.rs`);
@@ -342,9 +363,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   ground sampling (`component.rs`). See
   [Terrain](../design/rendering/terrain.md).
 - **`test_support`**: headless helpers for engine and integration tests,
-  such as `HeadlessSceneRunner`. It builds only for the engine's own tests and
-  with the `test-support` feature, which the engine's, editor's, sandbox's and
-  demos' dev-dependencies enable. A test that loads a project assembly builds
+  such as `HeadlessSceneRunner`. It builds only for the tests of `calyx_scene`
+  and with the `test-support` feature, which the dev-dependencies of
+  `calyx_render`, the engine, the editor, the sandbox and the demos enable. The
+  feature also builds the items that only the tests of `calyx_render` use. A test that loads a project assembly builds
   it with that feature too, so the assembly links the test's engine build.
   `TestAssets` opens the tracked asset folders read-only, without copying them.
   A test that changes files under them, opens them other than through
@@ -363,7 +385,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [HUD / Runtime UI Architecture](../design/hud-ui/architecture.md#crates).
 - **`utils`**: `TypeUuid`, `lib_file_name` (a library's platform file name) and
   other small utilities from `calyx_core`, and `ContextSeed`. That one stays in
-  the engine because the engine implements serde's `DeserializeSeed` for it,
+  `calyx_scene` because that crate implements serde's `DeserializeSeed` for it,
   which Rust allows only in the crate that defines the type.
 - **`water`**: river water as one feature module: the faceted surface and
   bank meshes (`mesh.rs`), the waterlines meshes cut and the footprints foam
@@ -470,10 +492,19 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   and GPU time of recent frames and the scope breakdown over a window). A
   panel either has a `Screen` of the UI library, whose elements are part of
   the dock's, or draws itself with egui in the space the dock gives it. One
-  with a screen can put buttons at the right end of its tab strip.
+  with a screen can put buttons at the right end of its tab strip, and can
+  leave a place in it to egui with `Panel::egui_place`, as the Inspector does
+  for assets.
   Code brings a panel to the front with `EditorSession::focus_panel`, which
   the dock applies before the panels draw. A closed panel opens again. The
   panels that are screens:
+  - `viewport.rs` and `game.rs`: a toolbar and the image of the view. Egui
+    has the place of the image. Its response there takes the input for the
+    camera, picking, the gizmo and the game, so the pointer of a drag from
+    another panel never reaches them.
+  - `animator.rs`: the graph of an animator beside its parameters.
+    `graph_view.rs` draws the states and transitions and finds the transition
+    at a place. `parameters.rs` has the column of parameters.
   - `scene_hierarchy.rs`: `ObjectTree`, the tree of objects, which searches,
     selects one or several, creates, deletes, hides and drags them. `rows.rs`
     collects the rows that are open, or those a search finds.
@@ -482,8 +513,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     folders and the last search until a file changes.
   - `terminal.rs`: `Console`, the log filtered by level and text. It keeps
     its own 1,000 lines, and more while the user reads older ones.
-  - `profiler.rs`: `Profiler`, the frame, CPU and GPU time of recent frames
-    and the scope breakdown over a window.
+  - `profiler.rs`: `Profiler`, the engine's `ProfileView` under the controls that
+    switch recording and set how many frames count.
 - **`dock/`**: how the panels share the window. `dock.rs` has the
   `Dock`, a tree of splits with groups of tabs at its ends, and the rules
   every change keeps: a panel is in it at most once, no group is empty, no
@@ -497,28 +528,27 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   other's. A layout loads without the panels it names that the editor
   does not have. `dock/menu.rs` is the Layout menu in the top bar.
 - **`reflect_ui/`**: the reflection-driven UI the Inspector panel and the
-  asset panels draw with. The color inspector converts `Color` to and from
-  egui's colour. `InspectorRegistry` holds the type inspectors
+  asset panels draw with. `InspectorRegistry` holds the type inspectors
   (bool, number, string, color, transform, vector, curve, scalar value,
   gradient, asset and game object references, collider, rigid body, UUID,
   blend mode, local volume shape, particle spawn shape) and the asset
-  inspectors (Material, Shader, Prefab, Scene, AnimationGraph,
-  PostProcessProfile, ActionMap, AudioClip);
+  inspectors (Material, Shader, Prefab, Scene, AnimationGraph, ActionMap,
+  AudioClip);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
-  type registry. Type inspectors draw with an `InspectorContext` and asset
-  inspectors with an `AssetInspectorContext`, which carry the registries and
-  the thumbnail handle. A type inspector reports what its widgets did as an
-  `InspectorResponse`; an asset inspector reports only the audio clip to play,
-  in `AssetInspectorContext::audio_preview`. Also here:
-  the component inspector, the edit tracker, the pinned component order and
-  the shared widgets, whose searchable selectors keep their state in egui's
-  memory under their widget id. The edit tracker, `InspectorEditTracker`,
-  keeps a serialized baseline of each shown component and records a value
+  type registry. Type inspectors are part of a screen of the UI library: they
+  show a value with the fields of `InspectorUi` and get an
+  `InspectorContext`; see
+  [Reflection](../design/engine/reflection.md#inspectors). Asset inspectors
+  draw with egui and get an `AssetInspectorContext`, which carries the
+  registries, the thumbnail handle and the audio clip to play. Also here:
+  the component inspector, the curve and gradient editors, the edit tracker,
+  the pinned component order and the egui widgets the asset inspectors share.
+  The edit tracker, `InspectorEditTracker`, keeps a serialized baseline of each shown component and records a value
   edit as a diff against it, so idle frames serialize nothing.
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
   panels and inspectors request and draw them through.
-- **`widgets/`**: the list widget, and the curve and gradient editors.
+- **`widgets/`**: the list widget.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
@@ -526,8 +556,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`remote/`**: the editor's remote control commands, answered through
   `calyx_engine::remote`; see [Agent Editor Loop](../process/agent-loop.md).
   `runtime.rs` holds `EditorRemote`: the engine's `RemoteRuntime`, the panel
-  rects and the replies only editor commands wait on (window screenshots,
-  profiles and packages). `handlers.rs` runs the frame hooks and routes each
+  rects and the replies only editor commands wait on (window screenshots
+  and packages). `handlers.rs` runs the frame hooks and routes each
   command to one domain module under `handlers/`, whose handlers are methods
   of `EditorAppState`: `simulation`, `scene`, `object`, `component`, `asset`,
   `capture`, `input` and `package`. Their scene edits go through

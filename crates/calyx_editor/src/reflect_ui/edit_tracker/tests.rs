@@ -6,17 +6,17 @@ use calyx_engine::component::{
 use calyx_engine::reflect::Reflect;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::utils::TypeUuid;
-use egui::accesskit::Role;
-use egui::{Pos2, Ui, Vec2};
 use nalgebra_glm::Vec3;
 use serde_json::json;
 
 use super::*;
+use crate::reflect_ui::inspector_ui::InspectorUi;
+use crate::reflect_ui::slot::Slot;
 use crate::reflect_ui::test_harness::InspectorHarness;
 use crate::reflect_ui::type_inspector::{InspectorContext, TypeInspector};
 use crate::scene_history::{InspectorValueEdit, SceneHistory, SceneHistoryRestore};
 
-const AWAY: Pos2 = Pos2::new(780.0, 580.0);
+const RIGHT: (f32, f32) = (40.0, 0.0);
 
 thread_local! {
     static SERIALIZATIONS: Cell<usize> = const { Cell::new(0) };
@@ -71,17 +71,34 @@ impl Session {
         }
     }
 
-    /// Draws `inspector` on the part of the component `project` picks,
+    /// Shows the part of the component that `project` picks with `inspector`,
     /// through the tracker, as the inspector panel does.
-    fn draw<'s>(
+    fn show<'s>(
         &'s mut self,
         component: &'s dyn Component,
         inspector: &'s dyn TypeInspector,
         project: fn(&mut dyn Component) -> &mut dyn Reflect,
-    ) -> impl FnMut(&mut Ui, &InspectorContext) -> InspectorResponse + 's {
-        move |ui: &mut Ui, harness_ctx: &InspectorContext| {
-            let pointer_down = ui.input(|input| input.pointer.any_down());
+    ) -> impl FnMut(&mut InspectorUi, &InspectorContext) + 's {
+        move |ui: &mut InspectorUi, harness_ctx: &InspectorContext| {
             let game_object = self.game_object;
+            let show = |ui: &mut InspectorUi, instance: &mut dyn Component, scene: &SceneView| {
+                let ctx = InspectorContext {
+                    scene,
+                    ..*harness_ctx
+                };
+                inspector.show(ui, &ctx, &mut Slot::Edited(project(instance)));
+            };
+            if ui.frame().is_none() {
+                self.scene
+                    .edit_component_dyn(game_object, component, |instance, scene| {
+                        show(ui, instance, scene);
+                        ComponentEdit {
+                            value: (),
+                            written: false,
+                        }
+                    });
+                return;
+            }
             let shown = self
                 .tracker
                 .show_component(
@@ -89,15 +106,11 @@ impl Session {
                     game_object,
                     component,
                     self.track,
-                    pointer_down,
                     |instance, scene| {
-                        let ctx = InspectorContext {
-                            scene,
-                            game_object,
-                            ..*harness_ctx
-                        };
-                        let response = inspector.show_inspector(ui, &ctx, project(instance));
-                        (response, response)
+                        show(ui, instance, scene);
+                        let response = ui.take_response();
+                        ui.report(response);
+                        (response, ())
                     },
                 )
                 .expect("the component should exist");
@@ -108,7 +121,6 @@ impl Session {
                 self.completed += 1;
             }
             self.commits.extend(shown.committed);
-            shown.value
         }
     }
 }
@@ -145,16 +157,15 @@ fn a_drag_across_frames_records_one_undo_step() {
     let child_before = session.scene.world_transform(session.child).position;
 
     {
-        let mut draw = session.draw(&component, inspector, whole);
-        h.idle(3, &mut draw);
-        let position_x = h.widget(Role::SpinButton, 0);
-        let responses = h.drag(position_x, Vec2::new(40.0, 0.0), &mut draw);
+        let mut show = session.show(&component, inspector, whole);
+        h.idle(3, &mut show);
+        let responses = h.drag("/Position-x", RIGHT, &mut show);
         let changed_frames = responses.iter().filter(|r| r.changed).count();
         assert!(
             changed_frames > 1,
             "the drag should span frames: {responses:?}"
         );
-        h.idle(3, &mut draw);
+        h.idle(3, &mut show);
     }
 
     assert_eq!(session.commits.len(), 1, "{:?}", session.commits);
@@ -197,11 +208,10 @@ fn each_discrete_edit_records_one_undo_step() {
     let component = ComponentRigidBody::default();
 
     {
-        let mut draw = session.draw(&component, inspector, whole);
-        h.idle(3, &mut draw);
-        let can_sleep = h.widget(Role::CheckBox, 0);
-        h.click(can_sleep, &mut draw);
-        h.click(can_sleep, &mut draw);
+        let mut show = session.show(&component, inspector, whole);
+        h.idle(3, &mut show);
+        h.click("/Can Sleep", &mut show);
+        h.click("/Can Sleep", &mut show);
     }
 
     assert_eq!(session.commits.len(), 2, "{:?}", session.commits);
@@ -222,12 +232,11 @@ fn typing_in_a_text_field_records_one_undo_step() {
     let mut session = Session::new(&h);
 
     {
-        let mut draw = session.draw(&component, inspector, name);
-        h.idle(3, &mut draw);
-        let field = h.widget(Role::TextInput, 0);
-        h.click(field, &mut draw);
-        h.type_text("x", &mut draw);
-        h.type_text("y", &mut draw);
+        let mut show = session.show(&component, inspector, name);
+        h.idle(3, &mut show);
+        h.click("", &mut show);
+        h.type_text("x", &mut show);
+        h.type_text("y", &mut show);
     }
     // While the field keeps focus the step is pending, but the tracker has
     // already reported each change, so the editor can mark the scene dirty.
@@ -235,9 +244,9 @@ fn typing_in_a_text_field_records_one_undo_step() {
     assert_eq!(session.changed_frames, 2);
     assert!(session.tracker.has_pending());
     {
-        let mut draw = session.draw(&component, inspector, name);
-        h.click(AWAY, &mut draw);
-        h.idle(2, &mut draw);
+        let mut show = session.show(&component, inspector, name);
+        h.blur(&mut show);
+        h.idle(2, &mut show);
     }
 
     assert_eq!(session.commits.len(), 1, "{:?}", session.commits);
@@ -255,14 +264,10 @@ fn a_drag_back_to_its_start_completes_without_an_undo_step() {
     let mut session = Session::new(&h);
 
     {
-        let mut draw = session.draw(&component, inspector, whole);
-        h.idle(2, &mut draw);
-        let position_x = h.widget(Role::SpinButton, 0);
-        h.drag_through(
-            position_x,
-            &[Vec2::new(40.0, 0.0), Vec2::new(0.0, 0.0)],
-            &mut draw,
-        );
+        let mut show = session.show(&component, inspector, whole);
+        h.idle(2, &mut show);
+        // The value follows the pointer from where the drag began, three points on.
+        h.drag_through(h.center("/Position-x"), &[RIGHT, (3.0, 0.0)], &mut show);
     }
 
     assert!(
@@ -291,11 +296,10 @@ fn flushing_a_pending_session_keeps_a_later_outside_write_out_of_it() {
         .unwrap();
 
     {
-        let mut draw = session.draw(&component, inspector, name);
-        h.idle(2, &mut draw);
-        let field = h.widget(Role::TextInput, 0);
-        h.click(field, &mut draw);
-        h.type_text("x", &mut draw);
+        let mut show = session.show(&component, inspector, name);
+        h.idle(2, &mut show);
+        h.click("", &mut show);
+        h.type_text("x", &mut show);
     }
     // The editor flushes pending edits on a pointer press, before another
     // panel writes the scene.
@@ -310,8 +314,8 @@ fn flushing_a_pending_session_keeps_a_later_outside_write_out_of_it() {
         .scene
         .write_component::<ComponentID, _>(game_object, |id| id.visible = !id.visible);
     {
-        let mut draw = session.draw(&component, inspector, name);
-        h.click(AWAY, &mut draw);
+        let mut show = session.show(&component, inspector, name);
+        h.blur(&mut show);
     }
 
     assert_eq!(session.commits.len(), 1, "{:?}", session.commits);
@@ -334,24 +338,23 @@ fn frames_without_a_reported_edit_serialize_nothing() {
         .bind_component_dyn(session.game_object, CountedComponent::type_uuid());
     let component = CountedComponent::default();
 
-    let mut draw = session.draw(&component, inspector, counted_value);
+    let mut show = session.show(&component, inspector, counted_value);
     let start = serializations();
-    let _ = h.frame(&mut draw);
+    let _ = h.frame(&mut show);
     assert_eq!(serializations() - start, 1, "selection takes the baseline");
-    h.idle(5, &mut draw);
+    h.idle(5, &mut show);
     assert_eq!(serializations() - start, 1, "idle frames serialize nothing");
 
-    let field = h.widget(Role::SpinButton, 0);
-    let responses = h.drag(field, Vec2::new(40.0, 0.0), &mut draw);
+    let responses = h.drag("", RIGHT, &mut show);
     assert!(responses.iter().filter(|r| r.changed).count() > 1);
     assert_eq!(
         serializations() - start,
         2,
         "the drag serializes once, to commit"
     );
-    h.idle(5, &mut draw);
+    h.idle(5, &mut show);
     assert_eq!(serializations() - start, 2);
-    drop(draw);
+    drop(show);
     assert_eq!(session.commits.len(), 1);
 }
 
@@ -368,10 +371,9 @@ fn untracked_edits_write_the_scene_without_recording() {
     let child_before = session.scene.world_transform(session.child).position;
 
     {
-        let mut draw = session.draw(&component, inspector, whole);
-        h.idle(2, &mut draw);
-        let position_x = h.widget(Role::SpinButton, 0);
-        h.drag(position_x, Vec2::new(40.0, 0.0), &mut draw);
+        let mut show = session.show(&component, inspector, whole);
+        h.idle(2, &mut show);
+        h.drag("/Position-x", RIGHT, &mut show);
     }
 
     assert!(session.commits.is_empty());
@@ -393,8 +395,8 @@ fn a_refreshed_baseline_leaves_outside_writes_out_of_the_next_step() {
     let mut session = Session::new(&h);
 
     {
-        let mut draw = session.draw(&component, inspector, whole);
-        h.idle(2, &mut draw);
+        let mut show = session.show(&component, inspector, whole);
+        h.idle(2, &mut show);
     }
     let game_object = session.game_object;
     session
@@ -404,10 +406,9 @@ fn a_refreshed_baseline_leaves_outside_writes_out_of_the_next_step() {
         });
     session.tracker.clear();
     {
-        let mut draw = session.draw(&component, inspector, whole);
-        h.idle(1, &mut draw);
-        let position_x = h.widget(Role::SpinButton, 0);
-        h.drag(position_x, Vec2::new(40.0, 0.0), &mut draw);
+        let mut show = session.show(&component, inspector, whole);
+        h.idle(1, &mut show);
+        h.drag("/Position-x", RIGHT, &mut show);
     }
 
     assert_eq!(session.commits.len(), 1);
@@ -428,8 +429,8 @@ fn an_outside_write_moves_the_baseline_before_the_next_step() {
     let mut session = Session::new(&h);
 
     {
-        let mut draw = session.draw(&component, inspector, whole);
-        h.idle(2, &mut draw);
+        let mut show = session.show(&component, inspector, whole);
+        h.idle(2, &mut show);
     }
     // Gameplay, physics or an undo writes the component; the inspector is
     // not told, but the scene's write version moves.
@@ -440,10 +441,9 @@ fn an_outside_write_moves_the_baseline_before_the_next_step() {
             transform.transform.position.x = 5.0;
         });
     {
-        let mut draw = session.draw(&component, inspector, whole);
-        h.idle(1, &mut draw);
-        let position_x = h.widget(Role::SpinButton, 0);
-        h.drag(position_x, Vec2::new(40.0, 0.0), &mut draw);
+        let mut show = session.show(&component, inspector, whole);
+        h.idle(1, &mut show);
+        h.drag("/Position-x", RIGHT, &mut show);
     }
 
     assert_eq!(session.commits.len(), 1, "{:?}", session.commits);
@@ -464,11 +464,10 @@ fn the_inspectors_own_writes_keep_its_baseline() {
     let mut session = Session::new(&h);
 
     {
-        let mut draw = session.draw(&component, inspector, whole);
-        h.idle(1, &mut draw);
-        let position_x = h.widget(Role::SpinButton, 0);
-        h.drag(position_x, Vec2::new(40.0, 0.0), &mut draw);
-        h.drag(position_x, Vec2::new(40.0, 0.0), &mut draw);
+        let mut show = session.show(&component, inspector, whole);
+        h.idle(1, &mut show);
+        h.drag("/Position-x", RIGHT, &mut show);
+        h.drag("/Position-x", RIGHT, &mut show);
     }
 
     // The second step starts where the first ended, so undoing both
@@ -495,7 +494,6 @@ fn a_committed_id_edit_shows_the_id_the_scene_kept() {
             game_object,
             &component,
             true,
-            false,
             |instance, _| {
                 let c = instance
                     .as_reflect_mut()
@@ -535,33 +533,28 @@ fn a_game_object_picker_shown_while_editing_an_id_lists_objects_by_id() {
 
     // The picker reads the scene while the object's ComponentID is edited,
     // so it cannot read names and lists each object by its id.
-    let mut draw = |ui: &mut Ui, harness_ctx: &InspectorContext| {
-        session
-            .tracker
-            .show_component(
-                &mut session.scene,
-                game_object,
-                &component,
-                true,
-                false,
-                |_, scene| {
-                    let ctx = InspectorContext {
-                        scene,
-                        game_object,
-                        ..*harness_ctx
-                    };
-                    let response = picker.show_inspector(ui, &ctx, &mut value);
-                    (response, response)
-                },
-            )
-            .expect("every object has an id")
-            .value
+    let mut show = |ui: &mut InspectorUi, harness_ctx: &InspectorContext| {
+        let shown = session.tracker.show_component(
+            &mut session.scene,
+            game_object,
+            &component,
+            true,
+            |_, scene| {
+                let ctx = InspectorContext {
+                    scene,
+                    ..*harness_ctx
+                };
+                picker.show(ui, &ctx, &mut Slot::Edited(value.as_reflect_mut()));
+                (InspectorResponse::NONE, ())
+            },
+        );
+        shown.expect("every object has an id");
     };
-    h.idle(2, &mut draw);
-    let combo = h.widget(Role::ComboBox, 0);
-    h.click(combo, &mut draw);
-    let option = h.labelled(Role::Button, &child_id.to_string());
-    h.click(option, &mut draw);
+    h.idle(2, &mut show);
+    h.click("", &mut show);
+    let option = format!(":list-option-{child_id}");
+    assert_eq!(h.text_of(&option), child_id.to_string());
+    h.click(&option, &mut show);
 
     assert_eq!(value.id(), child_id);
 }
@@ -578,7 +571,6 @@ fn an_unreported_edit_fails() {
         game_object,
         &component,
         true,
-        false,
         |instance, _| {
             instance
                 .as_reflect_mut()
@@ -630,29 +622,24 @@ const fn response(changed: bool, drag_started: bool, drag_stopped: bool) -> Insp
 #[test]
 fn a_drag_commits_when_it_stops() {
     let (mut tracker, key) = tracked(json!(0));
-    assert!(!tracker.report(key, response(true, true, false), true));
-    assert!(!tracker.report(key, response(true, false, false), true));
-    assert!(!tracker.report(key, InspectorResponse::NONE, false));
+    assert!(!tracker.report(key, response(true, true, false)));
+    assert!(!tracker.report(key, response(true, false, false)));
+    assert!(!tracker.report(key, InspectorResponse::NONE));
     assert!(tracker.has_pending());
-    assert!(tracker.report(key, response(false, false, true), false));
+    assert!(tracker.report(key, response(false, false, true)));
 }
 
 #[test]
-fn a_discrete_edit_commits_once_the_pointer_is_released() {
+fn a_discrete_edit_commits_at_once() {
     let (mut tracker, key) = tracked(json!(0));
-    assert!(!tracker.report(key, InspectorResponse::CHANGED, true));
-    assert!(!tracker.report(key, InspectorResponse::CHANGED, true));
-    assert!(tracker.report(key, InspectorResponse::NONE, false));
-
-    let (mut tracker, key) = tracked(json!(0));
-    assert!(tracker.report(key, InspectorResponse::CHANGED, false));
+    assert!(tracker.report(key, InspectorResponse::CHANGED));
 }
 
 #[test]
 fn focus_moving_between_fields_commits_the_first() {
     let (mut tracker, key) = tracked(json!(0));
-    assert!(!tracker.report(key, response(true, true, false), false));
-    assert!(tracker.report(key, response(false, true, true), false));
+    assert!(!tracker.report(key, response(true, true, false)));
+    assert!(tracker.report(key, response(false, true, true)));
     assert_eq!(
         tracker
             .commit(key, Some(json!(1)))
@@ -660,7 +647,7 @@ fn focus_moving_between_fields_commits_the_first() {
         Some(1)
     );
     // The second field's session is still open.
-    assert!(!tracker.report(key, InspectorResponse::CHANGED, false));
+    assert!(!tracker.report(key, InspectorResponse::CHANGED));
 }
 
 #[test]

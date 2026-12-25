@@ -185,6 +185,8 @@ pub struct UiFrame {
     pub floating: usize,
     pub events: Vec<UiEventRecord>,
     pub responses: HashMap<ElementId, ElementResponse>,
+    /// Where in the view the pointer is, in points, also over nothing.
+    pub pointer: Option<UiPoint>,
     pub consumed_pointer: bool,
     /// Whether a text field held keyboard focus at the start or the end of the frame, a
     /// part of a color picker visibly held it, or a menu or an option list is open, so
@@ -383,6 +385,12 @@ impl UiFrame {
 
     pub fn clicked(&self, id: impl Into<ElementId>) -> bool {
         self.response(id).clicked
+    }
+
+    /// Whether a click on the element `id` this frame ended a double-click. It is also
+    /// one of the [`Self::clicked`].
+    pub fn double_clicked(&self, id: impl Into<ElementId>) -> bool {
+        self.response(id).double_clicked
     }
 
     /// Where a right click on the element `id` landed this frame, in points of
@@ -640,6 +648,7 @@ impl UiRuntime {
         let cursor = self.cursor(&path, &frame);
         let restyled = self.update_transitions(root, theme, input.delta_time);
         let delta_time = input.delta_time;
+        let pointer = input.pointer_position;
         self.state.previous_input = UiInput {
             keyboard: Vec::new(),
             ..input
@@ -688,6 +697,7 @@ impl UiRuntime {
             floating,
             events,
             responses,
+            pointer,
             consumed_pointer: !path.is_empty()
                 || held_pointer
                 || self.holds_pointer()

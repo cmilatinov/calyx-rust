@@ -142,15 +142,8 @@ impl InspectorEditTracker {
     /// the edit is complete and should be committed now.
     ///
     /// A drag or text-field focus holds the commit until it stops. A
-    /// discrete edit commits once the pointer is released, so a widget that
-    /// changes its value while the pointer is held, such as a color picker,
-    /// also records one step.
-    pub fn report(
-        &mut self,
-        key: ComponentKey,
-        response: InspectorResponse,
-        pointer_down: bool,
-    ) -> bool {
+    /// discrete edit commits at once.
+    pub fn report(&mut self, key: ComponentKey, response: InspectorResponse) -> bool {
         let Some(baseline) = self.baselines.get_mut(&key) else {
             return false;
         };
@@ -163,7 +156,7 @@ impl InspectorEditTracker {
         if response.drag_started {
             baseline.dragging = true;
         }
-        commit || (baseline.dirty && !baseline.dragging && !pointer_down)
+        commit || (baseline.dirty && !baseline.dragging)
     }
 
     /// Commits `key`'s pending edit against `current`, the component as it
@@ -202,7 +195,6 @@ impl InspectorEditTracker {
         game_object: GameObject,
         component: &dyn Component,
         track: bool,
-        pointer_down: bool,
         draw: impl FnOnce(&mut dyn Component, &SceneView) -> (InspectorResponse, R),
     ) -> Option<ShownComponent<R>> {
         let key = ComponentKey {
@@ -230,7 +222,7 @@ impl InspectorEditTracker {
                         response,
                     );
                 }
-                let commit = track && self.report(key, response, pointer_down);
+                let commit = track && self.report(key, response);
                 ComponentEdit {
                     value: (value, response.changed, commit),
                     written: response.changed,

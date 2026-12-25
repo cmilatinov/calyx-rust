@@ -4,9 +4,9 @@
 simulates the particle systems of one scene on the GPU, and each
 `SceneRenderer`'s `ParticleRenderer` sorts and draws them.
 
-Code: `crates/calyx_engine/src/component/particle/`,
-`crates/calyx_engine/src/render/particle_simulation.rs`,
-`crates/calyx_engine/src/render/particle_renderer.rs`,
+Code: `crates/calyx_scene/src/component/particle/`,
+`crates/calyx_scene/src/render/particle_simulation.rs`,
+`crates/calyx_render/src/render/particle_renderer.rs`,
 `assets/engine/shaders/particles/`.
 
 ## Authoring
@@ -47,7 +47,7 @@ its colour counterpart. Both evaluate on the GPU too
 
 A `ScalarValue` (`math/scalar_value.rs`) is a number that is a constant, a
 random value between two constants, or a `Curve`. Its inspector picks the form
-from a dropdown and carries the current numbers over to the new form. When the
+from a list and carries the current numbers over to the new form. When the
 random value is drawn, and what time runs along the curve, depends on the
 setting:
 
@@ -96,11 +96,11 @@ component's JSON: that is also why the size is still saved under `curve`.
 - The editor calls `GameContext::update_scene` with `UpdatedScene::Editor`
   from `update_game`. While play runs that is `context::update_scene` on the
   play copy.
-- While play is stopped and the viewport's "Simulate particles in edit mode"
-  option (on by default, kept for the session only) is set, it runs only
+- While play is stopped and the "Simulate particles in edit mode" button
+  of the scene view (on by default, kept for the session only) is set, it runs only
   `ParticleSimulation::simulate` on the edit scene, never `Scene::update`, so
   the edit scene gets no physics, script or component updates. With the
-  option off it releases the simulation, so no view draws particles. Paused
+  button off it releases the simulation, so no view draws particles. Paused
   play advances nothing.
 - Play binds the new play copy and so starts from empty particles, and Stop
   rebinds to the edit scene, so the preview starts over. In-place edits keep

@@ -16,7 +16,6 @@ use calyx_engine::scene::{GameObject, Scene, SiblingDir};
 use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
-use crate::reflect_ui::component_inspector::type_display_name;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
 use crate::session::EditorSession;
@@ -342,7 +341,10 @@ fn has_component(game: &GameContext, game_object: GameObject, type_uuid: Uuid) -
 }
 
 fn component_name(game: &GameContext, type_uuid: Uuid) -> String {
-    type_display_name(&game.registries.types(), type_uuid).unwrap_or_else(|| type_uuid.to_string())
+    game.registries
+        .types()
+        .display_name(type_uuid)
+        .unwrap_or_else(|| type_uuid.to_string())
 }
 
 fn object_label(scene: &Scene, game_object: GameObject) -> String {

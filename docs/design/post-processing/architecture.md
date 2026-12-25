@@ -16,7 +16,7 @@ Related work:
 
 ## Frame Today
 
-`SceneRenderer` (`crates/calyx_engine/src/render/scene_renderer.rs`) renders a frame in two calls.
+`SceneRenderer` (`crates/calyx_render/src/render/scene_renderer.rs`) renders a frame in two calls.
 
 ```text
 render_scene_base:  meshes (pbr.wgsl)   albedo * 5, Reinhard, gamma 1.4
@@ -37,7 +37,7 @@ render_scene_base:  every lit shader and particles write linear HDR -> scene_tex
 finalize_scene:     resolve MSAA -> hdr_resolved (renderer-owned)
                     PostProcessChain:
                       Hdr passes      ping-pong A/B pool targets  (#113)
-                      Tonemap pass    always runs
+                      Tonemap pass    runs unless the view switches it off
                       Ldr passes      the engine's, then a project's
                       AntiAliasing    FXAA or TAA
                     the last pass writes scene_texture (format and size unchanged)
@@ -51,7 +51,7 @@ With a single sample the multisampled target is already single-sample, so it is 
 
 ## Editor Overlays
 
-The grid, gizmos and the selection outline draw after the whole chain, Ldr stage included, so tone mapping, exposure and later effects never change their colors. `crates/calyx_engine/src/render/overlay/` holds the compositor, the `OverlayPass` trait and the selection outline (`selection_outline.rs`); the grid and gizmo renderers sit in `render/`.
+The grid, gizmos and the selection outline draw after the whole chain, Ldr stage included, so tone mapping, exposure and later effects never change their colors. `crates/calyx_render/src/render/overlay/` holds the compositor, the `OverlayPass` trait and the selection outline (`selection_outline.rs`); the grid and gizmo renderers sit in `render/`.
 
 ```rust
 pub trait OverlayPass {
@@ -83,7 +83,7 @@ An 8-bit colour texture gets an sRGB view beside its `Rgba8Unorm` data, and a ma
 
 ## Pass Interface
 
-`crates/calyx_engine/src/render/postprocess/` holds the chain, its target pool (`pool.rs`) and its passes. `BlendEffect` sits with the effect components, in `component/post_process/blend.rs`. SSAO is not a chain pass and sits beside the lighting pass (see Ambient Occlusion); volume resolution sits with the volume components (see Settings And Volumes).
+`crates/calyx_render/src/render/postprocess/` holds the chain, its target pool (`pool.rs`) and its passes. `BlendEffect` sits with the effect components, in `component/post_process/blend.rs`. SSAO is not a chain pass and sits beside the lighting pass (see Ambient Occlusion); volume resolution sits with the volume components (see Settings And Volumes).
 
 ```rust
 pub enum PostProcessStage { Hdr, Tonemap, Ldr, AntiAliasing }
@@ -113,10 +113,11 @@ pub struct PassIo<'a> {
     pub albedo: Option<&'a Texture>,
     pub gbuffer_depth: Option<&'a Texture>,
     pub material: Option<&'a Texture>,
+    pub counts: &'a mut Option<RenderCounts>, // what the profiler counts
 }
 ```
 
-`prepare` uploads the pass's uniforms from the settings. `record` draws from `input` into `output`. A pass that owns textures besides the pool targets, such as bloom's mip chain, frees them in `release_targets`. A pass reads its input with `textureLoad` or a sampler and writes every output pixel, so it never needs to load the output.
+`prepare` uploads the pass's uniforms from the settings. `record` draws from `input` into `output`. A pass that owns textures besides the pool targets, such as bloom's mip chain, frees them in `release_targets`. A pass reads its input with `textureLoad` or a sampler and writes every output pixel, so it never needs to load the output. A pass draws with `draw_fullscreen_counted`, which adds the draw to `counts`, so profiles include it.
 
 ## Chain And Target Pool
 
@@ -229,7 +230,7 @@ blur    input + coc     -> output                  scatter-as-gather disc blur
 
 ## Tone Mapping
 
-`TonemapPass` is the `Tonemap` stage. It always runs: a missing or disabled volume, or a missing or disabled Tone Mapping component, leaves `ComponentTonemap::default()`, never untone-mapped output.
+`TonemapPass` is the `Tonemap` stage. A missing or disabled volume, or a missing or disabled Tone Mapping component, leaves `ComponentTonemap::default()`, so no scene shows untone-mapped output. Only a view that names Tone Mapping in `SceneView::effects_off` runs without it.
 
 - Its uniform holds the exposure scale `2^EV` and the preset.
 - It draws one full-screen triangle (`engine/shaders/common/fullscreen.wgsl`, no vertex buffers).
@@ -283,7 +284,7 @@ composite    input + mip 0      -> output        input + tent(mip 0) * intensity
 
 ## Colour Grading And Vignette
 
-`ColorGradingPass` (`crates/calyx_engine/src/render/postprocess/color_grading.rs`) is one `Ldr` pass that grades the tone-mapped image and then applies a vignette. It runs while the settings hold a `color_grading` or a `vignette`, from enabled Colour Grading and Vignette components on the volume, so a frame without them keeps the tone-map-only plan. A missing half reaches the shader as neutral values, which leave the color unchanged.
+`ColorGradingPass` (`crates/calyx_render/src/render/postprocess/color_grading.rs`) is one `Ldr` pass that grades the tone-mapped image and then applies a vignette. It runs while the settings hold a `color_grading` or a `vignette`, from enabled Colour Grading and Vignette components on the volume, so a frame without them keeps the tone-map-only plan. A missing half reaches the shader as neutral values, which leave the color unchanged.
 
 It runs on display-linear color, in this order:
 
@@ -299,7 +300,7 @@ Alpha is read with the pixel and passes through, so transparent views such as th
 
 ## Anti-Aliasing
 
-`FxaaPass` (`crates/calyx_engine/src/render/postprocess/fxaa.rs`) is the `AntiAliasing` pass, after every `Ldr` pass, that runs FXAA 3.11 Quality, at the preset the component's `quality` names (#489). It runs while the settings hold an `anti_aliasing`, whose `method` is FXAA, the default, from an enabled Anti-Aliasing component on the volume, so a frame without it keeps the tone-map-only plan.
+`FxaaPass` (`crates/calyx_render/src/render/postprocess/fxaa.rs`) is the `AntiAliasing` pass, after every `Ldr` pass, that runs FXAA 3.11 Quality, at the preset the component's `quality` names (#489). It runs while the settings hold an `anti_aliasing`, whose `method` is FXAA, the default, from an enabled Anti-Aliasing component on the volume, so a frame without it keeps the tone-map-only plan.
 
 - `assets/engine/shaders/postprocess/fxaa.wgsl` ports the PC quality path of Timothy Lottes' `FxaaPixelShader`: early exit below the local contrast threshold, horizontal or vertical edge choice, a search along the edge in both directions until its contrast ends, and the sub-pixel blend. It samples its input with a linear, clamp-to-edge sampler the pass owns.
 - It runs after tone mapping because its luma edge detection needs display-range values. Its input is display-linear, so luma is the square root of linear Rec. 601 luma, close to the gamma-encoded luma the reference expects.
@@ -318,7 +319,7 @@ Alpha is read with the pixel and passes through, so transparent views such as th
 
 ### Temporal Anti-Aliasing
 
-`TaaPass` (`crates/calyx_engine/src/render/postprocess/taa.rs`, #490) takes FXAA's place while the component's `method` is `Taa`. FXAA works on each frame alone, so an edge thinner than a pixel comes and goes as the camera moves. TAA draws each frame through a projection shifted by less than a pixel and blends it into the frames before it, so each pixel shows the average of several points in it.
+`TaaPass` (`crates/calyx_render/src/render/postprocess/taa.rs`, #490) takes FXAA's place while the component's `method` is `Taa`. FXAA works on each frame alone, so an edge thinner than a pixel comes and goes as the camera moves. TAA draws each frame through a projection shifted by less than a pixel and blends it into the frames before it, so each pixel shows the average of several points in it.
 
 - **Order**: last, on display-linear colour, where FXAA runs. TAA usually runs before bloom and depth of field, so they read a steady image. Here the ink outlines decide it: they are found in the G-buffer after tone mapping, so they move with the jitter, and only a pass after them can average that away. A project's `Ldr` passes, such as the fog of war, gain the same. Colours are in 0 to 1 there, so a blend needs no weighting against very bright pixels. The cost is that depth of field and bloom read the jittered frame. TAA then averages their output too, but a tiny, very bright light can still make its bloom flicker.
 - **Jitter**: `Jitter` steps through 8 points of the Halton sequence in bases 2 and 3. `SceneRenderer` puts it only in `scene_camera_buffer`, the camera uniform the scene's passes draw through. `camera_uniform_buffer` keeps the view's own projection for the object ids, the grid and the gizmos, so picking does not move. Culling, the shadow cascades and the motion vectors read `SceneView::camera`, which has no jitter either.
@@ -372,13 +373,13 @@ object ids, skybox, blended PBR meshes, particles; then finalize_scene: the chai
 ```
 
 - **Depth.** The geometry pass owns the depth: at one sample it draws the scene depth itself, and the lighting pass leaves it. Above one sample the G-buffer has its own single-sample depth (the multisampled scene depth cannot be attached beside single-sample targets), and the lighting pass writes it, through `frag_depth`, into every sample of the scene depth. The forward draws, the skybox and the particles then test against the deferred surfaces, and post-processing reads that depth.
-- **Lighting pass.** `DeferredLightingRenderer` (`crates/calyx_engine/src/render/deferred_lighting.rs`) draws `engine/shaders/deferred/lighting.wgsl` at one sample and `engine/shaders/deferred/lighting_msaa.wgsl` above one; both include `engine/shaders/deferred/lighting_common.wgsl`. Group 1 binds the four G-buffer targets, the depth and SSAO's occlusion (see Ambient Occlusion). A pixel whose albedo alpha is 0 is discarded, so it keeps the clear color for the skybox or a forward draw. Elsewhere the world position is rebuilt from the depth with `inverse_projection` and `inverse_view`, the normals are decoded and taken to world space, and the color is written with alpha 1: every fragment kept is opaque.
+- **Lighting pass.** `DeferredLightingRenderer` (`crates/calyx_render/src/render/deferred_lighting.rs`) draws `engine/shaders/deferred/lighting.wgsl` at one sample and `engine/shaders/deferred/lighting_msaa.wgsl` above one; both include `engine/shaders/deferred/lighting_common.wgsl`. Group 1 binds the four G-buffer targets, the depth and SSAO's occlusion (see Ambient Occlusion). A pixel whose albedo alpha is 0 is discarded, so it keeps the clear color for the skybox or a forward draw. Elsewhere the world position is rebuilt from the depth with `inverse_projection` and `inverse_view`, the normals are decoded and taken to world space, and the color is written with alpha 1: every fragment kept is opaque.
 - **MSAA.** The G-buffer is single-sample, so above one sample the lighting pass writes each pixel's color into all of its samples: PBR edges are not multisampled, while forward draws, the skybox and particles still are. The editor's views and thumbnails render at one sample, and FXAA or TAA (Anti-Aliasing on the volume) smooths the edges.
 - **Thumbnails.** The thumbnail renderer shades through the same passes, with shadows off; its transparent clear color stays where no surface is drawn.
 
 ## Settings And Volumes
 
-A volume decides where post-processing applies and with what priority. Each effect's settings are their own component on the volume's game object. The volume and the effect components live in `crates/calyx_engine/src/component/` and hold authoring data only: the volumes in `component/post_process_volume/` (`global.rs`, `local.rs`), the effects in `component/post_process/`, one file each. `PostProcessSettings`, which resolves the volumes into one view's settings, sits beside the volumes in `post_process_volume/settings.rs`, with the selection and local-volume tests in `post_process_volume/tests.rs` and `tests/local_volume.rs`; the passes in `render/postprocess/` read the effects through it.
+A volume decides where post-processing applies and with what priority. Each effect's settings are their own component on the volume's game object. The volume and the effect components live in `crates/calyx_scene/src/component/` and hold authoring data only: the volumes in `component/post_process_volume/` (`global.rs`, `local.rs`), the effects in `component/post_process/`, one file each. `PostProcessSettings`, which resolves the volumes into one view's settings, sits beside the volumes in `post_process_volume/settings.rs`, with the selection and local-volume tests in `post_process_volume/tests.rs` and `tests/local_volume.rs`; the passes in `render/postprocess/` read the effects through it.
 
 ```rust
 pub struct ComponentGlobalPostProcessVolume { pub priority: i32, pub profile: AssetRef<PostProcessProfile> }  // 0, none
@@ -412,7 +413,7 @@ pub struct ComponentFog {
 pub enum FogMode { Linear, Exponential }
 
 // Runtime-only storage retained by each SceneRenderer; never saved.
-pub struct EffectSlot { pub active: bool, pub effect: Box<dyn PostProcessEffect> }
+pub struct EffectSlot { pub active: bool, pub switched_off: bool, pub effect: Box<dyn PostProcessEffect> }
 pub struct PostProcessSettings {
     effects: HashMap<Uuid, EffectSlot>,
     // Retained volume queries, contributing-volume buffer and warned priorities.
@@ -424,10 +425,11 @@ let bloom: Option<&ComponentBloom> = settings.get::<ComponentBloom>();
 - **Effect components**: each effect's settings struct is itself the component, with its own type UUID, so a pass reads exactly the values the inspector edits and #114 can blend the same types. None carries an `enabled` field: an effect is on when its component is present on the volume's game object and the scene holds it enabled (`Scene::is_component_enabled`, #415), or when the volume's profile has an enabled entry for it (see Profiles). The volume's own enabled state lives in the scene the same way.
 - **Gathering**: the draw collection collects the scene's volumes into a `PostProcessVolumes` once a frame: the effects of the selected global volume and every enabled local volume with its world transform and effects. A volume's effects are its enabled profile entries, less those an enabled component overrides, then its enabled effect components. The collection copies each effect into the box it held the frame before, and keeps a volume's storage while the volume is off, so a warmed frame allocates nothing. Each renderer owns one `PostProcessSettings` and calls `resolve_into(volumes, types, camera_position)` on it before drawing. Resolution marks every slot inactive, copies the default tone mapping, copies the global volume's effects and blends those of the local volumes that contribute at the camera. A first-seen type gets a box through its reflected default and `ReflectPostProcessEffect`; later frames reuse that box. `resolve`, `local_volumes` and `from_game_object` remain one-shot inspection helpers that read the scene and allocate fresh values.
 - **Selection**: the enabled volume with the highest priority. On a priority tie the renderer warns once and uses the first found. With no enabled volume it uses `PostProcessSettings::default()`, tone mapping alone. Effect components on other game objects, or on a disabled or losing volume's object, are never read.
-- **Passes**: `enabled` checks `settings.get::<Effect>()`, and `prepare` borrows the same value. Inactive slots return `None`, regardless of their retained contents. Tone mapping always runs and defaults when absent; SSAO borrows `ComponentAmbientOcclusion` before deferred lighting in the same way. The chain and passes read no scene data themselves.
+- **Passes**: `enabled` checks `settings.get::<Effect>()`, and `prepare` borrows the same value. Inactive slots return `None`, regardless of their retained contents. Tone mapping defaults when absent; SSAO borrows `ComponentAmbientOcclusion` before deferred lighting in the same way. The chain and passes read no scene data themselves.
+- **Switched-off effects**: `SceneView::effects_off` names effects that stay off in one view, which the player's [switches](../project/standalone-player.md#switches) use for measuring. The renderer applies it with `PostProcessSettings::switch_off` right after resolving, before the jitter, SSAO, motion vectors or chain read the settings, so nothing the effect needs runs for it either. The volumes and components keep their values. `PostProcessSettings::view_effects` lists the effects the volumes have active, those included.
 - **Allocation lifetime**: warmed resolution retains its effect boxes and owned buffers, Legion query caches, warning-priority sets and local-volume sort buffer. The latter reserves for every local volume, so camera movement that makes more of them contribute does not grow it; sorting is in place and unstable, with object UUIDs making ties deterministic. The Outline copy operation reserves its eight supported styles even when the first volume has only one, preserving capacity through growing, shrinking and regrowing. Scene topology, new effect types, first-time warnings and asset loading can allocate; ordinary frames after that warm-up do not. The allocation regression includes profiles, all built-in effects, an independently registered effect, 64 local volumes, priority ties and one-to-eight style growth.
 - **Assembly lifetime**: a slot can own a project-defined effect and its DLL vtable. `SceneRenderer::clear_post_process_settings` drops those values before the editor replaces the previous assembly. A subsequent render resolves fresh values against the current registries. Cached thumbnail renderers release effect values at the end of each scene job, before its guard permits assembly reload. Volume query caches are reset when the renderer changes scenes so previous play snapshots do not accumulate.
-- **Inspector**: the volume and the effect components carry `category = "Post Processing"`, and the add-component menu lists components without a category first, then each category under its heading, in name order. Each effect edits with the default field inspectors and switches on and off through the component header's checkbox.
+- **Inspector**: the volume and the effect components carry `category = "Post Processing"`, and the add-component menu lists components without a category first, then each category under its heading, in name order. Each effect edits with the default field inspectors and switches on and off with the switch in the component's header.
 - **Saved scenes**: a volume saves `priority` and its `profile` id (nil without one; a scene saved before profiles loads with none), and each effect saves its fields under its own type UUID on the same object. The committed scenes were converted once from the old layout, a `settings` struct inside the volume; loading has no migration path. `sandbox/tests/saved_data.rs` fails if a committed scene or prefab still holds the old layout.
 - Prefab mode and thumbnails render scenes with no volume, so they get the defaults with no special case.
 
@@ -501,7 +503,7 @@ A profile is a look saved as an asset, which any number of global and local volu
 - **Precedence** (the shared volume gather path): the volume's profile entries, each enabled entry on and each disabled one off, then each effect component present and enabled on the volume's object replaces its effect's entry whole. A component the object lacks or holds disabled leaves the profile's entry; to switch off a profile's effect on one volume, give it the component and switch its entry off in the profile, or override the effect with neutral values. A volume without a profile, or whose profile does not load (warned once), reads its components alone, as before profiles. Tone mapping still falls back to its defaults when neither sets it. An object with both a global and a local volume uses the global volume's profile.
 - **No blending or layering**: a profile never layers over another. Local volumes blend the settings each volume resolves to (Local Volumes), so a profile reaches the blend as that volume's effects.
 - **Live edits**: the draw collection reads the loaded profile every frame through the asset registry, so an edit in the profile's inspector, a change of a volume's `profile` field and a hot reload of the file all show on the next frame, in every view and every volume that uses it. Saving the profile writes its file; an external change to the file hot reloads it in place.
-- **Editor**: the asset inspector draws each entry as an effect component, with the header checkbox for `enabled`, Remove in the header's menu and the default field inspectors, and Add Effect adds an absent registered effect with its defaults; Save in the asset's menu writes the file. The content browser's Create New > Post Process Profile writes an empty profile. A volume's inspector shows Create Profile, which asks for a file, writes a profile with the volume's look (its current profile's entries with the object's effect components copied over them; a disabled component becomes a disabled entry only where the profile has none), points the volume at it and removes the effect components from the object, as one undo step. The look is unchanged, and editing the profile now changes it. `calyx_ctl profile create/get/set` and `asset save` drive the same paths; `profile get` and `set` use the file format.
+- **Editor**: the inspector shows each entry as an effect component, with the header switch for `enabled`, Remove in the header's menu and the default field inspectors, and Add effect adds an absent registered effect with its defaults; Save in the asset's menu writes the file. The content browser's Create New > Post Process Profile writes an empty profile. A volume's inspector shows Create profile, which asks for a file, writes a profile with the volume's look (its current profile's entries with the object's effect components copied over them; a disabled component becomes a disabled entry only where the profile has none), points the volume at it and removes the effect components from the object, as one undo step. The look is unchanged, and editing the profile now changes it. `calyx_ctl profile create/get/set` and `asset save` drive the same paths; `profile get` and `set` use the file format.
 
 ## Shaders
 
@@ -541,7 +543,7 @@ The grid, gizmos and outline composite after post (#379, see Editor Overlays), s
 
 ## Testing
 
-Headless tests in `crates/calyx_engine/src/render/postprocess/`:
+Headless tests in `crates/calyx_render/src/render/postprocess/`:
 
 - The plan orders passes by stage, then insertion order, and ping-pongs two pool targets.
 - A tone-map-only chain allocates no pool target, and a chain of three passes allocates two.
@@ -566,7 +568,7 @@ Headless tests in `crates/calyx_engine/src/render/postprocess/`:
 - Outlines (`outline/tests.rs`): a cube against the background gets a line of exactly the set width around it, 1 to 4 pixels, straddling the edge with the odd pixel on the cube, across the middle row and down the middle column, at one and four samples, and none on its flat face; a material of style 0 draws nothing, and a style past the end of the list draws nothing and warns, naming the material; an edge takes the nearer surface's style, style-0 foreground hides farther ink, and an emissive style-0 streak crossing outlined cover stays clean even where a wide background edge reaches toward it; a change of style between touching coplanar surfaces is an edge, and one style across them is not; a ground slab filling the view, seen steeply and at a grazing angle, gets none; a box on the ground gets an inner line along the crease at the inner width and half the ink, a full 2-pixel silhouette along its far top edge, and nothing on its face, its top or the ground in front; a smooth sphere gets only its silhouette; the renderer runs the pass after colour grading and before FXAA; the effect is off by default with no style, a partial component loads with the defaults, widths round to whole pixels from 1 to 8, only the first 8 styles are drawn, and `InkOutlineUniform` matches the shader's layout. In `scene_renderer/tests.rs`, an unlit forward box and an alpha-blended particle on the ground draw no line while a PBR box beside them is outlined, at one and four samples. Outline styles blend entry by entry between a global and a local volume, an added style fading in from opacity 0 and a missing one fading out, and the effect fades in from opacity 0 (`local_volume_tests.rs`); a profile's outline entry round-trips its style list and switches outlines on (`post_process_profile/tests.rs`); a material's `outline_style` defaults to 0, loads as 0 from a material saved before it, and round-trips through the material file (`assets/material.rs`).
 - Camera planes (`tests.rs`): the WGSL `CameraPlanes` has the Rust struct's size and offsets, and on the GPU its helpers give the linear depth, inverse depth, view-space position, distance along the ray and projection the fog, SSAO and depth of field shaders computed with their own formulas before.
 
-Headless tests in `crates/calyx_engine/src/render/overlay/` and `scene_renderer/tests.rs`:
+Headless tests in `crates/calyx_render/src/render/overlay/` and `scene_renderer/tests.rs`:
 
 - The deferred lighting matches known radiances in the HDR target, at one and four samples: a rough grey plane under an overhead sun reflects 3 (0.96 * 0.5 + 0.04 / 4) / pi, under a point light 2 units up 5 * `light_distance_attenuation(2, 10)` * 0.49 / pi; a point in a box's shadow is unlit and an unshadowed one gets the Cook-Torrance radiance worked out for its view and light directions; emission shows through an alpha-cutoff hole, a kept cutout covers it with its own emission, and the clear color stays where nothing is drawn.
 - SSAO darkens the ambient light of a crease and keeps its direct light, at one and four samples: the sun shining straight into it reflects the same radiance with SSAO on and off, the ambient light alone is darker with it on, open ground keeps its ambient light, and both together reflect the direct light plus the darkened ambient light. An unlit forward mesh in the crease is the same, in the HDR target and on screen, with SSAO on and off.

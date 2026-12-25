@@ -406,3 +406,34 @@ fn a_right_click_travels_as_a_click_does_and_leaves_the_rest_alone() {
         assert_eq!(frame.hud_events().right_clicked, None);
     }
 }
+
+#[test]
+fn a_double_click_is_reported_on_the_element_it_ends_on_with_the_place_of_the_pointer() {
+    let theme = Theme::default();
+    let mut runtime = UiRuntime::default();
+    let root = button("One")
+        .id("one")
+        .width(UiLength::Px(100.0))
+        .height(UiLength::Px(40.0));
+    let mut frame = |x, pointer_down, double_clicked| {
+        let input = UiInput {
+            double_clicked,
+            ..pointer(x, 20.0, pointer_down)
+        };
+        let ui = UiContext::default();
+        runtime.frame(&root, &ui, viewport(220.0, 60.0), input, &theme)
+    };
+
+    frame(20.0, true, false);
+    let first = frame(20.0, false, false);
+    assert!(first.clicked("one") && !first.double_clicked("one"));
+    frame(20.0, true, false);
+    let second = frame(20.0, false, true);
+    assert!(second.clicked("one") && second.double_clicked("one"));
+    assert_eq!(second.pointer, Some(UiPoint::new(20.0, 20.0)));
+
+    frame(20.0, true, false);
+    let outside = frame(200.0, false, true);
+    assert!(!outside.double_clicked("one"));
+    assert_eq!(outside.pointer, Some(UiPoint::new(200.0, 20.0)));
+}

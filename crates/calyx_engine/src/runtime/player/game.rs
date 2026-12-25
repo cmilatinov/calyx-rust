@@ -6,6 +6,7 @@ use super::scene_assets::SceneAssets;
 use crate::audio::AudioHold;
 use crate::context::{GameContext, UpdatedScene};
 use crate::input::{GamepadReader, Input};
+use crate::profiler;
 use crate::runtime::{HostCommand, HEADLESS_STEP};
 use crate::scene::SceneHud;
 use crate::ui::{UiHost, UiInput};
@@ -117,7 +118,14 @@ impl PlayerGame {
     /// whether the scene can run. A headless player has no window to keep
     /// answering, so it waits for them here: a script's frames must not
     /// depend on how long a load takes.
+    ///
+    /// Every frame from the one that changes the scene to the one that first
+    /// shows it counts as loading for the profiler. The first shown frame is as
+    /// long as the load makes it, since it sets up what the scene draws.
     fn load_scene_assets(&mut self, headless: bool) -> bool {
+        if !self.scene_is_loaded() {
+            profiler::mark_scene_load();
+        }
         let scene = self.game.scenes.current_scene();
         loop {
             let loaded = self.assets.poll(scene, &self.game.registries);
@@ -134,7 +142,10 @@ impl PlayerGame {
     /// While the assets of a new scene load it shows nothing, and the scene
     /// does not update. Time and the network go on, so a session stays
     /// connected and the scene's first update is one frame long.
-    pub fn update(&mut self, ctx: &Context, texture: egui::TextureId) -> bool {
+    ///
+    /// With `is_covered` the pointer is over something in front of the game. The HUD then
+    /// has none, so nothing under it lights up. The game still knows where it is.
+    pub fn update(&mut self, ctx: &Context, texture: egui::TextureId, is_covered: bool) -> bool {
         let paused = self.state.paused;
         let headless = self.remote.as_ref().is_some_and(PlayerRemote::is_headless);
         let loaded = self.load_scene_assets(headless);
@@ -183,7 +194,7 @@ impl PlayerGame {
                 // load before it shows.
                 let shown = self.load_scene_assets(headless);
                 if shown {
-                    self.paint_hud(ui, response.rect, paused);
+                    self.paint_hud(ui, response.rect, paused, is_covered);
                 }
                 (response.rect, shown)
             })
@@ -221,13 +232,16 @@ impl PlayerGame {
 
     /// Paints the HUD. A paused HUD takes no input, and what the last running
     /// frame's HUD reported stays for the update that follows the pause.
-    fn paint_hud(&mut self, ui: &egui::Ui, view: Rect, paused: bool) {
+    fn paint_hud(&mut self, ui: &egui::Ui, view: Rect, paused: bool, is_covered: bool) {
         let input = &mut self.game.resources.input;
-        let hud_input = if paused {
+        let mut hud_input = if paused {
             UiInput::default()
         } else {
             input.hud_input(ui.ctx(), true)
         };
+        if is_covered {
+            hud_input.pointer_position = None;
+        }
         let scene = self.game.scenes.current_scene();
         let events = self.hud.paint(scene, ui.painter(), view, hud_input);
         UiHost::show_cursor(ui.ctx(), self.hud.cursor());

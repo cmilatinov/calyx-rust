@@ -6,85 +6,37 @@ edition = "2021"
 [features]
 default = []
 # Builds `test_support`, the headless test helpers, for other crates' tests.
-test-support = []
+test-support = ["calyx_scene/test-support"]
 # Connects the player to Steam. The player then needs Steam's DLL to start;
 # see docs/design/project/standalone-player.md#steam.
-steam = ["dep:renet_steam", "dep:steamworks"]
+steam = ["calyx_scene/steam"]
 
 [lib]
 crate-type = ["rlib"]
 
 [dependencies]
-calyx_core = { path = "../calyx_core" }
 calyx_engine_derive = { path = "../calyx_engine_derive" }
-# Keeps project assemblies on the editor's engine build; see its Cargo.toml.
-calyx_engine_feature_pins = { path = "../calyx_engine_feature_pins" }
 calyx_navigation = { path = "../calyx_navigation" }
 calyx_project = { path = "../calyx_project" }
 calyx_remote_protocol = { path = "../calyx_remote_protocol" }
-calyx_shader = { path = "../calyx_shader" }
-calyx_ui = { path = "../calyx_ui" }
-calyx_ui_egui = { path = "../calyx_ui_egui" }
-bimap.workspace = true
-bytemuck.workspace = true
-chrono.workspace = true
-dunce.workspace = true
+calyx_render = { path = "../calyx_render" }
+calyx_scene = { path = "../calyx_scene" }
 eframe.workspace = true
 egui.workspace = true
 egui-wgpu.workspace = true
-enumflags2.workspace = true
-thiserror.workspace = true
 serde.workspace = true
 uuid.workspace = true
 nalgebra-glm.workspace = true
-rapier3d.workspace = true
-notify.workspace = true
 inventory.workspace = true
-legion.workspace = true
-nalgebra.workspace = true
 serde_json.workspace = true
-glob.workspace = true
-relative-path.workspace = true
-path-absolutize.workspace = true
-rusty_pool.workspace = true
 image.workspace = true
-indexmap.workspace = true
-naga.workspace = true
-downcast-rs.workspace = true
-regex.workspace = true
-petgraph.workspace = true
-approx.workspace = true
-paste.workspace = true
-renet.workspace = true
-renet_netcode.workspace = true
-bincode.workspace = true
-num-traits.workspace = true
-lerp.workspace = true
-typed-builder.workspace = true
-rand.workspace = true
 log.workspace = true
-env_filter.workspace = true
-ufbx.workspace = true
-gilrs.workspace = true
-kira.workspace = true
-symphonia.workspace = true
-gltf.workspace = true
-urlencoding.workspace = true
 pollster.workspace = true
-toml.workspace = true
 winit.workspace = true
-puffin.workspace = true
-zstd.workspace = true
-renet_steam = { workspace = true, optional = true }
-steamworks = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # The version winit uses, for setting the window icons before the window shows and for the player's console.
 windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
-
-[lints.rust]
-# `--cfg calyx_no_profiling` compiles the profiler's CPU scopes out; see `profiler`.
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(calyx_no_profiling)'] }
 
 [dev-dependencies]
 # The integration tests under `tests/` use `test_support`.

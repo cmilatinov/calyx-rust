@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use calyx_engine::component::ComponentID;
 use calyx_engine::ui::{PaintCommand, UiFrame};
 use egui::{pos2, vec2, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
+use transform_gizmo_egui::GizmoMode;
 
 use super::prompts::answer_id;
 use super::top_bar::{self, item_id};
@@ -18,9 +19,11 @@ use crate::panel::Panels;
 use crate::prefab_mode::{PrefabPromptAnswer, CLOSE_PREFAB_FIRST, PLAY_IN_PREFAB_MODE};
 use crate::scene_edit::SceneEdit;
 use crate::scene_file::SceneAutosave;
+use crate::selection::{Selection, SelectionType};
 use crate::ui::element_rect;
 use crate::EditorAppState;
 
+mod inspector;
 mod layouts;
 mod prompts;
 mod shortcuts;
@@ -186,5 +189,57 @@ impl Test {
 
     fn reason(&self, action: EditorAction) -> Option<&'static str> {
         action.unavailable_reason(&self.state)
+    }
+}
+
+/// The window's own elements lie under the scene view and must not take what is its.
+#[test]
+fn a_click_on_the_scene_view_gives_it_the_keys_until_a_click_beside_it() {
+    let mut test = Test::new();
+    // Its fields and its gizmo are there too.
+    let scene = test.state.session.game.scenes.current_scene_mut();
+    let object = scene.create(None, None);
+    let object = scene.uuid(object);
+    test.state.session.selection = Selection::from_id(SelectionType::GameObject, object);
+    let mut pass = |events| {
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 800.0))),
+            events,
+            ..Default::default()
+        };
+        let ctx = test.ctx.clone();
+        let _ = ctx.run(raw, |ctx| {
+            test.state.view.typing_in_ui = false;
+            test.window.show(ctx, &mut test.state, 0);
+            test.window.run_actions(ctx, &mut test.state);
+            test.window.end_frame(ctx);
+        });
+        let view = test.state.view.viewport_response.as_ref().unwrap();
+        (view.rect, test.state.view.gizmo_modes)
+    };
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    pass(vec![]);
+    let (view, _) = pass(vec![]);
+    let beside = pos2(view.center().x, view.min.y - 10.0);
+    let (rotate, scale) = (GizmoMode::all_rotate(), GizmoMode::all_scale());
+    for (at, key, modes) in [
+        (view.center(), Key::E, rotate),
+        (beside, Key::R, rotate),
+        (view.center(), Key::R, scale),
+    ] {
+        pass(vec![Event::PointerMoved(at)]);
+        pass(vec![button(at, true)]);
+        pass(vec![button(at, false)]);
+        for _ in 0..3 {
+            pass(vec![]);
+        }
+        pass(vec![key_event(Modifiers::NONE, key, true)]);
+        let (_, chosen) = pass(vec![key_event(Modifiers::NONE, key, false)]);
+        assert_eq!(chosen, modes, "after a click at {at:?}");
     }
 }

@@ -14,11 +14,11 @@ named `lobster-tank` builds `lobster_tank.dll`, not `lobster-tank.dll`.
 Code: `crates/calyx_editor/src/project_manager.rs` (`ProjectManager`) and
 its modules `build.rs` (the cargo command and the build queue),
 `shadow_copy.rs` and `loader.rs` (`load_assembly`, type registration),
-`crates/calyx_engine/src/registries.rs` (`Registries::reload_types`),
+`crates/calyx_scene/src/registries.rs` (`Registries::reload_types`),
 `crates/calyx_core/src/plugin.rs` (`register_plugin`, `PluginHandoff`),
 `crates/calyx_core/src/reflect/type_registry.rs`
 (`TypeRegistry::register_crate`, `next_pass`),
-`crates/calyx_engine/src/scene/scene_manager.rs` (`suspend_scenes`,
+`crates/calyx_scene/src/scene/scene_manager.rs` (`suspend_scenes`,
 `resume_scenes`), `crates/calyx_engine_feature_pins/`,
 `crates/calyx_editor/src/entry.rs` (`run`, `run_from_args`) and
 `crates/calyx_ctl/src/launch.rs` (which editor `launch` runs).
@@ -33,7 +33,8 @@ its modules `build.rs` (the cargo command and the build queue),
   dependencies must resolve to the same features there as in the editor
   build, or the DLL gets another engine build with other `TypeId`s. The same
   holds for the crates whose types `calyx_engine` exports, `calyx_core`,
-  `calyx_navigation`, `calyx_ui` and `calyx_ui_egui`.
+  `calyx_navigation`, `calyx_scene`, `calyx_render`,
+  `calyx_ui` and `calyx_ui_egui`.
 - `calyx_core` holds the type registry, reflection and the plugin handoff.
   `calyx_engine` exports it under the paths games use, which is temporary; the
   [architecture overview](../../architecture/overview.md#workspace-crates) says
@@ -160,10 +161,10 @@ folder of calyx-rust. In a [package](standalone-player.md#package-folder) both
 are parts of one `.cxassets` file. Elsewhere the editor and the standalone
 player find the engine's root with
 `calyx_engine::assets::engine_assets_directory`
-(`crates/calyx_engine/src/assets/engine_assets.rs`), in this order:
+(`crates/calyx_scene/src/assets/engine_assets.rs`), in this order:
 
 1. `CALYX_ENGINE_ASSETS`, when set and not empty;
-2. `assets/` of the checkout `calyx_engine` was compiled from, recorded at
+2. `assets/` of the checkout `calyx_scene` was compiled from, recorded at
    build time from its `CARGO_MANIFEST_DIR`: this checkout for a path
    dependency, or Cargo's checkout of the repository for a git dependency;
 3. `assets/` in the working directory, for a binary whose build checkout is
@@ -175,7 +176,8 @@ assets fails to start with `engine assets not found at <path>`.
 
 ## Statics
 
-The DLL's own copy of `calyx_engine` and its dependencies also means its own
+The DLL's own copy of `calyx_engine` and its dependencies, `calyx_scene` and
+`calyx_render` among them, also means its own
 copy of every `static` and `thread_local!` in them. Code that reaches one from
 the DLL sees the DLL's copy, not the editor's. The ones that matter:
 

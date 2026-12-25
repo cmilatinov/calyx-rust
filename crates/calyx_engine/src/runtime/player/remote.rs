@@ -6,11 +6,12 @@ mod capture;
 
 use self::capture::PlayerCapture;
 use super::game::RunState;
+use super::is_for_developers;
 use crate::context::GameContext;
 use crate::remote::{
     get_component, get_object, list_objects, parse_error_response, remote_config_from_env, respond,
-    CommandResult, Incoming, RemoteConfig, RemoteRuntime, RemoteServer, ResponseSlot,
-    REMOTE_PORT_ENV,
+    set_profiler_capture, CommandResult, Incoming, RemoteConfig, RemoteRuntime, RemoteServer,
+    ResponseSlot, REMOTE_PORT_ENV,
 };
 use calyx_project::package::BuildKind;
 use calyx_remote_protocol::response::{InfoResponse, InputDebug};
@@ -178,6 +179,14 @@ impl PlayerRemote {
                         .take(game, target, size, window, ctx.pixels_per_point())?;
                 return self.runtime.save_texture_shot(slot, path, readback, hud);
             }
+            Command::ReadProfile { .. } | Command::SetProfilerCapture { .. } if self.headless => {
+                return Err((
+                    ErrorKind::Unsupported,
+                    "a player without a window draws no frames to profile".to_string(),
+                ))
+            }
+            Command::ReadProfile { frames } => return self.runtime.read_profile(slot, frames),
+            Command::SetProfilerCapture { enabled } => return set_profiler_capture(enabled),
             command => return Err((ErrorKind::Unsupported, unsupported(&command))),
         }
         Ok(Some(serde_json::Value::Null))
@@ -221,7 +230,7 @@ fn display(path: &Path) -> String {
 /// Whether a player from `package` may be controlled, saying so in the log
 /// when it may not. Other programs must not drive a released game.
 pub(super) fn allows_remote_control(package: Option<BuildKind>) -> bool {
-    let allowed = package != Some(BuildKind::Release);
+    let allowed = is_for_developers(package);
     if !allowed {
         log::warn!("Ignoring {REMOTE_PORT_ENV}: a release package cannot be controlled remotely");
     }

@@ -1,40 +1,16 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use calyx_engine::profiler::{self, RangeReport};
 use calyx_engine::remote::{ClientId, CommandError, HudCapture, RemoteRuntime, ResponseSlot};
 use calyx_engine::render::RenderContext;
 use calyx_remote_protocol::response::PackageResponse;
 use calyx_remote_protocol::ErrorKind;
 
-/// A deferred operation of an editor-only command, completed by the frame loop
-/// rather than by the command handler that created it.
-enum EditorOp {
-    /// Waiting for the profiler to capture `frames` frames from `first` on
-    /// and for the GPU to report them; turns capture off again at the end
-    /// when `stop_capture` is set.
-    ReadProfile {
-        slot: ResponseSlot,
-        first: u64,
-        frames: u32,
-        stop_capture: bool,
-        deadline_frame: u64,
-    },
-    /// Waiting for the background executor to finish packaging the project:
-    /// the package's folder or the packager's error.
-    Package {
-        slot: ResponseSlot,
-        result: Receiver<Result<PathBuf, String>>,
-    },
-}
-
-impl EditorOp {
-    /// Returns the response slot this operation will answer.
-    fn slot(&self) -> &ResponseSlot {
-        match self {
-            EditorOp::ReadProfile { slot, .. } | EditorOp::Package { slot, .. } => slot,
-        }
-    }
+/// A `package` command waiting for the background executor to finish packaging
+/// the project: the package's folder or the packager's error.
+struct PendingPackage {
+    slot: ResponseSlot,
+    result: Receiver<Result<PathBuf, String>>,
 }
 
 /// A full-window screenshot in flight, matched against
@@ -49,9 +25,8 @@ pub struct WindowShot {
 /// the engine's runtime, and what only the editor's commands need.
 pub struct EditorRemote {
     pub runtime: RemoteRuntime,
-    /// Deferred operations of the editor's own commands, polled at the end of
-    /// every frame.
-    pending: Vec<EditorOp>,
+    /// Packages being made, polled at the end of every frame.
+    packages: Vec<PendingPackage>,
     /// Full-window screenshots awaiting their `Event::Screenshot`.
     pub pending_window_shots: Vec<WindowShot>,
     /// Game panel image rect (egui points) captured at the end of the last
@@ -59,10 +34,6 @@ pub struct EditorRemote {
     pub last_game_rect: Option<egui::Rect>,
     /// Viewport panel image rect captured the same way.
     pub last_viewport_rect: Option<egui::Rect>,
-    /// The [`profiler::capture_changes`] count of the last time a
-    /// `read_profile` turned capture on. While it is still current, nobody
-    /// else has asked for capture since, and the reads may turn it back off.
-    read_capture: Option<u64>,
     /// Paints the HUD of game captures taken at a requested size.
     pub hud_capture: HudCapture,
 }
@@ -71,11 +42,10 @@ impl EditorRemote {
     pub fn new(runtime: RemoteRuntime) -> Self {
         Self {
             runtime,
-            pending: Vec::new(),
+            packages: Vec::new(),
             pending_window_shots: Vec::new(),
             last_game_rect: None,
             last_viewport_rect: None,
-            read_capture: None,
             hud_capture: HudCapture::default(),
         }
     }
@@ -84,11 +54,8 @@ impl EditorRemote {
     /// Returns `true` when one of them was a step, as
     /// [`RemoteRuntime::drop_client`] does.
     pub fn drop_client(&mut self, client: ClientId) -> bool {
-        let owed_capture_stop = self.owes_capture_stop();
-        self.pending.retain(|op| op.slot().client != client);
-        if owed_capture_stop {
-            self.stop_capture_unless_reading();
-        }
+        self.packages
+            .retain(|package| package.slot.client != client);
         self.pending_window_shots
             .retain(|shot| shot.slot.client != client);
         self.runtime.drop_client(client)
@@ -97,151 +64,32 @@ impl EditorRemote {
     /// Answers `slot` once the background executor sends what packaging the
     /// project gave.
     pub fn push_package(&mut self, slot: ResponseSlot, result: Receiver<Result<PathBuf, String>>) {
-        self.pending.push(EditorOp::Package { slot, result });
-    }
-
-    /// Whether an operation waits for frames to run, as opposed to one that
-    /// waits for the background executor or the GPU.
-    pub fn awaits_frames(&self) -> bool {
-        let reads_profile = |op: &EditorOp| matches!(op, EditorOp::ReadProfile { .. });
-        self.runtime.awaits_frames() || self.pending.iter().any(reads_profile)
+        self.packages.push(PendingPackage { slot, result });
     }
 
     /// Polls all deferred operations at the end of a frame. `simulated` tells
     /// whether the scene simulation advanced this frame. Returns `true` when a
     /// `step_frames` operation just finished and simulation should pause.
     pub fn poll_pending(&mut self, render_context: &RenderContext, simulated: bool) -> bool {
-        let frame_index = self.runtime.frame_index;
-        let mut finished = Vec::new();
-
-        for (index, op) in self.pending.iter_mut().enumerate() {
-            match op {
-                EditorOp::ReadProfile {
-                    first,
-                    frames,
-                    deadline_frame,
-                    ..
-                } => {
-                    let timed_out = frame_index >= *deadline_frame;
-                    match profiler::report_range(*first, *frames as usize) {
-                        RangeReport::Ready { report, complete } if complete || timed_out => {
-                            finished.push((index, profile_json(&report)));
-                        }
-                        RangeReport::Missing => finished.push((
-                            index,
-                            Err((
-                                ErrorKind::Internal,
-                                "the profiler no longer holds the requested frames".to_string(),
-                            )),
-                        )),
-                        _ if timed_out => finished.push((
-                            index,
-                            Err((
-                                ErrorKind::Timeout,
-                                "the profiled frames did not finish in time".to_string(),
-                            )),
-                        )),
-                        _ => {}
-                    }
+        let mut index = 0;
+        while index < self.packages.len() {
+            let result = match self.packages[index].result.try_recv() {
+                Ok(packaged) => package_response(packaged),
+                Err(TryRecvError::Disconnected) => {
+                    Err((ErrorKind::Internal, "packaging stopped early".to_string()))
                 }
-                EditorOp::Package { result, .. } => match result.try_recv() {
-                    Ok(packaged) => finished.push((index, package_response(packaged))),
-                    Err(TryRecvError::Disconnected) => finished.push((
-                        index,
-                        Err((ErrorKind::Internal, "packaging stopped early".to_string())),
-                    )),
-                    Err(TryRecvError::Empty) => {}
-                },
-            }
-        }
-
-        for (index, result) in finished.into_iter().rev() {
-            let op = self.pending.swap_remove(index);
-            if let EditorOp::ReadProfile {
-                stop_capture: true, ..
-            } = op
-            {
-                self.stop_capture_unless_reading();
-            }
-            self.runtime.answer(op.slot(), result.map(Some));
+                Err(TryRecvError::Empty) => {
+                    index += 1;
+                    continue;
+                }
+            };
+            let package = self.packages.swap_remove(index);
+            self.runtime.answer(&package.slot, result.map(Some));
         }
 
         self.runtime.poll_pending(render_context, simulated)
     }
 }
-
-impl EditorRemote {
-    /// Starts a `read_profile` of the next `frames` frames for `slot`,
-    /// turning capture on for them when it is off. A window longer than the
-    /// profiler's history could never be reported whole, so it is refused.
-    pub fn push_profile_read(
-        &mut self,
-        slot: ResponseSlot,
-        frames: u32,
-    ) -> Result<(), CommandError> {
-        if frames as usize > profiler::HISTORY_FRAMES {
-            return Err((
-                ErrorKind::BadRequest,
-                format!(
-                    "frames must be at most {}, the frames the profiler keeps",
-                    profiler::HISTORY_FRAMES
-                ),
-            ));
-        }
-        let frames = frames.max(1);
-        // A read that finds capture off turns it on and owes turning it off.
-        // One that finds it on leaves it on, unless reads turned it on and
-        // nobody has asked for capture since.
-        let stop_capture = if profiler::capture_requested() {
-            self.owes_capture_stop() && self.reads_own_capture()
-        } else {
-            self.read_capture = Some(profiler::set_capture(true));
-            true
-        };
-        self.pending.push(EditorOp::ReadProfile {
-            slot,
-            first: profiler::first_captured_frame(),
-            frames,
-            stop_capture,
-            deadline_frame: self.runtime.frame_index
-                + u64::from(frames)
-                + PROFILE_GPU_DEADLINE_FRAMES,
-        });
-        Ok(())
-    }
-
-    /// Whether a pending `read_profile` turned capture on and will turn it
-    /// off again.
-    fn owes_capture_stop(&self) -> bool {
-        self.pending.iter().any(|op| {
-            matches!(
-                op,
-                EditorOp::ReadProfile {
-                    stop_capture: true,
-                    ..
-                }
-            )
-        })
-    }
-
-    /// Whether capture is as the last read that turned it on left it: no
-    /// one has started or stopped it since.
-    fn reads_own_capture(&self) -> bool {
-        self.read_capture == Some(profiler::capture_changes())
-    }
-
-    /// Turns capture off once no `read_profile` is waiting on it, unless
-    /// someone asked for capture after the reads turned it on.
-    fn stop_capture_unless_reading(&self) {
-        if !self.owes_capture_stop() && self.reads_own_capture() {
-            profiler::set_capture(false);
-        }
-    }
-}
-
-/// How many frames past its last profiled frame a `read_profile` waits for
-/// the GPU's timings before it answers without the missing ones.
-const PROFILE_GPU_DEADLINE_FRAMES: u64 = 60;
 
 fn package_response(packaged: Result<PathBuf, String>) -> Result<serde_json::Value, CommandError> {
     let path = packaged.map_err(|message| (ErrorKind::BadRequest, message))?;
@@ -249,10 +97,6 @@ fn package_response(packaged: Result<PathBuf, String>) -> Result<serde_json::Val
         path: path.display().to_string(),
     })
     .map_err(|error| (ErrorKind::Internal, error.to_string()))
-}
-
-fn profile_json(report: &profiler::ProfileReport) -> Result<serde_json::Value, CommandError> {
-    serde_json::to_value(report).map_err(|error| (ErrorKind::Internal, error.to_string()))
 }
 
 /// Converts an egui screenshot into an owned RGBA image.
