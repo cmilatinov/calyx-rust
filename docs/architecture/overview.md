@@ -218,7 +218,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   out. See [Project Assembly](../design/project/project-assembly.md).
 - **`profiler`**: the frame profiler: puffin CPU scopes (`profile_scope!`,
   `profile_function!`), GPU timings per pass (`GpuScope`), and a
-  `ProfileReport` over recent frames; the module rustdoc states its rules,
+  `ProfileReport` over recent frames with the slowest of them; the module
+  rustdoc states its rules,
   and `calyx_ctl profiler read` shows it
   ([Agent Editor Loop](../process/agent-loop.md#profiling)).
 - **`reflect`**: the `Reflect` trait, `TypeInfo`, `TypeRegistry` (keyed by
@@ -479,8 +480,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     folders and the last search until a file changes.
   - `terminal.rs`: `Console`, the log filtered by level and text. It keeps
     its own 1,000 lines, and more while the user reads older ones.
-  - `profiler.rs`: `Profiler`, the frame, CPU and GPU time of recent frames
-    and the scope breakdown over a window.
+  - `profiler.rs`: `Profiler`, the frame, CPU and GPU time of recent frames,
+    the slowest frames, and the scope breakdown over a window or of one of the
+    slowest frames.
 - **`dock/`**: how the panels share the window. `dock.rs` has the
   `Dock`, a tree of splits with groups of tabs at its ends, and the rules
   every change keeps: a panel is in it at most once, no group is empty, no

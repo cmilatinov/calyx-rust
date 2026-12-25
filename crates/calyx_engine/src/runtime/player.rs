@@ -90,6 +90,9 @@ impl GameApp {
     /// Runs the game once it has loaded, or closes the window when it cannot
     /// load.
     fn finish_startup(&mut self, ctx: &Context) {
+        if self.startup.is_some() {
+            profiler::mark_scene_load();
+        }
         let Some(startup) = self.startup.take_if(|startup| startup.is_finished()) else {
             return;
         };

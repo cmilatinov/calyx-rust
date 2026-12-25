@@ -371,7 +371,9 @@ hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileR
   top-level scopes (the editor's `update`; eframe's tessellation, painting and
   present are outside it), and the GPU's time in the timed passes, each as
   `avg_ms`, `max_ms` and `last_ms` over the window. `frames` and `gpu_frames`
-  count the frames and those whose GPU timings arrived.
+  count the frames and those whose GPU timings arrived. `frame` also has
+  `p95_ms` and `p99_ms`, the times that 95 and 99 percent of the frames took at
+  most.
 - `threads`: per thread, the main thread first, the tree of CPU scopes, each
   with `name`, `avg_ms`, `max_ms`, `last_ms`, `calls` (average per frame) and
   `children`. A frame in which a scope did not run counts as zero. Scopes cover
@@ -393,11 +395,22 @@ hand-placed timers. It prints one JSON object (`calyx_engine::profiler::ProfileR
   (`gbuffer` for the PBR meshes, `water_gbuffer`, ...): these are timed
   inside the pass, which needs `TIMESTAMP_QUERY_INSIDE_PASSES`, and are
   approximate, since the GPU overlaps a pass's draws.
+- `slowest`: the 10 slowest frames of the window, slowest first, each with its
+  `index`, `frame_ms`, `cpu_ms`, `gpu_ms`, `threads` and `gpu_passes`. Their
+  scopes and passes have `name`, `ms`, `calls` and `children`. `gpu_ms` is
+  absent when a frame's GPU timings did not arrive. Frames in which the player
+  loads a scene are left out, from the one that changes the scene to the first
+  that shows the new one. They still count in `frame`, so its `max_ms` can be
+  higher than the first `frame_ms` here.
 - `gpu_timing`: `available` and, when something is missing, the `reason`:
   GPU timing needs the adapter's `TIMESTAMP_QUERY` and
   `TIMESTAMP_QUERY_INSIDE_ENCODERS`, and the `UI` pass also
   `TIMESTAMP_QUERY_INSIDE_PASSES`. Without them `gpu` and `gpu_passes` stay
   empty and the CPU numbers still come.
+
+The editor's Profiler panel shows the same report. Its slowest frames go further
+back than its window: to the start of recording, or to the last click on Reset.
+Click one to see its scopes in place of the averages.
 
 Scopes in project code (the sandbox DLL) record nothing: the DLL has its own
 copy of the profiler, whose capture stays off. The engine's `Update hook` and
