@@ -174,6 +174,20 @@ impl ColorRoles {
         }
     }
 
+    fn split_line(&self) -> WidgetLook {
+        let line = |color| StateLook::new(color, self.surface.on, UiColor::TRANSPARENT);
+        let lit = line(self.primary.color);
+        WidgetLook {
+            resting: line(self.border),
+            hovered: lit,
+            pressed: lit,
+            focused: lit,
+            selected: lit,
+            disabled: line(self.border),
+            transition: Transition::NONE,
+        }
+    }
+
     /// Part of the surface until the player points at it or it is selected.
     fn list_row(&self) -> WidgetLook {
         let on_surface = |look: StateLook| StateLook {
@@ -445,6 +459,9 @@ pub struct Theme {
     /// A [`Slider`](super::Slider). The background and the border are those of
     /// the track. The text color fills the thumb and the track before it.
     pub slider: WidgetLook,
+    /// A line between the panes of a [`Split`](super::Split), in the color of the
+    /// background. It is as wide as a thin border, and wider under the pointer.
+    pub split_line: WidgetLook,
     /// The fill behind selected text.
     pub selection: UiColor,
     pub scale: HudScale,
@@ -480,6 +497,7 @@ impl Theme {
             },
             toggle: colors.toggle(),
             slider: colors.slider(),
+            split_line: colors.split_line(),
             dialog: PanelLook {
                 background: colors.surface.color,
                 border: colors.border,
@@ -519,6 +537,7 @@ impl Theme {
             &mut self.list_row,
             &mut self.toggle,
             &mut self.slider,
+            &mut self.split_line,
         ] {
             look.transition = transition;
         }
@@ -624,6 +643,8 @@ impl Theme {
                 style.gap = md;
                 style.text_anchor = Anchor::CenterLeft;
             }
+            WidgetKind::Split => style.gap = sm,
+            WidgetKind::SplitLine => style.radius = CornerRadius::none(),
             WidgetKind::Slider => {}
         }
         if matches!(kind, WidgetKind::RadioButton | WidgetKind::Slider) {
@@ -641,12 +662,14 @@ impl Theme {
             | WidgetKind::Popover
             | WidgetKind::Menu
             | WidgetKind::MenuSeparator
-            | WidgetKind::Tooltip => None,
+            | WidgetKind::Tooltip
+            | WidgetKind::Split => None,
             WidgetKind::Button | WidgetKind::IconButton => Some(&self.buttons.secondary),
             WidgetKind::ListRow | WidgetKind::MenuItem => Some(&self.list_row),
             WidgetKind::TextField => Some(&self.text_field),
             WidgetKind::Checkbox | WidgetKind::RadioButton => Some(&self.toggle),
             WidgetKind::Slider => Some(&self.slider),
+            WidgetKind::SplitLine => Some(&self.split_line),
         }
     }
 }
@@ -673,6 +696,8 @@ pub(super) enum WidgetKind {
     Checkbox,
     RadioButton,
     Slider,
+    Split,
+    SplitLine,
 }
 
 #[cfg(test)]

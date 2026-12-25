@@ -51,16 +51,39 @@ impl UiHost {
         root: &Element,
         ui: &UiContext,
         viewport: UiRect,
-        mut input: UiInput,
+        input: UiInput,
         theme: &Theme,
     ) -> UiFrame {
-        self.images_loading = false;
-        self.step = self.even_step(input.delta_time);
-        input.delta_time = self.step;
+        let input = self.start_frame(input);
         self.runtime.frame(root, ui, viewport, input, theme)
     }
 
-    /// How far the last [`UiHost::frame`] moved the animations on, in seconds: the
+    /// [`Self::frame`] for the UI that `build` makes with the context it is given, which
+    /// a UI with a [`List`](calyx_ui::List) needs. See [`UiRuntime::build_frame`].
+    pub fn build_frame(
+        &mut self,
+        ui: &UiContext,
+        viewport: UiRect,
+        input: UiInput,
+        theme: &Theme,
+        build: impl FnMut(&UiContext) -> Element,
+    ) -> UiFrame {
+        let input = self.start_frame(input);
+        self.runtime.build_frame(ui, viewport, input, theme, build)
+    }
+
+    /// `input` with the step of the animations in place of the time since the last
+    /// frame.
+    fn start_frame(&mut self, input: UiInput) -> UiInput {
+        self.images_loading = false;
+        self.step = self.even_step(input.delta_time);
+        UiInput {
+            delta_time: self.step,
+            ..input
+        }
+    }
+
+    /// How far the last frame moved the animations on, in seconds: the
     /// mean time between the last 30 frames. After a pause of more than 0.1
     /// seconds it is the whole pause, which the mean leaves out. An owner that
     /// animates something itself keeps in step with this.

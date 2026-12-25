@@ -8,7 +8,7 @@ mod settings;
 
 use calyx_ui::{
     column, row, sized_box, spacer, stack, text, AlignItems, CornerRadius, EdgeInsets, Element,
-    Theme, UiColor, UiCursor, UiFrame, UiLength, UiPoint, UiSize,
+    ScrollRequest, Theme, UiColor, UiCursor, UiFrame, UiLength, UiPoint, UiSize,
 };
 
 use super::{Held, Page, PageView};
@@ -299,7 +299,7 @@ impl Page for Editor {
         stack()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .child(self.dock(theme, self.layout(), view.size))
+            .child(self.dock(view, self.layout(), view.size))
             .children(settings.map(|settings| settings.build(theme, &self.lists, window)))
     }
 
@@ -389,6 +389,10 @@ impl Page for Editor {
     fn tick(&mut self, seconds: f32) {
         self.seconds_per_frame += (seconds - self.seconds_per_frame) * 0.05;
         self.played = self.played.map(|played| played + seconds);
+    }
+
+    fn take_scroll(&mut self) -> Option<ScrollRequest> {
+        self.hierarchy.take_scroll()
     }
 
     fn take_focus(&mut self) -> Option<String> {
@@ -507,10 +511,11 @@ impl Editor {
         self.console.log(line);
     }
 
-    fn dock(&self, theme: &Theme, dock: &Dock, size: UiSize) -> Element {
+    fn dock(&self, view: PageView, dock: &Dock, size: UiSize) -> Element {
+        let theme = view.theme;
         let line = theme.borders.thin;
         let (parts, is_row) = match dock {
-            Dock::Tabs(panels) => return self.group(theme, panels, size),
+            Dock::Tabs(panels) => return self.group(view, panels, size),
             Dock::Row(parts) => (parts, true),
             Dock::Column(parts) => (parts, false),
         };
@@ -537,7 +542,7 @@ impl Editor {
             } else {
                 UiSize::new(size.width, length)
             };
-            self.dock(theme, dock, size)
+            self.dock(view, dock, size)
         });
         let container = if is_row { row() } else { column() };
         container
@@ -548,7 +553,8 @@ impl Editor {
             .children(parts)
     }
 
-    fn group(&self, theme: &Theme, panels: &[Panel], size: UiSize) -> Element {
+    fn group(&self, view: PageView, panels: &[Panel], size: UiSize) -> Element {
+        let theme = view.theme;
         let open = self.open_ones(panels);
         let active = self.active_one(&open);
         let tabs = open.iter().map(|&panel| {
@@ -597,12 +603,13 @@ impl Editor {
             .background(theme.colors.surface.color)
             .child(strip)
             .children(search)
-            .child(self.panel(theme, active, size))
+            .child(self.panel(view, active, size))
     }
 
-    fn panel(&self, theme: &Theme, panel: Panel, size: UiSize) -> Element {
+    fn panel(&self, view: PageView, panel: Panel, size: UiSize) -> Element {
+        let theme = view.theme;
         let content = match panel {
-            Objects => self.hierarchy.build(theme, self.query(panel)),
+            Objects => self.hierarchy.build(view.ui, theme, self.query(panel)),
             Scene => arena::arena(self.shown(true)),
             Game => arena::arena(self.shown(false)),
             Animator => panels::animator(theme, self.played.is_some(), size),

@@ -5,12 +5,17 @@
 //! chooses all up to it. Enter and A on a gamepad click the row with focus, and the
 //! left and right triggers stand for Ctrl and Shift. Space adds or removes the row
 //! too, Shift with an arrow key goes on to the next one, and Ctrl+A chooses all.
+//!
+//! The pointer drags an object with what is in it before, into or after another one.
+//! It cannot while a search leaves objects out.
 
 use std::collections::{BTreeSet, HashSet};
+use std::ops::Range;
 
 use calyx_ui::{
-    column, container, icon_button, row, AlignItems, CornerRadius, EdgeInsets, Element, ScrollArea,
-    Theme, UiCursor, UiFrame, UiKey, UiKeyboardEvent, UiLength,
+    column, container, icon_button, row, stack, AlignItems, Anchor, CornerRadius, DragPhase,
+    EdgeInsets, Element, List, ScrollRequest, Theme, UiContext, UiCursor, UiFrame, UiKey,
+    UiKeyboardEvent, UiLength,
 };
 
 use crate::design::{icon, option_look, quiet, quiet_look, CONTROL_HEIGHT, ROW_GAP};
@@ -19,6 +24,12 @@ use crate::pages::Held;
 /// How far a child starts after its parent.
 const INDENT: f32 = 16.0;
 const ARROW: f32 = 12.0;
+const LIST: &str = "objects";
+/// The kind of value a row carries, which is the id of its object.
+const OBJECT: &str = "object";
+/// The part of a row at its top and at its bottom that stands for the place before or
+/// after it.
+const EDGE: f32 = 0.25;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -40,7 +51,7 @@ impl Kind {
 /// An object of the scene. Its children follow it, one deeper.
 #[derive(Clone, Copy)]
 pub struct Object {
-    /// Its place in the list, which it keeps. Several objects can have one name.
+    /// Its place in the list at first, which it keeps. Several objects can have one name.
     pub id: usize,
     pub name: &'static str,
     pub kind: Kind,
@@ -90,8 +101,13 @@ pub struct Hierarchy {
     /// The rows the pointer and focus are on, which show the button that hides.
     hovered: Option<usize>,
     focused: Option<usize>,
-    /// What gets focus next.
-    focus: Option<String>,
+    /// The object that is dragged.
+    dragged: Option<usize>,
+    /// The object under it that takes it, and how far down its row the pointer is.
+    over: Option<(usize, f32)>,
+    /// The id of the object that gets focus next, and the row to scroll to for it.
+    focus: Option<usize>,
+    scroll: Option<usize>,
 }
 
 impl Default for Hierarchy {
@@ -115,21 +131,24 @@ impl Default for Hierarchy {
             held: Held::default(),
             hovered: None,
             focused: None,
+            dragged: None,
+            over: None,
             focus: None,
+            scroll: None,
         }
     }
 }
 
-fn row_id(index: usize) -> String {
-    format!("object:{index}")
+fn row_id(object: usize) -> String {
+    format!("object:{object}")
 }
 
-fn arrow_id(index: usize) -> String {
-    format!("object:{index}:arrow")
+fn arrow_id(object: usize) -> String {
+    format!("object:{object}:arrow")
 }
 
-fn eye_id(index: usize) -> String {
-    format!("object:{index}:eye")
+fn eye_id(object: usize) -> String {
+    format!("object:{object}:eye")
 }
 
 impl Hierarchy {
@@ -181,7 +200,7 @@ impl Hierarchy {
             depth: 0,
         });
         self.choose_only(id);
-        self.focus = Some(row_id(self.active));
+        self.focus = Some(id);
     }
 
     /// Whether the object `name` or one around it is hidden.
@@ -224,6 +243,48 @@ impl Hierarchy {
         above || self.hidden.contains(&index)
     }
 
+    /// The object and those in it.
+    fn branch(&self, index: usize) -> Range<usize> {
+        let depth = self.objects[index].depth;
+        let inside = self.objects[index + 1..].iter();
+        let count = inside.take_while(|object| object.depth > depth).count();
+        index..index + 1 + count
+    }
+
+    /// Moves the branch of the object `from` before, into or after the object `to`,
+    /// for a drop `down` its row.
+    fn move_branch(&mut self, from: usize, to: usize, down: f32) {
+        let moved = self.branch(from);
+        // A drag that begins and ends in one frame can end on a row in the dragged branch.
+        if moved.contains(&to) {
+            return;
+        }
+        let target = self.objects[to].depth;
+        let (at, depth) = if down < EDGE {
+            (to, target)
+        } else if down > 1.0 - EDGE {
+            (self.branch(to).end, target)
+        } else {
+            self.open.insert(to);
+            (to + 1, target + 1)
+        };
+        let old_depth = self.objects[from].depth;
+        for object in &mut self.objects[moved.clone()] {
+            object.depth = object.depth - old_depth + depth;
+        }
+        // The old places in their new order.
+        let is_kept = |place: &usize| !moved.contains(place);
+        let before = (0..at).filter(is_kept);
+        let after = (at..self.objects.len()).filter(is_kept);
+        let order: Vec<_> = before.chain(moved.clone()).chain(after).collect();
+        self.objects = order.iter().map(|&old| self.objects[old]).collect();
+        let place = |old: usize| order.iter().position(|&it| it == old).unwrap_or(old);
+        self.open = self.open.iter().copied().map(place).collect();
+        self.hidden = self.hidden.iter().copied().map(place).collect();
+        self.selected = self.selected.iter().copied().map(place).collect();
+        (self.active, self.anchor) = (place(self.active), place(self.anchor));
+    }
+
     fn has_children(&self, index: usize) -> bool {
         let next = self.objects.get(index + 1);
         next.is_some_and(|next| next.depth > self.objects[index].depth)
@@ -247,29 +308,56 @@ impl Hierarchy {
         (0..self.objects.len()).filter(is_shown).collect()
     }
 
-    pub fn build(&self, theme: &Theme, query: &str) -> Element {
+    pub fn build(&self, ui: &UiContext, theme: &Theme, query: &str) -> Element {
         let rows = self.rows(query);
         let nothing = rows.is_empty().then(|| {
             let note = format!("No object matches \"{query}\"");
             quiet(theme, note).padding(EdgeInsets::all(theme.spacing.md))
         });
-        let list = column()
-            .width(UiLength::Fill)
-            .padding(EdgeInsets::all(theme.spacing.md))
+        let list = List::new(LIST, CONTROL_HEIGHT, rows.len())
             .gap(ROW_GAP)
-            .children(rows.into_iter().map(|index| self.row(theme, index, query)))
-            .children(nothing);
-        ScrollArea::new("objects")
-            .build()
+            .build(ui, |place| self.marked_row(theme, rows[place], query))
+            .width(UiLength::Fill)
+            .height(UiLength::Fill);
+        column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
-            .child(list)
+            .padding(EdgeInsets::all(theme.spacing.md))
+            .child(nothing.unwrap_or(list))
+    }
+
+    /// The row with a line where the dragged object would go, before or after it.
+    fn marked_row(&self, theme: &Theme, index: usize, query: &str) -> Element {
+        let over = self.over.filter(|(over, _)| *over == index);
+        let anchor = over.and_then(|(_, down)| {
+            let after = (down > 1.0 - EDGE).then_some(Anchor::BottomLeft);
+            after.or((down < EDGE).then_some(Anchor::TopLeft))
+        });
+        let line = anchor.map(|anchor| {
+            container()
+                .anchor(anchor)
+                .width(UiLength::Fill)
+                .height(UiLength::Px(theme.borders.thick))
+                .background(theme.colors.primary.color)
+        });
+        stack().child(self.row(theme, index, query)).children(line)
+    }
+
+    /// Whether the dragged object would go into the object `index`.
+    fn takes_dragged(&self, index: usize) -> bool {
+        let inside = EDGE..=1.0 - EDGE;
+        self.over
+            .is_some_and(|(over, down)| over == index && inside.contains(&down))
     }
 
     fn row(&self, theme: &Theme, index: usize, query: &str) -> Element {
         let object = self.objects[index];
         let is_selected = self.selected.contains(&index);
         let is_near = self.hovered == Some(index);
+        let takes_dragged = self.takes_dragged(index);
+        let in_dragged = self
+            .dragged
+            .is_some_and(|dragged| self.branch(dragged).contains(&index));
         let is_hidden = self.is_hidden(index);
         let muted = theme.colors.muted.on;
         let mark = if is_selected {
@@ -277,7 +365,7 @@ impl Hierarchy {
         } else {
             muted
         };
-        let color = if is_hidden {
+        let color = if is_hidden || in_dragged {
             theme.list_row.disabled.text
         } else {
             theme.colors.surface.on
@@ -290,7 +378,7 @@ impl Hierarchy {
                 "right"
             };
             icon_button(name)
-                .id(arrow_id(index))
+                .id(arrow_id(object.id))
                 .look(quiet_look(theme))
                 .padding(EdgeInsets::ZERO)
         } else {
@@ -299,18 +387,22 @@ impl Hierarchy {
         let shows_eye = is_hidden || is_near || self.focused == Some(index);
         let eye = shows_eye.then(|| {
             icon_button(if is_hidden { "hidden" } else { "eye" })
-                .id(eye_id(index))
+                .id(eye_id(object.id))
                 .look(quiet_look(theme))
                 .padding(EdgeInsets::all(3.0))
                 .flex_shrink(0.0)
         });
         let depth = if is_tree { object.depth } else { 0 };
-        row()
-            .id(row_id(index))
+        let row = row()
+            .id(row_id(object.id))
             .cursor(UiCursor::Hand)
-            .look(option_look(theme, is_selected, is_near))
+            .look(option_look(
+                theme,
+                is_selected || takes_dragged,
+                is_near || takes_dragged,
+            ))
             .width(UiLength::Fill)
-            .height(UiLength::Px(CONTROL_HEIGHT))
+            .height(UiLength::Fill)
             .padding(EdgeInsets {
                 left: theme.spacing.md + INDENT * depth as f32,
                 right: theme.spacing.xs,
@@ -329,14 +421,46 @@ impl Hierarchy {
                     .text_color(color)
                     .width(UiLength::Fill),
             ])
-            .children(eye)
+            .children(eye);
+        if !is_tree {
+            return row;
+        }
+        let row = row.draggable(OBJECT, object.id.to_string());
+        // Nothing goes into itself.
+        if in_dragged {
+            row
+        } else {
+            row.accept_drops([OBJECT])
+        }
+    }
+
+    /// Follows the object the pointer drags, and moves it where it is dropped.
+    fn update_drag(&mut self, frame: &UiFrame) {
+        (self.dragged, self.over) = (None, None);
+        let Some(drag) = frame.drag.as_ref().filter(|it| it.value.kind == OBJECT) else {
+            return;
+        };
+        let mut objects = self.objects.iter();
+        let dragged = objects.position(|object| object.id.to_string() == drag.value.value);
+        let over = drag.target.as_ref().and_then(|target| {
+            let mut objects = self.objects.iter();
+            let index = objects.position(|object| row_id(object.id) == target.id.as_str())?;
+            Some((index, target.at.y))
+        });
+        match (drag.phase, dragged, over) {
+            (DragPhase::Moving, ..) => (self.dragged, self.over) = (dragged, over),
+            (DragPhase::Dropped, Some(from), Some((to, down))) => self.move_branch(from, to, down),
+            _ => {}
+        }
     }
 
     pub fn update(&mut self, frame: &UiFrame, query: &str) {
+        self.update_drag(frame);
         let rows = self.rows(query);
         let near = |has: fn(&calyx_ui::ElementResponse) -> bool| {
             let is_near = |&&index: &&usize| {
-                let ids = [row_id(index), arrow_id(index), eye_id(index)];
+                let id = self.objects[index].id;
+                let ids = [row_id(id), arrow_id(id), eye_id(id)];
                 ids.into_iter().any(|id| has(&frame.response(id)))
             };
             rows.iter().find(is_near).copied()
@@ -344,13 +468,14 @@ impl Hierarchy {
         self.hovered = near(|response| response.hovered);
         self.focused = near(|response| response.focus_visible);
         for (place, &index) in rows.iter().enumerate() {
+            let id = self.objects[index].id;
             let has_children = self.has_children(index);
             let is_open = self.open.contains(&index);
             // A second press on a chosen object opens or closes it, so that A on a
             // gamepad does both.
-            let pressed = frame.clicked(row_id(index));
-            let mut toggles = frame.clicked(arrow_id(index));
-            let keyboard = frame.response(row_id(index)).keyboard;
+            let pressed = frame.clicked(row_id(id));
+            let mut toggles = frame.clicked(arrow_id(id));
+            let keyboard = frame.response(row_id(id)).keyboard;
             let by_space = keyboard.contains(&UiKeyboardEvent::Key(UiKey::Space));
             if pressed && self.held.extends {
                 self.choose_up_to(index, &rows);
@@ -360,7 +485,7 @@ impl Hierarchy {
                 toggles |= self.selected.len() == 1 && self.active == index;
                 self.choose_only(index);
             }
-            if frame.clicked(eye_id(index)) {
+            if frame.clicked(eye_id(id)) {
                 if self.selected.contains(&index) {
                     self.toggle_selected();
                 } else {
@@ -396,16 +521,28 @@ impl Hierarchy {
                 if let Some(next) = next.filter(|_| goes_on && self.held.extends) {
                     self.choose_up_to(next, &rows);
                 }
-                self.focus = next.map(row_id).or(self.focus.take());
+                let next = next.map(|next| self.objects[next].id);
+                self.focus = next.or(self.focus);
             }
             if toggles && has_children && !self.open.remove(&index) {
                 self.open.insert(index);
             }
         }
+        // The list may not have built a row that is out of view.
+        self.scroll = self.focus.and_then(|focus| {
+            let rows = self.rows(query);
+            rows.iter().position(|&row| self.objects[row].id == focus)
+        });
+    }
+
+    /// The row that is to come into view, once.
+    pub fn take_scroll(&mut self) -> Option<ScrollRequest> {
+        let list = LIST.into();
+        self.scroll.take().map(|row| ScrollRequest { list, row })
     }
 
     /// The element that is to have focus, once.
     pub fn take_focus(&mut self) -> Option<String> {
-        self.focus.take()
+        self.focus.take().map(row_id)
     }
 }

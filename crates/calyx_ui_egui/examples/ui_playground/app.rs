@@ -4,7 +4,8 @@
 use calyx_ui::gamepad::{GamepadButton, GamepadFrame, GamepadState, GamepadStickAxis};
 use calyx_ui::{
     column, row, stack, AlignItems, CornerRadius, Easing, EdgeInsets, Element, FocusRequest,
-    JustifyContent, Motion, PointerEvents, Theme, Transition, UiLength, UiPoint, UiRect, UiSize,
+    JustifyContent, Motion, PointerEvents, Theme, Transition, UiContext, UiLength, UiPoint, UiRect,
+    UiSize,
 };
 use calyx_ui_egui::{ui_context_painted_by, UiHost, UiImage};
 use eframe::egui;
@@ -76,7 +77,7 @@ impl Playground {
         let hud = ui_context_painted_by(ctx).with_theme(&theme, viewport.size());
         let size = viewport.scaled(1.0 / hud.scale()).size();
         let choices = self.choices();
-        let root = self.build(&theme, size, hud.scale() * ctx.pixels_per_point(), &choices);
+        let pixels = hud.scale() * ctx.pixels_per_point();
 
         // Gamepads are read whichever window has the keyboard.
         let has_keyboard = ctx.input(|input| input.focused);
@@ -91,7 +92,13 @@ impl Playground {
         let held = self.read_held(ctx, &gamepad, seconds, hud.scale(), input.pointer_position);
         let focus = self.focus.take();
         input.focus_request = focus.map(|id| FocusRequest::Focus(id.into()));
-        let frame = self.host.frame(&root, &hud, viewport, input, &theme);
+        let page = &mut self.pages[self.current].page;
+        input.scroll_requests.extend(page.take_scroll());
+        let mut host = std::mem::take(&mut self.host);
+        let frame = host.build_frame(&hud, viewport, input, &theme, |ui| {
+            self.build(ui, &theme, size, pixels, &choices)
+        });
+        self.host = host;
         UiHost::show_cursor(ctx, frame.cursor);
         let page = &mut self.pages[self.current].page;
         page.hold(held);
@@ -166,11 +173,19 @@ impl Playground {
         self.current = page;
     }
 
-    fn build(&self, theme: &Theme, size: UiSize, pixels: f32, choices: &[Choice]) -> Element {
+    fn build(
+        &self,
+        ui: &UiContext,
+        theme: &Theme,
+        size: UiSize,
+        pixels: f32,
+        choices: &[Choice],
+    ) -> Element {
         let page = &self.pages[self.current].page;
         let view = PageView {
             size: UiSize::new(size.width, (size.height - BAR_HEIGHT).max(0.0)),
             time: self.time,
+            ui,
             theme,
             pixels,
             title: page.title(),
