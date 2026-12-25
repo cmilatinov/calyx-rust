@@ -13,7 +13,7 @@ use crate::component::{
 use crate::context::GameContext;
 use crate::input::Input;
 use crate::math::Color;
-use crate::profiler::{self, tests::CAPTURE};
+use crate::profiler::{self, CAPTURE};
 use crate::render::{ReadbackPoll, SceneRenderer};
 use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;

@@ -14,7 +14,7 @@
 @group(0) @binding(1)
 var<uniform> motion: MotionView;
 
-// Matches `MovedInstance` in `crates/calyx_engine/src/render/motion_vectors.rs`.
+// Matches `MovedInstance` in `crates/calyx_render/src/render/motion_vectors.rs`.
 struct MovedInstance {
     // The instance in `mesh.instances`.
     instance: u32,

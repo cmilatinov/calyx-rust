@@ -31,8 +31,9 @@ pub struct ReflectRegistrationFn {
 collect!(ReflectRegistrationFn);
 
 /// The crates linked into this process that declare reflected types, by the
-/// name their log targets start with: `calyx_core` and the engine, and in the
-/// player the game.
+/// name their log targets start with: `calyx_core` and `calyx_scene`, and in
+/// the player the game. The engine's crates without reflected types,
+/// `calyx_render` and `calyx_engine`, are not among them.
 pub fn reflected_crates() -> BTreeSet<&'static str> {
     inventory::iter::<ReflectRegistrationFn>()
         .filter_map(|registration| registration.module_path.split("::").next())

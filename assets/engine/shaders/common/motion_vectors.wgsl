@@ -2,7 +2,7 @@
 // `engine/shaders/postprocess/camera_motion.wgsl` and `engine/shaders/mesh/mesh_motion.wgsl`. Their
 // space, sign and format are in `docs/design/rendering/gbuffer.md`.
 
-// Matches `MotionView` in `crates/calyx_engine/src/render/motion_vectors.rs`. No matrix here holds
+// Matches `MotionView` in `crates/calyx_render/src/render/motion_vectors.rs`. No matrix here holds
 // a sub-pixel jitter of the projection, so a still scene never moves.
 struct MotionView {
     // From this frame's clip space to the last frame's, for a point that stands still.

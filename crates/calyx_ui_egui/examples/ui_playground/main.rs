@@ -11,7 +11,7 @@ mod design;
 mod fields;
 // The engine reads the gamepads. The playground builds the file that does, so that
 // it needs no engine.
-#[path = "../../../calyx_engine/src/input/gamepad_reader.rs"]
+#[path = "../../../calyx_scene/src/input/gamepad_reader.rs"]
 mod gamepad_reader;
 mod hierarchy;
 mod icons;

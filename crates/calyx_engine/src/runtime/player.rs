@@ -414,14 +414,20 @@ fn native_options(project: &Project, icon: Arc<egui::IconData>) -> NativeOptions
     }
 }
 
-/// The player's log filter before the environment's: the engine and the
+/// The engine crates that declare no reflected type, which
+/// [`reflected_crates`] therefore leaves out.
+const UNREFLECTED_CRATES: [&str; 2] = ["calyx_render", "calyx_engine"];
+
+/// The player's log filter before the environment's: the engine's and the
 /// game's crates, at `debug` in a debug package and at `info` otherwise.
 fn default_filter(package: Option<BuildKind>) -> String {
     let level = match package {
         Some(BuildKind::Debug) => "debug",
         Some(BuildKind::Release) | None => "info",
     };
-    let directives: Vec<String> = reflected_crates()
+    let mut crates = reflected_crates();
+    crates.extend(UNREFLECTED_CRATES);
+    let directives: Vec<String> = crates
         .iter()
         .map(|name| format!("{name}={level}"))
         .collect();

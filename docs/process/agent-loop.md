@@ -650,8 +650,8 @@ has been delivered.
   commands are logged at debug level (`CALYX_LOG=calyx_editor=debug`). The
   filter is built in layers, each taking precedence over the one before:
   1. the defaults:
-     `calyx_core=info,calyx_engine=info,calyx_editor=info,sandbox=info` in the
-     editor, and the engine, `calyx_core` and the game's own crate in the
+     `calyx_core=info,calyx_scene=info,calyx_render=info,calyx_engine=info,calyx_editor=info,sandbox=info`
+     in the editor, and the four engine crates and the game's own crate in the
      player;
   2. `RUST_LOG`;
   3. `CALYX_LOG`.
@@ -661,8 +661,10 @@ has been delivered.
   bare level (`off`, `warn`) only sets the level of targets no directive
   names, such as `wgpu_core`, so a machine-wide `RUST_LOG=off,...` set for
   other tools does not hide engine records. To silence or quieten a Calyx
-  target, name it: `CALYX_LOG=calyx_engine=warn`. The base modules, such as
-  `reflect`, log as `calyx_core`. An empty variable adds
+  target, name it: `CALYX_LOG=calyx_engine=warn`. That is
+  the runtime and remote control only: the base modules, such as `reflect`, log
+  as `calyx_core`, the renderer as `calyx_render`, and the other modules, such
+  as `assets` and `net`, as `calyx_scene`. An empty variable adds
   nothing; one that does not parse is ignored and logged as a warning. The
   log's first lines name the variables applied.
 - **Worktrees on Windows**: building in a git worktree under

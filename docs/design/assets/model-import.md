@@ -5,7 +5,7 @@ sub-assets. `assets/import` turns a file into a library-independent imported
 scene (meshes, node tree, baked animations), using ufbx for FBX and OBJ and
 the gltf crate for glTF and GLB. Collada (`.dae`) is not supported.
 
-Code: `crates/calyx_engine/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
+Code: `crates/calyx_scene/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
 `tangents.rs`, and `prefab.rs`, the prefab importer),
 `Material::from_imported` and `Texture::from_imported`.
 
@@ -53,4 +53,4 @@ and morph targets. Imported materials have no editable on-disk copy.
 
 Import snapshot tests compare each model against references captured from the
 former assimp importer, and the GLB fixture's animation against the FBX
-fixture's; see `crates/calyx_engine/tests/fixtures/`.
+fixture's; see `crates/calyx_scene/tests/fixtures/`.

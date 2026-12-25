@@ -33,7 +33,7 @@ fn last(report: &ProfileReport, name: &str) -> Option<u64> {
 
 #[test]
 fn a_recorded_frame_counts_the_scene_and_the_gpu_memory() {
-    let _capture = profiler::tests::CAPTURE.lock();
+    let _capture = profiler::CAPTURE.lock();
     let assets = TestAssets::engine();
     let mut game = GameContext::new(assets.registries());
     let scene = game.scenes.current_scene_mut();
@@ -92,7 +92,7 @@ fn a_recorded_frame_counts_the_scene_and_the_gpu_memory() {
 
 #[test]
 fn nothing_is_counted_while_the_profiler_does_not_record() {
-    let _capture = profiler::tests::CAPTURE.lock();
+    let _capture = profiler::CAPTURE.lock();
     let assets = TestAssets::engine();
     let game = GameContext::new(assets.registries());
     record(&game, None);

@@ -4,9 +4,9 @@
 simulates the particle systems of one scene on the GPU, and each
 `SceneRenderer`'s `ParticleRenderer` sorts and draws them.
 
-Code: `crates/calyx_engine/src/component/particle/`,
-`crates/calyx_engine/src/render/particle_simulation.rs`,
-`crates/calyx_engine/src/render/particle_renderer.rs`,
+Code: `crates/calyx_scene/src/component/particle/`,
+`crates/calyx_scene/src/render/particle_simulation.rs`,
+`crates/calyx_render/src/render/particle_renderer.rs`,
 `assets/engine/shaders/particles/`.
 
 ## Authoring

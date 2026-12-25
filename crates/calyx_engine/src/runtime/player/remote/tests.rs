@@ -6,7 +6,7 @@ use crate::component::{ComponentEventContext, ComponentID, ComponentUpdate};
 use crate::context::GameContext;
 use crate::input::Input;
 use crate::profiler;
-use crate::profiler::tests::CAPTURE;
+use crate::profiler::CAPTURE;
 use crate::resource::Resources;
 use crate::runtime::player::game::PlayerGame;
 use crate::runtime::player::headless::HeadlessPlayer;
