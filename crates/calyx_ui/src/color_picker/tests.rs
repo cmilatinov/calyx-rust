@@ -158,6 +158,18 @@ fn escape_first_drops_the_edit_and_then_closes() {
 }
 
 #[test]
+fn a_typed_hex_value_of_the_same_color_has_no_end() {
+    let mut hud = hud();
+    let long = format_hex(RED);
+    hud.build_frame(UiInput::default(), picker(RED));
+    hud.build_frame(focus("picker-hex"), picker(RED));
+    hud.build_frame(typed(&long.to_lowercase()), picker(RED));
+    let entered = hud.build_frame(key(UiKey::Enter), picker(RED));
+    assert_eq!(entered.color("picker"), None);
+    assert!(!entered.edit_ended("picker"));
+}
+
+#[test]
 fn escape_takes_a_drag_back() {
     let mut hud = hud();
     let changed = press(&mut hud, RED, "picker-area", 0.5, 0.5).color("picker");

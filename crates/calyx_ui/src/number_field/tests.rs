@@ -167,6 +167,75 @@ fn an_edit_that_changes_nothing_reports_nothing() {
     assert!(!entered.edit_ended("speed"));
 }
 
+#[test]
+fn a_drag_against_a_limit_has_no_end() {
+    let mut hud = hud();
+    let root = speed(20.0);
+    hud.point(&root, 50.0, Y, true);
+    assert_eq!(
+        hud.frame(&root, pointer(90.0, Y, true)).number("speed"),
+        None
+    );
+    let released = hud.frame(&root, pointer(95.0, Y, false));
+    assert!(!released.edit_ended("speed"));
+    assert_eq!(released.focused(), None);
+    hud.point(&root, 50.0, Y, true);
+    hud.frame(&root, pointer(90.0, Y, true));
+    let escape = UiInput {
+        pointer_position: Some(UiPoint::new(90.0, Y)),
+        pointer_down: true,
+        ..key(UiKey::Escape)
+    };
+    assert!(!hud.frame(&root, escape).edit_ended("speed"));
+}
+
+#[test]
+fn a_drag_that_comes_back_to_its_start_ends() {
+    let mut hud = hud();
+    let root = speed(5.0);
+    hud.point(&root, 50.0, Y, true);
+    let away = hud.frame(&root, pointer(57.0, Y, true));
+    assert_eq!(away.number("speed"), Some(6.0));
+    let back = hud.frame(&speed(6.0), pointer(53.0, Y, true));
+    assert_eq!(back.number("speed"), Some(5.0));
+    assert!(hud
+        .frame(&root, pointer(53.0, Y, false))
+        .edit_ended("speed"));
+}
+
+#[test]
+fn a_typed_number_that_is_the_same_has_no_end() {
+    for (value, text) in [(20.0, "99"), (5.0, "5.0")] {
+        let mut hud = hud();
+        let root = speed(value);
+        click(&mut hud, &root);
+        hud.frame(&root, typed(text));
+        let entered = hud.frame(&root, key(UiKey::Enter));
+        assert_eq!(entered.number("speed"), None, "{text}");
+        assert!(!entered.edit_ended("speed"), "{text}");
+    }
+}
+
+#[test]
+fn steps_that_change_nothing_have_no_end() {
+    let mut hud = hud();
+    let root = speed(20.0);
+    hud.frame(&root, focus("speed"));
+    let up = hud.frame(&root, key(UiKey::ArrowUp));
+    assert_eq!((up.number("speed"), up.edit_ended("speed")), (None, false));
+    let there_and_back = UiInput {
+        keyboard: [UiKey::ArrowDown, UiKey::ArrowUp]
+            .map(UiKeyboardEvent::Key)
+            .into(),
+        ..Default::default()
+    };
+    let back = hud.frame(&root, there_and_back);
+    assert_eq!(back.number("speed"), None);
+    assert!(!back.edit_ended("speed"));
+    hud.frame(&root, stick(1.0, false));
+    assert!(!hud.frame(&root, stick(0.0, false)).edit_ended("speed"));
+}
+
 /// The frame with `input` of a list of number fields under `above` other rows. Every
 /// field holds 1 but `first`, which holds `value`.
 fn list_frame(runtime: &mut UiRuntime, above: usize, value: f64, input: UiInput) -> UiFrame {

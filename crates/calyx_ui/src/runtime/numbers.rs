@@ -1,6 +1,5 @@
 //! The number fields the pointer drags and the arrows and a gamepad step. Typing in
-//! one is in
-//! [`text_editing`](super::text_editing), and what a field shows in
+//! one is in [`text_editing`](super::text_editing), and what a field shows in
 //! [`number_field`](crate::number_field).
 
 use super::{FrameContext, UiRuntime};
@@ -22,7 +21,8 @@ pub(super) struct NumberTurn {
     id: ElementId,
     /// The part of a step it went since the last whole one.
     rest: f32,
-    changes: bool,
+    /// Whether it changed the number.
+    changed: bool,
 }
 
 impl UiRuntime {
@@ -51,17 +51,17 @@ impl UiRuntime {
         };
         let node = frame.layout.find(&drag.id).filter(|node| !node.disabled);
         let Some((node, field)) = node.zip(number_at(frame.root, &drag.id)) else {
-            frame.response(&drag.id).edit_ended |= drag.moves;
+            frame.response(&drag.id).edit_ended |= drag.changed;
             return;
         };
         let number = pointer(node.scale).and_then(|x| drag.drag_to(field, x, input.shift_down));
         if let Some(number) = number {
-            frame.report_number(&drag.id, field, number, false);
+            drag.changed |= frame.report_number(&drag.id, field, number, false);
         }
         if input.pointer_down {
             self.state.number_drag = Some(drag);
         } else if drag.moves {
-            frame.response(&drag.id).edit_ended = true;
+            frame.response(&drag.id).edit_ended |= drag.changed;
         } else if frame.response(&drag.id).clicked {
             self.set_focus(Some(drag.id), true, frame);
         }
@@ -74,7 +74,7 @@ impl UiRuntime {
         };
         if let Some(field) = number_at(frame.root, &drag.id).filter(|_| drag.moves) {
             frame.report_number(&drag.id, field, drag.before, false);
-            frame.response(&drag.id).edit_ended = true;
+            frame.response(&drag.id).edit_ended |= drag.changed;
         }
         true
     }
@@ -82,34 +82,39 @@ impl UiRuntime {
     /// Ends the drag with the number as it is.
     pub(super) fn drop_number_drag(&mut self, frame: &mut FrameContext) {
         if let Some(drag) = self.state.number_drag.take() {
-            frame.response(&drag.id).edit_ended |= drag.moves;
+            frame.response(&drag.id).edit_ended |= drag.changed;
         }
     }
 
-    /// Changes the number whose text is edited by `steps` and selects its new text.
-    pub(super) fn step_number(&mut self, steps: f64, fine: bool, frame: &mut FrameContext) {
-        let Some((id, edit)) = self
-            .state
-            .focused
-            .clone()
-            .zip(self.state.text_edit.as_mut())
-        else {
+    /// Changes the number whose text is edited by a step `up` or down.
+    pub(super) fn step_number(&mut self, up: bool, fine: bool, frame: &mut FrameContext) {
+        let Some(id) = self.state.focused.clone() else {
             return;
         };
         let Some(field) = number_at(frame.root, &id) else {
             return;
         };
-        let stepped_before = frame.response(&id).number;
-        // What the player typed counts, too.
-        let typed = !self.text_history.is_empty();
-        let typed_number = field.parse(&edit.value).filter(|_| typed);
-        let now = typed_number.or(stepped_before).unwrap_or(field.value);
-        let number = field.stepped(now, steps, fine);
-        *edit = TextEditState::new(&field.text(number));
+        let typed = self.typed_number(field);
+        let now = typed.or(frame.response(&id).number);
+        let steps = if up { 1.0 } else { -1.0 };
+        let number = field.stepped(now.unwrap_or(field.value), steps, fine);
+        self.select_number(field, number);
+        frame.finish_number(&id, field, number, typed.is_some());
+    }
+
+    /// The number the player typed into `field`, whose text is edited.
+    fn typed_number(&self, field: &NumberFieldWidget) -> Option<f64> {
+        let edit = self.state.text_edit.as_ref();
+        let typed = edit.filter(|_| !self.text_history.is_empty())?;
+        field.parse(&typed.value)
+    }
+
+    /// Makes `number` the text that is edited in `field`, and selects it.
+    fn select_number(&mut self, field: &NumberFieldWidget, number: f64) {
+        let mut edit = TextEditState::new(&field.text(number));
         edit.select_all();
+        self.state.text_edit = Some(edit);
         self.text_history = Default::default();
-        frame.report_number(&id, field, number, typed_number.is_some());
-        frame.response(&id).edit_ended = true;
     }
 
     /// Changes the number whose text is edited while the right stick of a gamepad is
@@ -119,47 +124,69 @@ impl UiRuntime {
         let push = pad.stick(GamepadStickAxis::RightX);
         let turns = has && self.edited_number.is_some() && push.abs() > STICK_REST;
         let focused = self.state.focused.clone().filter(|_| turns);
+        let focused = focused.and_then(|id| Some((number_at(frame.root, &id)?, id)));
         let before = self.number_turn.take();
-        let goes_on = before.as_ref().map(|turn| &turn.id) == focused.as_ref();
-        if let Some(ended) = before.as_ref().filter(|turn| turn.changes && !goes_on) {
+        let goes_on = before.as_ref().map(|turn| &turn.id) == focused.as_ref().map(|(_, id)| id);
+        if let Some(ended) = before.as_ref().filter(|turn| turn.changed && !goes_on) {
             frame.response(&ended.id).edit_ended = true;
         }
-        let Some(id) = focused else {
+        let Some((field, id)) = focused else {
             return;
         };
         let before = before.filter(|_| goes_on);
         let mut turn = before.unwrap_or(NumberTurn {
             id,
             rest: 0.0,
-            changes: false,
+            changed: false,
         });
         let steps = turn.rest + push * STEPS_PER_SECOND * input.delta_time.max(0.0);
         turn.rest = steps.fract();
         if steps.trunc() != 0.0 {
             let fine = input.shift_down || pad.is_down(GamepadButton::RightTrigger);
-            self.step_number(f64::from(steps.trunc()), fine, frame);
-            // It ends when the stick is let go of.
-            frame.response(&turn.id).edit_ended = false;
-            turn.changes = true;
+            let typed = self.typed_number(field);
+            let reported = frame.response(&turn.id).number;
+            let now = typed.or(reported).unwrap_or(field.value);
+            let number = field.stepped(now, f64::from(steps.trunc()), fine);
+            self.select_number(field, number);
+            frame.report_number(&turn.id, field, number, typed.is_some());
+            turn.changed |= frame.response(&turn.id).number != reported;
         }
         self.number_turn = Some(turn);
     }
 }
 
 impl FrameContext<'_> {
-    /// Reports `number`, when it is not the one the game built the field with. A mixed
-    /// field stands for other numbers too, which a `typed` one replaces.
-    pub(super) fn report_number(
+    /// Reports `number` as the last one of an edit. An edit that changes nothing has no
+    /// end, also when it only takes back what this frame reported before.
+    pub(super) fn finish_number(
         &mut self,
         id: &ElementId,
         field: &NumberFieldWidget,
         number: f64,
         typed: bool,
     ) {
+        let takes_back = self.response(id).number.is_some();
+        let changes = self.report_number(id, field, number, typed);
+        if changes || takes_back {
+            self.response(id).edit_ended = changes;
+        }
+    }
+
+    /// Reports `number`, when it is not the one the game built the field with, and
+    /// returns whether it did. A mixed field stands for other numbers too, which a
+    /// `typed` one replaces.
+    pub(super) fn report_number(
+        &mut self,
+        id: &ElementId,
+        field: &NumberFieldWidget,
+        number: f64,
+        typed: bool,
+    ) -> bool {
         let changes = number != field.value || (typed && field.mixed);
         let response = self.response(id);
         response.number = changes.then_some(number);
         response.number_by = (changes && !typed).then_some(number - field.value);
+        changes
     }
 }
 

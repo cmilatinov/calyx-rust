@@ -134,8 +134,7 @@ impl UiRuntime {
                 UiKeyboardEvent::Key(key @ (UiKey::ArrowUp | UiKey::ArrowDown))
                     if self.edited_number.is_some() =>
                 {
-                    let steps = if *key == UiKey::ArrowUp { 1.0 } else { -1.0 };
-                    self.step_number(steps, input.shift_down, frame);
+                    self.step_number(*key == UiKey::ArrowUp, input.shift_down, frame);
                 }
                 _ if self.state.text_edit.is_some() => {
                     if self.edit_text(event, frame) {

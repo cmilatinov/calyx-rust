@@ -276,6 +276,8 @@ pub(crate) struct NumberDrag {
     pub(crate) before: f64,
     /// Whether the pointer moved far enough to change the number.
     pub(crate) moves: bool,
+    /// Whether it changed the number.
+    pub(crate) changed: bool,
     /// The number the steps count from, and where the pointer was then.
     from: (f64, f32),
     /// Where the pointer is, and whether Shift is held.
@@ -290,6 +292,7 @@ impl NumberDrag {
             id: id.clone(),
             before: field.value,
             moves: false,
+            changed: false,
             from: (field.value, x),
             at: (x, false),
             value: field.value,
