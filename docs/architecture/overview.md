@@ -505,7 +505,7 @@ entry point that registers its types and post-process passes, and as an
   `health`, `projectile`
   (rounds, damage and targets), `sentry`, `session` (hosting, joining and
   other players' tanks), `sandbox_message` (the kills the host sends its
-  clients), `spawn`, `combat` and `combat_vfx`,
+  clients), `spawn`, `combat`, `combat_vfx` and `combat_sounds`,
   `match_rules` and `game_state`, `vision` (what a side sees, its
   lines of sight, the fog of war effect with its pass, and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),

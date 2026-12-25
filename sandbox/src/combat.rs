@@ -226,6 +226,16 @@ pub fn record_kill(scene: &mut Scene, event: &KillEvent) {
         }
     }
 
+    if let Some(victim) = victim {
+        let killer = event.killer.as_ref().and_then(|k| scene.find(k.id));
+        let position = scene.world_transform(victim).position;
+        crate::session::tell_clients(scene, |id| CombatEvent::Destroyed {
+            killer: killer.map(id),
+            victim: id(victim),
+            position,
+        });
+        crate::combat_sounds::note_kill(scene, killer, Some(victim), position);
+    }
     show_kill(scene, event);
     if eligible_kill {
         crate::match_rules::settle_kill_limit(scene);

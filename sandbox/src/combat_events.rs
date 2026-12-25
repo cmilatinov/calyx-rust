@@ -60,6 +60,14 @@ pub(crate) enum CombatEvent {
         amount: f32,
         max_health: f32,
     },
+    /// A kill as it is heard. What it counts comes with the snapshots, and its
+    /// line in the kill feed as a
+    /// [`SandboxMessage`](crate::sandbox_message::SandboxMessage).
+    Destroyed {
+        killer: Option<SharedObject>,
+        victim: SharedObject,
+        position: Vec3,
+    },
 }
 
 /// What the host has yet to tell its clients.
@@ -165,6 +173,15 @@ impl CombatEvent {
                 if let Some(target) = target.find(scene, players) {
                     record_damage(scene, target, shooter, *amount, *max_health);
                 }
+            }
+            Self::Destroyed {
+                killer,
+                victim,
+                position,
+            } => {
+                let killer = killer.and_then(|killer| killer.find(scene, players));
+                let victim = victim.find(scene, players);
+                crate::combat_sounds::note_kill(scene, killer, victim, *position);
             }
         }
     }
