@@ -1,7 +1,7 @@
 //! The editor without its window: [`EditorAppState`] opens a project and runs
 //! the parts of an editor frame that need no window and no panels.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use calyx_engine::assets::{engine_assets_directory, AssetFiles};
@@ -63,6 +63,10 @@ pub(crate) struct EditorAppState {
     pub(crate) requested_actions: Vec<EditorAction>,
     /// Asks the user for a file or a folder.
     pub(crate) pick_file: PickFile,
+    /// Starts the build of the project's assembly. A test has its own, as this runs cargo.
+    pub(crate) build_assemblies: fn(&ProjectManager),
+    /// Shows a folder in the system's file manager. A test has its own.
+    pub(crate) open_folder: fn(&Path) -> std::io::Result<()>,
     pub(crate) session: EditorSession,
 }
 
@@ -195,6 +199,10 @@ impl EditorAppState {
             pinned_components,
             requested_actions: Vec::new(),
             pick_file: FileDialog::show,
+            build_assemblies: |project| {
+                project.build_assemblies();
+            },
+            open_folder: |folder| open::that_detached(folder),
         }))
     }
 }

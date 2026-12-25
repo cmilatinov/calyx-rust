@@ -181,7 +181,7 @@ impl EditorWindow {
             }
             EditorAction::BuildAssemblies => {
                 log::info!("Queued project assembly build");
-                session.project.build_assemblies();
+                (state.build_assemblies)(&session.project);
             }
             EditorAction::RebuildThumbnails => {
                 state.thumbnails.invalidate_cache();
@@ -211,7 +211,7 @@ impl EditorWindow {
                     .answer_recovery_prompt(answer, &mut session.game);
             }
             EditorAction::OpenFolder(folder) => {
-                if let Err(error) = open::that_detached(&folder) {
+                if let Err(error) = (state.open_folder)(&folder) {
                     log::error!("Failed to open {}: {error}", folder.display());
                 }
             }

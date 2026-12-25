@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
 use calyx_engine::component::ComponentID;
@@ -27,6 +27,10 @@ mod shortcuts;
 thread_local! {
     /// What the next file dialog of a test returns.
     pub(super) static PICKED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// The folder a test opened last.
+    pub(super) static OPENED: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    /// How many builds of the project's assembly a test started.
+    static BUILDS: Cell<usize> = const { Cell::new(0) };
 }
 
 fn key_event(modifiers: Modifiers, key: Key, pressed: bool) -> Event {
@@ -61,6 +65,11 @@ impl Test {
         let asset_roots = vec![engine_assets.engine_root().to_path_buf(), root.0.clone()];
         let mut state = test_state(&root.0, asset_roots, false);
         state.pick_file = pick;
+        state.build_assemblies = |_| BUILDS.set(BUILDS.get() + 1);
+        state.open_folder = |folder| {
+            OPENED.set(Some(folder.to_path_buf()));
+            Ok(())
+        };
         assert!(state.session.open_scene_file(root.file("first.cxscene")));
         let mut test = Self {
             window: EditorWindow::new(None, &state.session),
@@ -141,6 +150,17 @@ impl Test {
         };
         let mut edit = SceneEdit::begin("Add an object");
         edit.scene_mut(&mut session.game).create(Some(id), None);
+        session.commit_scene_edit(edit);
+        assert!(self.state.session.is_scene_dirty());
+    }
+
+    /// Adds an object under the root of the open prefab.
+    fn edit_prefab(&mut self) {
+        let session = &mut self.state.session;
+        let mut edit = SceneEdit::begin("Add an object");
+        let scene = edit.scene_mut(&mut session.game);
+        let root = scene.root_objects().next();
+        scene.create(None, root);
         session.commit_scene_edit(edit);
         assert!(self.state.session.is_scene_dirty());
     }

@@ -7,7 +7,7 @@ use egui::{Event, Key, Modifiers};
 use super::*;
 use crate::packager::Package;
 use crate::packaging::{Packaged, Progress};
-use crate::window::tests::{Test, PICKED};
+use crate::window::tests::{Test, OPENED, PICKED};
 
 /// The editor on a project file with settings that the dialog does not show, with
 /// the settings open at `page`.
@@ -183,6 +183,8 @@ fn a_package_goes_on_while_the_dialog_is_closed_and_shows_its_result() {
     assert!(test.reads("models/unused"));
     let run = &settings(&mut test).packaging.run;
     assert!(matches!(run, Run::Finished(done) if done.package.folder == folder));
+    test.click("settings/open-folder");
+    assert_eq!(OPENED.take(), Some(folder));
 }
 
 #[test]
@@ -213,6 +215,9 @@ fn the_output_is_kept_from_one_save_to_the_next() {
 #[test]
 fn the_editor_page_rebuilds_the_thumbnails() {
     let mut test = opened(SettingsPage::Editor);
+    let revision = |test: &Test| test.state.thumbnails.handle().revision();
+    let before = revision(&test);
     test.click(REBUILD);
+    assert_eq!(revision(&test), before + 1, "the cache was cleared once");
     assert!(test.shows(ID), "the dialog stays open");
 }

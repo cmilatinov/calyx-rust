@@ -1,4 +1,5 @@
 use super::*;
+use crate::prefab_instances::instantiate_prefab;
 
 const COMMAND: Modifiers = Modifiers {
     alt: false,
@@ -78,6 +79,35 @@ fn shortcuts_run_their_commands() {
     assert_eq!(test.scene_file(), Some(test.root.file("second.cxscene")));
     test.press(COMMAND, Key::N);
     assert_eq!(test.scene_file(), None);
+}
+
+#[test]
+fn a_shortcut_builds_the_assemblies() {
+    let mut test = Test::new();
+    test.press(COMMAND, Key::B);
+    assert_eq!(BUILDS.get(), 1);
+}
+
+#[test]
+fn the_menu_updates_the_instances_of_a_changed_prefab() {
+    let mut test = Test::new();
+    let prefab = test.asset(&test.root.file("crate.cxprefab"));
+    let session = &mut test.state.session;
+    let mut edit = SceneEdit::begin("Add a crate");
+    instantiate_prefab(&mut edit, &mut session.game, prefab).unwrap();
+    session.commit_scene_edit(edit);
+    let objects = test.objects();
+
+    test.open_prefab();
+    test.edit_prefab();
+    test.press(COMMAND, Key::S);
+    test.click(top_bar::CLOSE_PREFAB);
+    assert!(!test.state.session.prefab_mode.is_open());
+    assert_eq!(test.objects(), objects, "a save alone changes no instance");
+
+    test.click(top_bar::DOCUMENT);
+    test.click(&item_id(&EditorAction::UpdatePrefabInstances));
+    assert_eq!(test.objects(), objects + 1);
 }
 
 #[test]
