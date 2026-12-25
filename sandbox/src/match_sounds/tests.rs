@@ -94,31 +94,37 @@ fn the_arena_plays_its_clicks_match_sounds_and_music() {
     assert_eq!(chosen(&mut runner, MenuAction::Quit), [CLICK]);
 }
 
+/// A joining client is on its main menu until the host's first word of the
+/// match.
 #[test]
 fn a_player_who_joins_a_match_under_way_hears_only_its_music() {
     let (_copy, assets) = game_assets();
-    let mut scene = assets.scene();
-    let object = scene.create(None, None);
-    scene.add_component(
-        object,
-        ComponentGameState {
-            phase: GamePhase::Playing.as_u32(),
-            ..Default::default()
-        },
-    );
-    let clip = |id: &str| AssetRef::from_id(id.parse().unwrap());
-    scene.add_component(
-        object,
-        ComponentMatchSounds {
-            click: clip(CLICK),
-            match_start: clip(START),
-            match_end: clip(END),
-            menu_music: clip(MENU),
-            match_music: clip(MATCH),
-            phase: None,
-        },
-    );
-    let mut runner = HeadlessSceneRunner::from_scene(scene);
-    assert!(heard(&mut runner, 3).is_empty());
-    assert_eq!(music(&runner).as_deref(), Some(MATCH));
+    for (elapsed, sounds) in [(0.1, vec![START.to_string()]), (30.0, vec![])] {
+        let mut scene = assets.scene();
+        let object = scene.create(None, None);
+        scene.add_component(object, ComponentGameState::default());
+        let clip = |id: &str| AssetRef::from_id(id.parse().unwrap());
+        scene.add_component(
+            object,
+            ComponentMatchSounds {
+                click: clip(CLICK),
+                match_start: clip(START),
+                match_end: clip(END),
+                menu_music: clip(MENU),
+                match_music: clip(MATCH),
+                ..Default::default()
+            },
+        );
+        let mut runner = HeadlessSceneRunner::from_scene(scene);
+        assert!(heard(&mut runner, 3).is_empty());
+        assert_eq!(music(&runner).as_deref(), Some(MENU));
+        let _ = runner
+            .scene_mut()
+            .write_component::<ComponentGameState, _>(object, |state| {
+                state.transition_to(GamePhase::Playing);
+                state.phase_elapsed = elapsed;
+            });
+        assert_eq!(heard(&mut runner, 3), sounds, "{elapsed} s into the match");
+        assert_eq!(music(&runner).as_deref(), Some(MATCH));
+    }
 }
