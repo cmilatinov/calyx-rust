@@ -32,7 +32,9 @@ use crate::reflect_ui::slot::Slot;
 use crate::reflect_ui::type_inspector::InspectorContext;
 use crate::selection::SelectionType;
 use crate::thumbnail::{ThumbnailPriority, ThumbnailView};
-use crate::ui::theme::{action, hairline, icon, title, tool, PANEL_MARGIN, POPUP_MOTION};
+use crate::ui::theme::{
+    action, hairline, icon, title, tool, HEAD_ICON, PANEL_MARGIN, POPUP_MOTION,
+};
 use crate::ui::{element_rect, Screen};
 use crate::EditorAppState;
 
@@ -417,7 +419,7 @@ fn head(theme: &Theme, kind: &str, name: &str, more: Option<Element>) -> Element
         })
         .gap(theme.spacing.md)
         .align_items(AlignItems::Center)
-        .child(icon(kind, 16.0, theme.colors.primary.color).flex_shrink(0.0))
+        .child(icon(kind, HEAD_ICON, theme.colors.primary.color).flex_shrink(0.0))
         .child(title(theme, name).width(UiLength::Fill))
         .children(more)
 }
@@ -464,6 +466,7 @@ fn create_profile(state: &mut EditorAppState, object: GameObject) {
     let edit = PostProcessProfileInspector::create_from_volume_with_dialog(
         &mut state.session.game,
         object,
+        state.pick_file,
     );
     if let Some(edit) = edit {
         state.session.commit_scene_edit(edit);

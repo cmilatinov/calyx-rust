@@ -11,18 +11,15 @@ use calyx_engine::ui::{
 
 use super::inspector_ui::{InspectorUi, Number};
 use super::type_inspector::InspectorResponse;
-use crate::ui::theme::{action, hairline, option_room, CONTROL_HEIGHT, POPUP_MOTION};
+use crate::ui::theme::{
+    action, hairline, option_room, CONTROL_HEIGHT, CURVE_HEIGHT, CURVE_KEY, CURVE_KEY_REACH,
+    CURVE_LINE, KEY_MENU_WIDTH, POPUP_MOTION, THIN_LINE,
+};
 
-const GRAPH_HEIGHT: f32 = 72.0;
-const HANDLE_RADIUS: f32 = 4.0;
-/// How far from the middle of a key the pointer still takes hold of it.
-const REACH: f32 = 7.0;
 /// The share of the values left empty above and below the keys.
 const VALUE_PADDING: f32 = 0.1;
 /// How much a drag across a field changes the time or the value of a key.
 pub const KEY_STEP: f64 = 0.01;
-/// How wide the fields of a key are.
-const KEY_MENU: f32 = 200.0;
 
 const INTERPOLATIONS: [(CurveInterpolation, &str); 3] = [
     (CurveInterpolation::Constant, "Constant"),
@@ -104,7 +101,7 @@ impl InspectorUi<'_> {
         self.add(|ui, _| {
             let popover = open.map(|(index, at)| {
                 let fields = column()
-                    .width(UiLength::Px(KEY_MENU))
+                    .width(UiLength::Px(KEY_MENU_WIDTH))
                     .gap(ui.theme().spacing.sm)
                     .children(fields);
                 let popover = Popover::new(menu(index)).at(at).build().child(fields);
@@ -115,7 +112,7 @@ impl InspectorUi<'_> {
             custom_paint(move |rect| paint(rect, range, &shown, dragged, colors))
                 .id(&*graph)
                 .width(UiLength::Fill)
-                .height(UiLength::Px(GRAPH_HEIGHT))
+                .height(UiLength::Px(CURVE_HEIGHT))
                 .background(ui.theme().text_field.resting.background)
                 .radius(CornerRadius::all(ui.theme().corners.sm))
                 .disabled(disabled)
@@ -286,7 +283,7 @@ struct Graph {
 impl Graph {
     /// The graph that the rectangle `rect` holds, with room for the keys at its edges.
     fn new(rect: UiRect, range: ValueRange) -> Self {
-        let rect = rect.inset(EdgeInsets::all(HANDLE_RADIUS));
+        let rect = rect.inset(EdgeInsets::all(CURVE_KEY));
         Self { rect, range }
     }
 
@@ -320,7 +317,7 @@ impl Graph {
             (at.x - point.x).hypot(at.y - point.y)
         };
         let keys = curve.keys.iter().map(distance).enumerate();
-        keys.filter(|(_, distance)| *distance <= REACH)
+        keys.filter(|(_, distance)| *distance <= CURVE_KEY_REACH)
             .min_by(|(_, a), (_, b)| a.total_cmp(b))
             .map(|(index, _)| index)
     }
@@ -373,7 +370,7 @@ fn line(graph: Graph, curve: &Curve, color: UiColor) -> Vec<PaintCommand> {
             start: point(step),
             end: point(step + 1),
             color,
-            width: 1.5,
+            width: CURVE_LINE,
         })
         .collect()
 }
@@ -390,7 +387,7 @@ fn paint(
         start,
         end,
         color: colors.grid,
-        width: 1.0,
+        width: THIN_LINE,
     };
     let mut commands = vec![PaintCommand::PushClip(rect)];
     commands.extend((1..4).map(|quarter| {
@@ -407,10 +404,10 @@ fn paint(
     commands.extend(line(graph, curve, colors.line));
     for (index, key) in curve.keys.iter().enumerate() {
         let middle = graph.to_screen(key.time, key.value);
-        let side = 2.0 * HANDLE_RADIUS;
-        let corner = UiPoint::new(middle.x - HANDLE_RADIUS, middle.y - HANDLE_RADIUS);
+        let side = 2.0 * CURVE_KEY;
+        let corner = UiPoint::new(middle.x - CURVE_KEY, middle.y - CURVE_KEY);
         let rect = UiRect::from_min_size(corner, UiSize::new(side, side));
-        let radius = CornerRadius::all(HANDLE_RADIUS);
+        let radius = CornerRadius::all(CURVE_KEY);
         let is_dragged = dragged == Some(index);
         commands.push(PaintCommand::FillRect {
             rect,
@@ -423,7 +420,7 @@ fn paint(
         });
         commands.push(PaintCommand::StrokeRect {
             rect,
-            border: Border::solid(colors.edge, 1.0),
+            border: Border::solid(colors.edge, THIN_LINE),
             radius,
         });
     }

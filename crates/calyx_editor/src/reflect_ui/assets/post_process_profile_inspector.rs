@@ -12,6 +12,7 @@ use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::ListOption;
 use uuid::Uuid;
 
+use crate::file_dialog::{FileDialog, PickFile};
 use crate::reflect_ui::component_inspector::{type_display_name, ComponentInspector};
 use crate::reflect_ui::inspector_registry::InspectorRegistry;
 use crate::reflect_ui::inspector_ui::InspectorUi;
@@ -186,9 +187,10 @@ impl PostProcessProfileInspector {
 
     /// Asks for a file in the open scene's folder, then creates a profile
     /// there from the volume on `game_object` as one undo step.
-    pub fn create_from_volume_with_dialog(
+    pub(crate) fn create_from_volume_with_dialog(
         game: &mut GameContext,
         game_object: GameObject,
+        pick_file: PickFile,
     ) -> Option<SceneEdit> {
         let folder = game
             .scenes
@@ -196,13 +198,8 @@ impl PostProcessProfileInspector {
             .file
             .as_ref()
             .and_then(|file| file.parent().map(Path::to_path_buf));
-        let mut dialog = rfd::FileDialog::new()
-            .set_file_name(format!("{NEW_PROFILE_STEM}.cxpostfx"))
-            .add_filter("cxpostfx", &["cxpostfx"]);
-        if let Some(folder) = folder {
-            dialog = dialog.set_directory(folder);
-        }
-        let path = dialog.save_file()?;
+        let name = format!("{NEW_PROFILE_STEM}.cxpostfx");
+        let path = pick_file(FileDialog::SaveProfile { folder, name })?;
         let mut edit = SceneEdit::begin("Create post-process profile");
         match Self::create_from_volume(&mut edit, game, game_object, &path) {
             Ok(_) => Some(edit),

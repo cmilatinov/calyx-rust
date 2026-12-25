@@ -9,6 +9,11 @@ pub(crate) enum FileDialog {
     SaveScene,
     SavePrefab,
     SaveMaterial,
+    /// A new post-processing profile, with a name to start from.
+    SaveProfile {
+        folder: Option<PathBuf>,
+        name: String,
+    },
     /// An image, with the dialog starting in this folder.
     Image(PathBuf),
     /// A folder, with the dialog starting in this one.
@@ -38,6 +43,16 @@ impl FileDialog {
             Self::SaveScene => scene().save_file(),
             Self::SavePrefab => save("file_name.cxprefab", "cxprefab"),
             Self::SaveMaterial => save("material.cxmat", "cxmat"),
+            Self::SaveProfile { folder, name } => {
+                let dialog = rfd::FileDialog::new()
+                    .set_file_name(name)
+                    .add_filter("cxpostfx", &["cxpostfx"]);
+                match folder {
+                    Some(folder) => dialog.set_directory(folder),
+                    None => dialog,
+                }
+                .save_file()
+            }
             Self::Image(folder) => dialog(folder)
                 .add_filter("Image", &["png", "jpg", "jpeg", "webp"])
                 .pick_file(),

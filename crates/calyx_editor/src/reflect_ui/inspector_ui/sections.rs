@@ -9,16 +9,9 @@ use calyx_engine::ui::{
 use super::{InspectorUi, InspectorView};
 use crate::ui::theme::{
     caption, check_box, icon, option_room, quiet, quiet_look, row_look, strong, tool,
-    CONTROL_HEIGHT, PANEL_MARGIN, POPUP_MOTION,
+    CONTROL_HEIGHT, DROP_MARK, FIELD_INDENT, FOLD_ARROW, PANEL_MARGIN, POPUP_MOTION, REMOVE_WIDTH,
+    SECTION_GAP, SHORTEST_NAME,
 };
-
-/// How far the fields inside another one are from its name.
-const INDENT: f32 = 14.0;
-/// The least room for a name.
-const SHORTEST_NAME: f32 = 48.0;
-const ARROW: f32 = 12.0;
-/// How thick the mark is that shows where a dragged element goes.
-const DROP_MARK: f32 = 2.0;
 
 /// The head of the section of a component.
 #[derive(Default)]
@@ -84,7 +77,7 @@ impl InspectorUi<'_> {
                 .map(|on| option_room(theme, check_box("", on).id(&*switch)));
             let pin = head
                 .pinned
-                .then(|| icon("pin", ARROW, theme.colors.muted.on).flex_shrink(0.0));
+                .then(|| icon("pin", FOLD_ARROW, theme.colors.muted.on).flex_shrink(0.0));
             let items = head.menu.iter().enumerate();
             let items = items.map(|(index, name)| MenuItem::new(item(index), *name));
             let menu = view.popup(&menu).map(|at| {
@@ -97,7 +90,7 @@ impl InspectorUi<'_> {
                 .height(UiLength::Px(CONTROL_HEIGHT))
                 .margin(EdgeInsets::symmetric(-room, 0.0))
                 .padding(EdgeInsets::symmetric(room, 0.0))
-                .gap(7.0)
+                .gap(SECTION_GAP)
                 .align_items(AlignItems::Center)
                 .look(row_look(theme))
                 .radius(CornerRadius::all(theme.corners.sm))
@@ -194,18 +187,18 @@ impl InspectorUi<'_> {
         let handle = self.handle.take();
         let is_open = self.is_open();
         let control = self.elements_of(control);
-        self.indent += INDENT;
+        self.indent += FIELD_INDENT;
         let fields = self.elements_of(|ui| {
             if is_open {
                 body(ui);
             }
         });
-        self.indent -= INDENT;
+        self.indent -= FIELD_INDENT;
         let (label, indent, id) = (self.label().to_owned(), self.indent, self.part("fold"));
         self.add(|ui, view| {
             let theme = ui.theme();
             let room = theme.spacing.xs;
-            let taken = ARROW + theme.spacing.xs;
+            let taken = FOLD_ARROW + theme.spacing.xs;
             let name = name_cell(ui, view, &label, text(&*label), indent + taken);
             let name = row()
                 .id(&*id)
@@ -224,7 +217,7 @@ impl InspectorUi<'_> {
                 column()
                     .width(UiLength::Fill)
                     .padding(EdgeInsets {
-                        left: INDENT,
+                        left: FIELD_INDENT,
                         ..EdgeInsets::ZERO
                     })
                     .gap(theme.spacing.sm)
@@ -284,7 +277,7 @@ impl InspectorUi<'_> {
                 let after = mark
                     .filter(|(over, _)| *over == id)
                     .map(|(_, after)| *after);
-                let side = UiLength::Px(CONTROL_HEIGHT - 6.0);
+                let side = UiLength::Px(REMOVE_WIDTH);
                 let remove = tool(theme, "close")
                     .id(&*remove)
                     .look(quiet_look(theme))
@@ -357,7 +350,7 @@ impl InspectorUi<'_> {
 
 fn arrow(theme: &Theme, is_open: bool) -> Element {
     let name = if is_open { "down" } else { "right" };
-    icon(name, ARROW, theme.colors.muted.on).flex_shrink(0.0)
+    icon(name, FOLD_ARROW, theme.colors.muted.on).flex_shrink(0.0)
 }
 
 /// `name` in the column of the names, `taken` narrower than that. A tooltip has all of

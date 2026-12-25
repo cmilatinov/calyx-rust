@@ -624,6 +624,36 @@ fn particle_color_edits_in_the_gradient_editor() {
     assert_eq!(system.rendering.blend_mode, defaults.rendering.blend_mode);
 }
 
+/// A drag over several frames, of a key of a curve and of one of a gradient, is one undo
+/// step each.
+#[test]
+fn a_drag_of_a_key_is_one_undo_step() {
+    let mut h = InspectorHarness::new();
+    let system = RefCell::new(ComponentParticleSystem::default());
+    let ScalarValue::Curve(curve) = system.borrow().size.size.clone() else {
+        panic!("the default size should be a curve");
+    };
+    let tracked = RefCell::new(Tracked::new(&*system.borrow()));
+    let mut show = tracked_fields(&mut h, &system, &tracked);
+    h.idle(3, &mut show);
+
+    let key = end_key(&h, "/size/size:graph", &curve);
+    let steps = [(-40.0, -5.0), (-80.0, -10.0), (-120.0, -20.0)];
+    h.drag_through(key, &steps, &mut show);
+    h.idle(2, &mut show);
+    assert_eq!(tracked.borrow().steps, 1);
+
+    let strip = h.rect("/color/gradient:strip");
+    let marker = UiPoint::new(strip.max.x - 5.0, strip.max.y - 4.0);
+    h.drag_through(
+        marker,
+        &[(-30.0, 0.0), (-60.0, 0.0), (-80.0, 0.0)],
+        &mut show,
+    );
+    h.idle(2, &mut show);
+    assert_eq!(tracked.borrow().steps, 2);
+}
+
 /// In a narrow inspector the particle system's fields fit it.
 #[test]
 fn particle_system_fields_fit_a_narrow_inspector() {

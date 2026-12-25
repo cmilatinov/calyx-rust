@@ -13,18 +13,10 @@ use nalgebra_glm::{vec4, Vec4};
 
 use super::curve_editor::{pressed, KeyDrag, KEY_STEP};
 use super::inspector_ui::{InspectorUi, Number};
-use crate::ui::theme::{CONTROL_HEIGHT, POPUP_MOTION};
-
-const STRIP_HEIGHT: f32 = 20.0;
-const MARKER: UiSize = UiSize {
-    width: 10.0,
-    height: 13.0,
+use crate::ui::theme::{
+    CHECKERS, CHECKER_SIDE, CONTROL_HEIGHT, GRADIENT_HEIGHT, MARKER, MARKER_CORNER, MARKER_TIP,
+    POPUP_MOTION, THIN_LINE,
 };
-/// How high the tip of a marker is, which points at the time of its key.
-const TIP: f32 = 4.0;
-/// The side of a square of the board behind the colors, which shows through where they
-/// are not opaque.
-const SQUARE: f32 = 5.0;
 
 impl InspectorUi<'_> {
     /// The strip of `gradient` with its keys, and the fields of the selected one.
@@ -56,7 +48,7 @@ impl InspectorUi<'_> {
             })
             .id(&*strip)
             .width(UiLength::Fill)
-            .height(UiLength::Px(STRIP_HEIGHT + MARKER.height))
+            .height(UiLength::Px(GRADIENT_HEIGHT + MARKER.height))
             .disabled(disabled)
             .children(menu)
         });
@@ -170,8 +162,8 @@ impl InspectorUi<'_> {
             let shown = gradient.clone();
             let paint = move |rect: UiRect| {
                 let mut strip = rect;
-                strip.min.y += TIP;
-                strip.max.y -= TIP;
+                strip.min.y += MARKER_TIP;
+                strip.max.y -= MARKER_TIP;
                 paint_strip(strip, &shown)
             };
             let preview: Element = custom_paint(paint);
@@ -190,7 +182,7 @@ fn node_rect(frame: &UiFrame, id: &str) -> Option<UiRect> {
 
 /// The strip and the row of the markers in the rectangle of the editor.
 fn parts(rect: UiRect) -> (UiRect, UiRect) {
-    let share = STRIP_HEIGHT / (STRIP_HEIGHT + MARKER.height);
+    let share = GRADIENT_HEIGHT / (GRADIENT_HEIGHT + MARKER.height);
     let middle = rect.min.y + rect.height() * share;
     let (mut strip, mut markers) = (rect, rect);
     strip.max.y = middle;
@@ -265,25 +257,22 @@ impl Colors {
 
 /// The colors of `gradient` over a board of light and dark squares.
 fn paint_strip(rect: UiRect, gradient: &Gradient) -> Vec<PaintCommand> {
-    let (light, dark) = (
-        UiColor::rgba(204, 204, 204, 255),
-        UiColor::rgba(140, 140, 140, 255),
-    );
+    let [light, dark] = CHECKERS;
     let fill = |rect, color| PaintCommand::FillRect {
         rect,
         color,
-        radius: CornerRadius::all(0.0),
+        radius: CornerRadius::none(),
     };
     let mut commands = vec![PaintCommand::PushClip(rect), fill(rect, light)];
-    let columns = (rect.width() / SQUARE).ceil() as usize;
-    let rows = (rect.height() / SQUARE).ceil() as usize;
+    let columns = (rect.width() / CHECKER_SIDE).ceil() as usize;
+    let rows = (rect.height() / CHECKER_SIDE).ceil() as usize;
     for row in 0..rows {
         for column in (row % 2..columns).step_by(2) {
             let corner = UiPoint::new(
-                rect.min.x + column as f32 * SQUARE,
-                rect.min.y + row as f32 * SQUARE,
+                rect.min.x + column as f32 * CHECKER_SIDE,
+                rect.min.y + row as f32 * CHECKER_SIDE,
             );
-            let square = UiRect::from_min_size(corner, UiSize::new(SQUARE, SQUARE));
+            let square = UiRect::from_min_size(corner, UiSize::new(CHECKER_SIDE, CHECKER_SIDE));
             commands.push(fill(square, dark));
         }
     }
@@ -330,27 +319,27 @@ fn paint_markers(
             false => colors.marker,
         };
         // Clear of the strip.
-        let top = strip.max.y + 1.0;
+        let top = strip.max.y + THIN_LINE;
         let tip = PaintCommand::FillPolygon {
             points: vec![
                 UiPoint::new(x, top),
-                UiPoint::new(x + half, top + TIP),
-                UiPoint::new(x - half, top + TIP),
+                UiPoint::new(x + half, top + MARKER_TIP),
+                UiPoint::new(x - half, top + MARKER_TIP),
             ],
             color: edge,
         };
         let rect = UiRect::from_min_size(
-            UiPoint::new(x - half, top + TIP),
-            UiSize::new(MARKER.width, MARKER.height - TIP - 1.0),
+            UiPoint::new(x - half, top + MARKER_TIP),
+            UiSize::new(MARKER.width, MARKER.height - MARKER_TIP - THIN_LINE),
         );
-        let radius = CornerRadius::all(1.0);
+        let radius = CornerRadius::all(MARKER_CORNER);
         let opaque = Vec4::new(key.color.x, key.color.y, key.color.z, 1.0);
         let fill = PaintCommand::FillRect {
             rect,
             color: color(opaque),
             radius,
         };
-        let border = Border::solid(edge, 1.0);
+        let border = Border::solid(edge, THIN_LINE);
         let edge = PaintCommand::StrokeRect {
             rect,
             border,

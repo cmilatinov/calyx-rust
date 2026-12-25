@@ -15,16 +15,15 @@ use uuid::Uuid;
 use super::{InspectorUi, ObjectDrag};
 use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::thumbnail::ThumbnailRequest;
-use crate::ui::theme::{self, check_box, icon, option_room, quiet, CONTROL_HEIGHT, POPUP_MOTION};
+use crate::ui::theme::{
+    self, check_box, icon, option_room, quiet, CONTROL_HEIGHT, FIELD_ICON, FIELD_THUMBNAIL,
+    FIELD_THUMBNAIL_CORNER, POPUP_MOTION, VECTOR_PART,
+};
 
 /// What the image key of an asset's thumbnail starts with, before the asset's id.
 pub const THUMBNAIL: &str = "thumbnail:";
 /// The decimals a number can have, unless its step needs more.
 const DECIMALS: usize = 3;
-/// The least width of a part of a vector, for its letter and a number.
-const SHORTEST_PART: f32 = 44.0;
-/// The side of a thumbnail in a field.
-const THUMBNAIL_SIDE: f32 = 18.0;
 
 /// How the user changes a number.
 #[derive(Clone, Copy, Debug)]
@@ -99,7 +98,7 @@ impl Leading {
     fn build(self, theme: &Theme) -> Element {
         match self {
             Self::Thumbnail(asset) => thumbnail(asset),
-            Self::Icon(name) => icon(name, 14.0, theme.colors.primary.color).flex_shrink(0.0),
+            Self::Icon(name) => icon(name, FIELD_ICON, theme.colors.primary.color).flex_shrink(0.0),
         }
     }
 }
@@ -160,7 +159,7 @@ impl InspectorUi<'_> {
     pub fn vector<const N: usize>(&mut self, value: &mut SVector<f32, N>, step: f64) -> bool {
         let (id, disabled) = (self.id().to_owned(), self.disabled);
         let numbers: [f64; N] = std::array::from_fn(|axis| f64::from(value[axis]));
-        self.is_wide = self.view().control_width() < SHORTEST_PART * N as f32;
+        self.is_wide = self.view().control_width() < VECTOR_PART * N as f32;
         self.add(|ui, _| {
             VectorField::new(&*id, &numbers)
                 .step(step)
@@ -454,10 +453,10 @@ fn object_name(scene: &SceneView, object: GameObject) -> String {
 
 /// The thumbnail of an asset, which shows nothing until it is made.
 fn thumbnail(asset: Uuid) -> Element {
-    let side = UiLength::Px(THUMBNAIL_SIDE);
+    let side = UiLength::Px(FIELD_THUMBNAIL);
     image(format!("{THUMBNAIL}{asset}"))
         .width(side)
         .height(side)
-        .radius(CornerRadius::all(3.0))
+        .radius(CornerRadius::all(FIELD_THUMBNAIL_CORNER))
         .flex_shrink(0.0)
 }

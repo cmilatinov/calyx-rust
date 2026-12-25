@@ -14,16 +14,15 @@ use uuid::Uuid;
 
 use super::curve_editor::KeyDrag;
 use super::type_inspector::InspectorResponse;
-use crate::ui::theme::PANEL_MARGIN;
+use crate::ui::theme::{
+    INSPECTOR_WIDTH, LEAST_NAME_COLUMN, MOST_NAME_COLUMN, NAME_SHARE, PANEL_MARGIN,
+};
 
 pub use self::fields::{Number, Picker, THUMBNAIL};
 pub use self::sections::{ElementEdit, SectionHead};
 
 mod fields;
 mod sections;
-
-/// The width of an inspector before its first frame has given it one.
-const USUAL_WIDTH: f32 = 320.0;
 
 /// What the user opened, closed and selected in an inspector.
 #[derive(Default)]
@@ -85,12 +84,12 @@ impl InspectorView {
     }
 
     fn width(&self) -> f32 {
-        self.width.unwrap_or(USUAL_WIDTH)
+        self.width.unwrap_or(INSPECTOR_WIDTH)
     }
 
     /// The width of the column with the names of the fields.
     fn name_width(&self) -> f32 {
-        (self.width() * 0.38).clamp(85.0, 150.0)
+        (self.width() * NAME_SHARE).clamp(LEAST_NAME_COLUMN, MOST_NAME_COLUMN)
     }
 
     /// The width left for a control beside the names.
