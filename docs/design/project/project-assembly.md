@@ -33,7 +33,7 @@ its modules `build.rs` (the cargo command and the build queue),
   dependencies must resolve to the same features there as in the editor
   build, or the DLL gets another engine build with other `TypeId`s. The same
   holds for the crates whose types `calyx_engine` exports, `calyx_core`,
-  `calyx_ui` and `calyx_ui_egui`.
+  `calyx_navigation`, `calyx_ui` and `calyx_ui_egui`.
 - `calyx_core` holds the type registry, reflection and the plugin handoff.
   `calyx_engine` exports it under the paths games use, which is temporary; the
   [architecture overview](../../architecture/overview.md#workspace-crates) says

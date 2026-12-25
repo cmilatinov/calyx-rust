@@ -147,6 +147,16 @@ fn a_target_away_from_the_mesh_is_partial_and_one_at_a_wall_is_not() {
 }
 
 #[test]
+fn a_target_on_a_ledge_too_high_to_climb_is_partial() {
+    // The top is too narrow to be on the mesh.
+    let mesh = generate(&[ground(), block(vec3(0.0, 0.75, 0.0), vec3(0.3, 0.75, 0.3))]);
+    let path = mesh
+        .find_path(vec3(-6.0, 0.0, 0.0), vec3(0.0, 1.5, 0.0))
+        .unwrap();
+    assert!(path.is_partial, "{path:?}");
+}
+
+#[test]
 fn a_path_to_where_it_starts_is_one_point() {
     let mesh = generate(&[ground()]);
     let point = vec3(1.0, 0.0, 1.0);

@@ -51,7 +51,9 @@ impl NavMesh {
                 // At the foot of a wall the mesh is one radius away, and up
                 // to another one for the grid's cells and straightened edges.
                 flat: agent.radius * 2.0,
-                vertical: agent.height,
+                // Higher or lower ground is a step the agent cannot take. The
+                // addition is for the grid's cells.
+                vertical: agent.step_height + agent.radius / 3.0,
             },
         }
     }

@@ -14,8 +14,12 @@ const CELLS_PER_RADIUS: f32 = 3.0;
 /// The most grid columns a box may take, 2048 on each side when it is square.
 /// Every column costs memory before any shape is looked at.
 const MAX_COLUMNS: f32 = 2048.0 * 2048.0;
-/// The tallest grid, and the tallest a single shape can be on it, in cells.
-const MAX_LAYERS: f32 = 65_000.0;
+/// The tallest box, in cells. With [`MAX_LAYERS_OUTSIDE`] on both sides of it a
+/// height still fits Recast's 16 bits.
+const MAX_LAYERS: f32 = 30_000.0;
+/// How far below and above the box, in cells, a shape keeps its form. What is
+/// further away is moved to that distance.
+const MAX_LAYERS_OUTSIDE: f32 = 17_000.0;
 /// Separate areas with fewer cells than this are left out: about one square
 /// of the agent's radius.
 const MIN_REGION_CELLS: u16 = 9;
@@ -149,7 +153,10 @@ impl Grid {
             (size.y / cell_height).ceil(),
             (size.z / cell_size).ceil(),
         );
-        if cells.x * cells.z > MAX_COLUMNS || cells.max() > MAX_LAYERS {
+        if cells.x * cells.z > MAX_COLUMNS
+            || cells.x.max(cells.z) > f32::from(u16::MAX)
+            || cells.y > MAX_LAYERS
+        {
             return Err(GenerateError::BoxTooLarge {
                 width: cells.x as u64,
                 depth: cells.z as u64,
@@ -200,10 +207,10 @@ impl Grid {
         // to the box's edge.
         let below = ((self.min.y - min.y) / self.cell_height)
             .ceil()
-            .clamp(0.0, MAX_LAYERS / 4.0);
+            .clamp(0.0, MAX_LAYERS_OUTSIDE);
         let above = ((max.y - self.min.y) / self.cell_height)
             .ceil()
-            .clamp(1.0, MAX_LAYERS / 2.0);
+            .clamp(1.0, f32::from(self.height) + MAX_LAYERS_OUTSIDE);
         let corner = |x: u32, y: f32, z: u32| {
             GlamVec3::new(
                 self.min.x + x as f32 * self.cell_size,
@@ -213,13 +220,18 @@ impl Grid {
         };
         let mut field =
             self.recast_field(corner(x0, -below, z0), corner(x1 + 1, above + 1.0, z1 + 1))?;
+        let (lowest, highest) = (
+            self.min.y - below * self.cell_height,
+            self.min.y + above * self.cell_height,
+        );
         let flattest = agent.max_slope.cos();
         for triangle in triangles() {
             let normal = (triangle[1] - triangle[0]).cross(&(triangle[2] - triangle[0]));
             // The tolerance lets ground at exactly the steepest slope count.
             let is_walkable = normal.y > 0.0 && normal.y >= normal.magnitude() * (flattest - 1e-4);
             let area = area(is_walkable);
-            let corners = triangle.map(|corner| Vec3A::new(corner.x, corner.y, corner.z));
+            let corners = triangle
+                .map(|corner| Vec3A::new(corner.x, corner.y.clamp(lowest, highest), corner.z));
             field
                 .rasterize_triangle(corners, area, 0)
                 .map_err(generator)?;

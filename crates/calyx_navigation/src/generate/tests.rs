@@ -36,6 +36,39 @@ fn a_solid_that_sticks_out_of_the_box_is_filled() {
 }
 
 #[test]
+fn ground_high_up_in_a_tall_box_is_found() {
+    let agent = Agent {
+        radius: 0.1,
+        ..AGENT
+    };
+    let cell_height = agent.radius / 6.0;
+    let walk_box = |layers: f32| WalkBox {
+        min: vec3(-2.0, 0.0, -2.0),
+        max: vec3(2.0, layers * cell_height, 2.0),
+    };
+    let top = 29_000.0 * cell_height;
+    let high_ground = block(vec3(0.0, top - 0.5, 0.0), vec3(1.0, 0.5, 1.0));
+    let mesh = NavMesh::generate(&[high_ground], &walk_box(29_900.0), &agent).unwrap();
+    let nearest = mesh.nearest_point(vec3(0.0, top, 0.0)).unwrap();
+    assert!((nearest.y - top).abs() < 0.1, "{nearest}");
+    let error = NavMesh::generate(&[], &walk_box(30_100.0), &agent).unwrap_err();
+    assert!(
+        matches!(error, GenerateError::BoxTooLarge { .. }),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_solid_far_larger_than_the_box_is_filled() {
+    let mesh = generate(&[ground(), block(Vec3::zeros(), vec3(3.0, 1e5, 3.0))]);
+    let nearest = mesh.nearest_point(Vec3::zeros()).unwrap();
+    assert!(nearest.x.abs().max(nearest.z.abs()) > 3.0, "{nearest}");
+    let deep_ground = block(vec3(0.0, -1e5, 0.0), vec3(5.0, 1e5, 5.0));
+    let nearest = generate(&[deep_ground]).nearest_point(Vec3::zeros());
+    assert!(nearest.unwrap().magnitude() < 0.3, "{nearest:?}");
+}
+
+#[test]
 fn ground_under_a_low_ceiling_is_left_out() {
     let ground_under_ceiling = |height: f32| {
         let ceiling = block(vec3(0.0, height + 0.5, 0.0), vec3(4.0, 0.5, 4.0));

@@ -23,7 +23,8 @@ pub struct Path {
 
 impl NavMesh {
     /// A path from `start` to `target`, or `None` when the mesh is empty.
-    /// Both move to the nearest point of the mesh first.
+    /// Both move to the nearest point of the mesh first. The target should be on
+    /// the ground: one further above it than a step cannot be reached.
     ///
     /// The path is as short as the edges it crosses allow. Another choice of
     /// edges can be slightly shorter.
