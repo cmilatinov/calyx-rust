@@ -1106,15 +1106,19 @@ dependencies = [
 name = "calyx_gen"
 version = "0.1.0"
 dependencies = [
+ "base64 0.21.7",
  "calyx_authoring",
  "calyx_engine",
  "clap",
  "flate2",
+ "image",
  "serde",
  "serde_json",
  "sha2",
  "toml 0.9.12+spec-1.1.0",
+ "urlencoding",
  "uuid 1.22.0",
+ "windows-sys 0.45.0",
  "zip",
 ]
 

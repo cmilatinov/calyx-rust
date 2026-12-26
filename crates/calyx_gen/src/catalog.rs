@@ -1,8 +1,9 @@
 //! The tools and models `calyx_gen` uses, each pinned to exact files, and
 //! whether they are installed in the Calyx Tools folder.
 
+use std::collections::BTreeMap;
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use zip::ZipArchive;
@@ -29,7 +30,8 @@ pub struct Tool {
     pub license: String,
     #[serde(rename = "file")]
     pub files: Vec<RemoteFile>,
-    /// The folder its files, which are then zips, are unpacked to.
+    /// The folder its files, which are then zips, are unpacked to in order. A
+    /// file in a later zip replaces one with the same name.
     pub unpack: Option<String>,
     #[serde(default)]
     pub unpacked_bytes: u64,
@@ -43,6 +45,9 @@ pub struct RemoteFile {
     pub bytes: u64,
     pub sha256: String,
     pub url: String,
+    /// The files to unpack from this zip, instead of all.
+    #[serde(default)]
+    pub unpack_only: Vec<String>,
 }
 
 /// How closely to look at the installed files.
@@ -104,27 +109,34 @@ impl Tool {
         self.download_bytes() + self.unpacked_bytes
     }
 
-    /// Whether every file in its zips is in its folder with its full size.
+    /// Whether every file it unpacks is in its folder with its full size.
     /// True for a tool that is not unpacked.
     pub fn is_unpacked(&self, root: &Path) -> bool {
         let Some(folder) = &self.unpack else {
             return true;
         };
         let folder = root.join(folder);
-        self.files.iter().all(|file| {
-            let Ok(mut zip) = open_zip(&root.join(&file.path)) else {
-                return false;
-            };
-            (0..zip.len()).all(|index| {
-                zip.by_index_raw(index).is_ok_and(|entry| {
-                    entry.is_dir()
-                        || entry.enclosed_name().is_some_and(|name| {
-                            std::fs::metadata(folder.join(name))
-                                .is_ok_and(|found| found.len() == entry.size())
-                        })
-                })
+        self.unpacked_files(root).is_ok_and(|files| {
+            files.iter().all(|(name, size)| {
+                std::fs::metadata(folder.join(name)).is_ok_and(|found| found.len() == *size)
             })
         })
+    }
+
+    /// The files it unpacks and their sizes.
+    fn unpacked_files(&self, root: &Path) -> Result<BTreeMap<PathBuf, u64>, String> {
+        let mut files = BTreeMap::new();
+        for file in &self.files {
+            let mut zip = open_zip(&root.join(&file.path))?;
+            for index in 0..zip.len() {
+                let bad = || format!("cannot read {}", file.path);
+                let entry = zip.by_index_raw(index).map_err(|_| bad())?;
+                if file.unpacks(entry.name()) && !entry.is_dir() {
+                    files.insert(entry.enclosed_name().ok_or_else(bad)?, entry.size());
+                }
+            }
+        }
+        Ok(files)
     }
 
     /// Unpacks its zips into its folder.
@@ -134,11 +146,16 @@ impl Tool {
         };
         let folder = root.join(folder);
         for file in &self.files {
-            open_zip(&root.join(&file.path))?
-                .extract(&folder)
-                .map_err(|err| {
-                    format!("cannot unpack {} to {}: {err}", file.path, folder.display())
-                })?;
+            let mut zip = open_zip(&root.join(&file.path))?;
+            let unpacked = if file.unpack_only.is_empty() {
+                zip.extract(&folder).map_err(|err| err.to_string())
+            } else {
+                let mut names = file.unpack_only.iter();
+                names.try_for_each(|name| unpack_one(&mut zip, name, &folder))
+            };
+            unpacked.map_err(|err| {
+                format!("cannot unpack {} to {}: {err}", file.path, folder.display())
+            })?;
         }
         Ok(())
     }
@@ -158,6 +175,18 @@ impl RemoteFile {
             FileState::Damaged
         })
     }
+
+    fn unpacks(&self, name: &str) -> bool {
+        self.unpack_only.is_empty() || self.unpack_only.iter().any(|only| only == name)
+    }
+}
+
+fn unpack_one(zip: &mut ZipArchive<File>, name: &str, folder: &Path) -> Result<(), String> {
+    let mut entry = zip.by_name(name).map_err(|err| err.to_string())?;
+    File::create(folder.join(name))
+        .and_then(|mut file| std::io::copy(&mut entry, &mut file))
+        .map(|_| ())
+        .map_err(|err| err.to_string())
 }
 
 fn open_zip(path: &Path) -> Result<ZipArchive<File>, String> {

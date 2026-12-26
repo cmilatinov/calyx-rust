@@ -88,8 +88,31 @@ pub struct ImageRequest {
     pub seed: u64,
     pub width: u32,
     pub height: u32,
+    /// The edges that continue on the opposite side.
+    #[serde(skip_serializing_if = "Wrap::is_none")]
+    pub wrap: Wrap,
     /// An image the model sees beside the prompt.
     pub reference: Option<Reference>,
+}
+
+/// Which edges of an image meet without a seam.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wrap {
+    #[default]
+    None,
+    /// The left edge meets the right one, as in a panorama.
+    LeftRight,
+    /// And the top edge meets the bottom one, as in a tile.
+    All,
+}
+
+impl Wrap {
+    /// The records and stored stages leave it out, so that images stored
+    /// before there was a choice are still found.
+    fn is_none(&self) -> bool {
+        *self == Self::None
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -107,13 +130,17 @@ pub struct Flux2Klein {
 }
 
 impl Flux2Klein {
-    /// The free GPU memory a 1024 x 1024 image needs. On an RTX 2070 the
-    /// prototype's two images added 3534 and 3468 MiB to what other programs
-    /// used (issue #986).
-    const NEEDS_MIB: u64 = 3600;
+    /// The free GPU memory a 1024 x 1024 image needs. On an RTX 2070 most
+    /// images added 3500 to 3900 MiB to what other programs used (issues #986
+    /// and #991).
+    const NEEDS_MIB: u64 = 3900;
 
     /// The same with a reference image, which added 4428 MiB in one run.
     const NEEDS_MIB_WITH_REFERENCE: u64 = 4500;
+
+    /// What a 2048 x 1024 image with a reference needs. Eight runs added up to
+    /// 5362 MiB.
+    const NEEDS_MIB_PANORAMA: u64 = 5400;
 
     const MODEL: &str = "FLUX.2 klein 4B";
 
@@ -157,6 +184,7 @@ impl ImageTool for Flux2Klein {
 
     fn needs_mib(&self, request: &ImageRequest) -> u64 {
         match request.reference {
+            _ if request.width > 1024 => Self::NEEDS_MIB_PANORAMA,
             Some(_) => Self::NEEDS_MIB_WITH_REFERENCE,
             None => Self::NEEDS_MIB,
         }
@@ -186,6 +214,15 @@ impl ImageTool for Flux2Klein {
             .arg(output);
         if let Some(reference) = &request.reference {
             command.arg("-r").arg(&reference.path);
+        }
+        match request.wrap {
+            Wrap::None => {}
+            Wrap::LeftRight => {
+                command.arg("--circularx");
+            }
+            Wrap::All => {
+                command.arg("--circular");
+            }
         }
         lock.run(command, "sd-cli")
     }

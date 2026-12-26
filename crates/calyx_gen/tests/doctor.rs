@@ -20,10 +20,15 @@ fn tools_folder(name: &str) -> PathBuf {
 
 /// A zip holding `sd-cli.exe`.
 fn tool_zip() -> Vec<u8> {
+    zip_of(&[("sd-cli.exe", "a program")])
+}
+
+fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    zip.start_file("sd-cli.exe", SimpleFileOptions::default())
-        .unwrap();
-    zip.write_all(b"a program").unwrap();
+    for (name, contents) in files {
+        zip.start_file(*name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(contents.as_bytes()).unwrap();
+    }
     zip.finish().unwrap().into_inner()
 }
 
@@ -168,6 +173,46 @@ fn a_damaged_file_is_replaced_and_an_intact_one_is_kept() {
         MODEL
     );
     assert!(root.join("tools/painter/sd-cli.exe").is_file());
+}
+
+#[test]
+fn a_tool_may_replace_files_with_those_of_another_download() {
+    let root = tools_folder("replaced");
+    let zip = zip_of(&[("fast.dll", "the good one"), ("b.dll", "another b")]);
+    let (bytes, sha256) = (zip.len(), hash::of_bytes(&zip));
+    let address = serve(MODEL, zip.clone());
+    let own = zip_of(&[("fast.dll", "slow"), ("b.dll", "b")]);
+    std::fs::create_dir_all(root.join("downloads")).unwrap();
+    std::fs::write(root.join("downloads/own.zip"), &own).unwrap();
+    let shared = format!(
+        "[[tool.file]]\npath = \"downloads/shared.zip\"\nbytes = {bytes}\n\
+         sha256 = \"{sha256}\"\nurl = \"{address}/tool\"\n"
+    );
+    let tool = |name: &str| {
+        format!(
+            "[[tool]]\nname = \"{name}\"\nversion = \"1\"\nlicense = \"MIT\"\n\
+             unpack = \"tools/{name}\"\n"
+        )
+    };
+    let catalog = Catalog::parse(&format!(
+        "{}{shared}{}[[tool.file]]\npath = \"downloads/own.zip\"\nbytes = {}\n\
+         sha256 = \"{}\"\nurl = \"\"\n{shared}unpack_only = [\"fast.dll\"]\n",
+        tool("whole"),
+        tool("mixed"),
+        own.len(),
+        hash::of_bytes(&own),
+    ))
+    .unwrap();
+    let (result, said) = run(&catalog, &root, "yes\n");
+    result.unwrap();
+    assert_eq!(said.matches("Downloading").count(), 1, "{said}");
+    let mixed = root.join("tools/mixed");
+    assert_eq!(
+        std::fs::read(mixed.join("fast.dll")).unwrap(),
+        b"the good one"
+    );
+    assert_eq!(std::fs::read(mixed.join("b.dll")).unwrap(), b"b");
+    assert!(catalog.installed(&root, "mixed").is_ok());
 }
 
 #[test]

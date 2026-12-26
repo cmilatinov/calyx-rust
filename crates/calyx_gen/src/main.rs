@@ -4,9 +4,11 @@
 //! ```text
 //! cargo run --release -p calyx_gen -- doctor
 //! cargo run --release -p calyx_gen -- concept --project sandbox sandbox/asset_sources/crate.toml
+//! cargo run --release -p calyx_gen -- texture --project sandbox sandbox/asset_sources/planks.toml
+//! cargo run --release -p calyx_gen -- sky --project sandbox sandbox/asset_sources/arctic.toml
 //! ```
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use calyx_gen::catalog::{Catalog, DEFAULT_ROOT};
@@ -18,9 +20,16 @@ use calyx_gen::image_to_3d::Trellis2;
 use calyx_gen::import::import;
 use calyx_gen::mesh::Blender;
 use calyx_gen::model::{model, Workshop};
+use calyx_gen::music::music;
+use calyx_gen::music_tool::AceStep;
 use calyx_gen::pieces::pieces;
 use calyx_gen::project::Project;
+use calyx_gen::recording::Booth;
+use calyx_gen::sfx::sfx;
+use calyx_gen::sky::sky;
+use calyx_gen::sound_tool::MossSoundEffect;
 use calyx_gen::stage::Stages;
+use calyx_gen::texture::texture;
 use clap::{Parser, Subcommand};
 
 /// Generates game assets from words, on this PC and for any Calyx project.
@@ -47,6 +56,43 @@ enum Action {
         /// An image the model sees beside every prompt.
         #[arg(short, long)]
         reference: Option<PathBuf>,
+        /// Asset files in the project's `asset_sources` folder.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Makes tiling textures: color, height, normal, and occlusion, roughness
+    /// and metalness in one image.
+    Texture {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files in the project's `asset_sources` folder.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Makes skies: a panorama that lights a scene, and a light for its sun.
+    Sky {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files in the project's `asset_sources` folder.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Makes sound effects and ambience, and a page to listen to them.
+    Sfx {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files in the project's `asset_sources` folder.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Makes music that plays without an end, and a page to listen to it.
+    Music {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
         /// Asset files in the project's `asset_sources` folder.
         #[arg(required = true)]
         assets: Vec<PathBuf>,
@@ -93,20 +139,46 @@ enum Action {
 fn run(cli: Cli) -> Result<(), String> {
     let catalog = Catalog::built_in();
     let mut out = std::io::stdout();
+    let with_studio = |project: &Path, run: &mut dyn FnMut(&Studio) -> Result<(), String>| {
+        run(&Studio {
+            project: &Project::open(project)?,
+            tool: &Flux2Klein::installed(&catalog, &cli.tools)?,
+            gpu: &Gpu::nvidia(),
+            stages: &Stages::new(&cli.tools),
+        })
+    };
     match cli.command {
         Action::Doctor => doctor(&catalog, &cli.tools, &mut std::io::stdin().lock(), &mut out),
         Action::Concept {
             project,
             reference,
             assets,
-        } => {
-            let studio = Studio {
+        } => with_studio(&project, &mut |studio| {
+            concept(studio, &assets, reference.as_deref(), &mut out)
+        }),
+        Action::Texture { project, assets } => {
+            with_studio(&project, &mut |studio| texture(studio, &assets, &mut out))
+        }
+        Action::Sky { project, assets } => {
+            with_studio(&project, &mut |studio| sky(studio, &assets, &mut out))
+        }
+        Action::Sfx { project, assets } => {
+            let booth = Booth {
                 project: &Project::open(&project)?,
-                tool: &Flux2Klein::installed(&catalog, &cli.tools)?,
+                tool: &MossSoundEffect::installed(&catalog, &cli.tools)? as _,
                 gpu: &Gpu::nvidia(),
                 stages: &Stages::new(&cli.tools),
             };
-            concept(&studio, &assets, reference.as_deref(), &mut out)
+            sfx(&booth, &assets, &mut out)
+        }
+        Action::Music { project, assets } => {
+            let booth = Booth {
+                project: &Project::open(&project)?,
+                tool: &AceStep::installed(&catalog, &cli.tools)? as _,
+                gpu: &Gpu::nvidia(),
+                stages: &Stages::new(&cli.tools),
+            };
+            music(&booth, &assets, &mut out)
         }
         Action::Model {
             project,
