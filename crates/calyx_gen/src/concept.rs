@@ -53,7 +53,7 @@ pub fn concept(
     // A mistake in any file shows before the first image takes its time.
     let assets = assets
         .iter()
-        .map(|path| studio.project.asset(path))
+        .map(|path| studio.project.asset::<AssetFile>(path))
         .collect::<Result<Vec<_>, _>>()?;
     let reference = reference
         .map(|path| {

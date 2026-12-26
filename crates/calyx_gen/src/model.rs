@@ -97,7 +97,7 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
     let assets = assets
         .iter()
         .map(|path| {
-            let (name, asset) = shop.project.asset(path)?;
+            let (name, asset) = shop.project.asset::<AssetFile>(path)?;
             let settings = asset.model_settings(path)?.clone();
             let concept = concept_of(shop.project, &name, &asset, &settings)?;
             Ok((name, settings, concept))
@@ -251,11 +251,11 @@ fn generated(
     Ok(folder.join(GENERATED))
 }
 
-/// A folder for one prop's intermediate files, deleted at the end.
-struct Work(PathBuf);
+/// A folder for the files of one Blender run, deleted at the end.
+pub(crate) struct Work(pub PathBuf);
 
 impl Work {
-    fn new() -> Result<Self, String> {
+    pub fn new() -> Result<Self, String> {
         static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let number = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let folder =
