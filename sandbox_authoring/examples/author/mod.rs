@@ -1,4 +1,4 @@
-//! PROTOTYPE (#610): what the prototype's scene generators share: the player
+//! PROTOTYPE (#610): what `knockout.rs` builds its scene with: the player
 //! prefab, and an [`Author`] of scenes.
 
 use std::collections::BTreeMap;
@@ -29,7 +29,7 @@ const SCENE_TYPE: &str = "9946a2e7-e022-447e-8e60-528da548087f";
 /// `game/meshes/arena_cube`, a unit cube.
 const CUBE_MESH: &str = "4d2d87eb-60b4-4dcc-b3d4-67bc444396c9";
 /// The prototype's tank.
-pub const PLAYER_PREFAB: &str = "game/prefabs/poise_player";
+pub const PLAYER_PREFAB: &str = "game/prefabs/knockout_player";
 const TANK_BODY_PARTS: [&str; 3] = ["Body", "Turret Pivot", "Turret Head"];
 
 pub fn stable(name: &str) -> Uuid {

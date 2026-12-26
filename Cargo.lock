@@ -5330,7 +5330,6 @@ version = "0.1.0"
 dependencies = [
  "calyx_authoring",
  "calyx_engine",
- "calyx_model_gen",
  "image",
  "nalgebra",
  "nalgebra-glm",

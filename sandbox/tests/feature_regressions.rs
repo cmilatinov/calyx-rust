@@ -383,10 +383,9 @@ fn drive_from(start: Vec3, yaw: f32, fps: usize, seconds: f32) -> Vec3 {
 
 #[test]
 fn tank_slides_along_a_wall_the_same_at_30_and_144_fps() {
-    // Facing 45 degrees into the east border's stone wall, in the lane
-    // behind the supply depot's shed.
-    let start = vec3(37.9, 0.0, -2.0);
-    let yaw = std::f32::consts::FRAC_PI_4;
+    // Facing 45 degrees into the platform's east side, at x = 25.
+    let start = vec3(28.0, 0.0, 42.0);
+    let yaw = -std::f32::consts::FRAC_PI_4;
     let slow = drive_from(start, yaw, 30, 1.5);
     let fast = drive_from(start, yaw, 144, 1.5);
 
@@ -395,6 +394,7 @@ fn tank_slides_along_a_wall_the_same_at_30_and_144_fps() {
         "30 fps: {slow:?}\n144 fps: {fast:?}"
     );
     assert!(fast.z - start.z > 2.0, "the tank should slide: {fast:?}");
+    assert!(fast.x > 25.0, "the wall should stop the tank: {fast:?}");
 }
 
 /// A sentry standing on the ground takes the player's rounds, which fly

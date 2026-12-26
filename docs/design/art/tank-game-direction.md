@@ -343,8 +343,6 @@ the creek's where they meet, with no bank or foam line across the mouth
   run, then a 0.5 m earth lip, inked on the terrain's outline layer (style
   1). The ink line falls where the bank meets the water on both shores,
   since the bank is the nearer surface there; the water itself uses style 0.
-  The look-dev ground around the creek is inked on the same layer so the lip
-  meets it without a line.
 
 ## Ground
 
@@ -420,7 +418,7 @@ the arena before and after, in play in all three palettes, under
   sail, is the arena's tallest landmark (`sandbox/asset_sources/arena-kit.md`,
   Orchard).
 - Lay arenas out with open lanes and a central cover line, as in the
-  look-dev scenario.
+  [match scenario's captures](https://github.com/cmilatinov/calyx-rust/tree/pr-assets/et-492/final).
 
 ## Sourcing
 
@@ -463,10 +461,8 @@ the arena before and after, in play in all three palettes, under
   (`Role::outline_style`): 1 for `walls` and `kerbs`, 3 for every prop role;
   ground, road, signals, reticle marks and legacy hull ink use 0. The ramp and
   platform kerbs use `kerbs`, the barriers' colours on the terrain's layer. New parts need no inverted hull.
-- The complete 23-piece concept-sheet kit is shown on all three maps in the
-  look-dev scene: six tileable wall modules, two barriers, two crates, three
-  tree sizes, three rock sizes and seven props. The Scenario camera shows a
-  pen with repeated wall joins, cover clusters and the existing player tanks.
+- The concept-sheet kit has 23 pieces, each in all three maps' materials: six tileable wall modules, two barriers, two crates, three
+  tree sizes, three rock sizes and seven props.
   [Arena kit layout and collider handoff](../../../sandbox/asset_sources/arena-kit.md)
   records the one-metre root placement grid and collider choices.
 - Tall-grass brush (`tall_grass`) is generated like the kit, and reads as a

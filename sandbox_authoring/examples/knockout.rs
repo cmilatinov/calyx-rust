@@ -11,16 +11,17 @@
 //! tall grass, and makes everything else anew.
 #![recursion_limit = "256"]
 
-mod poise_author;
+mod author;
 
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::LazyLock;
 
+use author::{asset_id, stable, write_meta, Author, PLAYER_PREFAB};
 use calyx_authoring::{TYPE_MATERIAL, TYPE_MESH, TYPE_TEXTURE};
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{
-    ColliderShape, ComponentCollider, ComponentMesh, ComponentRigidBody, RigidBodyType,
+    ColliderShape, ComponentCollider, ComponentID, ComponentMesh, ComponentRigidBody, RigidBodyType,
 };
 use calyx_engine::math::Transform;
 use calyx_engine::scene::GameObject;
@@ -30,7 +31,6 @@ use calyx_engine::water::{ComponentWater, WaterLand, WaterPath, WaterPoint};
 use image::{ImageBuffer, Luma, Rgba};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
-use poise_author::{asset_id, stable, write_meta, Author, PLAYER_PREFAB};
 use sandbox::arena::ComponentArena;
 use sandbox::drive_surface::ComponentDriveSurface;
 use sandbox::poise::domination::{ComponentCaptureZone, ComponentDomination};
@@ -265,6 +265,12 @@ const STONES: [(f32, f32); 9] = [
 const SCENE: &str = "game/scenes/knockout";
 /// Where the farmhouse stands.
 const FARMHOUSE: (f32, f32) = (207.0, 60.5);
+/// The scene's parts of the farmhouse: how far each is from its middle, and
+/// how far it is turned.
+const FARMHOUSE_PARTS: [(&str, (f32, f32), f32); 2] = [
+    ("Arena Wall Farmhouse", (11.0, 13.0), 0.0),
+    ("Arena Prop Farmhouse Roof", (0.0, 0.0), -12.0),
+];
 /// Where the patches of tall grass go.
 const BRUSH: [(&str, f32, f32); 7] = [
     ("Creek West", 173.5, 44.5),
@@ -829,12 +835,8 @@ fn main() {
         .children(arena)
         .filter(|&object| {
             let name = author.scene.name(object);
-            let kept = [
-                "Arena Ground",
-                "Arena Wall Farmhouse",
-                "Arena Prop Farmhouse Roof",
-            ];
-            !kept.contains(&name.as_str()) && !name.starts_with("Arena Brush")
+            let house = FARMHOUSE_PARTS.iter().any(|part| part.0 == name);
+            !house && name != "Arena Ground" && !name.starts_with("Arena Brush")
         })
         .collect();
     for object in roots.into_iter().chain(pieces) {
@@ -994,7 +996,7 @@ fn main() {
     let masks = ["a", "b"].map(|which| {
         let mask = &masks[usize::from(which == "b")];
         texture(
-            &format!("game/materials/poise_ground_mask_{which}"),
+            &format!("game/materials/knockout_ground_mask_{which}"),
             &|path| mask.save(path).unwrap(),
         )
     });
@@ -1008,7 +1010,7 @@ fn main() {
             }
         }
     }
-    let name = "game/materials/poise_ground";
+    let name = "game/materials/knockout_ground";
     let path = assets.join(format!("{name}.cxmat"));
     std::fs::write(&path, serde_json::to_string_pretty(&look).unwrap()).unwrap();
     write_meta(
@@ -1123,7 +1125,7 @@ fn main() {
                 ("crate_framed", vec3(0.0, 1.71, 0.0), 12.0),
                 ("crate_framed", vec3(1.55, 0.0, 0.1), 6.0),
             ],
-            // Already in the scene.
+            // Already in the scene, and moved below.
             "farmhouse" => &[],
             _ => &[(model, vec3(0.0, 0.0, 0.0), 0.0)],
         };
@@ -1140,6 +1142,14 @@ fn main() {
         for (part, (center, size)) in solids(model).into_iter().enumerate() {
             author.solid(root, &format!("{name} collision {part}"), center, size);
         }
+    }
+    let house = Transform::from_components(vec3(to.x, 0.0, to.y), turn(facing), Vec3::repeat(1.0));
+    for (part, (x, z), turned) in FARMHOUSE_PARTS {
+        let part = find(&author, part);
+        let place = Transform::from_components(vec3(x, 0.0, z), turn(turned), Vec3::repeat(1.0));
+        author
+            .scene
+            .set_transform(part, &(house.matrix() * place.matrix()));
     }
     for (i, (angle, radius)) in STONES.into_iter().enumerate() {
         let p = spot(angle, radius);
@@ -1259,8 +1269,14 @@ fn main() {
                 driver.aim_error = 1.6 + 0.3 * i as f32;
                 author.crew(tank, team, paint, driver);
             }
-            // Touching the water is the end of a tank.
             let body = author.part(tank, "Tank");
+            if !player {
+                // So that "Tank" alone names the player's.
+                author
+                    .scene
+                    .write_component::<ComponentID, _>(body, |id| id.name = format!("{name} Tank"));
+            }
+            // Touching the water is the end of a tank.
             author
                 .scene
                 .write_component::<ComponentKnockout, _>(body, |knockout| {

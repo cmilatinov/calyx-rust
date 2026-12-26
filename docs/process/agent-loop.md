@@ -58,7 +58,7 @@ calyx_ctl --headless wait --frames 150                   # the match starts
 calyx_ctl --headless input raw '[{"type":"key_down","key":"W"}]'
 calyx_ctl --headless step --frames 60                    # one second of driving, then paused
 calyx_ctl --headless object get Tank                     # the same transform on every run
-calyx_ctl --headless screenshot --target game --size 1920x1080 --out logs/arena.png
+calyx_ctl --headless screenshot --target game --size 1920x1080 --out logs/knockout.png
 calyx_ctl --headless play                                # input needs a running game
 calyx_ctl --headless input raw '[{"type":"key_up","key":"W"}]'
 calyx_ctl --headless stop                                # discards the play copy
@@ -256,7 +256,7 @@ differ there.
 
 `launch --player --headless` starts the player without a window. It runs the
 same game and HUD update as the windowed player. This script plays the
-sandbox's arena from launch to shutdown:
+sandbox's knockout map from launch to shutdown:
 
 ```
 export CALYX_SCENE=assets/game/scenes/knockout.cxscene    # the scene to open, in Bash
@@ -266,7 +266,7 @@ calyx_ctl --player input raw '[{"type":"key_down","key":"W"}]'
 calyx_ctl --player step --frames 60                    # one second of driving
 calyx_ctl --player input raw '[{"type":"key_up","key":"W"}]'
 calyx_ctl --player object get Tank                     # the same transform on every run
-calyx_ctl --player screenshot --target game --size 1920x1080 --out logs/arena.png
+calyx_ctl --player screenshot --target game --size 1920x1080 --out logs/knockout.png
 calyx_ctl --player shutdown
 ```
 
@@ -528,7 +528,7 @@ To see what the render scale, the shadows or one post-processing effect costs, t
 down with the [switches](../design/project/standalone-player.md#switches) of the detailed
 view and read another profile. A report does not say which switches were changed.
 
-To measure the arena in a playing match, run this in Bash from the repository
+To measure the knockout map in a playing match, run this in Bash from the repository
 root. `launch` builds the release player and starts it with the libraries it
 needs:
 
@@ -536,12 +536,11 @@ needs:
 export CALYX_SCENE=assets/game/scenes/knockout.cxscene CALYX_VSYNC=0 CALYX_WINDOW=1920x1080
 calyx_ctl --player launch --project ./sandbox --release
 sleep 10                                               # the match starts
-calyx_ctl --player profiler read --frames 600 --out logs/arena-profile.json
+calyx_ctl --player profiler read --frames 600 --out logs/knockout-profile.json
 calyx_ctl --player shutdown
 ```
 
-The keys go to the player alone, so it needs no focus, but its window must stay
-unminimized. Quote
+The player needs no focus, but its window must stay unminimized. Quote
 `frame`, `cpu` and `gpu`, and the scopes under `Player update`. Without
 `CALYX_WINDOW` the window opens at the project's `[window]` size, in points.
 
@@ -562,11 +561,11 @@ share the GPU and inflate every pass, so before comparing two builds:
 - note which other `game.exe` or `calyx_editor.exe` processes ran during
   each run, and discard runs that overlapped a busy one.
 
-For a denser map than the arena, measure a copy dressed to four times its
-density: every static mesh leaf of the arena (an object with a mesh, no
+For a denser map than the knockout one, measure a copy dressed to four times its
+density: every static mesh leaf of the map (an object with a mesh, no
 children, and no tank, health or sentry component on it or an ancestor)
 copied three more times in place, under the same parent, with new ids.
-Save it beside the arena in `assets/game/scenes/` with a `.meta` of its own
+Save it beside the map in `assets/game/scenes/` with a `.meta` of its own
 id, point `CALYX_SCENE` at it, and keep it out of commits. Its copies
 overlap, so it overstates overdraw and vertex work against a map whose
 dressing is spread out.
