@@ -172,6 +172,7 @@ impl eframe::App for EditorApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.window.save_edits(&self.state);
         self.state.session.shutdown_scene_document();
     }
 }

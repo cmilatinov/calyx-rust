@@ -115,6 +115,11 @@ impl EditorWindow {
         self.screens.top_bar.layout.follow(&renamed);
     }
 
+    /// Writes the edits that are not written yet, before the editor closes.
+    pub(crate) fn save_edits(&mut self, state: &EditorAppState) {
+        self.screens.panels.save_edits(state);
+    }
+
     /// Draws the window: its frame, the panels in it and what lies over them.
     /// [`Self::end_frame`] ends what this begins.
     pub(crate) fn show(&mut self, ctx: &egui::Context, state: &mut EditorAppState, fps: usize) {

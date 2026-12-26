@@ -152,7 +152,6 @@ impl Screen for PanelInspector {
             }
             None => {}
         }
-        self.save_edits(state);
     }
 
     fn image(&mut self, key: &str, state: &mut EditorAppState) -> Option<UiImage> {
@@ -408,15 +407,21 @@ impl PanelInspector {
         state.view.audio_preview = audio_preview.get();
     }
 
-    /// Writes the asset with an edit once the user made no other for a while, or looks at
-    /// something else.
-    fn save_edits(&mut self, state: &EditorAppState) {
-        let Some((asset, edited)) = self.unsaved else {
-            return;
+    /// Writes the asset with an edit once the user made no other for a while, or selected
+    /// something else. Call it in every frame, also while the inspector is hidden.
+    pub(crate) fn save_edits(&mut self, state: &EditorAppState) {
+        let is_over = |(asset, edited): (Uuid, Instant)| {
+            edited.elapsed() >= SAVE_DELAY || Shown::of(state) != Some(Shown::Asset(asset))
         };
-        if self.shown != Some(Shown::Asset(asset)) || edited.elapsed() >= SAVE_DELAY {
+        if self.unsaved.is_some_and(is_over) {
+            self.save_edits_now(state);
+        }
+    }
+
+    /// Writes the asset with an edit, such as before the editor closes.
+    pub(crate) fn save_edits_now(&mut self, state: &EditorAppState) {
+        if let Some((asset, _)) = self.unsaved.take() {
             state.session.game.registries.assets().persist(asset);
-            self.unsaved = None;
         }
     }
 

@@ -1,5 +1,7 @@
 //! The Inspector as a part of the window.
 
+use std::path::PathBuf;
+
 use calyx_engine::assets::animation_graph::{AnimationGraph, AnimationNode};
 use calyx_engine::assets::material::{
     Material, MaterialTexture, ShaderVariable, ShaderVariableValue,
@@ -16,6 +18,7 @@ use uuid::Uuid;
 
 use super::{Test, PICKED};
 use crate::commands;
+use crate::panel::PanelId;
 use crate::selection::{Selection, SelectionType};
 use crate::ui::element_rect;
 
@@ -342,10 +345,9 @@ fn a_selected_state_of_an_animation_graph_shows_its_fields() {
     assert!(test.shows(&format!("inspector/{node_id}/Name")));
 }
 
-/// A material is written without Save: when the user selects something else, if not
-/// before.
-#[test]
-fn an_edited_material_saves_itself() {
+/// The editor with an edit of a material that is not written yet, its file and the text of
+/// the file.
+fn edited_material() -> (Test, PathBuf, String) {
     let mut test = Test::new();
     let file = test.root.file("paint.cxmat");
     let registries = test.state.session.game.registries.clone();
@@ -367,8 +369,30 @@ fn an_edited_material_saves_itself() {
     test.click(&format!("{source}:list-option-1"));
     test.pass(vec![]);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
-    let other = test.asset(&test.root.file("walk.cxanim"));
-    test.select(SelectionType::Asset, other);
+    (test, file, before)
+}
+
+/// A material is written without Save: when the user selects something else, if not
+/// before.
+#[test]
+fn an_edited_material_saves_itself_also_while_the_inspector_is_closed() {
+    for closed in [false, true] {
+        let (mut test, file, before) = edited_material();
+        if closed {
+            test.state.view.layouts.close(PanelId::Inspector);
+            test.pass(vec![]);
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+        }
+        let other = test.asset(&test.root.file("walk.cxanim"));
+        test.select(SelectionType::Asset, other);
+        assert_ne!(std::fs::read_to_string(&file).unwrap(), before);
+    }
+}
+
+#[test]
+fn an_edited_material_is_saved_when_the_editor_closes() {
+    let (mut test, file, before) = edited_material();
+    test.window.save_edits(&test.state);
     assert_ne!(std::fs::read_to_string(&file).unwrap(), before);
 }
 
