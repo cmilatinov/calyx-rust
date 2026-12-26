@@ -9,9 +9,9 @@ use super::paint::{
     WHITE,
 };
 use calyx_engine::ui::{
-    column, container, custom_paint, image, progress_bar, row, sized_box, text, AlignItems, Anchor,
-    Border, CornerRadius, EdgeInsets, Element, PaintCommand, PointerEvents, StateLook, Transition,
-    UiColor, UiCursor, UiFont, UiLength, UiPoint, WidgetLook,
+    column, container, custom_paint, image, progress_bar, row, sized_box, stack, text, AlignItems,
+    Anchor, Border, CornerRadius, EdgeInsets, Element, PaintCommand, PointerEvents, StateLook,
+    Transition, UiColor, UiCursor, UiFont, UiLength, UiPoint, WidgetLook,
 };
 
 /// How far the HUD keeps from the edges of the view.
@@ -49,20 +49,31 @@ pub(crate) fn painted(
 
 /// `content` on a card with a soft shadow.
 pub(crate) fn card(content: Element, radius: f32) -> Element {
-    let shadow = custom_paint(move |rect| {
+    container()
+        .child(shadow(radius))
+        .child(filling(PAPER, CornerRadius::all(radius)))
+        .child(content)
+}
+
+/// The soft shadow of the element it is in.
+fn shadow(radius: f32) -> Element {
+    custom_paint(move |rect| {
         let mut p = Painter::at(rect.min);
         p.shadow(0.0, 0.0, rect.width(), rect.height(), radius);
         p.commands
     })
     .width(UiLength::Fill)
     .height(UiLength::Fill)
-    .pointer_events(PointerEvents::None);
-    let paper = sized_box()
+    .pointer_events(PointerEvents::None)
+}
+
+/// A plain back, as large as the element it is in.
+fn filling(color: UiColor, radius: CornerRadius) -> Element {
+    sized_box()
         .width(UiLength::Fill)
         .height(UiLength::Fill)
-        .background(PAPER)
-        .radius(CornerRadius::all(radius));
-    container().child(shadow).child(paper).child(content)
+        .background(color)
+        .radius(radius)
 }
 
 pub(crate) fn words(value: impl Into<String>, size: f32, font: UiFont, color: UiColor) -> Element {
@@ -266,30 +277,26 @@ impl Tile {
             color
         };
         let (filled, selected, faded) = (self.filled, self.selected, self.faded);
-        let back = custom_paint(move |rect| {
-            let mut p = Painter::at(rect.min);
-            let (w, h, r) = (rect.width(), rect.height(), 8.0 * u);
-            let paper = PAPER.with_alpha(if faded { 0.6 } else { 1.0 });
-            if !faded {
-                p.shadow(0.0, 0.0, w, h, r);
-            }
-            match filled {
-                Some(share) if !selected || share < 1.0 => {
-                    p.fill(0.0, 0.0, w, h, if faded { paper } else { WAITING }, r);
-                    let part = h * share.clamp(0.0, 1.0);
-                    let round = CornerRadius {
-                        bottom_left: r,
-                        bottom_right: r,
-                        ..CornerRadius::all(if share >= 1.0 { r } else { 0.0 })
-                    };
-                    p.fill_corners(0.0, h - part, w, part, paper, round);
-                }
-                _ => p.fill(0.0, 0.0, w, h, if selected { INK } else { paper }, r),
-            }
-            p.commands
-        })
-        .width(UiLength::Fill)
-        .height(UiLength::Fill);
+        let r = 8.0 * u;
+        let paper = PAPER.with_alpha(if faded { 0.6 } else { 1.0 });
+        // The part that is back, up from the bottom.
+        let part = filled
+            .filter(|share| !selected || *share < 1.0)
+            .map(|share| {
+                let round = CornerRadius {
+                    bottom_left: r,
+                    bottom_right: r,
+                    ..CornerRadius::all(if share >= 1.0 { r } else { 0.0 })
+                };
+                filling(paper, round)
+                    .height(px(h * share.clamp(0.0, 1.0)))
+                    .anchor(Anchor::BottomLeft)
+            });
+        let back = match part {
+            Some(_) if !faded => WAITING,
+            None if selected => INK,
+            _ => paper,
+        };
         // On what is filling up, ink reads on both parts.
         let ink = if self.filled.is_some_and(|share| share < 1.0) && !faded {
             INK
@@ -338,7 +345,11 @@ impl Tile {
             .align_items(AlignItems::Center)
             .justify_content(calyx_engine::ui::JustifyContent::SpaceBetween)
             .children([Some(top), charges, Some(bottom)].into_iter().flatten());
-        container().child(back).child(content)
+        stack()
+            .children((!faded).then(|| shadow(r)))
+            .child(filling(back, CornerRadius::all(r)))
+            .children(part)
+            .child(content)
     }
 }
 
