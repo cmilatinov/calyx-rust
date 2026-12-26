@@ -64,7 +64,7 @@ An entry of `files` has these fields:
 | --- | --- |
 | `root` | `Project` or `Engine`, the asset folder the file came from |
 | `path` | The path below that folder, with `/` |
-| `meta` | What the asset's `.meta` holds: the ids, names and types of it and its sub-assets. `null` for a file that is no asset |
+| `meta` | What the asset's `.meta` holds: the ids, names and types of it and its sub-assets, and whether a texture [repeats](#repeating-textures). `null` for a file that is no asset |
 | `packed_size`, `size` | The size of its content in the file, and unpacked |
 
 - Every file of a [packed asset](#which-assets-are-packed) is stored as it is,
@@ -189,3 +189,22 @@ so a folder that replaces a part of an archive still holds image files.
 So tools can write an asset and its `.meta` in either order with the editor
 open. Materials, scenes and prefabs reference an asset by the UUID in its
 `.meta`, so a file moved with its `.meta` keeps its references.
+
+## Repeating textures
+
+An image file's texture clamps by default: outside the texture coordinates 0 to
+1 it shows the pixels at its edge. A tiling texture has to repeat instead.
+Select the image in the editor and set **Wrap** to Repeat in the inspector.
+
+- The choice is written to the `main` part of the image's `.meta` at once, as
+  `"repeat": true`. A `.meta` without it means clamp. A tool can write the
+  field too, and an open editor takes the change over.
+- It applies in both directions, to everything that samples the image with the
+  texture's own sampler: every material that uses it, and particles. The UI
+  always clamps.
+- Set it on each image of a material, such as the normal texture as well as the
+  base color.
+- A texture inside a glTF or GLB model repeats as
+  [the model says](model-import.md#gltf-materials), and a sky always wraps
+  around. Neither has the setting.
+- [Packing](#cxassets-files) keeps the choice.

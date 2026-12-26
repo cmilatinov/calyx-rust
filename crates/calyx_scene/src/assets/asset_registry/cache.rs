@@ -944,6 +944,7 @@ impl AssetRegistry {
                 id,
                 type_uuid: A::type_uuid(),
                 display_name,
+                repeat: false,
                 name,
                 parent: existing_meta.as_ref().and_then(|meta| meta.parent),
                 children: existing_meta
@@ -974,6 +975,7 @@ impl AssetRegistry {
                 id,
                 type_uuid: A::type_uuid(),
                 display_name,
+                repeat: false,
                 name: local_name.to_string(),
                 parent: Some(parent_id),
                 children: Default::default(),
