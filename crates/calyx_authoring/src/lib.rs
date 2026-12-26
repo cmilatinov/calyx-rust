@@ -1,5 +1,5 @@
-//! What the asset authoring tools (`calyx_model_gen`, `calyx_unity_import`)
-//! share: name-based ids ([`ids`]), running a Blender script headless
+//! What the asset authoring tools (`calyx_model_gen`, `calyx_unity_import` and
+//! `calyx_gen`) share: name-based ids ([`ids`]), running a Blender script headless
 //! ([`blender`]), an ordered JSON writer ([`json`]) and the asset type UUIDs
 //! a `.meta` names, which the engine owns.
 

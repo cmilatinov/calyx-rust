@@ -1,11 +1,13 @@
 //! Generates game assets from words on the developer's own PC, for any Calyx
 //! project. [`doctor`] lists and installs the tools and models of the
-//! [`catalog`], and [`concept`] makes concept images from asset files. [`sfx`]
-//! makes sound effects and [`music`] music tracks, both ready to play.
+//! [`catalog`], and [`concept`] makes concept images from asset files. [`model`]
+//! turns one into a prop, and [`import`] adds that to the project as a prefab.
+//! [`sfx`] makes sound effects and [`music`] music tracks, both ready to play.
 //!
 //! Each kind of generator is a trait, so that a model can be swapped and the
 //! tests can run without a GPU. Images are [`image::ImageTool`],
-//! sounds [`sound_tool::SoundTool`] and music [`music_tool::MusicTool`].
+//! 3D objects [`image_to_3d::ImageTo3d`], mesh work [`mesh::MeshTool`], sounds
+//! [`sound_tool::SoundTool`] and music [`music_tool::MusicTool`].
 
 pub mod audio;
 pub mod catalog;
@@ -14,7 +16,11 @@ pub mod doctor;
 pub mod gpu;
 pub mod hash;
 pub mod image;
+pub mod image_to_3d;
+pub mod import;
 pub mod listen;
+pub mod mesh;
+pub mod model;
 pub mod music;
 pub mod music_tool;
 pub mod project;

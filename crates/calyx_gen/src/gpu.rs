@@ -90,6 +90,26 @@ impl Gpu {
 pub struct GpuLock(File);
 
 impl GpuLock {
+    /// Runs the GPU program `command` to its end, holding the lock too. An
+    /// error has the last lines `name` printed.
+    pub fn run(&self, mut command: Command, name: &str) -> Result<(), String> {
+        self.share_with(&mut command)?;
+        let result = command
+            .output()
+            .map_err(|err| format!("cannot run {name}: {err}"))?;
+        if result.status.success() {
+            return Ok(());
+        }
+        let log = [result.stdout, result.stderr].concat();
+        let log = String::from_utf8_lossy(&log);
+        let lines: Vec<&str> = log.lines().collect();
+        Err(format!(
+            "{name} failed with {}\n{}",
+            result.status,
+            lines[lines.len().saturating_sub(20)..].join("\n")
+        ))
+    }
+
     /// Makes the program `command` starts hold the lock too, as its standard
     /// input. If `calyx_gen` is killed, the program it started keeps running,
     /// and no other GPU job starts until it ends.

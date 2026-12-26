@@ -14,6 +14,10 @@ use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
 use calyx_gen::gpu::Gpu;
 use calyx_gen::image::Flux2Klein;
+use calyx_gen::image_to_3d::Trellis2;
+use calyx_gen::import::import;
+use calyx_gen::mesh::Blender;
+use calyx_gen::model::{model, Workshop};
 use calyx_gen::music::music;
 use calyx_gen::music_tool::AceStep;
 use calyx_gen::project::Project;
@@ -69,6 +73,29 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Makes a prop from each asset's concept image, with real size, few
+    /// triangles and baked textures.
+    Model {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which works on the meshes; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files with a `[model]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Adds the props `model` made to the project, as prefabs with a collider.
+    Import {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files with a `[model]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
 }
 
 fn run(cli: Cli) -> Result<(), String> {
@@ -107,6 +134,21 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             music(&booth, &assets, &mut out)
         }
+        Action::Model {
+            project,
+            blender,
+            assets,
+        } => {
+            let shop = Workshop {
+                project: &Project::open(&project)?,
+                tool: &Trellis2::installed(&catalog, &cli.tools)?,
+                mesh: &Blender::find(blender)?,
+                gpu: &Gpu::nvidia(),
+                stages: &Stages::new(&cli.tools),
+            };
+            model(&shop, &assets, &mut out)
+        }
+        Action::Import { project, assets } => import(&Project::open(&project)?, &assets, &mut out),
     }
 }
 

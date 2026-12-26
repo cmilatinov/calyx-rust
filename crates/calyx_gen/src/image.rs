@@ -1,7 +1,7 @@
 //! Making images from words.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use serde::Serialize;
 
@@ -132,37 +132,20 @@ impl Flux2Klein {
 
     /// The tool as `catalog` pins it, once it is installed in `root`.
     pub fn installed(catalog: &Catalog, root: &Path) -> Result<Self, String> {
-        let tools = [
-            "stable-diffusion.cpp",
-            "CUDA runtime for stable-diffusion.cpp",
-            Self::MODEL,
-            "Qwen3 4B text encoder",
-            "FLUX.2 VAE",
-        ]
-        .into_iter()
-        .map(|name| catalog.installed(root, name))
-        .collect::<Result<Vec<_>, _>>()?;
-        let license = tools
-            .iter()
-            .find(|tool| tool.name == Self::MODEL)
-            .map(|tool| tool.license.clone())
-            .unwrap_or_default();
         Ok(Self {
             root: root.to_path_buf(),
-            info: ToolInfo {
-                model: Self::MODEL.to_string(),
-                license,
-                arguments: Self::ARGUMENTS.map(String::from).to_vec(),
-                parts: tools
-                    .into_iter()
-                    .map(|tool| Part {
-                        name: tool.name.clone(),
-                        version: tool.version.clone(),
-                        license: tool.license.clone(),
-                        sha256: tool.files.iter().map(|file| file.sha256.clone()).collect(),
-                    })
-                    .collect(),
-            },
+            info: ToolInfo::installed(
+                catalog,
+                root,
+                Self::MODEL,
+                &[
+                    "stable-diffusion.cpp",
+                    "CUDA runtime for stable-diffusion.cpp",
+                    "Qwen3 4B text encoder",
+                    "FLUX.2 VAE",
+                ],
+                &Self::ARGUMENTS,
+            )?,
         })
     }
 }
@@ -200,26 +183,10 @@ impl ImageTool for Flux2Klein {
             .args(["-W", &request.width.to_string()])
             .args(["-H", &request.height.to_string()])
             .arg("-o")
-            .arg(output)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .arg(output);
         if let Some(reference) = &request.reference {
             command.arg("-r").arg(&reference.path);
         }
-        lock.share_with(&mut command)?;
-        let result = command
-            .output()
-            .map_err(|err| format!("cannot run sd-cli: {err}"))?;
-        if !result.status.success() {
-            let log = [result.stdout, result.stderr].concat();
-            let log = String::from_utf8_lossy(&log);
-            let lines: Vec<&str> = log.lines().collect();
-            return Err(format!(
-                "sd-cli failed with {}\n{}",
-                result.status,
-                lines[lines.len().saturating_sub(20)..].join("\n")
-            ));
-        }
-        Ok(())
+        lock.run(command, "sd-cli")
     }
 }
