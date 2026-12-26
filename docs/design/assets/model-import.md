@@ -6,7 +6,7 @@ scene (meshes, node tree, baked animations), using ufbx for FBX and OBJ and
 the gltf crate for glTF and GLB. Collada (`.dae`) is not supported.
 
 Code: `crates/calyx_scene/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
-`tangents.rs`, and `prefab.rs`, the prefab importer),
+`tangents.rs`, `lods.rs`, and `prefab.rs`, the prefab importer),
 `Material::from_imported` and `Texture::from_imported`.
 
 ## What a model becomes
@@ -20,6 +20,31 @@ Code: `crates/calyx_scene/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
   while the file's names do.
 - Imported meshes without tangents get them from `assets/import/tangents.rs`;
   see [PBR materials](../rendering/pbr-materials.md#tangents).
+
+## Levels of detail
+
+Meshes whose names differ only in the number of an `_LOD<n>` suffix, such as
+`Rock_LOD0`, `Rock_LOD1` and `Rock_LOD2`, import as the levels of one mesh. A
+mesh takes the name of the first node that shows it, so in Blender the object's
+name counts and not its mesh data's. How a view picks a level is in
+[Draw Collection](../rendering/draw-collection.md#levels-of-detail).
+
+- The lowest number is the most detailed level. It keeps its name and so its
+  sub-asset id, `<model>/Rock_LOD0`. `Mesh::lods` holds the others, in the order
+  of their numbers, which may have gaps. They are no sub-assets, and their
+  nodes make no objects unless they have children.
+- Everything except the scene renderer, such as thumbnail framing, reads only
+  the most detailed level.
+- A mesh with several materials is one mesh per material. Each takes the parts
+  of the simpler levels with its material. It draws nothing at a level that has
+  none, so a level can drop a small part. FBX materials are not imported, so
+  the parts of an FBX match by their order.
+- A level draws with the materials of the most detailed one. A level that uses
+  another material is left out with a warning.
+- A level stays where the file places it relative to the most detailed one, so
+  export the levels in one place and not side by side.
+- A name without a second level, a skinned mesh, and an OBJ, whose objects all
+  merge into one mesh, import without levels.
 
 ## glTF materials
 

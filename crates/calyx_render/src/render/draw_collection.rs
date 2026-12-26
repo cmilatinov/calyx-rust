@@ -41,6 +41,7 @@ pub(crate) mod static_batch;
 const PBR_SHADER: &str = "engine/shaders/mesh/pbr";
 
 /// One draw-list entry emitted while collecting scene meshes.
+#[derive(Default)]
 pub(crate) struct DrawListElement {
     pub shader_id: AssetId,
     pub mat_id: AssetId,
@@ -49,6 +50,22 @@ pub(crate) struct DrawListElement {
     pub object_id: u32,
     pub transform: [[f32; 4]; 4],
     pub cast_shadows: bool,
+    /// Whether each view picks the level of detail it draws the mesh with, or
+    /// draws the most detailed one.
+    pub has_lods: bool,
+}
+
+/// What a draw of an asset mesh is of, which decides how much of the mesh it
+/// uses.
+#[derive(Clone, Copy)]
+enum DrawKind {
+    /// A mesh component, whose mesh each view draws at the level of detail of
+    /// its size there.
+    Object,
+    /// A copy a foliage scatters, always drawn with the most detailed level.
+    Scattered,
+    /// A skinned mesh, with its index in the mesh's bone palettes.
+    Skinned(i32),
 }
 
 /// An enabled sky light, which a view without an environment of its own
@@ -315,7 +332,6 @@ impl DrawCollection {
                     &mesh,
                     &material,
                     BATCHED_OBJECT_ID,
-                    None,
                     Mat4::identity().into(),
                     cast_shadows,
                 );
@@ -354,7 +370,7 @@ impl DrawCollection {
                     &mesh_ref,
                     &mat_ref,
                     object_id,
-                    None,
+                    DrawKind::Object,
                     transform.matrix().into(),
                     cast_shadows,
                 );
@@ -494,7 +510,7 @@ impl DrawCollection {
                         mesh,
                         material,
                         object_id,
-                        None,
+                        DrawKind::Scattered,
                         (placement * transform).into(),
                         foliage.cast_shadows && *cast_shadows,
                     );
@@ -540,14 +556,7 @@ impl DrawCollection {
             };
             let transform = scene.world_transform(owner).matrix().into();
             let object_id = self.object_id(uuid);
-            self.insert_built(
-                &mesh,
-                &material,
-                object_id,
-                None,
-                transform,
-                terrain.cast_shadows,
-            );
+            self.insert_built(&mesh, &material, object_id, transform, terrain.cast_shadows);
         }
         self.terrain.end_frame();
     }
@@ -581,20 +590,13 @@ impl DrawCollection {
             };
             let transform: [[f32; 4]; 4] = scene.world_transform(owner).matrix().into();
             let object_id = self.object_id(uuid);
-            self.insert_built(
-                &draw.mesh,
-                &draw.material,
-                object_id,
-                None,
-                transform,
-                false,
-            );
+            self.insert_built(&draw.mesh, &draw.material, object_id, transform, false);
             let registries = &self.asset_context;
             if let (Some(banks), Some(material)) = (
                 draw.banks,
                 self.resolved.resolve(registries, &water.bank_material),
             ) {
-                self.insert_built(&banks, &material, object_id, None, transform, true);
+                self.insert_built(&banks, &material, object_id, transform, true);
             }
         }
         self.water.end_frame();
@@ -661,7 +663,7 @@ impl DrawCollection {
                 &mesh_ref,
                 &mat_ref,
                 object_id,
-                Some(bone_transform_index as i32),
+                DrawKind::Skinned(bone_transform_index as i32),
                 transform.matrix().into(),
                 c_skinned_mesh.cast_shadows,
             );
@@ -680,18 +682,27 @@ impl DrawCollection {
         mesh_ref: &AssetHandle<Mesh>,
         mat_ref: &AssetHandle<Material>,
         object_id: u32,
-        bone_transform_index: Option<i32>,
+        kind: DrawKind,
         transform: [[f32; 4]; 4],
         cast_shadows: bool,
     ) {
-        if self.insert_draw(
-            mesh_ref.id(),
+        let has_lods = matches!(kind, DrawKind::Object) && mesh_ref.read().lods.is_some();
+        let added = self.insert_draw(
             mat_ref,
-            object_id,
-            bone_transform_index,
-            transform,
-            cast_shadows,
-        ) {
+            DrawListElement {
+                mesh_id: mesh_ref.id(),
+                bone_transform_index: match kind {
+                    DrawKind::Skinned(index) => index,
+                    DrawKind::Object | DrawKind::Scattered => -1,
+                },
+                object_id,
+                transform,
+                cast_shadows,
+                has_lods,
+                ..Default::default()
+            },
+        );
+        if added {
             self.assets
                 .meshes
                 .entry(mesh_ref.id())
@@ -705,34 +716,28 @@ impl DrawCollection {
         mesh: &BuiltMesh,
         mat_ref: &AssetHandle<Material>,
         object_id: u32,
-        bone_transform_index: Option<i32>,
         transform: [[f32; 4]; 4],
         cast_shadows: bool,
     ) {
-        if self.insert_draw(
-            mesh.id,
+        let added = self.insert_draw(
             mat_ref,
-            object_id,
-            bone_transform_index,
-            transform,
-            cast_shadows,
-        ) {
+            DrawListElement {
+                mesh_id: mesh.id,
+                bone_transform_index: -1,
+                object_id,
+                transform,
+                cast_shadows,
+                ..Default::default()
+            },
+        );
+        if added {
             self.meshes.add_built(mesh);
         }
     }
 
-    /// Adds a draw of the mesh `mesh_id` with `mat_ref`, holding the material
-    /// and its shader, or nothing when the shader does not resolve. Returns
-    /// whether it added the draw.
-    fn insert_draw(
-        &mut self,
-        mesh_id: AssetId,
-        mat_ref: &AssetHandle<Material>,
-        object_id: u32,
-        bone_transform_index: Option<i32>,
-        transform: [[f32; 4]; 4],
-        cast_shadows: bool,
-    ) -> bool {
+    /// Adds `draw` with `mat_ref` and its shader, holding both, or nothing when
+    /// the shader does not resolve. Returns whether it added the draw.
+    fn insert_draw(&mut self, mat_ref: &AssetHandle<Material>, draw: DrawListElement) -> bool {
         let registries = &self.asset_context;
         let resolved = &mut self.resolved;
         let Some(shader_ref) = self
@@ -756,11 +761,7 @@ impl DrawCollection {
         draws.push(DrawListElement {
             shader_id: shader_ref.id(),
             mat_id: mat_ref.id(),
-            mesh_id,
-            bone_transform_index: bone_transform_index.unwrap_or(-1),
-            object_id,
-            transform,
-            cast_shadows,
+            ..draw
         });
         self.assets
             .materials

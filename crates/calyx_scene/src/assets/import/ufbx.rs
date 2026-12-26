@@ -86,6 +86,7 @@ fn import_node(
             .iter()
             .map(|child| import_node(child, mesh_parts))
             .collect(),
+        only_lods: false,
     }
 }
 

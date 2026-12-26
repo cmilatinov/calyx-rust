@@ -50,3 +50,11 @@ occlusion-roughness-metallic image used by two slots, and a normal texture whose
 sampler (mirrored repeat, clamp, nearest), and a third material, `Unused`, is a `BLEND`
 material with base color alpha 0.4 that no primitive uses. It checks the material and texture sub-assets, their ids across a reimport, the
 per-primitive material in the prefab and an override surviving a reimport.
+
+## Lods
+
+`gltf/Lods.gltf` is hand-built, written by a script: nodes `Rock_LOD0` to `Rock_LOD3`, then `Sign`
+and `Post_LOD0`, all quads and triangles in the XY plane. `Rock_LOD0` has two quads, in the
+materials `Stone` and `Moss`. `Rock_LOD1` has a triangle in each, half the size on a node scaled
+by 2. `Rock_LOD2` has only the `Stone` triangle, and `Rock_LOD3` one in `Billboard`, which the
+first level does not use. It checks which meshes become levels of another.

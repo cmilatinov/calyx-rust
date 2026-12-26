@@ -89,6 +89,19 @@ pub struct BoneInfo {
     pub inverse_bind_transform: Mat4,
 }
 
+/// The simpler levels of a mesh, which a view draws in its place when the object is small on
+/// screen.
+pub struct MeshLods {
+    /// The levels after the mesh itself, from the most detailed to the least, in its space and
+    /// drawn with its material. A level without geometry draws nothing.
+    pub levels: Vec<Mesh>,
+    /// Center of the sphere the object's size on screen is measured by, in the mesh's space. The
+    /// meshes of one object, one per material, share the sphere, so they change level together.
+    pub center: Vec3,
+    /// Radius of that sphere.
+    pub radius: f32,
+}
+
 /// Mesh asset holding CPU geometry and skinning only. Its vertex and index
 /// buffers live in the renderer's `MeshCache`.
 #[derive(TypeUuid)]
@@ -112,6 +125,9 @@ pub struct Mesh {
     pub bone_weights: Vec<Vec4>,
     /// Bone metadata keyed by bone name.
     pub bones: HashMap<String, BoneInfo>,
+    /// The mesh's simpler levels, or `None` for a mesh with one level. The arrays above hold the
+    /// most detailed level, which is all that anything but the scene renderer reads.
+    pub lods: Option<MeshLods>,
 }
 
 impl Mesh {
@@ -150,6 +166,7 @@ impl Mesh {
             bone_indices: Default::default(),
             bone_weights: Default::default(),
             bones: Default::default(),
+            lods: None,
         }
     }
 }
@@ -287,6 +304,7 @@ impl Mesh {
             bones,
             bone_indices,
             bone_weights,
+            lods: None,
         }
     }
 }

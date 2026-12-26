@@ -103,6 +103,7 @@ pub(super) fn import(source: &dyn AssetSource, path: &Path) -> Result<ImportedSc
             .flat_map(|scene| scene.nodes())
             .map(|node| import_node(&node, &mesh_parts, &names))
             .collect(),
+        only_lods: false,
     };
 
     let animations = document
@@ -567,6 +568,7 @@ fn import_node(
             .children()
             .map(|child| import_node(&child, mesh_parts, names))
             .collect(),
+        only_lods: false,
     }
 }
 
