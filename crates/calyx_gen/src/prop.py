@@ -27,6 +27,10 @@ HOLE_RADIUS = 4
 # A part is missing or made up where the prop and the generated surface are
 # further apart than this share of the longest side.
 FAR = 0.02
+# The smallest texture still shows more than single pixels up close, and the
+# generated one is not larger than the largest.
+SMALLEST_TEXTURE = 128
+LARGEST_TEXTURE = 2048
 REVIEW_VIEWS = [(0, -1, 0.35), (0, 1, 0.35), (1, 0, 0.35), (0, -0.01, 1)]
 REVIEW_PIXELS = 640
 
@@ -217,6 +221,30 @@ def smooth(obj):
     away from the viewer."""
     activate(obj)
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(45))
+
+
+def texture_size(obj, density):
+    """The size in pixels that gives about `density` of them per meter."""
+    # The unwrapped surface fills about half of the texture.
+    side = density * math.sqrt(2 * surface_area(obj.data))
+    return 2 ** round(math.log2(min(max(side, SMALLEST_TEXTURE), LARGEST_TEXTURE)))
+
+
+def surface_area(mesh):
+    a, b, c = positions(mesh)[triangles(mesh)].transpose(1, 0, 2)
+    return float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2)
+
+
+def texture_density(mesh, texture):
+    """The texture pixels per meter of the surface, on average."""
+    uv = np.empty(len(mesh.loops) * 2, np.float32)
+    mesh.uv_layers[0].uv.foreach_get("vector", uv)
+    mesh.calc_loop_triangles()
+    loops = np.empty(len(mesh.loop_triangles) * 3, np.int32)
+    mesh.loop_triangles.foreach_get("loops", loops)
+    a, b, c = uv.reshape(-1, 2)[loops.reshape(-1, 3)].transpose(1, 0, 2)
+    (ux, uy), (vx, vy) = (b - a).T, (c - a).T
+    return texture * math.sqrt(np.abs(ux * vy - uy * vx).sum() / 2 / surface_area(mesh))
 
 
 def unwrap(obj, texture):
@@ -426,8 +454,10 @@ def make_prop(job):
     mesh.name = low.name
     simplify(low, job["triangles"])
     move_onto(low, high)
-    unwrap(low, job["texture"])
-    unpainted = bake_textures(high, low, name, job["texture"], size)
+    density = job["texture_density"]
+    texture = job["texture"] or (texture_size(low, density) if density else 1024)
+    unwrap(low, texture)
+    unpainted = bake_textures(high, low, name, texture, size)
 
     seen = visible_points(corners, voxel_grid)
     made = positions(low.data)[triangles(low.data)]
@@ -469,6 +499,7 @@ def make_prop(job):
         "missing": missing,
         "made_up": made_up,
         "unpainted": unpainted,
+        "texture_density": texture_density(low.data, texture),
     }
 
 

@@ -21,8 +21,11 @@ pub struct PropJob {
     pub size: f64,
     /// The most triangles of the detailed level. Each further one has half.
     pub triangles: u32,
-    /// Width and height of each texture.
-    pub texture: u32,
+    /// Width and height of each texture. When there is none, it follows from
+    /// `texture_density`, or else is 1024.
+    pub texture: Option<u32>,
+    /// Texture pixels per meter.
+    pub texture_density: Option<f32>,
     pub lods: u32,
 }
 
@@ -53,6 +56,9 @@ pub struct Report {
     pub made_up: f64,
     /// Share of the prop's surface that got no color.
     pub unpainted: f64,
+    /// Texture pixels per meter, on average.
+    #[serde(default)]
+    pub texture_density: f64,
 }
 
 /// Works on meshes.

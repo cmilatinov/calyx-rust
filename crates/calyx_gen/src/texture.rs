@@ -7,13 +7,19 @@ use std::path::PathBuf;
 use image::{imageops, ImageBuffer, ImageError, Luma, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 
+use calyx_authoring::TYPE_MATERIAL;
+
 use crate::concept::{self, Studio};
+use crate::correct::{correct, Correction};
 use crate::image::{ImageRequest, ToolInfo, Wrap};
+use crate::import::{asset_id, write_meta, write_repeating_meta};
+use crate::material::pbr_material;
 use crate::plane::{from_srgb, luminance, to_srgb, Plane};
-use crate::project::description;
+use crate::project::{description, ASSET_PREFIX};
+use crate::vibe::{Style, Vibe};
 
 /// Width and height of a texture.
-const SIZE: u32 = 1024;
+pub const SIZE: u32 = 1024;
 
 /// Width and height of one tile in the image for review, which has 3 x 3.
 const REVIEW_TILE: u32 = 512;
@@ -105,6 +111,8 @@ pub struct Maps {
     pub normal: RgbImage,
     /// Occlusion in R, roughness in G and metalness in B, as glTF packs them.
     pub orm: RgbImage,
+    /// How the color and the roughness were moved toward the vibe.
+    pub correction: Option<Correction>,
 }
 
 #[derive(Serialize)]
@@ -114,6 +122,10 @@ struct Record<'a> {
     tool: &'a ToolInfo,
     material: Material,
     relief: f32,
+    correction: &'a Option<Correction>,
+    /// The width of one repeat that gives the vibe's texture density.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meters: Option<f32>,
     images: [ImageRecord<'a>; 1],
 }
 
@@ -131,9 +143,11 @@ pub fn texture(studio: &Studio, assets: &[PathBuf], out: &mut dyn Write) -> Resu
         .iter()
         .map(|path| studio.project.asset::<TextureFile>(path))
         .collect::<Result<Vec<_>, _>>()?;
+    let style = Style::of(studio.project)?;
+    let vibe = style.as_ref().map(|style| &style.vibe);
     for (name, asset) in &assets {
         let request = ImageRequest {
-            prompt: prompt(&asset.description),
+            prompt: prompt(&asset.description, style.as_ref()),
             seed: asset.seed.into(),
             width: SIZE,
             height: SIZE,
@@ -145,25 +159,38 @@ pub fn texture(studio: &Studio, assets: &[PathBuf], out: &mut dyn Write) -> Resu
         let source = image::open(&path)
             .map_err(|err| format!("cannot read {}: {err}", path.display()))?
             .to_rgb8();
-        write_output(studio, name, asset, &request, &maps(&source, asset))
-            .map_err(|err| format!("cannot write the maps of {name}: {err}"))?;
+        write_output(
+            studio,
+            name,
+            asset,
+            vibe,
+            &request,
+            &maps(&source, asset, vibe),
+        )
+        .map_err(|err| format!("cannot write the maps of {name}: {err}"))?;
     }
     Ok(())
 }
 
-fn prompt(description: &str) -> String {
-    format!(
+fn prompt(description: &str, style: Option<&Style>) -> String {
+    let mut prompt = format!(
         "{}, seamless tileable texture, photographed straight from above, flat even diffuse \
          lighting, no shadows, small even details without a single one that stands out, no \
          objects, no text, fills the whole frame",
         concept::one_line(description)
-    )
+    );
+    if let Some(style) = style {
+        prompt.push_str(", ");
+        prompt.push_str(&style.surface_words());
+    }
+    prompt
 }
 
-/// The maps of the surface `source` shows, which has to tile.
-pub fn maps(source: &RgbImage, asset: &TextureFile) -> Maps {
+/// The maps of the surface `source` shows, which has to tile, moved toward
+/// `vibe`.
+pub fn maps(source: &RgbImage, asset: &TextureFile, vibe: Option<&Vibe>) -> Maps {
     let properties = asset.material.properties();
-    let color = without_baked_light(source, properties.baked);
+    let mut color = without_baked_light(source, properties.baked);
     let (width, height) = source.dimensions();
 
     // Dark parts are taken as the deep ones. An 8-bit image has steps, which
@@ -186,21 +213,24 @@ pub fn maps(source: &RgbImage, asset: &TextureFile) -> Maps {
         .map(|value| (properties.roughness + 0.3 * contrast * (mean - value)).clamp(0.05, 1.0));
 
     let byte = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let mut orm = RgbImage::from_fn(width, height, |x, y| {
+        let (x, y) = (i64::from(x), i64::from(y));
+        Rgb([
+            byte(occlusion.at(x, y)),
+            byte(roughness.at(x, y)),
+            byte(properties.metalness),
+        ])
+    });
+    let correction = vibe.map(|vibe| correct(vibe, &mut color, &mut orm, |_, _| true));
     Maps {
+        correction,
+        orm,
         normal: RgbImage::from_fn(width, height, |x, y| {
             let (x, y) = (i64::from(x), i64::from(y));
             let slope_right = (surface.at(x + 1, y) - surface.at(x - 1, y)) * 0.5 * depth;
             let slope_up = (surface.at(x, y - 1) - surface.at(x, y + 1)) * 0.5 * depth;
             let length = (slope_right * slope_right + slope_up * slope_up + 1.0).sqrt();
             Rgb([-slope_right, -slope_up, 1.0].map(|axis| byte(axis / length * 0.5 + 0.5)))
-        }),
-        orm: RgbImage::from_fn(width, height, |x, y| {
-            let (x, y) = (i64::from(x), i64::from(y));
-            Rgb([
-                byte(occlusion.at(x, y)),
-                byte(roughness.at(x, y)),
-                byte(properties.metalness),
-            ])
         }),
         height: ImageBuffer::from_fn(width, height, |x, y| {
             Luma([(surface.at(x.into(), y.into()) * 65535.0).round() as u16])
@@ -255,10 +285,21 @@ fn write_output(
     studio: &Studio,
     name: &str,
     asset: &TextureFile,
+    vibe: Option<&Vibe>,
     request: &ImageRequest,
     maps: &Maps,
 ) -> Result<(), String> {
     let folder = studio.project.output(name)?;
+    let leaf = name.rsplit('/').next().unwrap_or(name);
+    let map = |map: &str| format!("{ASSET_PREFIX}/{name}/{map}");
+    let file = |err: std::io::Error| err.to_string();
+    for name in ["color", "normal", "orm", "height"] {
+        write_repeating_meta(&folder, &map(name)).map_err(file)?;
+    }
+    let [color, normal, orm] = ["color", "normal", "orm"].map(|name| asset_id(&map(name)));
+    let material = pbr_material(color, normal, orm);
+    std::fs::write(folder.join(format!("{leaf}.cxmat")), material).map_err(file)?;
+    write_meta(&folder, &map(leaf), TYPE_MATERIAL, Vec::new()).map_err(file)?;
     let text = |err: ImageError| err.to_string();
     maps.color.save(folder.join("color.png")).map_err(text)?;
     maps.height.save(folder.join("height.png")).map_err(text)?;
@@ -272,6 +313,8 @@ fn write_output(
         tool: studio.tool.info(),
         material: asset.material,
         relief: asset.relief,
+        correction: &maps.correction,
+        meters: vibe.map(Vibe::tile_meters),
         images: [ImageRecord {
             file: "color.png",
             request,

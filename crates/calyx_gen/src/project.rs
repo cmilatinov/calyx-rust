@@ -49,9 +49,9 @@ pub struct ModelSettings {
     /// The most triangles of the detailed level.
     #[serde(default = "three_thousand")]
     pub triangles: u32,
-    /// Width and height of each texture, in pixels.
-    #[serde(default = "one_thousand_twenty_four")]
-    pub texture: u32,
+    /// Width and height of each texture, in pixels. When left out, the vibe's
+    /// texture density decides, or 1024 without a vibe.
+    pub texture: Option<u32>,
     /// How many levels of detail to make. Each has half the triangles of the
     /// one before.
     #[serde(default = "one_image")]
@@ -81,10 +81,6 @@ fn three_thousand() -> u32 {
     3000
 }
 
-fn one_thousand_twenty_four() -> u32 {
-    1024
-}
-
 impl AssetFile {
     /// The `[model]` table, once its values make sense. `path` is the asset
     /// file, for the error.
@@ -103,7 +99,8 @@ impl ModelSettings {
         if !(self.size.is_finite() && self.size > 0.0) {
             return Err("size has to be more than 0 meters");
         }
-        if !self.texture.is_power_of_two() || !(64..=4096).contains(&self.texture) {
+        let good = |size: u32| size.is_power_of_two() && (64..=4096).contains(&size);
+        if !self.texture.is_none_or(good) {
             return Err("texture has to be 64, 128, 256, 512, 1024, 2048 or 4096");
         }
         // Fewer cannot follow a shape.
@@ -142,23 +139,38 @@ impl Project {
         })
     }
 
-    /// Reads the asset file at `path`, whose fields are those of `T`. The
-    /// asset's name is its path in the project's `asset_sources` folder without
-    /// extension, such as `props/crate`.
-    pub fn asset<T: DeserializeOwned>(&self, path: &Path) -> Result<(String, T), String> {
-        let sources = self.folder.join("asset_sources");
+    /// The game's folder.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// The folder of the asset files.
+    pub fn sources(&self) -> PathBuf {
+        self.folder.join("asset_sources")
+    }
+
+    /// The name of the asset whose file is at `path`: its path in
+    /// [`Self::sources`] without extension, such as `props/crate`.
+    pub fn name_of(&self, path: &Path) -> Result<String, String> {
+        let sources = self.sources();
         let full = |path: &Path| {
             std::fs::canonicalize(path)
                 .map_err(|err| format!("cannot open {}: {err}", path.display()))
         };
-        let name = full(path)?
+        Ok(full(path)?
             .strip_prefix(full(&sources)?)
             .map_err(|_| format!("{} is not in {}", path.display(), sources.display()))?
             .with_extension("")
             .iter()
             .map(|part| part.to_string_lossy())
             .collect::<Vec<_>>()
-            .join("/");
+            .join("/"))
+    }
+
+    /// Reads the asset file at `path`, whose fields are those of `T`, and gives
+    /// its name too.
+    pub fn asset<T: DeserializeOwned>(&self, path: &Path) -> Result<(String, T), String> {
+        let name = self.name_of(path)?;
         let text = std::fs::read_to_string(path)
             .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
         let asset = toml::from_str(&text).map_err(|err| format!("{}: {err}", path.display()))?;

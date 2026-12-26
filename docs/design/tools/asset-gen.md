@@ -193,9 +193,13 @@ horizon = 0.58  # found when left out
   it. The sun gives 3 times the light that the sky puts on the ground,
   which is a choice. The disc in the EXR gives part of it, so the intensity is
   only the rest. A sky with no bright circle of at least 0.3 degrees radius gets
-  no light. A white cloud can still pass for a sun, white haze can outshine a
-  small sunset sun, and a sun within 20 degrees of the zenith blurs with the
-  pole, so compare the direction with the panorama.
+  no light, and neither does an orange sun without a white core: a flat disc of
+  [255, 200, 100] or redder is too dark. So describe a sunset sun as white or
+  pale yellow in the middle. A white cloud can still pass for a sun. A wide
+  strip of white haze at the horizon that is higher than the sun's radius wins
+  over any sun, which put the light 34 degrees off in one painted test. A sun
+  within 20 degrees of the zenith blurs with the pole. So compare the direction
+  with the panorama.
 
 ## Stored stages
 

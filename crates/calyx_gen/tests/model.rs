@@ -80,6 +80,7 @@ fn good_report(job: &PropJob) -> Report {
         missing: 0.0,
         made_up: 0.0,
         unpainted: 0.0,
+        texture_density: 512.0,
     }
 }
 

@@ -11,11 +11,17 @@ use crate::hash;
 use crate::image::{ImageRequest, ImageTool, Reference, ToolInfo, Wrap};
 use crate::project::{AssetFile, Project};
 use crate::stage::Stages;
+use crate::vibe::{self, Style, Vibe};
 
 /// Width and height of a concept image.
 const SIZE: u32 = 1024;
 
 const IMAGE: &str = "image.png";
+
+/// Without these words the model builds the objects of the reference image into
+/// the new one, such as the planks of a crate into a radio (issue #994).
+const FROM_REFERENCE: &str = ", image 1 shows other props of the same game, take only its art \
+                              style, brushwork and colors from it, not its objects or shapes";
 
 /// What `concept` works with.
 pub struct Studio<'a> {
@@ -41,15 +47,22 @@ struct ImageRecord<'a> {
     request: &'a ImageRequest,
 }
 
-/// Makes the concept images of every asset file in `assets`, with the image
-/// `reference` beside each prompt when there is one. Writes
-/// `concept-<n>.png` and `record.json` to each asset's output folder.
+/// Makes the concept images of every asset file in `assets`, in the style of the
+/// project's vibe when it has one. The model sees the image `reference` beside
+/// each prompt, or else pieces of the vibe's chosen style sheet. Writes
+/// `concept-<n>.png` and `record.json` to each asset's output folder. For
+/// `vibe.toml` alone it makes the style sheets.
 pub fn concept(
     studio: &Studio,
     assets: &[PathBuf],
     reference: Option<&Path>,
     out: &mut dyn Write,
 ) -> Result<(), String> {
+    if let ([path], None) = (assets, reference) {
+        if Vibe::is_at(studio.project, path) {
+            return vibe::sheets(studio, out);
+        }
+    }
     // A mistake in any file shows before the first image takes its time.
     let assets = assets
         .iter()
@@ -63,11 +76,13 @@ pub fn concept(
             })
         })
         .transpose()?;
+    let style = Style::of(studio.project)?;
+    let reference = reference.or_else(|| style.as_ref().map(|style| style.swatches.clone()));
     for (name, asset) in &assets {
         let mut images = Vec::new();
         for index in 0..asset.images.get() {
             let request = ImageRequest {
-                prompt: prompt(asset),
+                prompt: prompt(asset, style.as_ref(), reference.is_some()),
                 seed: u64::from(asset.seed) + u64::from(index),
                 width: SIZE,
                 height: SIZE,
@@ -83,14 +98,23 @@ pub fn concept(
     Ok(())
 }
 
-/// The words for the image model. The prototype's crate was made with them.
-pub(crate) fn prompt(asset: &AssetFile) -> String {
-    format!(
+/// The words for the image model. The prototype's crate was made with the ones
+/// that are always there.
+pub(crate) fn prompt(asset: &AssetFile, style: Option<&Style>, has_reference: bool) -> String {
+    let mut prompt = format!(
         "A single {}, video game prop concept, whole object fully visible and centered, \
          three-quarter view from slightly above, plain light grey background, flat even diffuse \
          lighting, no shadows, no text",
         one_line(&asset.description)
-    )
+    );
+    if let Some(style) = style {
+        prompt.push_str(", ");
+        prompt.push_str(&style.prop_words());
+    }
+    if has_reference {
+        prompt.push_str(FROM_REFERENCE);
+    }
+    prompt
 }
 
 /// A description as part of a sentence.
