@@ -118,8 +118,7 @@ an opaque, light surface.
 surface is in loose parts, 2% of it is missing from the prop, 2% of the prop is
 not in the generated object, or 1% of the prop has no color. It also rejects an
 empty object, a flat one, and an open edge or too many triangles at any level.
-`model` then uses
-the next seed and gives up after three. The prop of an earlier run stays.
+`model` then uses the next seed and gives up after three. The prop of an earlier run stays.
 
 ## Stored stages
 
