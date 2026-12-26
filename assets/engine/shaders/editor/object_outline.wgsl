@@ -19,6 +19,10 @@ var<uniform> outline: OutlineUniform;
 @group(0) @binding(2)
 var silhouettes: texture_2d<f32>;
 
+// The width in pixels of an outline along the edge of the view. It is wider than the others, as a
+// thin line there is lost against the panel's border.
+const VIEW_EDGE_WIDTH = 4;
+
 fn load_object_id(pixel: vec2i, size: vec2i) -> u32 {
     let clamped = clamp(pixel, vec2i(0, 0), size - vec2i(1, 1));
     return textureLoad(object_ids, clamped, 0).r;
@@ -47,6 +51,13 @@ fn has_neighbor(pixel: vec2i, size: vec2i, target_id: u32, radius: u32) -> bool 
 fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
     let size = vec2i(textureDimensions(object_ids));
     let pixel = clamp(vec2i(in.position.xy), vec2i(0, 0), size - vec2i(1, 1));
+    // Where the target goes on past the view, the view's edge closes its outline.
+    let to_edge = min(pixel, size - vec2i(1, 1) - pixel);
+    if (min(to_edge.x, to_edge.y) < VIEW_EDGE_WIDTH
+        && load_object_id(pixel, size) == outline.target_object_id) {
+        return outline.outline_color;
+    }
+
     let silhouette = textureLoad(silhouettes, pixel, 0);
 
     // The target itself, or an object in front of it, whose edge is not the target's.

@@ -102,6 +102,42 @@ fn an_outline_of_the_ground_leaves_out_an_object_that_stands_on_it() {
     }
 }
 
+/// The object fills the view, so its own edges are all outside.
+#[test]
+fn an_outline_follows_the_edge_of_the_view_where_its_object_goes_on_past_it() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let cube = context.assets().cube().unwrap();
+    let material = pbr_material(&context, "test/outlines_edge");
+    let mut builder = SceneBuilder::new(context.clone());
+    let mut spawn =
+        |name, position, scale| spawn_box(&mut builder, name, &cube, &material, position, scale);
+    let large = spawn("large", Vec3::zeros(), vec3(50.0, 50.0, 1.0));
+    // Covers the middle of the view's left or right edge.
+    spawn("front", vec3(-3.4, 0.0, -2.0), Vec3::repeat(1.0));
+    let scene = builder.finish();
+    let (camera, transform) = front_camera(1.0, 8.0);
+    let view = SceneView::new(&camera, &transform);
+    let mut renderer = renderer(&context, 1, SIZE);
+    for outline in [Outline::Hovered, Outline::Selected] {
+        let pixels = outlined_pixels(&mut renderer, &view, &scene, large, outline);
+        let on_edge: Vec<_> = (0..SIZE.1)
+            .flat_map(|y| (0..SIZE.0).map(move |x| (x, y)))
+            .filter(|(x, y)| (*x).min(*y).min(SIZE.0 - 1 - x).min(SIZE.1 - 1 - y) < 4)
+            .collect();
+        let expected: Vec<_> = on_edge
+            .iter()
+            .copied()
+            .filter(|(x, y)| renderer.pick_game_object(*x, *y) == Some(scene.uuid(large)))
+            .collect();
+        assert_eq!(pixels, expected, "{outline:?}");
+        assert!(
+            expected.len() < on_edge.len(),
+            "{outline:?}: the front box covers a part of the edge"
+        );
+    }
+}
+
 #[test]
 fn two_objects_keep_their_own_outlines_where_one_covers_the_other() {
     let assets = TestAssets::engine();
