@@ -1,5 +1,5 @@
 //! The `pieces` command: walls, corners, openings, a floor and a ceiling that
-//! fit together on one grid, as prefabs with colliders.
+//! fit together on one grid, and a door leaf, as prefabs with colliders.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -59,6 +59,8 @@ pub struct Surfaces {
     pub ceiling: String,
     /// Every face on the outside.
     pub outside: String,
+    /// The leaf of the door. Its handles and hinges have the trim.
+    pub door: String,
 }
 
 /// What to make.
@@ -148,6 +150,10 @@ impl PiecesFile {
             Ok(())
         };
         fits("door", door_width, door_height)?;
+        // Its leaf has a border, two panels and a handle.
+        if door_width < 0.5 || door_height < 1.0 {
+            return Err("door has to be at least 0.5 m wide and 1 m high".into());
+        }
         fits("window", window_width, self.sill + window_height)?;
         if self.sill < AROUND_OPENING {
             return Err(format!("sill has to be at least {AROUND_OPENING} m"));
@@ -170,13 +176,14 @@ impl PiecesFile {
 }
 
 impl Surfaces {
-    fn all(&self) -> [(&'static str, &str); 5] {
+    fn all(&self) -> [(&'static str, &str); 6] {
         [
             ("wall", &self.wall),
             ("trim", &self.trim),
             ("floor", &self.floor),
             ("ceiling", &self.ceiling),
             ("outside", &self.outside),
+            ("door", &self.door),
         ]
     }
 }

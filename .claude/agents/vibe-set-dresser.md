@@ -25,17 +25,23 @@ Create the object `Room` and put every piece under it with
 | +X | 270 | +X and -Z | 270 |
 
 With cells at 0, 2, 4 ... the inner walls are at -1 and 1 m past the last cell.
-Check from the inside that no wall is missing or turned. A door has no leaf and
-a window no glass. The ground outside comes from the panorama of the sky, which
-`vibe-lighting` adds. A door prop goes 0.1 m past the inner face, scaled to the
-width of the opening.
+Take `wall`, `wall_2` and `wall_3` in turn, and `window` and `window_2`, so that
+the same piece never stands beside itself.
+
+Close each door with a `door_leaf`: instantiate it with `--parent <id of the
+door>`, at the place that the doc gives. Turn it by a yaw of -10 to -90 to leave
+it open. Hang nothing on the wall that an open leaf would cover.
+
+Check from the inside that no wall is missing or turned. A window has no glass.
+The ground outside comes from the panorama of the sky, which `vibe-lighting`
+adds.
 
 ## Props
 
 - Without rotation, a prop's front, the first view of its review image, faces
   +Z. A yaw of 90 turns it to +X, 180 to -Z, and 270 to -X. The third view
   shows the side at -X. Look at the review image of every prop before you place
-  it, since a flat one, such as a door, may show its narrow side in front.
+  it, since a flat one, such as a shelf, may show its narrow side in front.
 - Its origin is on the floor in its middle. `size` in `model-record.json` is its
   width, height and depth.
 - Work out positions from those sizes: something at a wall stands half its

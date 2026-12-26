@@ -359,6 +359,7 @@ trim = "surfaces/trim"   # boards along the walls, and frames
 floor = "surfaces/linoleum"
 ceiling = "surfaces/ceiling"
 outside = "surfaces/cladding"
+door = "surfaces/door"   # the leaf. Its handles and hinges have the trim
 ```
 
 ```sh
@@ -367,9 +368,10 @@ cargo run --release -p calyx_gen -- pieces --project sandbox sandbox/asset_sourc
 
 `pieces` builds the set with `pieces.py` in Blender in a few seconds, without an
 AI model or the GPU. It writes the prefabs itself, so `import` is not needed:
-`wall`, `door`, `window`, `inner_corner`, `outer_corner`, `floor` and `ceiling`.
-A surface is the folder of a `texture` asset with `color.png`, `normal.png` and
-`orm.png`. `record.json` holds the records of the textures.
+`wall`, `wall_2`, `wall_3`, `door`, `door_leaf`, `window`, `window_2`,
+`inner_corner`, `outer_corner`, `floor` and `ceiling`. A surface is the folder
+of a `texture` asset with `color.png`, `normal.png` and `orm.png`. `record.json`
+holds the records of the textures.
 
 ### Building a room
 
@@ -384,6 +386,14 @@ A surface is the folder of a `texture` asset with `color.png`, `normal.png` and
   walls are on that cell's +Z and +X side, and look out of it.
 - Two corners cannot share a cell, so a room is at least 2 cells wide, and so is
   a part of a wall that sticks into it.
+- `wall_2` and `wall_3` differ from `wall` only in the part of the texture they
+  show, and so does `window_2` from `window`. Use them in turn along a wall, so
+  that the same piece never stands beside itself.
+- A `door_leaf` closes a `door`. Make it a child of the `door`, unturned, at
+  X -(door width / 2 + 0.03) and Z -(`grid` / 2 - 0.04). For the sizes above that
+  is `--parent <door> --position -0.53 0 -0.96`. Its origin is the hinge, on the
+  right for who looks at the closed door from inside. A yaw of 0 is closed, and
+  a yaw down to -120 opens it into the room.
 - Leave `floor` and `ceiling` unturned, so that their textures run on.
 - Put a second floor `height` + 0.2 m higher. The floor and the ceiling are
   0.1 m thick, and the walls cover their edges.
@@ -398,7 +408,15 @@ A surface is the folder of a `texture` asset with `color.png`, `normal.png` and
 - All walls are cut at the same heights and depths. Neighbours therefore have the
   same corners at their joint, and no corner lies on the middle of another edge.
 - A cell has to hold whole repeats of a texture, or `pieces` refuses the file.
-  The texture then runs on in the next piece.
+  The texture then runs on in the next piece of a floor or ceiling.
+- Every wall panel starts its texture at another place, so a mark comes back at
+  uneven distances and not every 2 m. The lines between the panels hide where
+  one texture ends. It moves only sideways, so a seam along the wall goes on
+  through all panels and corners. Boards and frames have no such lines, so their
+  texture is not moved.
+- A door leaf has a front that lies 3 cm over the frame on the sides and above,
+  like a lid, so no light comes in there. Below it is a gap of 4 mm, which lets in
+  only a sun that stands lower than about 3 degrees.
 - A floor or ceiling does not share the corners of the walls. The boards inside
   and the rim on the roof cover those joints. In a doorway there is no board, so
   the floor has the corners of the door's threshold.
@@ -414,7 +432,8 @@ A surface is the folder of a `texture` asset with `color.png`, `normal.png` and
 
 - Each prefab has box colliders. A door has one on each side of the opening, one
   above and one below, so a character walks through. The bars of a window
-  collide too. Boards and frames do not, so nothing gets caught on them.
+  collide too. Boards and frames do not, so nothing gets caught on them. A door
+  leaf has one box, which turns with it.
 - All pieces are in one GLB, `<name>_mesh.glb`, whose sampler repeats the
   textures. A set of textures is therefore in GPU memory once per set of pieces,
   and not once per piece: 10.7 MiB for each 1024 x 1024 image. It is also on disk

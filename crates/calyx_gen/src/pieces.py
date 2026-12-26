@@ -11,6 +11,9 @@ The planes of all its boxes cut space into blocks, and a face is made wherever a
 filled block touches an empty one. So a piece is always closed, without
 overlapping faces, and pieces cut by the same planes share their edges.
 
+The leaf of a door is the one piece that belongs to no cell: its origin is its
+hinge.
+
 usage: blender --background --python pieces.py -- job.json
 """
 
@@ -34,6 +37,23 @@ FRAME = 0.08
 BAR = 0.025
 # The thickness of the floor and the ceiling.
 SLAB = 0.1
+# A door leaf hangs in the opening with a gap around it. Its front lies on the
+# frame like a lid and covers the gap, but not the one above the floor.
+LEAF_DEPTH = 0.065
+LEAF_GAP = 0.01
+LEAF_FLOOR_GAP = 0.004
+LID = 0.03
+LID_DEPTH = 0.02
+# The raised border of a leaf's two panels.
+LEAF_BORDER = 0.12
+LEAF_RELIEF = 0.016
+HANDLE_HEIGHT = 1.0
+# How far each panel's texture starts after the one before it, in repeats. Many
+# steps of the golden ratio never come back to the same place.
+PANEL_STEP = 0.618034
+# The pieces that are no walls.
+LEVEL = ("floor", "ceiling")
+LEAF = "door_leaf"
 
 
 class Kit:
@@ -124,6 +144,52 @@ def bars(kit, width, low, high):
     ]
 
 
+def leaf(kit):
+    """A closed door leaf as (surface, X, Y, Z). It turns around X 0 and Z 0,
+    which is its front edge, and opens towards +Z. The edge at the hinge has to
+    be the front one, or the lid would turn into the frame."""
+    width, height = kit.door
+    full = width + 2 * LID
+    inside = (LID + LEAF_GAP, LID + width - LEAF_GAP)
+    front, middle, back = 0, -LID_DEPTH, -LID_DEPTH - LEAF_DEPTH
+    grip = min(HANDLE_HEIGHT, height / 2)
+    boxes = [
+        ("door", inside, (LEAF_FLOOR_GAP, height - LEAF_GAP), (back, middle)),
+        ("door", (0, full), (LEAF_FLOOR_GAP, height + LID), (middle, front)),
+    ]
+    across = (LEAF_BORDER, full - LEAF_BORDER)
+    for panel in [
+        (LEAF_BORDER, grip - LEAF_BORDER / 2),
+        (grip + LEAF_BORDER / 2, height + LID - LEAF_BORDER),
+    ]:
+        # A line in the trim's color goes around each panel, since the narrow
+        # sides of the border hardly show.
+        middle_of = [(low + LINE, high - LINE) for low, high in (across, panel)]
+        for shown, hidden in ((front, middle), (back, middle)):
+            floor = shown + (LEAF_RELIEF if hidden > shown else -LEAF_RELIEF)
+            boxes += [
+                ("trim", across, panel, tuple(sorted((floor, hidden)))),
+                ("door", *middle_of, tuple(sorted((floor, hidden)))),
+                (None, across, panel, tuple(sorted((shown, floor)))),
+            ]
+    x = full - LEAF_BORDER / 2 - LEAF_GAP
+
+    def around(center, half):
+        return center - half, center + half
+
+    for face, way in ((front, 1), (back, -1)):
+        for sides, tall, near, far in [
+            (around(x, 0.022), 0.08, 0, 0.006),
+            (around(x, 0.01), 0.01, 0, 0.055),
+            ((x - 0.13, x + 0.01), 0.011, 0.037, 0.055),
+        ]:
+            depth = tuple(sorted((face + way * near, face + way * far)))
+            boxes.append(("trim", sides, around(grip, tall), depth))
+    for y in (0.25, height - 0.25):
+        boxes.append(("trim", around(0, 0.012), around(y, 0.06), around(0, 0.012)))
+    return boxes
+
+
 def on_north(kit, boxes):
     """`boxes` of a wall on the cell's -Z side, as (surface, X, Y, Z)."""
     half = kit.half
@@ -168,6 +234,14 @@ def pieces(kit):
     outer = on_south(kit, wall(kit, "outer"))
     long = (-half - kit.thickness, half)
     full = (kit.bottom, kit.top)
+    window_boxes = on_north(kit, wall(kit) + opening(kit, window_width, *window)) + cross
+    window_solids = solids(kit, ((-window_width / 2, window_width / 2), window))
+    window_solids += [bar[1:] for bar in cross]
+    leaf_solid = (
+        (LID + LEAF_GAP, LID + door_width - LEAF_GAP),
+        (LEAF_FLOOR_GAP, door_height - LEAF_GAP),
+        (-LID_DEPTH - LEAF_DEPTH, 0),
+    )
 
     def ceiling_lines(surface, depth):
         y = (kit.height, kit.height + depth)
@@ -176,18 +250,17 @@ def pieces(kit):
         return lines + turned(lines)
 
     return [
+        # Alike but for the place of their textures, see `panel_shifts`.
         ("wall", on_north(kit, wall(kit)), solids(kit)),
+        ("wall_2", on_north(kit, wall(kit)), solids(kit)),
+        ("wall_3", on_north(kit, wall(kit)), solids(kit)),
         (
             "door",
             on_north(kit, wall(kit) + opening(kit, door_width, 0, door_height)),
             solids(kit, ((-door_width / 2, door_width / 2), (0, door_height))),
         ),
-        (
-            "window",
-            on_north(kit, wall(kit) + opening(kit, window_width, *window)) + cross,
-            solids(kit, ((-window_width / 2, window_width / 2), window))
-            + [bar[1:] for bar in cross],
-        ),
+        ("window", window_boxes, window_solids),
+        ("window_2", window_boxes, window_solids),
         (
             "inner_corner",
             inner + turned(inner),
@@ -222,7 +295,23 @@ def pieces(kit):
             ],
             [(cell, (kit.height, kit.top), cell)],
         ),
+        (LEAF, leaf(kit), [leaf_solid]),
     ]
+
+
+def panel_shifts(made):
+    """How far the texture of each wall panel starts to the side, in repeats, by
+    the piece, the axis the panel faces and its half of the piece. The lines
+    between the panels hide where one texture ends. Seams that run along the
+    wall go on, since the height stays."""
+    shifts = {}
+    for name, *_ in made:
+        if name in LEVEL or name == LEAF:
+            continue
+        for axis in (0, 2) if "corner" in name else (2,):
+            for right in (False, True):
+                shifts[name, axis, right] = len(shifts) * PANEL_STEP % 1
+    return shifts
 
 
 def faces(boxes, cuts):
@@ -271,20 +360,21 @@ def texture_place(kit, axis, way, corner):
 
 
 def make_mesh(kit, name, material, quads):
-    """One object of the `quads` (axis, direction, corners) of one surface."""
+    """One object of the `quads` (axis, direction, corners, how far the texture
+    is moved to the side) of one surface."""
     index = {}
-    for _, _, corners in quads:
+    for _, _, corners, _ in quads:
         for corner in corners:
             index.setdefault(corner, len(index))
     mesh = bpy.data.meshes.new(name)
     # Blender has Z up, and its exporter turns that back.
     points = [(x, -z, y) for x, y, z in index]
-    mesh.from_pydata(points, [], [[index[c] for c in corners] for _, _, corners in quads])
-    places = [
-        texture_place(kit, axis, way, corner)
-        for axis, way, corners in quads
-        for corner in corners
-    ]
+    mesh.from_pydata(points, [], [[index[c] for c in corners] for _, _, corners, _ in quads])
+    places = []
+    for axis, way, corners, shift in quads:
+        for corner in corners:
+            u, v = texture_place(kit, axis, way, corner)
+            places.append((u + shift, v))
     layer = mesh.uv_layers.new(name="UVMap")
     layer.uv.foreach_set("vector", np.array(places, np.float32).ravel())
     mesh.materials.append(material)
@@ -346,9 +436,11 @@ def make_pieces(job):
     made = pieces(kit)
     # Walls meet each other with any of their neighbours, so all are cut at the
     # same heights and depths.
-    walls = [boxes for name, boxes, _ in made if name not in ("floor", "ceiling")]
-    heights = {end for boxes in walls for _, _, y, _ in boxes for end in y}
-    depths = {end + kit.half for boxes in walls[:3] for *_, z in boxes for end in z}
+    walls = {name: boxes for name, boxes, _ in made if name not in (*LEVEL, LEAF)}
+    heights = {end for boxes in walls.values() for _, _, y, _ in boxes for end in y}
+    straight = [boxes for name, boxes in walls.items() if "corner" not in name]
+    depths = {end + kit.half for boxes in straight for *_, z in boxes for end in z}
+    shifts = panel_shifts(made)
     report = []
     for name, boxes, collision in made:
         cuts = [{end for box in boxes for end in box[axis]} for axis in (1, 2, 3)]
@@ -358,14 +450,22 @@ def make_pieces(job):
             side = kit.door[0] / 2
             for axis in (0, 2):
                 cuts[axis] |= {-side, -LINE, LINE, side}
-        if name not in ("floor", "ceiling"):
+        if name in walls:
             cuts[1] |= heights
             face = kit.half if name == "outer_corner" else -kit.half
             for axis in (0, 2) if "corner" in name else (2,):
                 cuts[axis] |= {face + depth for depth in depths}
         by_surface = {}
-        for surface, *quad in faces(boxes, cuts):
-            by_surface.setdefault(surface, []).append(quad)
+        for surface, axis, way, corners in faces(boxes, cuts):
+            shift = 0
+            # Only between the boards, where lines hide the joints. The outside
+            # also shows below and above them.
+            low, high = min(c[1] for c in corners), max(c[1] for c in corners)
+            between = low >= BOARD and high <= kit.height - BOARD + 1e-6
+            if surface in ("wall", "outside") and between:
+                right = sum(corner[2 - axis] for corner in corners) > 0
+                shift = shifts.get((name, axis, right), 0)
+            by_surface.setdefault(surface, []).append((axis, way, corners, shift))
         triangles = sum(
             make_mesh(kit, f"{name}_{surface}", materials[surface], quads)
             for surface, quads in by_surface.items()

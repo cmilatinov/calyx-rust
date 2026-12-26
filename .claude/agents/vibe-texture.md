@@ -15,6 +15,9 @@ Read `.claude/skills/vibe/tools.md` first, then the sections "Textures",
    another `seed` or a plainer description, at most twice.
    - Choose plain surfaces. They cover the whole room, and the props carry the
      detail. The trim is darker or lighter than the wall, so edges show.
+   - A door needs a surface for its leaf, in another color than the wall.
+   - Walls show each mark at uneven distances, but as often as before. One
+     chipped rivet is still a reason for another seed.
    - A door or window that looks outside needs a surface for the ground there.
 2. When `room.md` has a sky, make it, look at `panorama.png`, and compare the
    sun in it with the direction in `record.json`.
