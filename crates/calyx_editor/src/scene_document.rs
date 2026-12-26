@@ -326,7 +326,8 @@ impl SceneDocument {
         }
         let scene = game.scenes.current_scene();
         let object_count = scene.objects().count();
-        write_scene_file(file, scene)?;
+        let snapshot = scene.snapshot();
+        write_scene_file(file, &snapshot)?;
         log::info!("Saved scene {} ({object_count} objects)", file.display());
         // The watcher registers a new file too, but later and on its own
         // thread, so a scene opened right after its save could miss it.
@@ -336,12 +337,12 @@ impl SceneDocument {
             // of the thumbnails the browser asks for. A newer save replaces
             // the queued job, so repeated saves render once.
             Ok(asset_id) => {
+                // The cached asset is older than the file now. Opening a scene
+                // reads its file, so drop it rather than have the watcher
+                // reload it on the main thread.
+                game.registries.assets().evict_unheld(&[asset_id]);
                 if let Some(thumbnails) = &self.thumbnails {
-                    thumbnails.refresh_asset(
-                        game.registries.assets(),
-                        asset_id,
-                        ThumbnailPriority::High,
-                    );
+                    thumbnails.refresh_asset(asset_id, ThumbnailPriority::High);
                 }
             }
             Err(error) => log::warn!(
@@ -353,7 +354,7 @@ impl SceneDocument {
         let previous_file = game.scenes.current_scene_meta().file.clone();
         game.scenes.set_current_scene_file(Some(file.to_path_buf()));
         self.autosave
-            .scene_saved(previous_file.as_deref(), file, game.scenes.current_scene());
+            .scene_saved(previous_file.as_deref(), file, &snapshot);
         self.revision += 1;
         Ok(())
     }

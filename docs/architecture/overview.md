@@ -150,8 +150,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   loaded asset's shared handle with its asset id), `AssetRef<T>` saved id
   references, and the asset types Mesh, Texture, Material, Animation,
   AnimationGraph, Skybox, PostProcessProfile and AudioClip.
-  `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene, and
-  `assets/import/prefab.rs` turns that scene into a prefab with its
+  `assets/import` turns FBX, OBJ, glTF and GLB into an imported scene,
+  `assets/import/lods.rs` makes its `_LOD<n>` meshes the levels of one mesh,
+  and `assets/import/prefab.rs` turns that scene into a prefab with its
   sub-assets. See
   [Asset Files](../design/assets/asset-files.md) and
   [Model Import](../design/assets/model-import.md).
@@ -293,7 +294,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   meshes each terrain, and water through `water_cache.rs`, which builds each
   water's draw. `scene_renderer.rs` is the frame graph, the passes one view
   records each frame, and `view_instances.rs` holds the view's instance
-  lists by mesh with their instance and bone buffers. `mesh_cache.rs` holds
+  lists by mesh with their instance and bone buffers. `lod.rs` picks the level
+  of detail a view draws an object with. `mesh_cache.rs` holds
   `GpuMesh`, a mesh's vertex and index buffers, and the collection's
   `MeshCache` of them: the `Mesh` asset holds CPU geometry only.
   `material_cache.rs` holds the view's material uniform buffers and bind
@@ -566,7 +568,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   edit as a diff against it, so idle frames serialize nothing.
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
-  panels and inspectors request them through.
+  panels and inspectors request them through. Its worker also finds out which
+  version of its source an asset has, which reads every file the asset
+  references, so drawing a thumbnail reads no file.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the

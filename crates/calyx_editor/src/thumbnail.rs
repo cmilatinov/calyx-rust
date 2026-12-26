@@ -45,6 +45,8 @@ mod tests;
 pub use handle::{ThumbnailHandle, ThumbnailView, ThumbnailViewCache};
 #[allow(unused_imports)]
 pub use pipeline::{ThumbnailJob, ThumbnailPipeline, ThumbnailPriority, ThumbnailStatus};
+#[cfg(test)]
+pub(crate) use service::run_source_checks;
 pub use service::ThumbnailService;
 
 const THUMBNAIL_MAX_FAILURES: u8 = 3;
@@ -139,8 +141,9 @@ impl ThumbnailRequest {
 
     /// Builds the request for the asset `asset_id`, or `None` when the asset is
     /// unknown or its type has no thumbnail. Computing the source version reads
-    /// the asset's files, so UI code goes through [`ThumbnailHandle`], which
-    /// memoizes the result.
+    /// the asset's files and those of every asset it references, which takes
+    /// long for a scene, so UI code goes through [`ThumbnailHandle`], which
+    /// leaves it to the worker.
     pub fn from_asset_id(registry: &AssetRegistry, asset_id: Uuid) -> Option<Self> {
         let meta = registry.asset_meta_from_id(asset_id)?;
         if !Self::is_supported_asset_type(meta.type_uuid) {
@@ -152,6 +155,13 @@ impl ThumbnailRequest {
             source_version: thumbnail_source_version(registry, meta.id),
             source_path: meta.path,
         })
+    }
+
+    /// Whether the asset `asset_id` is known and its type has a thumbnail.
+    pub fn is_supported_asset(registry: &AssetRegistry, asset_id: Uuid) -> bool {
+        registry
+            .asset_meta_from_id(asset_id)
+            .is_some_and(|meta| Self::is_supported_asset_type(meta.type_uuid))
     }
 
     pub fn is_supported_asset_type(asset_type: Uuid) -> bool {
@@ -248,7 +258,7 @@ fn asset_source_version(
 /// types whose thumbnails show other assets: materials, prefabs and scenes.
 ///
 /// The UUIDs a file holds are memoized by its path and file version, so the
-/// UI's periodic source-version checks parse a large scene file again only
+/// source checks parse a large scene file again only
 /// after it changes.
 fn referenced_asset_ids(registry: &AssetRegistry, path: Option<&Path>) -> Vec<Uuid> {
     let Some(path) = path else {
@@ -284,9 +294,10 @@ fn file_uuids(path: &Path, file_version: u64) -> Vec<Uuid> {
         }
     }
 
-    let ids = fs::File::open(path)
+    // Read whole first: serde_json reads a file it is given byte by byte.
+    let ids = fs::read(path)
         .ok()
-        .and_then(|file| serde_json::from_reader::<_, serde_json::Value>(file).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .map(|value| {
             let mut ids = saved_ids(&value);
             ids.sort_unstable();

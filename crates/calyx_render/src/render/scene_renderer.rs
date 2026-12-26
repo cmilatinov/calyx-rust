@@ -15,6 +15,8 @@ use crate::registries::Registries;
 use crate::render::asset_render_state::{AssetRenderState, LockedAssetRenderState};
 use crate::render::draw_collection::static_batch::outside_view;
 use crate::render::draw_collection::{DrawCollection, DrawListElement};
+use crate::render::lod::LodView;
+use crate::render::mesh_cache::MeshCache;
 use crate::render::overlay::{
     OverlayCompositor, OverlayContext, OverlayPass, SelectionOutlineRenderer, SilhouetteDraws,
 };
@@ -540,13 +542,17 @@ impl SceneRenderer {
                 |game_object_id| picker.register(&draws.object_ids, game_object_id),
             );
         }
+        let lod_view = LodView::new(camera, camera_transform);
+        let mut leveled_draws = pick_levels(&draws.draw_list, &lod_view, &draws.meshes);
         let draw_list = {
             crate::profile_scope!("Draw list");
-            build_draw_list(&mut self.instances, &draws.draw_list)
+            batch_levels(&mut leveled_draws);
+            build_draw_list(&mut self.instances, &leveled_draws)
         };
+        let blended = back_to_front(&draws.blended_draws, &camera_transform.inverse_matrix());
         let blended_draw_list = build_draw_list(
             &mut self.instances,
-            back_to_front(&draws.blended_draws, &camera_transform.inverse_matrix()),
+            &pick_levels(blended, &lod_view, &draws.meshes),
         );
         // The camera passes skip the static batches out of the view; the
         // shadow maps, which see what the camera does not, draw them all.
@@ -889,6 +895,7 @@ impl SceneRenderer {
                 &render_context,
                 &mut encoder.scope("Motion vectors"),
                 draws,
+                &leveled_draws,
                 &draw_list,
                 &self.instances,
                 MotionVectorInputs {
@@ -1104,7 +1111,8 @@ impl SceneRenderer {
             .own_draws
             .as_ref()
             .expect("the renderer collected its draws");
-        build_draw_list(&mut self.instances, &draws.draw_list)
+        let draws: Vec<_> = draws.draw_list.iter().map(|draw| (draw, 0)).collect();
+        build_draw_list(&mut self.instances, &draws)
     }
 
     /// The draws of the renderer's own collection.
@@ -1322,24 +1330,58 @@ fn back_to_front<'a>(draws: &'a [DrawListElement], view: &Mat4) -> Vec<&'a DrawL
     sorted
 }
 
+/// A draw with the level of detail a view draws it with.
+pub(crate) type LeveledDraw<'a> = (&'a DrawListElement, usize);
+
+/// `draws`, in their order, each with the level of detail that `view` draws it
+/// with.
+fn pick_levels<'a>(
+    draws: impl IntoIterator<Item = &'a DrawListElement>,
+    view: &LodView,
+    meshes: &MeshCache,
+) -> Vec<LeveledDraw<'a>> {
+    draws
+        .into_iter()
+        .map(|draw| {
+            let mesh = draw.has_lods.then(|| meshes.get(draw.mesh_id)).flatten();
+            let level = mesh.map_or(0, |mesh| mesh.level_in(view, &draw.transform));
+            (draw, level)
+        })
+        .collect()
+}
+
+/// Orders each run of `draws` that could share a batch by level, so it makes
+/// one batch per level.
+fn batch_levels(draws: &mut [LeveledDraw]) {
+    let key =
+        |draw: &DrawListElement| (draw.shader_id, draw.mat_id, draw.mesh_id, draw.cast_shadows);
+    for run in draws.chunk_by_mut(|(a, _), (b, _)| key(a) == key(b)) {
+        run.sort_by_key(|(_, level)| *level);
+    }
+}
+
 /// Batches the frame's draw-list elements, in their order, appending their instances to
 /// the view's instance list of each mesh. A batch is a run of one shader,
-/// material and mesh that all cast shadows or all do not, so the shadow pass
-/// can skip whole batches.
-pub(crate) fn build_draw_list<'a>(
+/// material, mesh and level of detail that all cast shadows or all do not, so
+/// the shadow pass can skip whole batches.
+pub(crate) fn build_draw_list(
     view_instances: &mut ViewInstances,
-    elements: impl IntoIterator<Item = &'a DrawListElement>,
+    draws: &[LeveledDraw],
 ) -> Vec<DrawBatch> {
     let mut draw_list: Vec<DrawBatch> = Default::default();
-    for &DrawListElement {
-        shader_id,
-        mat_id,
-        mesh_id,
-        bone_transform_index,
-        object_id,
-        transform,
-        cast_shadows,
-    } in elements
+    for &(
+        &DrawListElement {
+            shader_id,
+            mat_id,
+            mesh_id,
+            bone_transform_index,
+            object_id,
+            transform,
+            cast_shadows,
+            has_lods: _,
+        },
+        level,
+    ) in draws
     {
         let index = view_instances.push(
             mesh_id,
@@ -1356,8 +1398,9 @@ pub(crate) fn build_draw_list<'a>(
                     batch.shader_id,
                     batch.mat_id,
                     batch.mesh_id,
+                    batch.level,
                     batch.cast_shadows,
-                ) == (shader_id, mat_id, mesh_id, cast_shadows)
+                ) == (shader_id, mat_id, mesh_id, level, cast_shadows)
                     && batch.instances.end == index =>
             {
                 batch.instances.end += 1;
@@ -1366,6 +1409,7 @@ pub(crate) fn build_draw_list<'a>(
                 shader_id,
                 mat_id,
                 mesh_id,
+                level,
                 instances: index..index + 1,
                 cast_shadows,
             }),

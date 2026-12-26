@@ -37,6 +37,7 @@ mod gbuffer;
 mod gizmo_renderer;
 mod grid_renderer;
 mod light_manager;
+mod lod;
 mod material_cache;
 pub(crate) mod mesh_cache;
 mod mesh_renderer;
