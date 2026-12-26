@@ -261,7 +261,7 @@ impl TextFields {
         let delay = NumberField::new(DELAY, self.delay)
             .range(0.0..=5_000.0)
             .decimals(0)
-            .trailing(caption(theme, "ms"));
+            .unit("ms");
         let square = search_field(theme, "text-fields-square", "", false);
         column()
             .width(UiLength::Fill)

@@ -16,7 +16,7 @@ use super::InspectorUi;
 use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::thumbnail::ThumbnailRequest;
 use crate::ui::theme::{
-    self, action, check_box, icon, option_room, quiet, CONTROL_HEIGHT, FIELD_ICON, FIELD_THUMBNAIL,
+    self, action, check_box, icon, option_room, CONTROL_HEIGHT, FIELD_ICON, FIELD_THUMBNAIL,
     FIELD_THUMBNAIL_CORNER, KIND_WIDTH, POPUP_MOTION, VECTOR_PART,
 };
 use crate::ui::OBJECT;
@@ -46,6 +46,14 @@ impl Number {
             max: f64::INFINITY,
             whole: false,
             unit: "",
+        }
+    }
+
+    /// Steps of `step` degrees.
+    pub fn degrees(step: f64) -> Self {
+        Self {
+            unit: "°",
+            ..Self::step(step)
         }
     }
 
@@ -163,14 +171,12 @@ impl InspectorUi<'_> {
         let (id, disabled) = (self.id().to_owned(), self.disabled);
         self.add(|ui, _| {
             let theme = ui.theme();
-            let mut field = NumberField::new(&*id, value)
+            let field = NumberField::new(&*id, value)
                 .step(number.step)
                 .min(number.min)
                 .max(number.max)
-                .decimals(number.decimals());
-            if !number.unit.is_empty() {
-                field = field.trailing(quiet(theme, number.unit));
-            }
+                .decimals(number.decimals())
+                .unit(number.unit);
             theme::field(theme, field.build()).disabled(disabled)
         });
         let frame = self.frame()?;
@@ -196,6 +202,7 @@ impl InspectorUi<'_> {
                 .step(number.step)
                 .range(number.min..=number.max)
                 .decimals(number.decimals())
+                .unit(number.unit)
                 .disabled(disabled)
                 .build(ui.theme())
                 .width(UiLength::Fill)

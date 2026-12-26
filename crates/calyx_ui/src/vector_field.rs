@@ -65,6 +65,11 @@ impl VectorField {
         self.each(|field| field.min_decimals(decimals))
     }
 
+    /// See [`NumberField::unit`].
+    pub fn unit(self, unit: &'static str) -> Self {
+        self.each(|field| field.unit(unit))
+    }
+
     /// Which of the parts are [mixed](NumberField::mixed).
     pub fn mixed(mut self, parts: impl IntoIterator<Item = bool>) -> Self {
         let fields = self.fields.into_iter();
