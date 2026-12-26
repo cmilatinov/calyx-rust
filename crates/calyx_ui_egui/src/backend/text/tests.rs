@@ -35,8 +35,15 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
         label.font = UiFont::BoldItalic;
         label.outline = TextOutline::solid(UiColor::BLACK, 3.0);
         let g = ctx.fonts(|fonts| layout(fonts, &label));
-        let atlas = ctx.fonts(|f| f.image());
-        let (image, _) = outlined_image(&g, &atlas, 1.0, 3.0, UiColor::WHITE, UiColor::BLACK);
+        let atlas = ctx.fonts(|f| f.texture_atlas());
+        let (image, _) = outlined_image(
+            &g,
+            atlas.lock().image(),
+            1.0,
+            3.0,
+            UiColor::WHITE,
+            UiColor::BLACK,
+        );
         assert!(image.pixels.iter().any(|p| p.a() > 0 && p.r() == 0));
         assert!(image.pixels.iter().any(|p| p.r() > 200));
         paint_text(&painter, &label, &Transforms::default());
@@ -69,6 +76,63 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
         .shapes
         .iter()
         .any(|s| matches!(s.shape, egui::Shape::Text(_))));
+}
+
+#[test]
+fn an_outline_is_the_whole_texts_coverage_dilated_by_a_disc() {
+    let texts = [
+        ("-1482!", UiFont::BoldItalic, false),
+        ("Wave 13: AVATAR ffi", UiFont::Bold, false),
+        ("Too long to fit into its width", UiFont::Medium, false),
+        (
+            "Several lines, wrapped at a width ★ 准备",
+            UiFont::Regular,
+            true,
+        ),
+    ];
+    for pixels_per_point in [1.0, 1.5, 2.0] {
+        let fonts = with_hud_fonts(Default::default());
+        let fonts = egui::text::Fonts::new(pixels_per_point, 1024, fonts);
+        for (text, font, wrap) in texts {
+            for radius in [1, 2, 3, 5, 16] {
+                let case = format!("{text:?} at {pixels_per_point}, radius {radius}");
+                let max_width = Some(if wrap { 90.0 } else { 160.0 });
+                let label = PaintText {
+                    text: text.into(),
+                    anchor: Anchor::Center,
+                    wrap,
+                    ..label(font, 21.0, max_width)
+                };
+                let galley = layout(&fonts, &label);
+                assert_eq!(galley.rows.len() > 1, wrap, "{case}");
+                let atlas = fonts.texture_atlas();
+                let atlas = atlas.lock();
+                let masks = OutlineMasks::new(&galley, atlas.image(), pixels_per_point, radius);
+
+                let [width, height] = masks.size.map(|side| side as i32);
+                let ink = |x: i32, y: i32| masks.coverage[(y * width + x) as usize];
+                let near = |middle: i32, side: i32| {
+                    (middle - radius as i32).max(0)..(middle + radius as i32 + 1).min(side)
+                };
+                assert!(masks.coverage.iter().any(|&value| value == 1.0), "{case}");
+                for y in 0..height {
+                    for x in 0..width {
+                        let mut greatest = 0.0f32;
+                        for from_y in near(y, height) {
+                            for from_x in near(x, width) {
+                                let (dx, dy) = (from_x - x, from_y - y);
+                                if dx * dx + dy * dy <= (radius * radius) as i32 {
+                                    greatest = greatest.max(ink(from_x, from_y));
+                                }
+                            }
+                        }
+                        let dilated = masks.dilated[(y * width + x) as usize];
+                        assert_eq!(dilated, greatest, "{case}: pixel {x}, {y}");
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The galley `label` paints through the egui backend at `pixels_per_point`.

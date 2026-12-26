@@ -1242,9 +1242,13 @@ the size the backend paints the text at, at the display's pixel density. A
 `PaintText` whose `max_width` is the measured width is neither cut nor wrapped
 again.
 
-An outline dilates the laid-out glyph coverage mask and paints one image. A
-bounded 128-entry texture cache reuses those masks; fade and pop apply as image
-tint and scale instead of rerasterizing each frame.
+An outlined text is one image, so that its fill and its outline fade together.
+For a new text the backend reads the laid-out glyphs from egui's font atlas in
+place and dilates each one on its own, line by line. That takes about 0.03 ms
+for a number of five characters, so a game can show several new ones in a frame.
+It costs more with the size of the text and the width of its outline. A bounded
+128-entry texture cache keeps the images; fade and pop apply as image tint and
+scale instead of rerasterizing each frame.
 
 ## Gradients
 
