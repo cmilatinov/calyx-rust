@@ -32,7 +32,11 @@ Close each door with a `door_leaf`: instantiate it with `--parent <id of the
 door>`, at the place that the doc gives. Turn it by a yaw of -10 to -90 to leave
 it open. Hang nothing on the wall that an open leaf would cover.
 
-Check from the inside that no wall is missing or turned. A window has no glass.
+A wall has a rail below the height of the windows, and posts at every joint. They
+stand up to 5 cm out, so hang flat things above the rail and between the posts.
+
+Check from the inside that no wall is missing or turned. Doors and
+windows come with casings, and windows with glass.
 The ground outside comes from the panorama of the sky, which `vibe-lighting`
 adds.
 

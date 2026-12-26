@@ -18,6 +18,9 @@ use crate::vibe::Vibe;
 /// The pieces in a job's folder.
 pub const PIECES: &str = "pieces.glb";
 
+/// The materials without a texture set: the windows, and a door's handles and hinges.
+const PLAIN: [&str; 2] = ["glass", "metal"];
+
 /// How much wall has to be left around an opening, for its frame, the boards
 /// along the floor and the ceiling, and the lines between panels. In meters.
 const AROUND_OPENING: f64 = 0.2;
@@ -53,13 +56,14 @@ pub struct PiecesFile {
 pub struct Surfaces {
     /// The inner face of the walls.
     pub wall: String,
-    /// The boards along the walls, and the frames of the openings.
+    /// The posts and boards on the walls, the frames of the openings and the
+    /// beams. The grain of wood has to run from left to right in it.
     pub trim: String,
     pub floor: String,
     pub ceiling: String,
     /// Every face on the outside.
     pub outside: String,
-    /// The leaf of the door. Its handles and hinges have the trim.
+    /// The leaf of the door.
     pub door: String,
 }
 
@@ -275,8 +279,8 @@ fn write_output(
             parts.push(part_entry(&model, &mesh(piece, surface), TYPE_MESH));
         }
     }
-    for surface in job.textures.keys() {
-        parts.push(part_entry(&model, surface, TYPE_MATERIAL));
+    for material in job.textures.keys().chain(&PLAIN) {
+        parts.push(part_entry(&model, material, TYPE_MATERIAL));
     }
     for texture in &report.textures {
         parts.push(part_entry(&model, texture, TYPE_TEXTURE));
