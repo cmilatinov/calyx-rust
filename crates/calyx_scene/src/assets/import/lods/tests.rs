@@ -1,5 +1,5 @@
 use super::*;
-use crate::assets::{Asset, AssetHandle};
+use crate::assets::{Asset, AssetHandle, FolderSource};
 use crate::component::ComponentMesh;
 use crate::scene::Prefab;
 use crate::test_support::TestAssets;
@@ -202,105 +202,235 @@ fn a_level_on_a_mirrored_node_keeps_facing_the_same_way() {
     assert_eq!(level.tangents[0], nalgebra_glm::vec4(-1.0, 0.0, 0.0, -1.0));
 }
 
-/// Nodes that share mesh data, as linked duplicates in Blender do, share one imported mesh.
-#[test]
-fn a_level_shown_apart_from_the_detailed_mesh_stays_a_mesh_of_its_own() {
-    let at = |x: f32| nalgebra_glm::translation(&Vec3::new(x, 0.0, 0.0));
-    let mut scene = scene(vec![
-        (triangle("Rock_LOD0"), at(1.0)),
-        (triangle("Rock_LOD1"), at(1.0)),
-        (triangle("Rock_LOD2"), at(1.0)),
-    ]);
-    // A second rock with all its levels but the last, and a simple one far away.
-    for (name, mesh, x) in [
-        ("Rock_LOD0.001", 0, 9.0),
-        ("Rock_LOD1.001", 1, 9.0),
-        ("FarRock", 1, 50.0),
-    ] {
-        scene.root.children.push(node(name, vec![mesh], at(x)));
-    }
-
-    group(&mut scene);
-
-    assert_eq!(levels(&scene), [("Rock_LOD0", 2), ("Rock_LOD1", 0)]);
-    let shown: Vec<_> = scene
-        .root
-        .children
-        .iter()
-        .map(|node| (node.name.as_str(), node.meshes.clone(), node.only_lods))
-        .collect();
-    assert_eq!(
-        shown,
-        [
-            ("Rock_LOD0", vec![0], false),
-            ("Rock_LOD1", vec![], true),
-            ("Rock_LOD2", vec![], true),
-            ("Rock_LOD0.001", vec![0], false),
-            ("Rock_LOD1.001", vec![], true),
-            ("FarRock", vec![1], false),
-        ]
-    );
+fn at(x: f32) -> Mat4 {
+    nalgebra_glm::translation(&Vec3::new(x, 0.0, 0.0))
 }
 
-/// An FBX can hold two objects of one name under different parents.
-#[test]
-fn objects_that_share_their_names_each_keep_their_own_levels_in_place() {
-    let at = |x: f32| nalgebra_glm::translation(&Vec3::new(x, 0.0, 0.0));
-    let mut scene = scene(vec![
-        (triangle("Rock_LOD0"), at(0.0)),
-        (triangle("Rock_LOD1"), at(0.0)),
-        (triangle("Rock_LOD0"), at(9.0)),
-        (triangle("Rock_LOD1"), at(9.0)),
-    ]);
+/// Meshes of the fixture with one part of the same material each.
+const DETAILED: usize = 4;
+const SIMPLE: usize = 2;
+
+/// The scene the glTF importer makes of `nodes`, each a name, a mesh of the fixture and a
+/// placement. Nodes with the same mesh share its data, as linked duplicates in Blender do.
+fn gltf(nodes: &[(&str, usize, Mat4)]) -> ImportedScene {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/models/gltf/Lods.gltf");
+    let mut file: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(fixture).unwrap()).unwrap();
+    file["scenes"][0]["nodes"] = (0..nodes.len()).collect();
+    file["nodes"] = nodes
+        .iter()
+        .map(|(name, mesh, matrix)| {
+            serde_json::json!({"name": name, "mesh": mesh, "matrix": matrix.as_slice()})
+        })
+        .collect();
+    let path = std::env::temp_dir().join(format!("calyx-lods-{}.gltf", uuid::Uuid::new_v4()));
+    std::fs::write(&path, file.to_string()).unwrap();
+    let scene = super::super::import(&FolderSource, &path);
+    std::fs::remove_file(&path).unwrap();
+    scene.unwrap()
+}
+
+/// Groups `nodes` as the glTF importer reads them, and checks that the detailed mesh has the
+/// simple one as its only level, in the place the simple one has in its own node, and that only
+/// the nodes in `dropped` lose their mesh. Returns the names of the meshes that are left.
+#[track_caller]
+fn check_gltf(nodes: &[(&str, usize, Mat4)], dropped: &[&str]) -> Vec<String> {
+    let mut scene = gltf(nodes);
+    let shown = |mesh: usize| nodes.iter().position(|node| node.1 == mesh).unwrap();
+    let first_mesh =
+        |scene: &ImportedScene, node: usize| scene.root.children[node].meshes.first().copied();
+    let simple = first_mesh(&scene, shown(SIMPLE)).unwrap();
+    let simple = scene.meshes[simple].positions.clone();
 
     group(&mut scene);
 
-    assert_eq!(levels(&scene), [("Rock_LOD0", 1), ("Rock_LOD0", 1)]);
-    for mesh in &scene.meshes {
-        let level = &mesh.lods.as_ref().unwrap().levels[0];
-        assert_eq!(level.vertices, mesh.positions);
+    let detailed = first_mesh(&scene, shown(DETAILED)).expect("the detailed mesh is shown");
+    let lods = scene.meshes[detailed].lods.as_ref().expect("levels");
+    assert_eq!(lods.levels.len(), 1);
+    assert_eq!(lods.levels[0].vertices, simple);
+    for (index, (name, mesh, _)) in nodes.iter().enumerate() {
+        let is_dropped = dropped.contains(name);
+        let node = &scene.root.children[index];
+        assert_eq!(node.only_lods, is_dropped, "{name}");
+        assert_eq!(node.meshes.len(), usize::from(!is_dropped), "{name}");
+        for &shown in &node.meshes {
+            assert_eq!(shown == detailed, *mesh == DETAILED, "{name}");
+        }
     }
+    scene.meshes.into_iter().map(|mesh| mesh.name).collect()
+}
+
+#[test]
+fn a_level_whose_mesh_another_node_shows_first_still_groups() {
+    let meshes = check_gltf(
+        &[
+            ("FarRock", SIMPLE, at(50.0)),
+            ("Rock_LOD0", DETAILED, at(1.0)),
+            ("Rock_LOD1", SIMPLE, at(1.0)),
+        ],
+        &["Rock_LOD1"],
+    );
+    assert_eq!(meshes, ["FarRock", "Rock_LOD0"], "names stay");
+
+    let meshes = check_gltf(
+        &[
+            ("Boulder", DETAILED, at(50.0)),
+            ("Rock_LOD0", DETAILED, at(1.0)),
+            ("Rock_LOD1", SIMPLE, at(1.0)),
+        ],
+        &["Rock_LOD1"],
+    );
+    assert_eq!(meshes, ["Boulder"], "names stay");
+}
+
+#[test]
+fn copies_lose_the_level_they_place_with_the_detailed_mesh_and_others_keep_it() {
+    let meshes = check_gltf(
+        &[
+            ("Rock_LOD0", DETAILED, at(1.0)),
+            ("Rock_LOD1", SIMPLE, at(1.0)),
+            ("Rock_LOD0.001", DETAILED, at(9.0)),
+            ("Rock_LOD1.001", SIMPLE, at(9.0)),
+            ("FarRock", SIMPLE, at(50.0)),
+        ],
+        &["Rock_LOD1", "Rock_LOD1.001"],
+    );
+    assert_eq!(meshes, ["Rock_LOD0", "Rock_LOD1"]);
 }
 
 #[test]
 fn a_level_goes_with_the_nearest_copy_of_the_detailed_mesh() {
-    let at = |x: f32| nalgebra_glm::translation(&Vec3::new(x, 0.0, 0.0));
-    let check = |nodes: &[(&str, usize, f32)], kept: &[(&str, usize)], dropped: &str| {
-        let mut scene = scene(Vec::new());
-        scene.meshes = vec![triangle("Rock_LOD0"), triangle("Rock_LOD1")];
-        for &(name, mesh, x) in nodes {
-            scene.root.children.push(node(name, vec![mesh], at(x)));
-        }
+    // The first copy has no simpler level beside it.
+    check_gltf(
+        &[
+            ("Rock_LOD0", DETAILED, at(0.0)),
+            ("Rock_LOD0.001", DETAILED, at(9.0)),
+            ("Rock_LOD1", SIMPLE, at(9.0)),
+        ],
+        &["Rock_LOD1"],
+    );
+}
 
+#[test]
+fn a_copy_near_the_origin_loses_its_level_when_the_first_pair_is_far_away() {
+    // The offset between a pair this far out is off by more than a copy at the origin is large.
+    let turned = |angle: f32| nalgebra_glm::rotation(angle, &Vec3::new(1.0, 2.0, 3.0).normalize());
+    let far = nalgebra_glm::translation(&Vec3::new(700.3, -431.7, 893.1));
+    for step in 1..20 {
+        check_gltf(
+            &[
+                ("Rock_LOD0", DETAILED, far * turned(step as f32 * 0.3)),
+                ("Rock_LOD1", SIMPLE, far * turned(step as f32 * 0.3)),
+                ("Rock_LOD0.001", DETAILED, turned(0.4)),
+                ("Rock_LOD1.001", SIMPLE, turned(0.4)),
+            ],
+            &["Rock_LOD1", "Rock_LOD1.001"],
+        );
+    }
+}
+
+/// Two levels that name one mesh as each other's must not both vanish, and neither must a mesh
+/// that is named as its own level.
+#[test]
+fn a_detailed_mesh_stays_shown_when_it_is_also_a_level() {
+    let mut own_level = gltf(&[
+        ("Rock_LOD0", DETAILED, at(1.0)),
+        ("Rock_LOD1", DETAILED, at(1.0)),
+    ]);
+    group(&mut own_level);
+    assert!(!own_level.root.children[0].meshes.is_empty());
+
+    let mut each_other = gltf(&[
+        ("Pebble_LOD0", SIMPLE, at(1.0)),
+        ("Pebble_LOD1", DETAILED, at(1.0)),
+        ("Rock_LOD0", DETAILED, at(9.0)),
+        ("Rock_LOD1", SIMPLE, at(9.0)),
+    ]);
+    group(&mut each_other);
+    for index in [0, 2] {
+        assert!(!each_other.root.children[index].meshes.is_empty());
+    }
+}
+
+/// A scene of groups of objects, as an FBX can hold objects of one name under different parents.
+/// Each object is a name and the X of its placement, and has a mesh of its own.
+fn fbx(groups: &[&[(&str, f32)]]) -> ImportedScene {
+    let mut scene = scene(Vec::new());
+    for objects in groups {
+        let mut parent = node("Group", Vec::new(), Mat4::identity());
+        for &(name, x) in *objects {
+            parent
+                .children
+                .push(node(name, vec![scene.meshes.len()], at(x)));
+            let mut mesh = triangle(name);
+            // Tells the meshes apart.
+            mesh.positions[1].x = 1.0 + scene.meshes.len() as f32;
+            scene.meshes.push(mesh);
+        }
+        scene.root.children.push(parent);
+    }
+    scene
+}
+
+/// The mesh numbers of the levels of each mesh left in a scene from [`fbx`], after its own.
+fn fbx_levels(scene: &ImportedScene) -> Vec<Vec<usize>> {
+    let number = |positions: &[Vec3]| (positions[1] - positions[0]).x as usize - 1;
+    scene
+        .meshes
+        .iter()
+        .map(|mesh| {
+            let levels = mesh.lods.iter().flat_map(|lods| &lods.levels);
+            std::iter::once(number(&mesh.positions))
+                .chain(levels.map(|level| number(&level.vertices)))
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn objects_that_share_their_names_each_keep_their_own_levels() {
+    let check = |groups: &[&[(&str, f32)]], expected: &[&[usize]]| {
+        let mut scene = fbx(groups);
         group(&mut scene);
-
-        let level = &scene.meshes[0].lods.as_ref().unwrap().levels[0];
-        assert_eq!(level.vertices, scene.meshes[0].positions);
-        for node in &scene.root.children {
-            let name = node.name.as_str();
-            let expected = kept.iter().find(|(kept, _)| *kept == name);
-            let expected: Vec<usize> = expected.map(|(_, mesh)| *mesh).into_iter().collect();
-            assert_eq!(node.meshes, expected, "{name}");
-            assert_eq!(node.only_lods, name == dropped, "{name}");
-        }
+        assert_eq!(fbx_levels(&scene), expected);
     };
     check(
         &[
-            ("FarRock", 1, 50.0),
-            ("Rock_LOD0", 0, 1.0),
-            ("Rock_LOD1", 1, 1.0),
+            &[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0)],
+            &[("Rock_LOD0", 9.0), ("Rock_LOD1", 9.0)],
         ],
-        &[("FarRock", 1), ("Rock_LOD0", 0)],
-        "Rock_LOD1",
+        &[&[0, 1], &[2, 3]],
     );
-    // The first copy has no simpler level beside it.
+    // The first object has no simpler level.
     check(
         &[
-            ("Rock_LOD0", 0, 0.0),
-            ("Rock_LOD0.001", 0, 9.0),
-            ("Rock_LOD1", 1, 9.0),
+            &[("Rock_LOD0", 0.0)],
+            &[("Rock_LOD0", 9.0), ("Rock_LOD1", 9.0)],
         ],
-        &[("Rock_LOD0", 0), ("Rock_LOD0.001", 0)],
-        "Rock_LOD1",
+        &[&[0], &[1, 2]],
     );
+    // Every pivot is at the origin, as when an exporter applies the transforms.
+    check(
+        &[
+            &[("Rock_LOD0", 0.0)],
+            &[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0)],
+        ],
+        &[&[0], &[1, 2]],
+    );
+}
+
+#[test]
+fn two_objects_that_could_be_the_same_level_leave_all_meshes_apart() {
+    let mut scene = fbx(&[
+        &[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0)],
+        &[("Rock_LOD1", 9.0)],
+    ]);
+
+    group(&mut scene);
+
+    assert_eq!(fbx_levels(&scene), [[0], [1], [2]]);
+    for parent in &scene.root.children {
+        assert!(parent.children.iter().all(|node| node.meshes.len() == 1));
+    }
 }

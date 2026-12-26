@@ -23,29 +23,37 @@ Code: `crates/calyx_scene/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
 
 ## Levels of detail
 
-Meshes whose names differ only in the number of an `_LOD<n>` suffix, such as
-`Rock_LOD0`, `Rock_LOD1` and `Rock_LOD2`, import as the levels of one mesh. A
-mesh takes the name of the first node that shows it, so in Blender the object's
-name counts and not its mesh data's. How a view picks a level is in
+Nodes with meshes whose names differ only in the number of an `_LOD<n>` suffix,
+such as `Rock_LOD0`, `Rock_LOD1` and `Rock_LOD2`, import as the levels of one
+mesh. In Blender the object's name counts and not its mesh data's. How a view
+picks a level is in
 [Draw Collection](../rendering/draw-collection.md#levels-of-detail).
 
-- The lowest number is the most detailed level. It keeps its name and so its
-  sub-asset id, `<model>/Rock_LOD0`. `Mesh::lods` holds the others, in the order
-  of their numbers, which may have gaps. They are no sub-assets, and their
-  nodes make no objects unless they have children. A node that shows a simpler
-  level's mesh data where the most detailed level is not shown, such as a cheap
-  rock in the background, keeps it as a mesh of its own.
+- The lowest number is the most detailed level. Its mesh keeps its name and so
+  its sub-asset id, usually `<model>/Rock_LOD0`. A mesh is named after the first
+  node that shows it, which can be another one. `Mesh::lods` holds the other
+  levels, in the order of their numbers, which may have gaps. They are no
+  sub-assets, and their nodes make no objects unless they have children.
+- Nodes can share mesh data. Every node that shows the detailed mesh draws its
+  levels, so a copy of a level beside a copy of the detailed mesh is dropped
+  too. A node that shows a level's mesh anywhere else, such as a cheap rock in
+  the background, keeps it as a mesh of its own.
+- An FBX can hold several `Rock_LOD0` under different parents. A simpler level
+  goes with the one under its own parent, else with the nearest. When two nodes
+  are then the same level of one mesh, every mesh of that name stays apart, with
+  a warning.
 - Everything except the scene renderer, such as thumbnail framing, reads only
   the most detailed level.
 - A mesh with several materials is one mesh per material. Each takes the parts
   of the simpler levels with its material. It draws nothing at a level that has
   none, so a level can drop a small part. FBX materials are not imported, so
-  the parts of an FBX match by their order.
+  the parts of an FBX match by their order: a level of an FBX can drop only its
+  last materials, or the parts after the dropped one pair wrongly.
 - A level draws with the materials of the most detailed one. A level that uses
   another material is left out with a warning.
 - A level stays where the file places it relative to the most detailed one, so
-  export the levels in one place and not side by side. Where several nodes share
-  the mesh data of either, the two nearest each other count.
+  export the levels in one place and not side by side. Where several nodes show
+  the detailed mesh, the one nearest to the level counts.
 - A name without a second level, a skinned mesh, and an OBJ, whose objects all
   merge into one mesh, import without levels.
 
