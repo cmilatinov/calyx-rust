@@ -80,6 +80,7 @@ both.
 - `state()` is `NoDestination`, `Moving`, `Arrived` or `Partial`. `Partial` means
   the target cannot be reached: the agent goes to the nearest reachable point
   and stays there. Without a mesh it stays where it is and warns once.
+- An agent beside the mesh goes to the nearest point of the mesh first.
 - It keeps to its path exactly. `acceleration` limits how fast it speeds up and
   slows down for the end. At a corner it keeps the part of its speed that points
   the new way. `turn_speed` only turns the object: a slow turn does not slow it

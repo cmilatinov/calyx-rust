@@ -50,6 +50,14 @@ pub struct Agent {
     pub max_slope: f32,
 }
 
+impl Agent {
+    /// The width of a cell of the grid that its mesh is generated on. The
+    /// mesh's edges are about this exact.
+    pub fn cell_size(&self) -> f32 {
+        self.radius / CELLS_PER_RADIUS
+    }
+}
+
 /// The world-space box a mesh is generated in. The mesh ends the agent's
 /// radius before its sides.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -148,7 +156,7 @@ impl Grid {
         if !size.iter().copied().all(is_positive) {
             return Err(GenerateError::InvalidBox);
         }
-        let cell_size = agent.radius / CELLS_PER_RADIUS;
+        let cell_size = agent.cell_size();
         let cell_height = cell_size * 0.5;
         let cells = vec3(
             (size.x / cell_size).ceil(),

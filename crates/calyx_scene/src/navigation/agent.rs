@@ -21,8 +21,6 @@ use crate::scene::{GameObject, GameObjectRef, Scene};
 
 /// Distances up to this count as none, in world units.
 const CLOSE: f32 = 1e-3;
-/// How far something else must move the object before the agent plans again.
-const MOVED: f32 = 0.01;
 
 /// How far above the ground the gizmo draws the path and each velocity, so
 /// that they do not cover each other.
@@ -124,6 +122,8 @@ pub enum NavMeshAgentState {
 struct Route {
     mesh: Arc<NavMesh>,
     target: Vec3,
+    /// Where the object is when only the agent moves it.
+    position: Vec3,
     /// The points still ahead.
     points: VecDeque<Vec3>,
     is_partial: bool,
@@ -154,8 +154,8 @@ impl ComponentNavMeshAgent {
     /// Sends the agent to the ground at or below `point`, and stops following
     /// [`Self::target`].
     pub fn set_destination(&mut self, point: Vec3) {
-        self.target = Default::default();
-        if self.destination != Some(point) {
+        let followed = std::mem::take(&mut self.target);
+        if self.destination != Some(point) || !followed.id().is_nil() {
             self.destination = Some(point);
             self.state = NavMeshAgentState::Moving;
         }
@@ -269,6 +269,7 @@ impl ComponentNavMeshAgent {
         }
         let position = route.walk(transform.position, step);
         transform.position = ground.put_on(scene, object, position);
+        route.position = transform.position;
         turn(transform, direction, self.turn_speed.to_radians() * seconds);
         scene.set_world_transform(object, transform.matrix());
     }
@@ -276,13 +277,11 @@ impl ComponentNavMeshAgent {
     /// Finds a new path when there is none, or when the target, the mesh or
     /// the object's position is not the one the path was made for.
     fn plan(&mut self, scene: &Scene, ground: &Ground, position: Vec3, target: Vec3) {
-        let was_moved = self
-            .last_position
-            .is_none_or(|last| (position - last).norm() > MOVED);
-        let is_current = !was_moved
-            && self.route.as_ref().is_some_and(|route| {
-                route.target == target && Arc::ptr_eq(&route.mesh, &ground.mesh)
-            });
+        let is_current = self.route.as_ref().is_some_and(|route| {
+            route.target == target
+                && Arc::ptr_eq(&route.mesh, &ground.mesh)
+                && (position - route.position).norm() <= CLOSE
+        });
         if is_current {
             return;
         }
@@ -290,12 +289,22 @@ impl ComponentNavMeshAgent {
         self.route = ground
             .mesh
             .find_path(position, ground.below(scene, target))
-            .map(|path| Route {
-                mesh: ground.mesh.clone(),
-                target,
-                // The first point is where the agent is.
-                points: path.points.into_iter().skip(1).collect(),
-                is_partial: path.is_partial,
+            .map(|path| {
+                let mut points = VecDeque::from(path.points);
+                // The path starts on the mesh. An agent beside the mesh must
+                // go there first, and one that is only a cell of the grid
+                // away can go straight on.
+                let to_mesh = points.front().map(|start| flat(start - position).norm());
+                if points.len() > 1 && to_mesh.is_some_and(|way| way <= ground.cell_size) {
+                    points.pop_front();
+                }
+                Route {
+                    mesh: ground.mesh.clone(),
+                    target,
+                    position,
+                    points,
+                    is_partial: path.is_partial,
+                }
             });
     }
 }
@@ -338,6 +347,8 @@ impl Route {
 /// The mesh and the colliders of an agent's surface.
 struct Ground {
     mesh: Arc<NavMesh>,
+    /// How exact the mesh's edges are.
+    cell_size: f32,
     groups: u32,
     /// The clearance the agent needs, and the highest step it climbs.
     height: f32,
@@ -353,6 +364,7 @@ impl Ground {
         let position = scene.world_transform(object).position;
         scene.read_component::<ComponentNavMeshSurface, _, _>(object, |surface| Self {
             mesh,
+            cell_size: surface.agent().cell_size(),
             groups: surface.groups.0,
             height: surface.agent_height,
             step_height: surface.step_height,

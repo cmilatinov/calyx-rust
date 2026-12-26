@@ -166,10 +166,38 @@ fn it_follows_its_target_object() {
     walk.walk();
     assert_near(walk.position(), next, 0.01);
 
-    // A destination takes over from it.
+    // A destination takes over from it, also one that it took over from.
     walk.send(START);
+    walk.write(|agent| agent.target = GameObjectRef::new(reference.id()));
+    walk.walk();
+    assert_near(walk.position(), next, 0.01);
+    assert_eq!(walk.state(), NavMeshAgentState::Arrived);
+    walk.send(START);
+    assert_eq!(walk.state(), NavMeshAgentState::Moving);
     walk.walk();
     assert_near(walk.position(), START, 0.01);
+}
+
+#[test]
+fn beside_the_mesh_it_goes_to_the_mesh_first() {
+    let mut walk = Walk::new(Default::default(), |scene| {
+        // The agent starts on the wrong side of a wall at the mesh's edge.
+        spawn(scene, vec3(7.8, 1.5, 0.0), cuboid(vec3(0.2, 1.5, 4.0)));
+    });
+    let edge = vec3(7.1, 0.0, 0.0);
+    walk.move_object(walk.agent, vec3(11.0, 0.0, 0.0));
+    walk.send(vec3(7.9, 0.0, 0.0));
+    walk.step();
+    assert_eq!(walk.state(), NavMeshAgentState::Moving);
+    walk.walk();
+    assert_eq!(walk.state(), NavMeshAgentState::Arrived);
+    assert_near(walk.position(), edge, 0.3);
+
+    walk.move_object(walk.agent, vec3(11.0, 0.0, 0.0));
+    walk.send(vec3(0.0, 0.0, -6.0));
+    walk.step();
+    let first = walk.read(|agent| agent.remaining_path().next());
+    assert_near(first.unwrap(), edge, 0.3);
 }
 
 #[test]
@@ -238,25 +266,30 @@ fn it_stays_on_the_ground_on_a_ramp() {
 
 #[test]
 fn with_move_object_off_other_code_moves_the_object() {
-    let settings = ComponentNavMeshAgent {
-        move_object: false,
-        ..Default::default()
-    };
-    let mut walk = Walk::new(settings, spawn_wall_with_gap);
-    walk.send(END);
-    walk.runner.step_many(30);
-    assert_near(walk.position(), START, 0.0);
-    assert!(walk.read(|agent| agent.desired_velocity()).norm() > 1.0);
-    assert_eq!(walk.read(|agent| agent.velocity()), Vec3::zeros());
+    // The slow one moves less than a centimetre per step.
+    for speed in [3.5, 0.5] {
+        let settings = ComponentNavMeshAgent {
+            speed,
+            move_object: false,
+            ..Default::default()
+        };
+        let mut walk = Walk::new(settings, spawn_wall_with_gap);
+        walk.send(END);
+        walk.runner.step_many(30);
+        assert_near(walk.position(), START, 0.0);
+        let desired = walk.read(|agent| agent.desired_velocity());
+        assert!((desired.norm() - speed).abs() < 0.001, "{desired}");
+        assert_eq!(walk.read(|agent| agent.velocity()), Vec3::zeros());
 
-    // Game code that carries the velocity out gets there.
-    for _ in 0..2000 {
-        let way = walk.read(|agent| agent.desired_velocity()) * SECONDS;
-        walk.move_object(walk.agent, walk.position() + way);
-        walk.runner.step();
+        // Game code that carries the velocity out gets there.
+        for _ in 0..(20.0 / speed / SECONDS) as u32 {
+            let way = walk.read(|agent| agent.desired_velocity()) * SECONDS;
+            walk.move_object(walk.agent, walk.position() + way);
+            walk.runner.step();
+        }
+        assert_eq!(walk.state(), NavMeshAgentState::Arrived, "{speed}");
+        assert_near(walk.position(), END, 0.05);
     }
-    assert_eq!(walk.state(), NavMeshAgentState::Arrived);
-    assert_near(walk.position(), END, 0.05);
 }
 
 #[test]
