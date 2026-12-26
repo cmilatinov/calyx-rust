@@ -1,7 +1,7 @@
 //! A top-down map of the arena, drawn from world positions each frame.
 
 use super::paint::{Painter, BLUE, GREY, INK, PAPER, RED, WHITE};
-use super::pieces::painted;
+use super::pieces::{card, painted};
 use crate::combat::same_side;
 use crate::health::ComponentHealth;
 use crate::projectile::ComponentProjectileTarget;
@@ -15,7 +15,10 @@ use crate::vision::line_of_sight::{ring_contains, GroundRect};
 use crate::vision::sight::{side_sight, sight_rays};
 use crate::vision::{ground, TeamVision, VisionFrame};
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::ui::{CornerRadius, Element, PaintCommand, UiColor, UiPoint, UiRect, UiSize};
+use calyx_engine::ui::{
+    container, Border, CornerRadius, EdgeInsets, Element, PaintCommand, UiColor, UiPoint, UiRect,
+    UiSize,
+};
 use calyx_engine::utils::Uuid;
 use calyx_engine::water::WaterPath;
 use nalgebra_glm::{vec2, Vec2};
@@ -469,9 +472,23 @@ pub(crate) fn map_element(
     side: f32,
     u: f32,
 ) -> Element {
-    painted(side, side, move |p| {
-        paint_map(p, &state, &rings, &cache, side, u)
-    })
+    let (line, radius) = (5.0 * u, 12.0 * u);
+    let inner = side - 2.0 * line;
+    let map = painted(inner, inner, move |p| {
+        paint_map(p, &state, &rings, &cache, inner, u)
+    });
+    // What clips paints its border last, which rounds off the map's square
+    // corners.
+    let framed = container()
+        .clip(true)
+        .padding(EdgeInsets::all(line))
+        .border(Border {
+            color: PAPER,
+            width: line,
+        })
+        .radius(CornerRadius::all(radius))
+        .child(map);
+    card(framed, radius)
 }
 
 /// The part of the triangles of `ring` cut from its corners: enough for an
@@ -538,6 +555,7 @@ fn fill_water(p: &mut Painter, path: &WaterPath, placed: &impl Fn(&Vec2) -> UiPo
     });
 }
 
+/// The map itself, `side` points across.
 fn paint_map(
     p: &mut Painter,
     state: &MinimapState,
@@ -546,9 +564,6 @@ fn paint_map(
     side: f32,
     u: f32,
 ) {
-    let border = 5.0 * u;
-    p.card(0.0, 0.0, side, side, 12.0 * u);
-    let inner = side - 2.0 * border;
     // Where nothing hides a tank, all of the ground is in sight.
     let land = if state.sight.viewers.is_empty() {
         LIT_LAND
@@ -556,11 +571,9 @@ fn paint_map(
         LAND
     };
     let ground_color = if state.edge.is_empty() { land } else { OUTSIDE };
-    p.fill(border, border, inner, inner, ground_color, 7.0 * u);
-    let clip = p.rect(border, border, inner, inner);
-    p.commands.push(PaintCommand::PushClip(clip));
+    p.fill(0.0, 0.0, side, side, ground_color, 7.0 * u);
     let origin = p.origin;
-    let rect = UiRect::from_min_size(UiPoint::new(border, border), UiSize::new(inner, inner));
+    let rect = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(side, side));
     let extent = state.vision_range.max(1.0) * MAP_REACH;
     let view = MinimapView::facing(
         state.player_position,
@@ -707,16 +720,6 @@ fn paint_map(
             p.circle(point.0, point.1, 5.5 * u, color.with_alpha(opacity));
         }
     }
-    p.commands.push(PaintCommand::PopClip);
-    // Rounds off the clip's square corners.
-    p.commands.push(PaintCommand::StrokeRect {
-        rect: p.rect(0.0, 0.0, side, side),
-        border: calyx_engine::ui::Border {
-            color: PAPER,
-            width: border,
-        },
-        radius: CornerRadius::all(12.0 * u),
-    });
 }
 
 #[cfg(test)]

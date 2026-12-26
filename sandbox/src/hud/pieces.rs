@@ -49,15 +49,20 @@ pub(crate) fn painted(
 
 /// `content` on a card with a soft shadow.
 pub(crate) fn card(content: Element, radius: f32) -> Element {
-    let back = custom_paint(move |rect| {
+    let shadow = custom_paint(move |rect| {
         let mut p = Painter::at(rect.min);
-        p.card(0.0, 0.0, rect.width(), rect.height(), radius);
+        p.shadow(0.0, 0.0, rect.width(), rect.height(), radius);
         p.commands
     })
     .width(UiLength::Fill)
     .height(UiLength::Fill)
     .pointer_events(PointerEvents::None);
-    container().child(back).child(content)
+    let paper = sized_box()
+        .width(UiLength::Fill)
+        .height(UiLength::Fill)
+        .background(PAPER)
+        .radius(CornerRadius::all(radius));
+    container().child(shadow).child(paper).child(content)
 }
 
 pub(crate) fn words(value: impl Into<String>, size: f32, font: UiFont, color: UiColor) -> Element {
