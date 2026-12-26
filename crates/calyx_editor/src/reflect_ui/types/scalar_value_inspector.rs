@@ -11,7 +11,8 @@ use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, 
 use super::float_inspector::FloatInspector;
 
 /// Shows a [`ScalarValue`] as a choice of its forms, over the numbers or the curve of the
-/// chosen one. The field's `min`, `max` and `speed` attributes apply to the numbers and to the values of the curve.
+/// chosen one. The field's `min`, `max`, `speed` and `unit` attributes apply to the numbers
+/// and to the values of the curve.
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[uuid = "04e335ff-2fb5-47a1-bd79-e064073e5293"]
 #[reflect(Default, TypeInspector)]

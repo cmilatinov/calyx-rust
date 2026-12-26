@@ -33,7 +33,7 @@ pub struct ComponentGrassField {
     #[reflect_attr(min = 0.0, speed = 0.005)]
     pub sway: f32,
     /// How fast the grass sways, in radians per second.
-    #[reflect_attr(min = 0.0, speed = 0.05)]
+    #[reflect_attr(min = 0.0, speed = 0.05, unit = "rad/s")]
     pub sway_speed: f32,
     /// How far a blade next to a bender bends away from it, in metres per
     /// metre of height.
