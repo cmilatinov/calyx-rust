@@ -221,21 +221,32 @@ impl Vibe {
             &self.materials,
             self.wear_words(),
             &self.detail,
+            &format!("in the colors {}", self.palette_words()),
         ]
         .map(one_line)
         .join(", ")
+    }
+
+    /// The image model knows colors by their numbers.
+    fn palette_words(&self) -> String {
+        let colors = self
+            .palette
+            .iter()
+            .map(|Hex([red, green, blue])| format!("#{red:02x}{green:02x}{blue:02x}"));
+        colors.collect::<Vec<_>>().join(" ")
     }
 
     /// What the style sheet with the look `index` shows.
     fn sheet_request(&self, index: usize) -> ImageRequest {
         ImageRequest {
             prompt: format!(
-                "Five separate objects: {}, arranged in one row with space between them, video \
-                 game prop concept sheet, every object whole and fully visible, three-quarter \
+                "{look}, video game prop concept sheet of five separate objects in one row with \
+                 space between them: {props}, every object whole and fully visible, three-quarter \
                  view from slightly above, plain light grey background, flat even diffuse \
-                 lighting, no shadows, no text, {}",
-                self.props.each_ref().map(|prop| one_line(prop)).join(", "),
-                self.prop_words(&self.looks[index])
+                 lighting, no shadows, no text, {words}",
+                look = one_line(&self.looks[index]),
+                props = self.props.each_ref().map(|prop| one_line(prop)).join(", "),
+                words = self.prop_words(&self.looks[index])
             ),
             seed: self.seed.into(),
             width: 1024,

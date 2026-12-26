@@ -223,10 +223,10 @@ def smooth(obj):
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(45))
 
 
-def texture_size(obj, density):
-    """The size in pixels that gives about `density` of them per meter."""
-    # The unwrapped surface fills about half of the texture.
-    side = density * math.sqrt(2 * surface_area(obj.data))
+def texture_size(mesh, density):
+    """The size in pixels that gives the unwrapped `mesh` about `density` of
+    them per meter."""
+    side = density / texture_density(mesh, 1)
     return 2 ** round(math.log2(min(max(side, SMALLEST_TEXTURE), LARGEST_TEXTURE)))
 
 
@@ -455,8 +455,10 @@ def make_prop(job):
     simplify(low, job["triangles"])
     move_onto(low, high)
     density = job["texture_density"]
-    texture = job["texture"] or (texture_size(low, density) if density else 1024)
+    texture = job["texture"] or 1024
     unwrap(low, texture)
+    if density and not job["texture"]:
+        texture = texture_size(low.data, density)
     unpainted = bake_textures(high, low, name, texture, size)
 
     seen = visible_points(corners, voxel_grid)

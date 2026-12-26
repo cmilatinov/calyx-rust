@@ -1,10 +1,14 @@
 //! `model` and `import` with fake tools, and `prop.py` in the real Blender.
 
+#[path = "support/painted.rs"]
+mod painted;
+
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use calyx_engine::utils::uuid_from_str;
+use calyx_gen::concept::{concept, Studio};
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{Part, ToolInfo};
 use calyx_gen::image_to_3d::ImageTo3d;
@@ -14,6 +18,7 @@ use calyx_gen::model::{model, Workshop};
 use calyx_gen::pieces::{PiecesJob, PiecesReport};
 use calyx_gen::project::Project;
 use calyx_gen::stage::Stages;
+use painted::Game;
 use serde_json::{json, Value};
 
 const MESH: &str = "93fd32b1-7127-4c88-8e89-893512af58de";
@@ -442,6 +447,44 @@ impl ImageTo3d for Carpenter {
         }
         Ok(())
     }
+}
+
+/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
+#[test]
+#[ignore = "needs an installed Blender"]
+fn a_prop_from_blender_follows_the_vibe() {
+    let game = Game::new("vibe prop");
+    let vibe = include_str!("support/vibe.toml");
+    let concepts = |studio: &Studio, assets: &[PathBuf], out: &mut dyn std::io::Write| {
+        concept(studio, assets, None, out)
+    };
+    let paint = |file: &Path| {
+        let files = [file.to_path_buf()];
+        game.run(concepts, &files, &|_, _| [128; 3]).unwrap();
+    };
+    paint(&game.asset("vibe.toml", vibe));
+    game.asset("vibe.toml", &format!("{vibe}sheet = 1"));
+    let settings = "description = \"table\"\n[model]\nsize = 1.6\ntriangles = 400\nseed = 2";
+    let table = game.asset("table.toml", settings);
+    paint(&table);
+    let tools = game.sources().join("tools");
+    let shop = Workshop {
+        project: &game.project(),
+        tool: &Carpenter(FakeSculptor::new().info),
+        mesh: &Blender::find(None).unwrap(),
+        gpu: &game.gpu(),
+        stages: &Stages::new(&tools),
+    };
+    model(&shop, &[table], &mut Vec::new()).unwrap();
+
+    let record = std::fs::read(game.output("table/model-record.json")).unwrap();
+    let record: Value = serde_json::from_slice(&record).unwrap();
+    let density = record["report"]["texture_density"].as_f64().unwrap();
+    // A texture has a power of two pixels, so it is within a factor of 1.42.
+    assert!((360.0..=725.0).contains(&density), "{density}");
+    // The red table moves a part of the way to the rusty red.
+    let moved = record["correction"]["color_moved"].as_f64().unwrap();
+    assert!((0.01..0.1).contains(&moved), "{moved}");
 }
 
 /// Run with `cargo test -p calyx_gen --test model -- --ignored`.

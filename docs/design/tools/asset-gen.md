@@ -47,7 +47,7 @@ images = 2  # 1 when left out
 [model]             # only for a prop
 size = 0.35         # its longest side in meters
 triangles = 4000    # the most of the detailed level, 3000 when left out
-texture = 1024      # width and height of each texture, 1024 when left out
+texture = 1024      # width and height of each texture, else as the vibe says, or 1024
 lods = 3            # levels of detail, 1 when left out
 collider = "box"    # or "hull", the convex hull, when left out
 concept = 2         # which concept image to use, 1 when left out
@@ -63,6 +63,118 @@ A packaged game holds every asset of its project, so it also holds
 `concept-<n>.png` and `tiled.png`, unless the project
 [leaves its unused assets out](../project/standalone-player.md#unused-assets).
 
+## One style
+
+Assets made one at a time look like one game because of `vibe.toml` in the
+project's `asset_sources`. Every field but `seed`, `sheet` and `approved` is
+required, and an unknown one is refused.
+
+```toml
+feeling = "an abandoned arctic research station, lonely but not scary"
+avoid = "blood, monsters, weapons"
+palette = ["#8a9ba8", "#dfe6ea", "#b4573a", "#3d474f", "#8b7355"]
+light = "low pale sun outside, a few warm lamps inside"
+shapes = "sturdy boxy shapes with rounded edges"
+materials = "painted steel, faded canvas and weathered wood"
+wear = 0.5               # from 0, clean, to 1, falling apart
+detail = "few small parts"
+roughness = [0.45, 0.9]  # the lowest and the highest
+texture_density = 512    # pixels per meter
+sound = "muffled and close, wind outside, old metal that creaks"
+music = "slow, sparse piano with long pauses"
+props = ["a wooden supply crate", "a fuel barrel", "a folding chair", "an oil lantern", "a two-way radio"]
+looks = [                # one for each style sheet
+    "realistic photograph with fine surface detail",
+    "hand-painted storybook illustration with visible brush strokes",
+    "matte clay miniature with soft rounded forms and thumb marks",
+    "low-poly 3D render with flat facets and simple colors",
+]
+seed = 1                 # of the style sheets, 1 when left out
+sheet = 1                # the chosen one
+approved = ["station/props/sled", "station/surfaces/planks"]
+```
+
+| Field | Used by |
+| --- | --- |
+| `props`, `seed` | The style sheets |
+| `looks`, `wear` | The prompts of style sheets, concepts and textures |
+| `shapes`, `materials`, `detail` | The prompts of style sheets and concepts |
+| `palette` | Those prompts and the corrections |
+| `wear`, `roughness` | The corrections |
+| `texture_density` | `model`, `pieces` and `photo` |
+| `approved` | `photo` |
+| `feeling`, `avoid`, `light`, `sound`, `music` | No command. The agents that make a scene read them |
+
+`avoid` is in no prompt, because FLUX.2 klein draws what a prompt names, also
+after "no".
+
+1. `calyx_gen concept --project <project> <project>/asset_sources/vibe.toml`
+   makes four style sheets in 40 s, `assets/calyx_gen/vibe/sheet-<n>.png`. Each
+   shows the same five props, drawn as one of the `looks`.
+2. Write the number of the best one as `sheet`. Until then no concept or
+   texture is made.
+3. From then on `concept`, `texture`, `model` and `pieces` follow the vibe. When
+   a changed field makes the chosen sheet outdated, they ask for new sheets.
+
+### What carries the style
+
+Tried with FLUX.2 klein 4B on a hand-painted and a photo-like style and three
+objects, always with the same seed:
+
+- The words for the look, materials and colors do most of it. Without them the
+  reference passes on its colors and rust, but not the hand-painted look.
+- A whole sheet as the reference puts its props into the new object. A sled and
+  a cabinet became the sheet's crate. A single prop cut out is worse: a radio
+  got the shape of the mug.
+- So `concept` gives the model `sheet-<n>-swatches.png`, small squares cut from
+  all five props and mixed, and says "in the same art style as the reference
+  image". Those pass on colors, brush strokes, scratches and rust, and no shape.
+- The size of the reference, from 256 to 1024 pixels, made no difference. A
+  reference doubles the time of an image to about 32 s.
+- The model follows colors written as `#8a9ba8`.
+- Materials may end up in odd places. A filing cabinet got drawers of canvas,
+  because the vibe names canvas. Then name the material in the description.
+
+### Corrections
+
+`correct.rs` moves the textures of props and texture sets toward the vibe:
+
+- **Color.** Each color moves 35 % of the way to the nearest palette color, and
+  its lightness 15 %. The average around a pixel decides which color that is, so
+  the grain of one surface moves together. Two materials keep most of their
+  difference, so steel does not turn into wood.
+- **Wear.** The contrast of fine detail moves half of the way to what `wear`
+  asks for, by at most 1.3 times. It cannot add rust or scratches. Those come
+  from the prompt.
+- **Roughness.** What lies outside the range moves in, and keeps 30 % of how far
+  it was outside.
+- **Texture density.** A prop's textures get the power of two pixels that comes
+  nearest, from 128 to 2048. A texture set has 1024 pixels, so its record says
+  how many `meters` one repeat should be. A cell of `pieces` holds the nearest
+  whole number of repeats.
+
+`model-record.json` and a texture's `record.json` hold what was changed.
+`<name>_review.png` shows a prop before the correction. Skies do not follow the
+vibe.
+
+### A photo of everything
+
+```sh
+cargo run --release -p calyx_gen -- photo --project sandbox sandbox/asset_sources/props/lantern.toml
+```
+
+`photo` puts the named props and textures in front of those that `approved` lists,
+in one scene under one light, and photographs them in Calyx. Props have to be
+imported first. It writes `assets/calyx_gen/photo/photo.png` with all of them,
+`new.png` with the new ones up close, and the scene. Add the name of a good one to
+`approved`.
+
+It builds the editor in release and starts one without a window, which it closes
+at the end, also after an error. If `calyx_gen` was killed, the next `photo`
+closes the editor that it left open. When somebody else has a headless editor open
+on the project, `photo` stops with a message and leaves it alone. An editor with a
+window does not matter.
+
 ## Concepts
 
 ```sh
@@ -72,8 +184,8 @@ cargo run --release -p calyx_gen -- concept --project sandbox sandbox/asset_sour
 `concept` writes `concept-<n>.png`, each with one whole object on a light grey
 background, made by FLUX.2 klein 4B in stable-diffusion.cpp. The description
 follows the words "A single", so it needs no article. `-r <image>` gives the
-model a reference image. The prompt does not mention it, and in the one run
-tried, a photo-like crate changed a photo-like lantern little.
+model that image in place of the vibe's [swatches](#what-carries-the-style). Use
+a crop of a surface, since the model copies whole objects.
 
 ## Props
 
@@ -164,9 +276,9 @@ relief = -1.0  # 1 when left out
   come as one patch: "brushed stainless steel, straight fine vertical brushing
   lines, clean".
 
-A material that uses these files directly does not repeat them, because Calyx
-clamps an image file at its edges. A glTF model whose sampler repeats tiles
-them.
+It also writes the material `<name>.cxmat` with the first three, and their
+`.meta` files with `"repeat": true`, so the material tiles on any mesh whose
+texture coordinates go past 1.
 
 ## Skies
 
@@ -217,7 +329,7 @@ thickness = 0.2          # of the walls, 0.2 when left out
 door = [1.0, 2.1]        # width and height of the opening
 window = [1.2, 1.0]
 sill = 1.0               # from the floor to the window opening
-repeats_per_meter = 0.5  # of every texture
+repeats_per_meter = 0.5  # of every texture, else as the vibe says
 
 [surfaces]               # names of texture sets
 wall = "surfaces/panel"
@@ -372,8 +484,9 @@ finishing of sounds, in a few seconds.
   minutes. How much it uses depends on the object: 1851 MiB for a lantern and
   2951 MiB for a barrel.
 - Blender does not use the GPU, and the lock is free while it works.
-- `calyx_gen` never closes another program. It starts no editor, so it stops
-  none.
+- `calyx_gen` never closes another program. `photo` stops only the editor that it
+  started, and holds the lock until that is closed, so no GPU job runs beside
+  it.
 - The sound tools are web servers. `server.rs` starts one for a single job, on a
   free port that only this PC can reach, and stops it afterwards. Windows ends
   it when `calyx_gen` is killed, through a job object.
@@ -389,3 +502,5 @@ starts itself.
 and `MeshTool`. Its test of `prop.py` needs Blender and is ignored by default.
 Run it with `cargo test -p calyx_gen --test model -- --ignored`.
 `tests/pieces.rs` has the same two kinds of test for `pieces`.
+`tests/vibe.rs` tests the style sheets and corrections, and `tests/photo.rs` tests
+`photo` with a fake `calyx_ctl`, which checks whose editor gets closed.

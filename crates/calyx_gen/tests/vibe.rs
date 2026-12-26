@@ -78,8 +78,8 @@ fn the_chosen_sheet_and_its_words_go_into_every_concept() {
     assert_eq!(reference.sha256, calyx_gen::hash::of_file(&sheet).unwrap());
     for words in [
         "A single radio, ",
-        "hand-painted, chunky shapes",
-        "not its objects",
+        "in the same art style as the reference image, hand-painted, chunky shapes",
+        "in the colors #8fa3ad #b0603a #e8eef0",
     ] {
         assert!(request.prompt.contains(words), "{}", request.prompt);
     }

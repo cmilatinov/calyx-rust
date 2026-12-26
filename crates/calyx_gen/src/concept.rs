@@ -18,10 +18,8 @@ const SIZE: u32 = 1024;
 
 const IMAGE: &str = "image.png";
 
-/// Without these words the model builds the objects of the reference image into
-/// the new one, such as the planks of a crate into a radio (issue #994).
-const FROM_REFERENCE: &str = ", image 1 shows other props of the same game, take only its art \
-                              style, brushwork and colors from it, not its objects or shapes";
+/// Without these words the model takes little from the reference image.
+const FROM_REFERENCE: &str = ", in the same art style as the reference image";
 
 /// What `concept` works with.
 pub struct Studio<'a> {
@@ -107,12 +105,12 @@ pub(crate) fn prompt(asset: &AssetFile, style: Option<&Style>, has_reference: bo
          lighting, no shadows, no text",
         one_line(&asset.description)
     );
+    if has_reference {
+        prompt.push_str(FROM_REFERENCE);
+    }
     if let Some(style) = style {
         prompt.push_str(", ");
         prompt.push_str(&style.prop_words());
-    }
-    if has_reference {
-        prompt.push_str(FROM_REFERENCE);
     }
     prompt
 }

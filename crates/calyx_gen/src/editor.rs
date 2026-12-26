@@ -21,7 +21,7 @@ const CLOSE_TIME: Duration = Duration::from_secs(20);
 
 /// Runs `calyx_ctl` for the headless editors of one project.
 pub trait Ctl {
-    /// Runs it with these arguments and gives what it prints.
+    /// Runs it with these arguments and gives the data of its answer.
     fn run(&self, arguments: &[&str]) -> Result<Value, String>;
 
     /// Whether the process `pid` runs.
@@ -195,11 +195,16 @@ impl Ctl for CalyxCtl {
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
-        serde_json::from_str(&printed).map_err(|err| {
+        let mut answer: Value = serde_json::from_str(&printed).map_err(|err| {
             format!(
                 "calyx_ctl {} printed {printed:?}: {err}",
                 arguments.join(" ")
             )
+        })?;
+        // `launch` answers itself, and an editor puts its answer in `data`.
+        Ok(match answer.get_mut("data") {
+            Some(data) => data.take(),
+            None => answer,
         })
     }
 

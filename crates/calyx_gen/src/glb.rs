@@ -98,3 +98,6 @@ impl Glb {
         file
     }
 }
+
+#[cfg(test)]
+mod tests;
