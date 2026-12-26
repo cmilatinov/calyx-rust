@@ -206,6 +206,10 @@ fn at(x: f32) -> Mat4 {
     nalgebra_glm::translation(&Vec3::new(x, 0.0, 0.0))
 }
 
+fn quarter_turn() -> Mat4 {
+    nalgebra_glm::rotation(std::f32::consts::FRAC_PI_2, &Vec3::z())
+}
+
 /// Meshes of the fixture with one part of the same material each.
 const DETAILED: usize = 4;
 const SIMPLE: usize = 2;
@@ -299,17 +303,58 @@ fn copies_lose_the_level_they_place_with_the_detailed_mesh_and_others_keep_it() 
     assert_eq!(meshes, ["Rock_LOD0", "Rock_LOD1"]);
 }
 
+/// The names decide which node a level belongs to. A copy with another name that fits the level
+/// better contradicts them.
 #[test]
-fn a_level_goes_with_the_nearest_copy_of_the_detailed_mesh() {
-    // The first copy has no simpler level beside it.
-    check_gltf(
-        &[
+fn a_level_that_fits_a_copy_with_another_name_better_leaves_the_meshes_apart() {
+    for nodes in [
+        [
             ("Rock_LOD0", DETAILED, at(0.0)),
             ("Rock_LOD0.001", DETAILED, at(9.0)),
             ("Rock_LOD1", SIMPLE, at(9.0)),
         ],
-        &["Rock_LOD1"],
-    );
+        [
+            ("ArchBack", DETAILED, at(0.0)),
+            ("Arch_LOD0", DETAILED, quarter_turn()),
+            ("Arch_LOD1", SIMPLE, at(0.0)),
+        ],
+    ] {
+        let mut scene = gltf(&nodes);
+        group(&mut scene);
+        assert_eq!(levels(&scene).iter().map(|mesh| mesh.1).sum::<usize>(), 0);
+        for node in &scene.root.children {
+            assert_eq!(node.meshes.len(), 1, "{}", node.name);
+        }
+    }
+}
+
+#[test]
+fn a_copy_turned_or_mirrored_about_the_same_origin_does_not_turn_the_levels() {
+    let mirrored = nalgebra_glm::scaling(&Vec3::new(-1.0, 1.0, 1.0));
+    for copy in [quarter_turn(), mirrored] {
+        let mut nodes = [
+            ("ArchBack", DETAILED, copy),
+            ("Arch_LOD0", DETAILED, at(0.0)),
+            ("Arch_LOD1", SIMPLE, at(0.0)),
+        ];
+        check_gltf(&nodes, &["Arch_LOD1"]);
+        nodes.rotate_left(1);
+        check_gltf(&nodes, &["Arch_LOD1"]);
+    }
+}
+
+#[test]
+fn a_small_offset_far_from_the_origin_moves_the_level() {
+    let scale = nalgebra_glm::scaling(&Vec3::repeat(100.0));
+    let mut scene = scene(vec![
+        (triangle("Rock_LOD0"), at(10_000.0) * scale),
+        (triangle("Rock_LOD1"), at(10_005.0) * scale),
+    ]);
+
+    group(&mut scene);
+
+    let level = &scene.meshes[0].lods.as_ref().unwrap().levels[0];
+    assert!((level.vertices[0] - Vec3::new(0.05, 0.0, 0.0)).norm() < 1e-4);
 }
 
 #[test]
@@ -432,5 +477,112 @@ fn two_objects_that_could_be_the_same_level_leave_all_meshes_apart() {
     assert_eq!(fbx_levels(&scene), [[0], [1], [2]]);
     for parent in &scene.root.children {
         assert!(parent.children.iter().all(|node| node.meshes.len() == 1));
+    }
+}
+
+#[test]
+fn a_turned_group_with_the_same_mesh_does_not_turn_the_levels_of_another() {
+    for turned_first in [true, false] {
+        let mut scene = fbx(&[
+            &[("Rock_LOD0", 0.0)],
+            &[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0)],
+        ]);
+        scene.root.children[0].transform = quarter_turn();
+        // Both groups show mesh 1.
+        scene.root.children[0].children[0].meshes = vec![1];
+        if !turned_first {
+            scene.root.children.reverse();
+        }
+
+        group(&mut scene);
+
+        assert_eq!(fbx_levels(&scene), [vec![0], vec![1, 2]]);
+        let level = &scene.meshes[1].lods.as_ref().unwrap().levels[0];
+        assert_eq!(level.vertices[2], Vec3::y());
+    }
+}
+
+#[test]
+fn placements_count_the_turned_and_scaled_parents() {
+    let scale = |scale: f32| nalgebra_glm::scaling(&Vec3::repeat(scale));
+    let group_of = |transform, children| ImportedNode {
+        children,
+        ..node("Group", Vec::new(), transform)
+    };
+    let mut scene = scene(Vec::new());
+    scene.meshes = vec![triangle("Rock_LOD0"), triangle("Rock_LOD1")];
+    // The first group puts its rock at (10, 2, 0), where the level is, turned and twice as large.
+    let to_level = nalgebra_glm::rotation(-std::f32::consts::FRAC_PI_2, &Vec3::z()) * scale(0.5);
+    scene.root.children = vec![
+        group_of(
+            at(10.0) * quarter_turn() * scale(2.0),
+            vec![node("Rock_LOD0", vec![0], at(1.0))],
+        ),
+        node(
+            "Rock_LOD1",
+            vec![1],
+            nalgebra_glm::translation(&Vec3::new(10.0, 2.0, 0.0)),
+        ),
+        group_of(
+            at(-5.0) * quarter_turn() * scale(3.0),
+            vec![
+                node("Copy", vec![0], at(1.0)),
+                node("CopyLow", vec![1], at(1.0) * to_level),
+                node("Apart", vec![1], at(1.0)),
+            ],
+        ),
+    ];
+
+    group(&mut scene);
+
+    let level = &scene.meshes[0].lods.as_ref().unwrap().levels[0];
+    let expected = [
+        Vec3::zeros(),
+        Vec3::new(0.0, -0.5, 0.0),
+        Vec3::new(0.5, 0.0, 0.0),
+    ];
+    for (vertex, expected) in level.vertices.iter().zip(expected) {
+        assert!((vertex - expected).norm() < 1e-5, "{vertex}");
+    }
+    assert!(scene.root.children[1].only_lods);
+    let copies = &scene.root.children[2].children;
+    let kept = [0, 1, 2].map(|copy| !copies[copy].meshes.is_empty());
+    assert_eq!(kept, [true, false, true]);
+}
+
+#[test]
+fn an_fbx_from_blender_groups_by_its_object_names() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/models/fbx/Lods.fbx");
+    let mut scene = super::super::import(&FolderSource, &path).unwrap();
+
+    group(&mut scene);
+
+    fn visit<'a>(node: &'a ImportedNode, shown: &mut Vec<(&'a str, usize)>) {
+        shown.push((&node.name, node.meshes.len()));
+        node.children.iter().for_each(|child| visit(child, shown));
+    }
+    let mut shown = Vec::new();
+    visit(&scene.root, &mut shown);
+    shown.retain(|(name, _)| name.contains("Rock"));
+    shown.sort_unstable();
+    assert_eq!(
+        shown,
+        [
+            ("FarRock", 1),
+            ("RockBack", 1),
+            ("RockBackLow", 0),
+            ("Rock_LOD0", 1),
+            ("Rock_LOD1", 0),
+        ]
+    );
+    let detailed = scene.meshes.iter().find(|mesh| mesh.lods.is_some());
+    let detailed = detailed.unwrap();
+    let level = &detailed.lods.as_ref().unwrap().levels[0];
+    assert_eq!((detailed.indices.len(), level.indices.len()), (6, 3));
+    // The triangle is one half of the quad.
+    for vertex in &level.vertices {
+        let is_corner = |corner: &Vec3| (corner - vertex).norm() < 1e-4;
+        assert!(detailed.positions.iter().any(is_corner), "{vertex}");
     }
 }

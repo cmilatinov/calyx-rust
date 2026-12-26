@@ -39,9 +39,13 @@ picks a level is in
   too. A node that shows a level's mesh anywhere else, such as a cheap rock in
   the background, keeps it as a mesh of its own.
 - An FBX can hold several `Rock_LOD0` under different parents. A simpler level
-  goes with the one under its own parent, else with the nearest. When two nodes
-  are then the same level of one mesh, every mesh of that name stays apart, with
-  a warning.
+  goes with the one under its own parent, else with the one whose placement is
+  nearest. All meshes of the name stay apart, with a warning, when one mesh then
+  has two levels of one number, or when a copy of the detailed mesh with another
+  name is nearer to the level.
+- An FBX mesh that several nodes share, with a geometry transform such as a
+  3ds Max pivot offset gives, imports without levels. It sits on an unnamed
+  helper node under each of them, so no node with an `_LOD<n>` name has it.
 - Everything except the scene renderer, such as thumbnail framing, reads only
   the most detailed level.
 - A mesh with several materials is one mesh per material. Each takes the parts
@@ -52,8 +56,7 @@ picks a level is in
 - A level draws with the materials of the most detailed one. A level that uses
   another material is left out with a warning.
 - A level stays where the file places it relative to the most detailed one, so
-  export the levels in one place and not side by side. Where several nodes show
-  the detailed mesh, the one nearest to the level counts.
+  export the levels in one place and not side by side.
 - A name without a second level, a skinned mesh, and an OBJ, whose objects all
   merge into one mesh, import without levels.
 

@@ -58,3 +58,8 @@ and `Post_LOD0`, all quads and triangles in the XY plane. `Rock_LOD0` has two qu
 materials `Stone` and `Moss`. `Rock_LOD1` has a triangle in each, half the size on a node scaled
 by 2. `Rock_LOD2` has only the `Stone` triangle, and `Rock_LOD3` one in `Billboard`, which the
 first level does not use. It checks which meshes become levels of another.
+
+`fbx/Lods.fbx` was made with a Blender 5.3 script and exported with default settings: a quad and a
+triangle, each shared by several objects. The empty `Front`, turned and scaled, holds `Rock_LOD0`
+and `Rock_LOD1`. The empty `Back`, turned and scaled another way, holds a copy of each named
+`RockBack` and `RockBackLow`, and `FarRock` is the triangle on its own.
