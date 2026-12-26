@@ -30,6 +30,7 @@ trim = "surfaces/steel"
 floor = "surfaces/planks"
 ceiling = "surfaces/panel"
 outside = "surfaces/steel"
+door = "surfaces/steel"
 "#;
 
 /// Makes one wall with a hole.
@@ -178,6 +179,7 @@ fn a_piece_becomes_a_prefab_with_a_mesh_per_surface_and_its_boxes() {
             "door_trim",
             "door_wall",
             "ceiling",
+            "door",
             "floor",
             "outside",
             "trim",
@@ -213,6 +215,7 @@ fn mistakes_in_the_asset_file_are_refused() {
     refused("height = 2.8", "height = nan", "every length");
     refused("height = 2.8", "height = 2.8\ngridd = 3", "gridd");
     refused("door = [1.0", "door = [1.7", "the door needs");
+    refused("door = [1.0", "door = [0.4", "at least 0.5 m wide");
     refused(
         "window = [1.2, 1.0",
         "window = [1.2, 1.7",
@@ -242,6 +245,11 @@ fn turned([x, y, z]: [f64; 3], quarters: usize) -> [f64; 3] {
     (0..quarters).fold([x, y, z], |[x, y, z], _| [z, y, -x])
 }
 
+/// The piece and the surface that a mesh belongs to.
+fn parts(mesh: &str) -> (&str, &str) {
+    mesh.rsplit_once('_').unwrap()
+}
+
 /// The set of pieces, to compare the joints of two neighbours.
 struct Room(BTreeMap<String, Vec<[Corner; 3]>>);
 
@@ -260,9 +268,10 @@ impl Room {
         let level = matches!(piece, "floor" | "ceiling");
         let mut found = BTreeSet::new();
         for (name, triangles) in &self.0 {
-            let Some(surface) = name.strip_prefix(&format!("{piece}_")) else {
+            let (of, surface) = parts(name);
+            if of != piece {
                 continue;
-            };
+            }
             for corner in triangles.iter().flatten() {
                 let mut at = turned(corner.at, quarters);
                 at[0] += cell[0];
@@ -314,18 +323,126 @@ fn covered(triangles: &[[Corner; 3]], axis: usize, way: f64, at: [f64; 3]) -> bo
     })
 }
 
+/// The pieces that stand on one side of a cell.
+const STRAIGHT: [&str; 6] = ["wall", "wall_2", "wall_3", "door", "window", "window_2"];
+
+/// Makes the pieces with Blender and reads their meshes.
+fn made(setup: &Setup, shell: &str) -> (Value, BTreeMap<String, Vec<[Corner; 3]>>) {
+    setup.pieces(&Blender::find(None).unwrap(), shell).unwrap();
+    let glb = std::fs::read(setup.output().join("shell_mesh.glb")).unwrap();
+    let (gltf, bin) = contents(&glb);
+    let meshes = triangles(&gltf, bin);
+    (gltf, meshes)
+}
+
+#[test]
+#[ignore = "needs an installed Blender"]
+fn no_two_wall_panels_show_the_same_part_of_the_texture() {
+    let (_, meshes) = made(&Setup::new("panels"), SHELL);
+    let mut starts: BTreeMap<(&str, usize, bool), f64> = BTreeMap::new();
+    for (name, triangles) in &meshes {
+        let (piece, "wall") = parts(name) else {
+            continue;
+        };
+        for corners in triangles {
+            let normal = corners[0].normal;
+            // The walls of every piece look along +X or +Z. On a straight one,
+            // only the narrow sides of a line look along X.
+            let axis = if normal[2] > 0.5 { 2 } else { 0 };
+            if normal[axis] < 0.5 || (axis == 0 && !piece.ends_with("corner")) {
+                continue;
+            }
+            // The boards hide the rest of the wall.
+            if corners.iter().any(|c| c.at[1] < 0.099 || c.at[1] > 2.701) {
+                continue;
+            }
+            let along = |corner: &Corner| corner.at[2 - axis];
+            let right = corners.iter().map(along).sum::<f64>() > 0.0;
+            for corner in corners {
+                // Two meters for each repeat.
+                let u = if axis == 2 {
+                    1.0 - along(corner)
+                } else {
+                    1.0 + along(corner)
+                };
+                let start = (corner.texture[0] - u * 0.5).rem_euclid(1.0);
+                let known = *starts.entry((piece, axis, right)).or_insert(start);
+                let off = (start - known).abs();
+                assert!(off.min(1.0 - off) < 1e-4, "{name} has a cut within a panel");
+                // The height stays, so seams along the wall go on.
+                let v = (corner.texture[1] + corner.at[1] * 0.5).rem_euclid(1.0);
+                assert!(v.min(1.0 - v) < 1e-4, "{name} is moved up or down");
+            }
+        }
+    }
+    // Two for each straight piece, and four for each corner.
+    assert_eq!(starts.len(), 20);
+    let mut sorted: Vec<f64> = starts.into_values().collect();
+    sorted.sort_by(f64::total_cmp);
+    for pair in sorted.windows(2) {
+        assert!(pair[1] - pair[0] > 0.03, "two panels start at {pair:?}");
+    }
+}
+
+#[test]
+#[ignore = "needs an installed Blender"]
+fn a_door_leaf_covers_its_opening_and_turns_out_of_it() {
+    let setup = Setup::new("leaf");
+    let (_, meshes) = made(&setup, SHELL);
+    // The hinge's place that asset-gen.md gives.
+    let hinge = [-0.53, 0.0, -0.96];
+    let frame = -1.0 + 0.02;
+    let leaf: Vec<[Corner; 3]> = ["door", "trim"]
+        .iter()
+        .flat_map(|surface| meshes[&format!("door_leaf_{surface}")].clone())
+        .collect();
+    // The lid lies on the frame, beside and above the opening.
+    for [x, y] in [
+        [-0.51, 1.0],
+        [0.51, 1.0],
+        [0.0, 2.11],
+        [-0.51, 2.11],
+        [0.51, 0.01],
+    ] {
+        let at = [x - hinge[0], y, frame - hinge[2]];
+        assert!(covered(&leaf, 2, -1.0, at), "light comes in at {x}, {y}");
+        assert!(covered(&meshes["door_trim"], 2, 1.0, [x, y, frame]));
+    }
+
+    let inside = |[from, to]: [f64; 2], value: f64| from + 1e-5 < value && value < to - 1e-5;
+    let prefab = setup.json("door_leaf.cxprefab").to_string();
+    assert!(prefab.contains(COLLIDER));
+    let body = [[0.04, 1.02], [-0.085, 0.0]];
+    for degrees in 0..=120 {
+        let (sin, cos) = f64::from(degrees).to_radians().sin_cos();
+        for corner in leaf.iter().flatten() {
+            let [x, y, z] = corner.at;
+            assert!(y > 0.0, "it scrapes over the floor");
+            let x_now = hinge[0] + x * cos - z * sin;
+            let z_now = hinge[2] + x * sin + z * cos;
+            let beside = x_now.abs() > 0.5 + 1e-5 || y > 2.1 + 1e-5;
+            assert!(
+                !(beside && inside([-1.22, frame], z_now)),
+                "the leaf is in the wall at {degrees} degrees"
+            );
+        }
+        // The edges of the frame stay out of the leaf.
+        for (x, z) in [(-0.5, frame), (0.5, frame), (-0.5, -1.22), (0.5, -1.22)] {
+            let (x, z) = (x - hinge[0], z - hinge[2]);
+            let there = [x * cos + z * sin, z * cos - x * sin];
+            assert!(!(inside(body[0], there[0]) && inside(body[1], there[1])));
+        }
+    }
+}
+
 /// Run with `cargo test -p calyx_gen --test pieces -- --ignored`.
 #[test]
 #[ignore = "needs an installed Blender"]
 fn neighbouring_pieces_share_their_edges() {
     let setup = Setup::new("blender");
-    let blender = Blender::find(None).unwrap();
     // A thickness and height that have no exact binary form.
     let shell = SHELL.replace("height = 2.8", "height = 2.7\nthickness = 0.13");
-    setup.pieces(&blender, &shell).unwrap();
-    let glb = std::fs::read(setup.output().join("shell_mesh.glb")).unwrap();
-    let (gltf, bin) = contents(&glb);
-    let meshes = triangles(&gltf, bin);
+    let (gltf, meshes) = made(&setup, &shell);
     for (name, triangles) in &meshes {
         assert_unmirrored(name, triangles);
     }
@@ -339,8 +456,8 @@ fn neighbouring_pieces_share_their_edges() {
     }
     names.sort();
     let meta = setup.json("shell_mesh.meta");
-    let parts = meta["inner"].as_array().unwrap().iter();
-    let mut listed: Vec<_> = parts.map(|part| part["name"].as_str().unwrap()).collect();
+    let inner = meta["inner"].as_array().unwrap().iter();
+    let mut listed: Vec<_> = inner.map(|part| part["name"].as_str().unwrap()).collect();
     listed.sort();
     assert_eq!(names, listed);
     assert_eq!(gltf["images"].as_array().unwrap().len(), 9);
@@ -348,8 +465,12 @@ fn neighbouring_pieces_share_their_edges() {
     // Every piece is closed: each side of a triangle has one the other way.
     let names = [
         "wall",
+        "wall_2",
+        "wall_3",
         "door",
         "window",
+        "window_2",
+        "door_leaf",
         "inner_corner",
         "outer_corner",
         "floor",
@@ -358,7 +479,7 @@ fn neighbouring_pieces_share_their_edges() {
     for piece in names {
         let mut sides: BTreeMap<[[i64; 3]; 2], i32> = BTreeMap::new();
         for (name, triangles) in &meshes {
-            if !name.starts_with(&format!("{piece}_")) {
+            if parts(name).0 != piece {
                 continue;
             }
             for corners in triangles {
@@ -375,10 +496,10 @@ fn neighbouring_pieces_share_their_edges() {
 
     // The room shows no outside surface between its floor and its ceiling.
     for (name, triangles) in &meshes {
-        let faces: &[(usize, f64)] = match name.as_str() {
-            "wall_outside" | "door_outside" | "window_outside" => &[(2, -1.0)],
-            "inner_corner_outside" => &[(0, -1.0), (2, -1.0)],
-            "outer_corner_outside" => &[(0, 1.0), (2, 1.0)],
+        let faces: &[(usize, f64)] = match parts(name) {
+            (piece, "outside") if STRAIGHT.contains(&piece) => &[(2, -1.0)],
+            ("inner_corner", "outside") => &[(0, -1.0), (2, -1.0)],
+            ("outer_corner", "outside") => &[(0, 1.0), (2, 1.0)],
             _ => continue,
         };
         for corner in triangles.iter().flatten() {
@@ -399,13 +520,9 @@ fn neighbouring_pieces_share_their_edges() {
     // covers the one on the roof. The rim takes the place that the wall of a
     // second floor leaves free below its outer board.
     let (top, face) = (2.7 + 0.1, -1.0);
-    for (piece, way) in [
-        ("wall", 1.0),
-        ("door", 1.0),
-        ("window", 1.0),
-        ("inner_corner", 1.0),
-        ("outer_corner", -1.0),
-    ] {
+    let walls = STRAIGHT.map(|piece| (piece, 1.0));
+    let corners = [("inner_corner", 1.0), ("outer_corner", -1.0)];
+    for (piece, way) in walls.into_iter().chain(corners) {
         let trim = &meshes[&format!("{piece}_trim")];
         // An outer corner's wall is on the other side of its cell.
         let face = face * way;
@@ -437,12 +554,14 @@ fn neighbouring_pieces_share_their_edges() {
 
     let room = Room(meshes);
     let corner = ("inner_corner", [0.0; 2], 0);
-    for piece in ["wall", "door", "window"] {
+    for piece in STRAIGHT {
         // The walls of the corner go on in +X and +Z.
         let beside = (piece, [2.0, 0.0], 0);
         room.assert_joined(corner, beside, (0, 1.0));
         room.assert_joined(corner, (piece, [0.0, 2.0], 1), (2, 1.0));
-        room.assert_joined(beside, ("wall", [4.0, 0.0], 0), (0, 3.0));
+        for next in STRAIGHT {
+            room.assert_joined(beside, (next, [4.0, 0.0], 0), (0, 3.0));
+        }
         // The next corner of the room, turned to the other side.
         room.assert_joined(beside, ("inner_corner", [4.0, 0.0], 3), (0, 3.0));
     }

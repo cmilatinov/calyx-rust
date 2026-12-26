@@ -63,9 +63,10 @@ task. Leave the how to its own instructions.
    - 8 to 12 props, each with its size in meters and where it stands, by axes such
      as "at the -X wall". Every corner has something. 3 or 4 are small things
      for shelves and desks that tell who was here, such as books or a kettle.
-     Place one twice if you need more. Leave out glass, cloth that hangs, and
-     thin wires;
-   - 3 or 4 surfaces, and a sky when there is a window or an open door;
+     Place one twice if you need more. Leave out glass, cloth that hangs, thin
+     wires, and doors, whose leaf comes with the walls;
+   - 3 or 4 surfaces, one more for the leaf of a door, and a sky when there is a
+     window or an open door;
    - ambience, 2 or 3 sounds that come from a prop, and one piece of music;
    - which prop or window each light comes from.
 5. **Assets.** Start `vibe-concept` for the props and `vibe-texture` for
