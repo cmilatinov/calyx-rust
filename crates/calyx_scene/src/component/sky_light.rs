@@ -13,7 +13,8 @@ use crate::component::component;
 #[reflect_attr(name = "Sky Light")]
 #[serde(default)]
 pub struct ComponentSkyLight {
-    /// Scalar intensity multiplier.
+    /// Multiplier on the light the sky gives. The sky drawn behind the scene
+    /// keeps its own brightness.
     pub intensity: f32,
     /// Skybox asset used for environment lighting and background rendering.
     pub skybox: AssetRef<Skybox>,

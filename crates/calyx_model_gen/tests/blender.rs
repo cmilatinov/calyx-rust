@@ -4,13 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
+use calyx_authoring::blender::find;
 use calyx_model_gen::layout::Layout;
 use calyx_model_gen::{blender, generate, params};
 
-const BLENDER: &str = r"C:\Program Files\Blender Foundation\Blender 4.0\blender.exe";
-
 #[test]
-#[ignore = "needs Blender 4.0 at its default install path"]
+#[ignore = "needs an installed Blender"]
 fn blender_builds_every_sandbox_model_and_each_passes_the_checks() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let models = params::load_dir(&repo.join("sandbox/asset_sources/models")).unwrap();
@@ -18,14 +17,14 @@ fn blender_builds_every_sandbox_model_and_each_passes_the_checks() {
     let _ = std::fs::remove_dir_all(&root);
     let layout = Layout::new(&root.join("assets").join("generated")).unwrap();
     let report = generate(&layout, &models, |jobs| {
-        blender::build(Path::new(BLENDER), &root.join("work"), jobs)
+        blender::build(&find(None).unwrap(), &root.join("work"), jobs)
     })
     .unwrap();
     assert_eq!(report.models, models.len());
 }
 
 #[test]
-#[ignore = "needs Blender 4.0 at its default install path"]
+#[ignore = "needs an installed Blender"]
 fn a_mirrored_source_part_keeps_its_faces_out() {
     // A unit cube under a node scaled -1 on x: baking that transform turns
     // the cube inside out unless its winding is reversed with it.
@@ -41,7 +40,7 @@ fn a_mirrored_source_part_keeps_its_faces_out() {
     let _ = std::fs::remove_dir_all(&root);
     let layout = Layout::new(&root.join("assets").join("generated")).unwrap();
     generate(&layout, &[model], |jobs| {
-        blender::build(Path::new(BLENDER), &root.join("work"), jobs)
+        blender::build(&find(None).unwrap(), &root.join("work"), jobs)
     })
     .unwrap();
 }

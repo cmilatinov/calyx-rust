@@ -16,8 +16,13 @@ Code: `crates/calyx_render/src/render/light_manager.rs`,
 one 64-byte `Light` per light, grouped by kind (directional, then point, then
 spot).
 
-- The range a light sits in is its kind, so the PBR shader runs one
-  branch-free loop per kind and a light carries no kind field.
+- The range a light sits in is its kind, so the PBR shader runs one loop per
+  kind and a light carries no kind field.
+- `lights_surface` in `lights.wgsl` tells whether a light adds anything to a
+  point: it is in range, inside the cone, not at zero intensity, and on the side
+  the surface faces. The loops skip the shadow lookup and the BRDF of any other
+  light, so a light costs next to nothing where it does not reach. Every pixel
+  still visits every light.
 - Each kind reads only its own fields.
 - `shadow_index` indexes the light's shadow.
 - A disabled light is never gathered; the lights carry no `active` field of

@@ -28,6 +28,7 @@ use uuid::Uuid;
 
 use super::{AssetData, AssetRegistry};
 use crate::assets::error::AssetError;
+use crate::assets::texture::Texture;
 use crate::error::BoxedError;
 use crate::utils;
 
@@ -42,6 +43,10 @@ pub struct AssetMeta {
     pub display_name: String,
     /// Asset type UUID resolved from the file extension.
     pub type_uuid: Uuid,
+    /// Whether an image file's texture repeats outside the coordinates 0 to 1
+    /// instead of clamping to its edges. Other assets ignore it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repeat: bool,
     #[serde(skip)]
     /// Parent asset UUID when this metadata entry describes a sub-asset.
     pub parent: Option<Uuid>,
@@ -231,6 +236,7 @@ impl AssetRegistry {
                 type_uuid,
                 name: relative_path.with_extension("").to_string(),
                 display_name,
+                repeat: false,
                 parent: None,
                 children: Default::default(),
                 path: None,
@@ -361,6 +367,35 @@ impl AssetRegistry {
             normalized.push(byte);
         }
         normalized
+    }
+
+    /// Makes the texture of the image file `id` repeat or clamp outside the
+    /// coordinates 0 to 1, in its `.meta` and, when it is loaded, at once.
+    pub fn set_texture_repeat(&self, id: Uuid, repeat: bool) -> Result<(), BoxedError> {
+        // Locked while it writes, so a load that ends now does not write the
+        // old setting back.
+        let mut data = self.asset_meta_mut();
+        let mut meta = data.meta.get(&id).cloned().ok_or("no such asset")?;
+        let path = meta.path.clone().ok_or("the asset has no file")?;
+        if self.source.is_read_only(&path) {
+            return Err(format!("{} is read-only", path.display()).into());
+        }
+        meta.repeat = repeat;
+        let on_disk = Self::meta_with_sub_assets(&data, &meta, &meta.children);
+        self.write_meta_file(&path.with_extension("meta"), &on_disk)?;
+        data.meta.insert(id, meta);
+        drop(data);
+        self.apply_texture_repeat(id, &path, repeat);
+        Ok(())
+    }
+
+    /// Gives the loaded texture `id` the setting its metadata has now.
+    fn apply_texture_repeat(&self, id: Uuid, path: &Path, repeat: bool) {
+        // A background load may have read the old setting: it loads again.
+        self.clear_failed_background_load(path);
+        if let Some(texture) = self.loaded_by_id::<Texture>(id) {
+            texture.write().set_repeat(repeat);
+        }
     }
 
     /// What the `.meta` of the model `main` holds when `sub_assets` are its
@@ -520,8 +555,8 @@ impl AssetRegistry {
     /// Brings the registry in line with the `.meta` at `meta_path`, which
     /// was just written or changed: registers its waiting asset file under
     /// the id it names, or re-keys the registered asset when the id differs.
-    /// A `.meta` naming the id the asset has, as the registry's own writes
-    /// do, changes nothing.
+    /// A `.meta` naming the id the asset has changes only whether a texture
+    /// repeats, and one the registry wrote changes nothing.
     pub(super) fn sync_meta_file(&self, meta_path: &Path) {
         let Some(root) = self.owning_asset_root(meta_path) else {
             return;
@@ -566,6 +601,12 @@ impl AssetRegistry {
         };
         if on_disk.main.id != registered.id {
             self.rekey_asset(root, file, meta_path, registered);
+        } else if on_disk.main.repeat != registered.repeat {
+            let repeat = on_disk.main.repeat;
+            if let Some(meta) = self.asset_meta_mut().meta.get_mut(&registered.id) {
+                meta.repeat = repeat;
+            }
+            self.apply_texture_repeat(registered.id, file, repeat);
         }
     }
 

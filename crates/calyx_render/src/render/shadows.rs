@@ -991,7 +991,7 @@ impl Casters<'_> {
             }
             pass.set_bind_group(1, instance_group, &[]);
             mesh.bind(pass);
-            mesh.draw_instanced(pass, batch.instances.clone(), counts);
+            mesh.draw_instanced(pass, batch.level, batch.instances.clone(), counts);
             drawn += batch.instances.len() as u32;
         }
         drawn

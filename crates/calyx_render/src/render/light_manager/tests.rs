@@ -450,6 +450,100 @@ fn unused() {}
     crate::render::test_kernel::run_kernel(KERNEL, &[bytemuck::cast_slice(queries)], queries.len())
 }
 
+/// Whether `lights_surface` from `lights.wgsl` keeps each light for a surface at the origin that
+/// faces +y, evaluated on the GPU.
+fn gpu_lights_surface(lights: Vec<Light>) -> Vec<bool> {
+    const KERNEL: &str = r#"
+//#include "engine/shaders/common/lights.wgsl"
+
+@group(0) @binding(0) var<storage, read> lights: array<Light>;
+@group(0) @binding(1) var<storage, read_write> values: array<vec4u>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+    if gid.x >= arrayLength(&lights) {
+        return;
+    }
+    let light = lights[gid.x];
+    let n = vec3f(0.0, 1.0, 0.0);
+    values[gid.x] = vec4u(
+        u32(lights_surface(directional_radiance(light), n)),
+        u32(lights_surface(point_radiance(light, vec3f(0.0)), n)),
+        u32(lights_surface(spot_radiance(light, vec3f(0.0)), n)),
+        0u,
+    );
+}
+
+@compute @workgroup_size(1)
+fn unused() {}
+"#;
+    let kinds: Vec<_> = lights
+        .iter()
+        .map(|light| match light {
+            Light::Directional { .. } => 0,
+            Light::Point { .. } => 1,
+            Light::Spot { .. } => 2,
+        })
+        .collect();
+    let lights = gpu(lights);
+    let inputs: [&[u8]; 1] = [bytemuck::cast_slice(&lights)];
+    let values: Vec<[u32; 4]> =
+        crate::render::test_kernel::run_kernel(KERNEL, &inputs, lights.len());
+    let kept = values.iter().zip(kinds);
+    kept.map(|(values, kind)| values[kind] == 1).collect()
+}
+
+#[test]
+fn a_light_that_adds_nothing_to_a_surface_is_skipped() {
+    let directional = |direction, intensity| Light::Directional {
+        direction,
+        color: [1.0; 3],
+        intensity,
+        shadow: None,
+    };
+    let point = |position, intensity| Light::Point {
+        position,
+        range: 4.0,
+        color: [1.0, 0.0, 0.0],
+        intensity,
+    };
+    // A cone of 45 degrees to each side.
+    let spot = |position, direction| Light::Spot {
+        position,
+        range: 4.0,
+        direction,
+        cos_inner: 0.8,
+        cos_outer: std::f32::consts::FRAC_1_SQRT_2,
+        color: [1.0; 3],
+        intensity: 1.0,
+        shadow: None,
+    };
+    let (down, up) = ([0.0, -1.0, 0.0], [0.0, 1.0, 0.0]);
+    let (above, below, far) = ([0.0, 3.0, 0.0], [0.0, -3.0, 0.0], [0.0, 5.0, 0.0]);
+    let cases = [
+        ("a sun above", directional(down, 1.0), true),
+        ("a sun below", directional(up, 1.0), false),
+        ("a dark sun", directional(down, 0.0), false),
+        ("a point light in range", point(above, 1.0), true),
+        ("one that darkens", point(above, -1.0), true),
+        ("one behind the surface", point(below, 1.0), false),
+        ("one out of range", point(far, 1.0), false),
+        ("one at zero intensity", point(above, 0.0), false),
+        ("one on the surface", point([0.0; 3], 1.0), false),
+        ("a spot light on the surface", spot(above, down), true),
+        ("one that points away", spot(above, up), false),
+        ("one beside its cone", spot(above, [1.0, 0.0, 0.0]), false),
+        ("one out of range", spot(far, down), false),
+    ];
+    let (names, lights): (Vec<_>, Vec<_>) = cases
+        .into_iter()
+        .map(|(name, light, kept)| ((name, kept), light))
+        .unzip();
+    for ((name, expected), kept) in names.into_iter().zip(gpu_lights_surface(lights)) {
+        assert_eq!(kept, expected, "{name}");
+    }
+}
+
 #[test]
 fn point_and_spot_falloff_is_inverse_square_windowed_to_zero_at_range() {
     let ranges = [0.5, 1.0, 6.0, 12.0, 100.0];

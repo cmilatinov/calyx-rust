@@ -180,7 +180,7 @@ impl SkyboxRenderer {
             render_pass.set_bind_group(1, bind_group, &[]);
             self.cube_mesh.bind(&mut render_pass);
             self.cube_mesh
-                .draw_instanced(&mut render_pass, 0..1, counts);
+                .draw_instanced(&mut render_pass, 0, 0..1, counts);
         } else {
             // Release the panorama of a skybox no longer drawn.
             self.panorama_bind_group.clear();

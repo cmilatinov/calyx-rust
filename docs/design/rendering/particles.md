@@ -119,9 +119,24 @@ component's JSON: that is also why the size is still saved under `curve`.
 ## Rendering
 
 Each `SceneRenderer`'s `ParticleRenderer` keeps only per-view state, draws
-only when the simulation's `SceneId` is the drawn scene's, and on the GPU
-evaluates, bitonic-sorts back to front (dead slots last, draw count = live
-count) and gathers each system into its instance buffer. Thumbnail scenes are
-never simulated, so they draw no particles. How particles reach the depth the
-post-processing chain reads is in
+only when the simulation's `SceneId` is the drawn scene's, and evaluates each
+system's particles into instances on the GPU:
+
+- An alpha-blended system is bitonic-sorted back to front (dead slots last, draw
+  count = live count) and gathered into its instance buffer.
+- An additive one adds up to the same picture in any order, so it draws the
+  evaluated slots as they are. A dead slot has size zero and draws nothing.
+
+Spawns take the lowest free slot, so the live particles sit in the first slots
+of the buffer. The kernels run over the slots up to the last live one, as the
+ledger knows it (`EmitterState::used_slots`), rounded up to a power of two for
+the sort. A system that shows 40 particles is therefore sorted in 21 steps,
+also when its `max_particles` is the default 256, which would take 36.
+
+All systems draw in one render pass, in the order of the scene, so one that comes
+later draws over the ones before it. The profiler times recording all of this as
+`Particle passes` on the CPU and as `Particles` on the GPU.
+
+Thumbnail scenes are never simulated, so they draw no particles. How particles
+reach the depth the post-processing chain reads is in
 [Post-Processing Architecture](../post-processing/architecture.md#particles-and-depth).

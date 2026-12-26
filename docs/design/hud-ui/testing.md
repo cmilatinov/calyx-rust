@@ -18,6 +18,7 @@ Layout (`ui/layout/tests.rs` and `ui/tests.rs`):
 
 - Nested containers that fit their content, and limits on fitting, filling and shrinking sizes.
 - The size of text and buttons against the text the egui backend paints, the lines of wrapped text and their alignment (`ui_egui/backend/text/tests.rs`).
+- The outline of a text, pixel by pixel, against every glyph's coverage spread over a disc (`ui_egui/backend/text/tests.rs`).
 - Containers around wrapped text, also when siblings or a percentage narrow it.
 - The rectangle custom painting receives.
 - Row and column flex sizing.
@@ -158,8 +159,11 @@ it.
 It then times a list of 100 rows and one of 10,000, at rest and while the wheel scrolls them. They take
 turns frame by frame. The longer one should cost at most 1.5 times as much.
 
-Last it times a combobox with 5,000 options: the frame in which the list opens, one in which it stays open, and
+Then it times a combobox with 5,000 options: the frame in which the list opens, one in which it stays open, and
 one for each of four typed letters.
+
+Last it times the egui backend painting ten outlined numbers, first in a frame that shows new ones and then
+in the next frame, which shows them again.
 
 - Run it before and after a change on the same machine, with no build running, and compare the two.
 - `hud` in `crates/calyx_ui_egui/examples/hud_benchmark.rs` describes the tree. When the API it is

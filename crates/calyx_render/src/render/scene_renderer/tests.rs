@@ -4921,6 +4921,7 @@ fn an_unlit_color_reaches_the_screen_unchanged_under_the_neutral_preset() {
 mod archive;
 mod blended;
 mod counts;
+mod lods;
 mod motion;
 mod outlines;
 mod skinning;
@@ -4928,3 +4929,4 @@ mod sky;
 mod switched_off;
 mod taa;
 mod volumes;
+mod wrap;

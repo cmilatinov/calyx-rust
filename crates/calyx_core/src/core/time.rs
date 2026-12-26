@@ -1,7 +1,7 @@
 use crate as calyx_engine;
 use crate::utils::TypeUuid;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
 /// Floating-point time representation used across the engine.
@@ -64,12 +64,69 @@ impl TickClock {
     }
 }
 
+/// How many frames [`EvenSteps`] takes the mean of.
+const EVEN_FRAMES: usize = 30;
+
+/// A frame this many times as long as the longest recent one is a hitch.
+const HITCH: AbsoluteTime = 1.5;
+
+/// The least that counts as the longest recent frame, in seconds. The first
+/// frames have no others to be measured against.
+const SHORTEST_FRAME: AbsoluteTime = 0.001;
+
+/// Turns the times between frames into even steps.
+///
+/// With vertical sync a program can prepare several frames right after each
+/// other and then wait, while the display shows them at even times. The gaps
+/// between the frames then swing around the display's interval, so each step
+/// is the mean of the recent ones.
+///
+/// No time is lost: what a step leaves out stays in `owed` for the next ones.
+/// The steps are never ahead of the real time, and behind it by at most the
+/// difference between the longest recent gap and the mean. That is as far as
+/// the gaps around an even interval can stray from it.
+#[derive(Default)]
+struct EvenSteps {
+    /// The last [`EVEN_FRAMES`] gaps in seconds, with hitches cut short.
+    gaps: VecDeque<AbsoluteTime>,
+    /// Real time in seconds that no step has counted yet.
+    owed: AbsoluteTime,
+}
+
+impl EvenSteps {
+    fn longest_gap(&self) -> AbsoluteTime {
+        self.gaps.iter().copied().fold(SHORTEST_FRAME, f64::max)
+    }
+
+    /// The step of a frame that comes `gap` seconds after the last one.
+    fn next(&mut self, gap: AbsoluteTime) -> AbsoluteTime {
+        self.owed += gap;
+        let hitch = self.longest_gap() * HITCH;
+        if self.gaps.len() == EVEN_FRAMES {
+            self.gaps.pop_front();
+        }
+        // Cut short, a hitch hardly moves the mean. When the frame rate drops
+        // for good, the limit grows with each frame until it fits the new one.
+        self.gaps.push_back(gap.min(hitch));
+        let step = if gap > hitch {
+            self.owed
+        } else {
+            let mean = self.gaps.iter().sum::<AbsoluteTime>() / self.gaps.len() as AbsoluteTime;
+            let most_behind = self.longest_gap() - mean;
+            mean.max(self.owed - most_behind).min(self.owed)
+        };
+        self.owed -= step;
+        step
+    }
+}
+
 /// Frame timer and fixed-tick conversion utility.
 #[derive(TypeUuid)]
 #[uuid = "b0a01abf-afee-4107-94e8-6e2fbab21f72"]
 pub struct Time {
     timers: RefCell<HashMap<&'static str, Instant>>,
     last_time: Instant,
+    even_steps: EvenSteps,
     tick_rate: TimeType,
     /// Scaled elapsed runtime in ticks.
     time: TickClock,
@@ -106,6 +163,7 @@ impl Time {
         Self {
             timers: RefCell::new(HashMap::new()),
             last_time: Instant::now(),
+            even_steps: EvenSteps::default(),
             tick_rate,
             time: TickClock::default(),
             static_time: TickClock::default(),
@@ -119,11 +177,17 @@ impl Time {
         AbsoluteTime::from(self.tick_rate)
     }
 
-    /// Advances the timer using wall-clock elapsed time since the last update.
+    /// Advances the timer by the wall-clock time since the last update, in
+    /// even steps: with vertical sync the frames show at even times, however
+    /// uneven the times between the updates are. A frame much longer than the
+    /// ones before it counts in full, and the timer is never more than one
+    /// frame behind the wall clock.
     pub fn update_time(&mut self) {
-        let elapsed = self.last_time.elapsed().as_secs_f64();
-        self.last_time = Instant::now();
-        self.advance_by(elapsed);
+        let now = Instant::now();
+        let elapsed = now.saturating_duration_since(self.last_time);
+        self.last_time = now;
+        let step = self.even_steps.next(elapsed.as_secs_f64());
+        self.advance_by(step);
     }
 
     /// Holds the timer still for a frame: the runtime does not advance, the

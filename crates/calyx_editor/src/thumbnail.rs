@@ -239,6 +239,9 @@ fn asset_source_version(
     hasher.update(meta.id.as_bytes());
     hasher.update(meta.type_uuid.as_bytes());
     hasher.update(source_version(meta.path.as_deref()).to_le_bytes());
+    if meta.repeat {
+        hasher.update(b"repeat");
+    }
 
     for child in meta.children {
         hasher.update(child.as_bytes());

@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use calyx_authoring::blender::DEFAULT_BLENDER;
+use calyx_authoring::blender::find;
 use calyx_model_gen::layout::Layout;
 use calyx_model_gen::{blender, credits, generate, params};
 use clap::Parser;
@@ -29,9 +29,9 @@ struct Cli {
     /// The credits every sourced (`import`) model must appear in.
     #[arg(long, default_value = "sandbox/THIRD_PARTY_ASSETS.md")]
     credits: PathBuf,
-    /// Blender 4.x, which builds the models.
-    #[arg(long, default_value = DEFAULT_BLENDER)]
-    blender: PathBuf,
+    /// Blender, which builds the models; defaults to the newest one installed.
+    #[arg(long)]
+    blender: Option<PathBuf>,
     /// Where to put the run's scratch folder, outside every asset root;
     /// defaults to the parameter folder's parent.
     #[arg(long)]
@@ -44,18 +44,13 @@ fn run(cli: Cli) -> Result<(), String> {
         .map_err(|err| format!("cannot read {}: {err}", cli.credits.display()))?;
     credits::check(&credit_text, &models)?;
     let layout = Layout::new(&cli.out)?;
-    if !cli.blender.is_file() {
-        return Err(format!(
-            "Blender not found at {}; pass --blender",
-            cli.blender.display()
-        ));
-    }
+    let blender = find(cli.blender)?;
     let work = cli
         .work
         .unwrap_or_else(|| cli.models.parent().unwrap_or(&cli.models).to_path_buf())
         .join(format!(".model-gen-{}", std::process::id()));
     let result = generate(&layout, &models, |jobs| {
-        blender::build(&cli.blender, &work, jobs)
+        blender::build(&blender, &work, jobs)
     });
     let _ = std::fs::remove_dir_all(&work);
     println!("{}", result?);

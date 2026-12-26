@@ -1,7 +1,8 @@
 // Particle kernels. The simulation (`update_main`, `scatter_main`) advances
 // each system's particle buffer once per frame; every view then evaluates
 // (`evaluate_main`), sorts (`sort_main`) and gathers (`gather_main`) those
-// particles into its own instance buffer.
+// particles into its own instance buffer. An additive system draws `evaluated`
+// itself, without the last two.
 //
 // Each kernel binds only its own resources from group 0, so every binding
 // number is used by one role.
@@ -44,7 +45,9 @@ struct RenderParams {
     emitter: mat4x4f,
     camera_position: vec3f,
     local_space: u32,
+    // The slots up to the last live one. The kernels leave the others alone.
     slot_count: u32,
+    // The keys to write: `slot_count`, or for a sorted system a power of two.
     sort_count: u32,
     _padding: vec2u,
     // The size module's curve in `particle_curve_keys`, and the color
@@ -167,9 +170,9 @@ fn evaluate_main(
     let is_padding = index >= view.slot_count;
     if is_padding || !is_alive(source_particles[index]) {
         keys[index] = SortKey(DEAD_KEY, index); // dead and padding keys sort last
-        // `gather_main` copies all `slot_count` sorted entries, dead slots
-        // included (only the first live-count instances are drawn), so a dead
-        // slot's entry is cleared rather than left from an earlier frame.
+        // An additive system draws every entry, and `gather_main` copies them
+        // all, so a dead slot's entry is cleared rather than left from an
+        // earlier frame: at size zero it draws nothing.
         // Padding has no `evaluated` entry: the buffer holds `slot_count`.
         if !is_padding {
             evaluated[index] = Instance(vec4f(0.0), vec4f(0.0), vec4f(0.0));

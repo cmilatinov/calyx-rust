@@ -86,25 +86,32 @@ fn pbr_lighting(point: PbrShadingPoint) -> vec3f {
     // are looked up with the geometric normal, which the normal offset follows.
     let geometric_normal = point.geometric_normal;
 
+    // A light that adds nothing here costs only its distance and cone.
     for (var i = 0u; i < directional_end; i++) {
         let light = light_storage.lights[i];
         let incidence = directional_radiance(light);
-        let shadow = directional_shadow(light, point.world_position, geometric_normal);
-        color += shadow *
-            pbr(n, v, incidence.l, albedo, incidence.radiance, metallic, roughness);
+        if lights_surface(incidence, n) {
+            let shadow = directional_shadow(light, point.world_position, geometric_normal);
+            color += shadow *
+                pbr(n, v, incidence.l, albedo, incidence.radiance, metallic, roughness);
+        }
     }
 
     for (var i = directional_end; i < point_end; i++) {
         let incidence = point_radiance(light_storage.lights[i], point.world_position);
-        color += pbr(n, v, incidence.l, albedo, incidence.radiance, metallic, roughness);
+        if lights_surface(incidence, n) {
+            color += pbr(n, v, incidence.l, albedo, incidence.radiance, metallic, roughness);
+        }
     }
 
     for (var i = point_end; i < spot_end; i++) {
         let light = light_storage.lights[i];
         let incidence = spot_radiance(light, point.world_position);
-        let shadow = spot_shadow(light, point.world_position, geometric_normal);
-        color += shadow *
-            pbr(n, v, incidence.l, albedo, incidence.radiance, metallic, roughness);
+        if lights_surface(incidence, n) {
+            let shadow = spot_shadow(light, point.world_position, geometric_normal);
+            color += shadow *
+                pbr(n, v, incidence.l, albedo, incidence.radiance, metallic, roughness);
+        }
     }
 
     // Ambient light

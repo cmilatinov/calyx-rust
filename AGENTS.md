@@ -10,10 +10,10 @@ Use these files for Calyx-specific context:
 - [docs/design/art/tank-game-direction.md](docs/design/art/tank-game-direction.md) - the tank game's visual style: clay + ink, map palettes, player colours, lighting, camera and asset sourcing.
 - [docs/design/hud-ui/runtime.md](docs/design/hud-ui/runtime.md) - runtime UI interaction, rendering and the backend boundary.
 - [docs/design/hud-ui/testing.md](docs/design/hud-ui/testing.md) - how the runtime UI is tested.
-- [docs/design/assets/asset-files.md](docs/design/assets/asset-files.md) - asset file types and `.meta` id ownership.
-- [docs/design/assets/model-import.md](docs/design/assets/model-import.md) - FBX, OBJ, glTF and GLB import into prefabs, glTF materials and what is not imported.
+- [docs/design/assets/asset-files.md](docs/design/assets/asset-files.md) - asset file types, `.meta` id ownership and textures that repeat.
+- [docs/design/assets/model-import.md](docs/design/assets/model-import.md) - FBX, OBJ, glTF and GLB import into prefabs, glTF materials, levels of detail and what is not imported.
 - [docs/design/rendering/gbuffer.md](docs/design/rendering/gbuffer.md) - the G-buffer geometry pass, its layout and deferred lighting.
-- [docs/design/rendering/draw-collection.md](docs/design/rendering/draw-collection.md) - the scene renderer, the shared per-frame `DrawCollection` and static batches.
+- [docs/design/rendering/draw-collection.md](docs/design/rendering/draw-collection.md) - the scene renderer, the shared per-frame `DrawCollection`, levels of detail and static batches.
 - [docs/design/rendering/skies.md](docs/design/rendering/skies.md) - which way a panorama faces, its sharpness and GPU memory, and the maps that light from it.
 - [docs/design/rendering/lights.md](docs/design/rendering/lights.md) - the light storage buffer and light falloff.
 - [docs/design/rendering/shadows.md](docs/design/rendering/shadows.md) - directional cascades, the spot atlas, the shadow pass and sampling.
@@ -38,6 +38,7 @@ Use these files for Calyx-specific context:
 - [docs/design/project/standalone-player.md](docs/design/project/standalone-player.md) - running a project in the standalone player, adding one, connecting it to Steam, and packaging a game into a folder that runs on another PC.
 - [docs/design/tools/unity-import.md](docs/design/tools/unity-import.md) - importing a Unity Asset Store pack.
 - [docs/design/tools/model-gen.md](docs/design/tools/model-gen.md) - generating the sandbox's clay models in Blender.
+- [docs/design/tools/asset-gen.md](docs/design/tools/asset-gen.md) - generating assets from words with `calyx_gen`: its tools and licenses, asset files, the vibe that keeps them in one style, stored stages and sharing the GPU.
 - [docs/design/sandbox/gameplay.md](docs/design/sandbox/gameplay.md) - the tank game's cross-module rules: input, combat, collision groups, brush, track marks, vision and HUD.
 - [docs/process/toolchain.md](docs/process/toolchain.md) - the pinned nightly, moving it, and the sccache os error 206 workaround on Windows.
 - [docs/process/agent-loop.md](docs/process/agent-loop.md) - remote-controlling the editor with `calyx_ctl`, without a window by default, to verify changes end to end.
