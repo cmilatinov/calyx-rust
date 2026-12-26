@@ -261,3 +261,46 @@ fn objects_that_share_their_names_each_keep_their_own_levels_in_place() {
         assert_eq!(level.vertices, mesh.positions);
     }
 }
+
+#[test]
+fn a_level_goes_with_the_nearest_copy_of_the_detailed_mesh() {
+    let at = |x: f32| nalgebra_glm::translation(&Vec3::new(x, 0.0, 0.0));
+    let check = |nodes: &[(&str, usize, f32)], kept: &[(&str, usize)], dropped: &str| {
+        let mut scene = scene(Vec::new());
+        scene.meshes = vec![triangle("Rock_LOD0"), triangle("Rock_LOD1")];
+        for &(name, mesh, x) in nodes {
+            scene.root.children.push(node(name, vec![mesh], at(x)));
+        }
+
+        group(&mut scene);
+
+        let level = &scene.meshes[0].lods.as_ref().unwrap().levels[0];
+        assert_eq!(level.vertices, scene.meshes[0].positions);
+        for node in &scene.root.children {
+            let name = node.name.as_str();
+            let expected = kept.iter().find(|(kept, _)| *kept == name);
+            let expected: Vec<usize> = expected.map(|(_, mesh)| *mesh).into_iter().collect();
+            assert_eq!(node.meshes, expected, "{name}");
+            assert_eq!(node.only_lods, name == dropped, "{name}");
+        }
+    };
+    check(
+        &[
+            ("FarRock", 1, 50.0),
+            ("Rock_LOD0", 0, 1.0),
+            ("Rock_LOD1", 1, 1.0),
+        ],
+        &[("FarRock", 1), ("Rock_LOD0", 0)],
+        "Rock_LOD1",
+    );
+    // The first copy has no simpler level beside it.
+    check(
+        &[
+            ("Rock_LOD0", 0, 0.0),
+            ("Rock_LOD0.001", 0, 9.0),
+            ("Rock_LOD1", 1, 9.0),
+        ],
+        &[("Rock_LOD0", 0), ("Rock_LOD0.001", 0)],
+        "Rock_LOD1",
+    );
+}

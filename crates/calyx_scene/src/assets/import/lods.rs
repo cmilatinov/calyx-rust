@@ -17,13 +17,20 @@ struct LevelPlace {
 }
 
 impl LevelPlace {
-    /// The place of the mesh `level` relative to the mesh `full`, each at its first placement.
+    /// The place of the mesh `level` relative to the mesh `full`. Several nodes can show either,
+    /// so the two nodes nearest to each other tell it.
     fn new(placements: &[Vec<Mat4>], full: usize, level: usize) -> Self {
-        let full_from_root = placements[full][0].try_inverse();
+        let distance =
+            |a: &Mat4, b: &Mat4| (a.fixed_view::<3, 1>(0, 3) - b.fixed_view::<3, 1>(0, 3)).norm();
+        let nearest = placements[full]
+            .iter()
+            .flat_map(|full| placements[level].iter().map(move |level| (full, level)))
+            .min_by(|(a, b), (c, d)| distance(a, b).total_cmp(&distance(c, d)));
         Self {
             full,
-            full_from_level: full_from_root
-                .map_or_else(Mat4::identity, |matrix| matrix * placements[level][0]),
+            full_from_level: nearest
+                .and_then(|(full, level)| Some(full.try_inverse()? * level))
+                .unwrap_or_else(Mat4::identity),
         }
     }
 }

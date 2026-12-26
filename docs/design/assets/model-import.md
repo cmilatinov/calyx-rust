@@ -44,7 +44,8 @@ name counts and not its mesh data's. How a view picks a level is in
 - A level draws with the materials of the most detailed one. A level that uses
   another material is left out with a warning.
 - A level stays where the file places it relative to the most detailed one, so
-  export the levels in one place and not side by side.
+  export the levels in one place and not side by side. Where several nodes share
+  the mesh data of either, the two nearest each other count.
 - A name without a second level, a skinned mesh, and an OBJ, whose objects all
   merge into one mesh, import without levels.
 
