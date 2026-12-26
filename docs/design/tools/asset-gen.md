@@ -355,11 +355,11 @@ repeats_per_meter = 0.5  # of every texture, else as the vibe says
 
 [surfaces]               # names of texture sets
 wall = "surfaces/panel"
-trim = "surfaces/trim"   # boards along the walls, and frames
+trim = "surfaces/trim"   # posts, boards, beams and frames
 floor = "surfaces/linoleum"
 ceiling = "surfaces/ceiling"
 outside = "surfaces/cladding"
-door = "surfaces/door"   # the leaf. Its handles and hinges have the trim
+door = "surfaces/door"   # the leaf
 ```
 
 ```sh
@@ -371,7 +371,12 @@ AI model or the GPU. It writes the prefabs itself, so `import` is not needed:
 `wall`, `wall_2`, `wall_3`, `door`, `door_leaf`, `window`, `window_2`,
 `inner_corner`, `outer_corner`, `floor` and `ceiling`. A surface is the folder
 of a `texture` asset with `color.png`, `normal.png` and `orm.png`. `record.json`
-holds the records of the textures.
+holds the records of the textures. The window glass, handles and hinges have
+plain materials without textures.
+
+Choose surfaces without seams or gaps, since the pieces bring their own panels.
+The grain of a wooden trim has to run from left to right in its texture: `pieces`
+turns it along each post and board. The grain of a wooden `outside` runs up.
 
 ### Building a room
 
@@ -394,7 +399,12 @@ holds the records of the textures.
   is `--parent <door> --position -0.53 0 -0.96`. Its origin is the hinge, on the
   right for who looks at the closed door from inside. A yaw of 0 is closed, and
   a yaw down to -120 opens it into the room.
-- Leave `floor` and `ceiling` unturned, so that their textures run on.
+- Leave `floor` and `ceiling` unturned, so that their textures and beams run on.
+- The posts, rail, skirting, cornice and casings stand up to 5 cm out from a
+  wall's face, a window's sill 9 cm, and the ceiling's beams hang 9 cm down. None
+  of them collides.
+- A room that was built with older pieces takes over new ones with
+  `calyx_ctl prefab update`.
 - Put a second floor `height` + 0.2 m higher. The floor and the ceiling are
   0.1 m thick, and the walls cover their edges.
 
@@ -402,18 +412,20 @@ holds the records of the textures.
 
 ### Why nothing leaks
 
-- A piece is a list of boxes that `pieces.py` adds and cuts. It makes a face
-  wherever a filled block touches an empty one, so every piece is a closed solid
-  without overlapping faces.
+- A piece has a shell, which keeps the light out, and parts with rounded edges on
+  it, which are what shows. The shell is a list of boxes that `pieces.py` adds and
+  cuts. It makes a face wherever a filled block touches an empty one, so every
+  shell is a closed solid without overlapping faces.
+- Soft shadows put faint light on walls that run along the sun's direction, even
+  in a closed room. A sun with a `light_size` of 0 puts none there.
 - All walls are cut at the same heights and depths. Neighbours therefore have the
   same corners at their joint, and no corner lies on the middle of another edge.
 - A cell has to hold whole repeats of a texture, or `pieces` refuses the file.
   The texture then runs on in the next piece of a floor or ceiling.
-- Every wall panel starts its texture at another place, so a mark comes back at
-  uneven distances and not every 2 m. The lines between the panels hide where
-  one texture ends. It moves only sideways, so a seam along the wall goes on
-  through all panels and corners. Boards and frames have no such lines, so their
-  texture is not moved.
+- Every panel, tile and post starts its texture at another place, to the side and
+  up, so a mark comes back at uneven distances and not every 2 m. The gaps between
+  them hide where one texture ends. Boards that go on in the next piece keep
+  theirs in place.
 - A door leaf has a front that lies 3 cm over the frame on the sides and above,
   like a lid, so no light comes in there. Below it is a gap of 4 mm, which lets in
   only a sun that stands lower than about 3 degrees.
