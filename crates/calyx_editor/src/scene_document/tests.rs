@@ -4,9 +4,12 @@ use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::scene_edit::SceneEdit;
 use crate::scene_file::SceneAutosave;
 use crate::scene_history::InspectorValueChange;
-use crate::thumbnail::{ThumbnailPriority, ThumbnailRequest, ThumbnailService, ThumbnailStatus};
+use crate::thumbnail::{
+    run_source_checks, ThumbnailPriority, ThumbnailRequest, ThumbnailService, ThumbnailStatus,
+};
 use calyx_engine::component::ComponentTransform;
 use calyx_engine::context::GameContext;
+use calyx_engine::scene::Scene;
 use calyx_engine::test_support::{test_game_context, test_registries_with_assets};
 use calyx_engine::utils::TypeUuid;
 use nalgebra_glm::{self as glm, Vec3};
@@ -174,6 +177,7 @@ fn save_requests_the_saved_scene_thumbnail_at_high_priority() {
 
     let key = {
         let registry = game.registries.assets();
+        run_source_checks(&thumbnails, registry);
         ThumbnailRequest::from_asset_path(registry, &root.scene_file())
             .expect("a saved scene has a thumbnail")
             .key()
@@ -228,6 +232,63 @@ fn a_save_outside_every_asset_root_is_refused_and_says_why() {
     assert!(!file.exists(), "nothing is written");
     assert!(document.is_dirty(), "the scene keeps its unsaved changes");
     assert_eq!(game.scenes.current_scene_meta().file, None);
+}
+
+/// The watcher sees the editor's own save. The scene asset must not be cached
+/// then, or its reload would read the whole file on the main thread.
+#[test]
+fn a_saved_scene_is_not_kept_as_an_asset_to_reload() {
+    let root = AssetRoot::new();
+    let (mut document, mut game) = open_saved_scene(&root, 1);
+    let id = game
+        .registries
+        .assets()
+        .asset_id_from_path(&root.scene_file())
+        .expect("the scene is an asset");
+    let is_loaded = |game: &GameContext| {
+        let loaded = game.registries.assets().loaded_by_id::<Scene>(id);
+        loaded.is_some()
+    };
+    assert!(is_loaded(&game), "opening it loaded the asset");
+
+    add_object(&mut document, &mut game);
+    document
+        .save(&mut game, root.scene_file())
+        .expect("the scene saves");
+
+    assert!(!is_loaded(&game));
+    assert!(document.open_file(&mut game, root.scene_file()));
+    assert_eq!(object_count(&game), 2, "it opens as it was saved");
+}
+
+/// Replacing the whole scene makes the renderer build everything again.
+#[test]
+fn undoing_a_move_keeps_the_scene_and_undoing_a_new_object_replaces_it() {
+    let mut game = test_game_context();
+    let mut document = document();
+    add_object(&mut document, &mut game);
+    let object = game.scenes.current_scene().objects().next().unwrap();
+    let scene = game.scenes.current_scene().id();
+    let x = |game: &GameContext| {
+        let scene = game.scenes.current_scene();
+        scene.world_transform(object).position.x
+    };
+
+    let mut edit = SceneEdit::begin("Move");
+    edit.scene_mut(&mut game)
+        .set_transform(object, &glm::translation(&Vec3::new(3.0, 0.0, 0.0)));
+    edit.commit(&mut document, &mut game);
+    document.undo(&mut game);
+    assert_eq!(game.scenes.current_scene().id(), scene);
+    assert_eq!(x(&game), 0.0);
+    document.redo(&mut game);
+    assert_eq!(game.scenes.current_scene().id(), scene);
+    assert_eq!(x(&game), 3.0);
+
+    document.undo(&mut game);
+    document.undo(&mut game);
+    assert_eq!(object_count(&game), 0);
+    assert_ne!(game.scenes.current_scene().id(), scene);
 }
 
 #[test]

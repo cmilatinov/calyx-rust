@@ -1,6 +1,6 @@
 use super::cache::ThumbnailCache;
 use super::generator::ThumbnailGenerator;
-use super::handle::{ThumbnailHandle, ThumbnailRequestMemo};
+use super::handle::{thumbnail_view, ThumbnailHandle};
 use super::pipeline::*;
 use super::*;
 use std::any::Any;
@@ -15,8 +15,6 @@ pub struct ThumbnailService {
 
 pub(super) struct ThumbnailShared {
     pub(super) state: Mutex<ThumbnailState>,
-    /// Memoized requests for UI lookups by asset; see [`ThumbnailHandle`].
-    pub(super) requests: Mutex<ThumbnailRequestMemo>,
     wake: Condvar,
     /// Signalled when a job that builds a scene finishes, for
     /// [`ThumbnailService::pause_scene_jobs`].
@@ -44,6 +42,10 @@ impl ThumbnailShared {
 #[derive(Default)]
 pub(super) struct ThumbnailState {
     pub(super) pipeline: ThumbnailPipeline,
+    /// The last request made for each asset the UI asked for.
+    known: HashMap<Uuid, KnownSource>,
+    /// The assets whose source version the worker has to find out.
+    source_checks: Vec<(Uuid, ThumbnailPriority)>,
     textures: HashMap<ThumbnailKey, RenderTarget>,
     pub(super) render_settings: ThumbnailRenderSettings,
     pub(super) cache_epoch: u64,
@@ -60,7 +62,35 @@ pub(super) struct ThumbnailState {
     stop: bool,
 }
 
+/// What an asset's thumbnail was last made from.
+struct KnownSource {
+    /// The asset sources when the worker looked.
+    stamp: SourceStamp,
+    /// `None` for an asset without a thumbnail.
+    request: Option<ThumbnailRequest>,
+}
+
+/// The state of all asset sources: the registry's source change count, file
+/// change count and metadata epoch. While it holds still, no asset has a new
+/// source version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SourceStamp([u64; 3]);
+
+impl SourceStamp {
+    pub(super) fn of(registry: &AssetRegistry) -> Self {
+        Self([
+            registry.source_change_count(),
+            registry.file_change_count(),
+            registry.meta_epoch(),
+        ])
+    }
+}
+
 enum ThumbnailWorkerCommand {
+    CheckSource {
+        asset_id: Uuid,
+        priority: ThumbnailPriority,
+    },
     Generate {
         job: ThumbnailJob,
         render_settings: ThumbnailRenderSettings,
@@ -83,7 +113,6 @@ impl ThumbnailService {
                     render_settings: render_settings.sanitized(),
                     ..Default::default()
                 }),
-                requests: Mutex::new(ThumbnailRequestMemo::default()),
                 wake: Condvar::new(),
                 scene_job_done: Condvar::new(),
                 state_poisoned: AtomicBool::new(false),
@@ -279,21 +308,136 @@ pub(super) fn request_thumbnail(
     priority: ThumbnailPriority,
 ) -> ThumbnailStatus {
     let mut state = lock_thumbnail_state(shared);
-    state
-        .pipeline
-        .clear_asset_versions_except(request.asset_id, request.source_version);
-    let textures = state.textures.len();
-    state.textures.retain(|key, _| {
-        key.asset_id != request.asset_id || key.source_version == request.source_version
-    });
-    let dropped = state.textures.len() != textures;
-    let status = state.pipeline.request(request, priority);
+    let (status, dropped) = state.request(request, priority);
     drop(state);
     if dropped {
         shared.bump_revision();
     }
     shared.wake.notify_one();
     status
+}
+
+impl ThumbnailState {
+    /// Queues `request` and drops other versions of the same asset. Returns
+    /// its status and whether a texture was dropped.
+    fn request(
+        &mut self,
+        request: ThumbnailRequest,
+        priority: ThumbnailPriority,
+    ) -> (ThumbnailStatus, bool) {
+        self.pipeline
+            .clear_asset_versions_except(request.asset_id, request.source_version);
+        let textures = self.textures.len();
+        self.textures.retain(|key, _| {
+            key.asset_id != request.asset_id || key.source_version == request.source_version
+        });
+        let dropped = self.textures.len() != textures;
+        (self.pipeline.request(request, priority), dropped)
+    }
+
+    fn queue_source_check(&mut self, asset_id: Uuid, priority: ThumbnailPriority) {
+        match self
+            .source_checks
+            .iter_mut()
+            .find(|(queued, _)| *queued == asset_id)
+        {
+            Some((_, queued)) => *queued = priority.max(*queued),
+            None => self.source_checks.push((asset_id, priority)),
+        }
+    }
+
+    /// Takes the queued source check of the highest priority, the oldest first.
+    fn next_source_check(&mut self) -> Option<(Uuid, ThumbnailPriority)> {
+        let index = (0..self.source_checks.len())
+            .max_by_key(|index| (self.source_checks[*index].1, std::cmp::Reverse(*index)))?;
+        Some(self.source_checks.remove(index))
+    }
+}
+
+/// Queues a check of the source version of `asset_id` for the worker.
+pub(super) fn queue_source_check(
+    shared: &ThumbnailShared,
+    asset_id: Uuid,
+    priority: ThumbnailPriority,
+) {
+    lock_thumbnail_state(shared).queue_source_check(asset_id, priority);
+    shared.wake.notify_one();
+}
+
+/// What to draw for `asset_id` by the source version last found, or `None`
+/// when the worker has not looked at the asset yet. Queues a check when the
+/// asset sources moved to `stamp` since.
+pub(super) fn known_thumbnail(
+    shared: &ThumbnailShared,
+    stamp: SourceStamp,
+    asset_id: Uuid,
+    priority: ThumbnailPriority,
+) -> Option<ThumbnailView> {
+    let mut state = lock_thumbnail_state(shared);
+    let known = state.known.get(&asset_id)?;
+    let request = known.request.clone();
+    if known.stamp != stamp {
+        state.queue_source_check(asset_id, priority);
+    }
+    let Some(request) = request else {
+        drop(state);
+        shared.wake.notify_one();
+        return Some(ThumbnailView::Unsupported);
+    };
+    let key = request.key();
+    let (status, dropped) = state.request(request, priority);
+    let texture = state
+        .textures
+        .get(&key)
+        .and_then(|texture| texture.ui_texture_id);
+    drop(state);
+    if dropped {
+        shared.bump_revision();
+    }
+    shared.wake.notify_one();
+    Some(thumbnail_view(Some(status), texture))
+}
+
+/// Finds the source version of `asset_id` and requests its thumbnail. The
+/// revision moves when it is another version than the last, so the UI asks
+/// again.
+fn check_source(
+    shared: &ThumbnailShared,
+    registry: &AssetRegistry,
+    asset_id: Uuid,
+    priority: ThumbnailPriority,
+) {
+    // Taken first, so a source that changes meanwhile is looked at again.
+    let stamp = SourceStamp::of(registry);
+    let request = ThumbnailRequest::from_asset_id(registry, asset_id);
+    let mut state = lock_thumbnail_state(shared);
+    let known = KnownSource {
+        stamp,
+        request: request.clone(),
+    };
+    let changed = state
+        .known
+        .insert(asset_id, known)
+        .is_none_or(|last| last.request != request);
+    if let Some(request) = request {
+        state.request(request, priority);
+    }
+    drop(state);
+    if changed {
+        shared.bump_revision();
+    }
+}
+
+/// Does every queued source check, as the worker does before its next job.
+#[cfg(test)]
+pub(crate) fn run_source_checks(service: &ThumbnailService, registry: &AssetRegistry) {
+    loop {
+        let check = lock_thumbnail_state(&service.shared).next_source_check();
+        let Some((asset_id, priority)) = check else {
+            return;
+        };
+        check_source(&service.shared, registry, asset_id, priority);
+    }
 }
 
 pub(super) fn thumbnail_texture_id(
@@ -352,6 +496,9 @@ fn thumbnail_worker_loop(
                     state.invalidate_cache = false;
                     break ThumbnailWorkerCommand::InvalidateCache;
                 }
+                if let Some((asset_id, priority)) = state.next_source_check() {
+                    break ThumbnailWorkerCommand::CheckSource { asset_id, priority };
+                }
                 if let Some(job) = start_worker_job(&mut state) {
                     break ThumbnailWorkerCommand::Generate {
                         job,
@@ -363,17 +510,23 @@ fn thumbnail_worker_loop(
             }
         };
 
-        let ThumbnailWorkerCommand::Generate {
-            job,
-            render_settings,
-            cache_epoch,
-        } = command
-        else {
-            match ThumbnailCache::invalidate_project(&context) {
-                Ok(()) => log::info!("Invalidated thumbnail cache"),
-                Err(err) => log::warn!("{err}"),
+        let (job, render_settings, cache_epoch) = match command {
+            ThumbnailWorkerCommand::Generate {
+                job,
+                render_settings,
+                cache_epoch,
+            } => (job, render_settings, cache_epoch),
+            ThumbnailWorkerCommand::CheckSource { asset_id, priority } => {
+                check_source(&shared, context.assets(), asset_id, priority);
+                continue;
             }
-            continue;
+            ThumbnailWorkerCommand::InvalidateCache => {
+                match ThumbnailCache::invalidate_project(&context) {
+                    Ok(()) => log::info!("Invalidated thumbnail cache"),
+                    Err(err) => log::warn!("{err}"),
+                }
+                continue;
+            }
         };
 
         let key = job.key();
