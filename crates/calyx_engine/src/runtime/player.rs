@@ -341,7 +341,7 @@ fn player_scene(project: &Project, scene: Option<&std::ffi::OsStr>) -> Option<Pa
 }
 
 /// How the player presents frames: without vertical sync when `vsync`, the
-/// value of [`VSYNC_ENV`], is `0`, else waiting for it.
+/// value of [`VSYNC_ENV`], is `0`, else waiting for it as the editor does.
 fn present_mode(vsync: Option<&std::ffi::OsStr>) -> wgpu::PresentMode {
     if vsync.is_some_and(|vsync| vsync == "0") {
         wgpu::PresentMode::AutoNoVsync

@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use calyx_engine::logging::{DefaultLogger, Log};
-use calyx_engine::runtime::{calyx_icon, headless_requested, set_window_icons};
+use calyx_engine::runtime::{calyx_icon, headless_requested, set_window_icons, wgpu_configuration};
 use eframe::egui_wgpu::WgpuConfiguration;
-use eframe::{egui, NativeOptions};
+use eframe::{egui, wgpu, NativeOptions};
 #[cfg(unix)]
 #[cfg(feature = "wayland")]
 use winit::platform::wayland::EventLoopBuilderExtWayland;
@@ -22,7 +22,7 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 #[cfg(feature = "x11")]
 use winit::platform::x11::EventLoopBuilderExtX11;
 
-use crate::presentation::start_with_mailbox;
+use crate::options::{OptionsFile, VSYNC_OFF_OPTION};
 use crate::{headless, EditorApp};
 
 /// Opens the editor on the project directory given as the process's only
@@ -65,16 +65,9 @@ fn run_with_log(project_path: PathBuf, log: Log<DefaultLogger>) -> eframe::Resul
     if headless_requested() {
         return headless::run(project_path).map_err(eframe::Error::AppCreation);
     }
-    start_with_mailbox((project_path, log), open_window)
-}
-
-/// Opens the editor's window and runs it until it closes. Takes `app`, the
-/// project directory and the log, once the window is up.
-fn open_window(
-    wgpu_options: WgpuConfiguration,
-    app: &mut Option<(PathBuf, Log<DefaultLogger>)>,
-) -> eframe::Result<()> {
     let icon = calyx_icon();
+    let mut saved = OptionsFile::open(eframe::storage_dir(crate::APP_ID));
+    let vsync_off = saved.read(VSYNC_OFF_OPTION, None);
     let options = NativeOptions {
         viewport: egui::ViewportBuilder {
             inner_size: Some(egui::vec2(1600.0, 900.0)),
@@ -86,7 +79,7 @@ fn open_window(
         // `options::WindowPlace` keeps another editor's newer place in what this writes.
         persist_window: true,
         renderer: eframe::Renderer::Wgpu,
-        wgpu_options,
+        wgpu_options: window_configuration(vsync_off),
         event_loop_builder: Some(Box::new(|builder| {
             builder.with_any_thread(true);
         })),
@@ -97,8 +90,20 @@ fn open_window(
         options,
         Box::new(move |cc| {
             set_window_icons(cc, &icon);
-            let (project_path, log) = app.take().expect("the window opens once per start");
             Ok(Box::new(EditorApp::new(cc, project_path, log)?))
         }),
     )
 }
+
+/// How the editor's window presents frames: waiting for vertical sync, unless
+/// the user turned it off.
+fn window_configuration(vsync_off: bool) -> WgpuConfiguration {
+    let mut configuration = wgpu_configuration();
+    if vsync_off {
+        configuration.present_mode = wgpu::PresentMode::AutoNoVsync;
+    }
+    configuration
+}
+
+#[cfg(test)]
+mod tests;

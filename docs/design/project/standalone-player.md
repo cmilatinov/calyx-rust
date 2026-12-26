@@ -384,6 +384,9 @@ Code: `crates/calyx_editor/src/window/settings.rs` and `packaging.rs`.
 - "Create zip" writes `<package folder>.zip` beside the package, holding the
   folder itself without the `logs/` at its top. The zip replaces a previous
   one only when it is complete. When it fails, the package is still there.
+- The Editor page turns vertical sync off for the editor's own window, from its
+  next start. It is on by default. The choice is in `options.json` too, and the
+  player does not read it: that has `CALYX_VSYNC`.
 - The output folder and build kind saved last are remembered per
   project path in `options.json` in the editor's per-user folder, not in the
   project. The editor writes the options that it changed itself within 30
