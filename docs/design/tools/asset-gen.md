@@ -7,6 +7,10 @@ Its `--help` lists the options, and it runs as
 
 Code: `crates/calyx_gen/src/`.
 
+The `/vibe` skill in Claude Code makes a whole room with it from one sentence.
+Its instructions are in `.claude/skills/vibe/`, and those of its agents in
+`.claude/agents/vibe-*.md`. The agents read this file for the commands.
+
 ## Tools and licenses
 
 `catalog.toml` pins every tool and model to its version, license, URL, size and
