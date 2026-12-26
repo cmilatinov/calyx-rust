@@ -160,14 +160,19 @@ def solid_mesh(corners, size):
         field = (np.roll(field, 1, axis) + 2 * field + np.roll(field, -1, axis)) / 4
     grid = openvdb.FloatGrid()
     grid.copyFromArray(0.5 - field)
-    points, tris, quads = grid.convertToPolygons(0.0)
+    # Smoothed cells are multiples of 1/64, and a gap one cell wide, such as the
+    # one around a drawer, is exactly a half. At that level its two walls would
+    # meet in triangles without an area. Those cannot be simplified away, and too
+    # many of them make the simplification tear the rest. So the surface is
+    # where no cell can be.
+    points, tris, quads = grid.convertToPolygons(-1 / 128)
     points = points * voxel + origin
     tris = np.concatenate([tris, quads[:, [0, 1, 2]], quads[:, [0, 2, 3]]])
     points, tris, loose = largest_part(points, tris)
     mesh = bpy.data.meshes.new("solid")
     mesh.from_pydata(points.tolist(), [], tris.tolist())
     mesh.update()
-    return mesh, loose, (origin, voxel, solid)
+    return mesh, loose, (origin, voxel, field > 0.5)
 
 
 def largest_part(points, tris):
@@ -214,6 +219,15 @@ def move_onto(obj, target):
     modifier.target = target
     modifier.wrap_method = "NEAREST_SURFACEPOINT"
     bpy.ops.object.modifier_apply(modifier=modifier.name)
+
+
+def mirror(mesh):
+    """Mirrors the finished `mesh` on X, faces still out. Calyx reads the points
+    of a GLB unchanged into its left-handed space, which mirrors them back. The
+    front stays the front, and the baked normals stay right, since they follow
+    the texture's directions on the mesh."""
+    set_positions(mesh, positions(mesh) * np.array((-1, 1, 1), np.float32))
+    mesh.flip_normals()
 
 
 def smooth(obj):
@@ -373,11 +387,12 @@ def far_share(points, mesh, distance):
 
 
 def visible_points(corners, voxel_grid):
-    """Points on the generated surface that are not deep inside the solid."""
+    """Points on the generated surface that can be seen from outside. Not deep
+    inside the solid, and not in a closed room, which the prop leaves out."""
     origin, voxel, solid = voxel_grid
     points = surface_points(corners, voxel)
     cell = np.round((points - origin) / voxel).astype(int)
-    shown = grow(~solid, 2)
+    shown = grow(outside_of(solid), 2)
     return points[shown[cell[:, 0], cell[:, 1], cell[:, 2]]]
 
 
@@ -486,6 +501,9 @@ def make_prop(job):
         levels.append(simpler)
     # Loose parts of the generated object counted for its size.
     place([level.data for level in levels], size)
+    render_review(low, folder / "review.png")
+    for level in levels:
+        mirror(level.data)
     activate(*reversed(levels))
     bpy.ops.export_scene.gltf(
         filepath=str(folder / "prop.glb"),
@@ -494,7 +512,6 @@ def make_prop(job):
         export_image_format="AUTO",
         export_tangents=True,
     )
-    render_review(low, folder / "review.png")
     width, depth, height = low.dimensions
     return {
         "size": [width, height, depth],
