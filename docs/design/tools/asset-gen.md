@@ -228,16 +228,32 @@ inner faces, so simplifying it directly tears it.
 3. The largest connected part becomes a mesh, is simplified to the triangle
    budget and moved back onto the generated surface.
 4. The generated textures are baked onto it.
+5. All levels of detail are mirrored on X, because the
+   [glTF import](../assets/model-import.md#axes) mirrors them back. So another
+   program shows `<name>_mesh.glb` mirrored, and lettering reads correctly in
+   Calyx and in `<name>_review.png`.
+
+The front of a prop looks along +Z, which is the first picture of the review.
+TRELLIS.2 sometimes leaves an object turned, such as a crate by 30 degrees. Turn
+the prefab in the scene then.
 
 Parts thinner than a cell become about three cells thick before step 3 moves
 them back, so a wire that nearly touches something merges with it. Glass becomes
 an opaque, light surface.
 
+The mesh of step 3 lies where the smoothed voxels reach 1/2 + 1/128, and not
+1/2. A gap one voxel wide, as around a drawer, is exactly 1/2. There the mesh got
+thousands of triangles without an area, which Blender's Decimate cannot remove.
+It then tore the rest of a filing cabinet to reach the budget.
+
+TRELLIS.2 garbles thin or small letters. A word of two or four thick letters
+that fills the front has a better chance.
+
 ### Rejected props
 
 `Report::faults` in `mesh.rs` rejects a prop when more than 5% of the generated
-surface is in loose parts, 2% of it is missing from the prop, 2% of the prop is
-not in the generated object, or 1% of the prop has no color. It also rejects an
+surface is in loose parts, 2% of what can be seen of it from outside is missing from the prop, 2% of the
+prop is not in the generated object, or 1% of the prop has no color. It also rejects an
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
 
@@ -367,6 +383,8 @@ A surface is the folder of a `texture` asset with `color.png`, `normal.png` and
 - Leave `floor` and `ceiling` unturned, so that their textures run on.
 - Put a second floor `height` + 0.2 m higher. The floor and the ceiling are
   0.1 m thick, and the walls cover their edges.
+
+- Textures show unmirrored in Calyx, so another program shows them mirrored.
 
 ### Why nothing leaks
 

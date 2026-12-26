@@ -1,5 +1,7 @@
 //! `model` and `import` with fake tools, and `prop.py` in the real Blender.
 
+#[path = "support/meshes.rs"]
+mod meshes;
 #[path = "support/painted.rs"]
 mod painted;
 
@@ -18,6 +20,7 @@ use calyx_gen::model::{model, Workshop};
 use calyx_gen::pieces::{PiecesJob, PiecesReport};
 use calyx_gen::project::Project;
 use calyx_gen::stage::Stages;
+use meshes::{assert_unmirrored, contents, triangles};
 use painted::Game;
 use serde_json::{json, Value};
 
@@ -345,8 +348,11 @@ fn a_prop_made_again_keeps_every_id() {
     assert_eq!(made("size = 0.8\nseed = 2\nlods = 3"), before);
 }
 
-/// A GLB of boxes, each given by its center and half its size.
-fn boxes(path: &Path, boxes: &[([f32; 3], [f32; 3])]) {
+/// The center of a box and half its size.
+type Block = ([f32; 3], [f32; 3]);
+
+/// Writes a GLB of `boxes`.
+fn write_boxes(path: &Path, boxes: &[Block]) {
     let mut points: Vec<[f32; 3]> = Vec::new();
     let mut corners: Vec<u32> = Vec::new();
     for (center, half) in boxes {
@@ -423,12 +429,24 @@ fn boxes(path: &Path, boxes: &[([f32; 3], [f32; 3])]) {
     std::fs::write(path, glb).unwrap();
 }
 
-/// Makes two halves lying apart with seed 1, and a table with later seeds.
-struct Carpenter(ToolInfo);
+/// Makes two halves lying apart with seed 1, and its object with later seeds.
+struct Carpenter {
+    info: ToolInfo,
+    object: Vec<Block>,
+}
+
+impl Carpenter {
+    fn new(object: Vec<Block>) -> Self {
+        Self {
+            info: FakeSculptor::new().info,
+            object,
+        }
+    }
+}
 
 impl ImageTo3d for Carpenter {
     fn info(&self) -> &ToolInfo {
-        &self.0
+        &self.info
     }
 
     fn needs_mib(&self) -> u64 {
@@ -436,17 +454,35 @@ impl ImageTo3d for Carpenter {
     }
 
     fn generate(&self, _: &Path, seed: u32, output: &Path, _: &GpuLock) -> Result<(), String> {
-        let top = ([0.0, 0.7, 0.0], [0.5, 0.05, 0.3]);
-        let leg = |x, z| ([x, 0.33, z], [0.04, 0.33, 0.04]);
         if seed == 1 {
-            boxes(output, &[top, ([0.0, 0.1, 0.0], [0.5, 0.05, 0.3])]);
+            let half = |y| ([0.0, y, 0.0], [0.5, 0.05, 0.3]);
+            write_boxes(output, &[half(0.7), half(0.1)]);
         } else {
-            let legs = [(-0.4, -0.2), (-0.4, 0.2), (0.4, -0.2), (0.4, 0.2)];
-            let legs = legs.map(|(x, z)| leg(x, z));
-            boxes(output, &[&[top][..], &legs].concat());
+            write_boxes(output, &self.object);
         }
         Ok(())
     }
+}
+
+/// A table with a box on its front right corner, for who looks at its front.
+fn table_boxes() -> Vec<Block> {
+    let leg = |x, z| ([x, 0.33, z], [0.04, 0.33, 0.04]);
+    vec![
+        ([0.0, 0.7, 0.0], [0.5, 0.05, 0.3]),
+        leg(-0.4, -0.2),
+        leg(-0.4, 0.2),
+        leg(0.4, -0.2),
+        leg(0.4, 0.2),
+        ([0.4, 0.85, 0.2], [0.1, 0.1, 0.1]),
+    ]
+}
+
+/// Four drawers in front of a block, with gaps of 4 of the 320 voxels.
+fn drawer_boxes() -> Vec<Block> {
+    let drawer = |y| ([0.0, y, 0.0], [0.35, 0.125 - 2.0 / 320.0, 0.06]);
+    let mut parts = [-0.375, -0.125, 0.125, 0.375].map(drawer).to_vec();
+    parts.push(([0.0, 0.0, -0.3], [0.35, 0.5, 0.25]));
+    parts
 }
 
 /// Run with `cargo test -p calyx_gen --test model -- --ignored`.
@@ -470,7 +506,7 @@ fn a_prop_from_blender_follows_the_vibe() {
     let tools = game.sources().join("tools");
     let shop = Workshop {
         project: &game.project(),
-        tool: &Carpenter(FakeSculptor::new().info),
+        tool: &Carpenter::new(table_boxes()),
         mesh: &Blender::find(None).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
@@ -495,7 +531,7 @@ fn blender_makes_a_prop_and_rejects_a_broken_one() {
     let table = setup.lamp("size = 1.6\ntriangles = 400\ntexture = 256\nlods = 2");
     let said = setup
         .model(
-            &Carpenter(FakeSculptor::new().info),
+            &Carpenter::new(table_boxes()),
             &Blender::find(None).unwrap(),
             &table,
         )
@@ -504,13 +540,12 @@ fn blender_makes_a_prop_and_rejects_a_broken_one() {
     let record = setup.json("model-record.json");
     assert_eq!(record["seed"], 2);
     let report: Report = serde_json::from_value(record["report"].clone()).unwrap();
-    for (found, wanted) in report.size.into_iter().zip([1.6, 1.2, 0.96]) {
+    for (found, wanted) in report.size.into_iter().zip([1.6, 1.52, 0.96]) {
         assert!((found - wanted).abs() < 0.03, "{:?}", report.size);
     }
 
     let glb = std::fs::read(setup.output().join("lamp_mesh.glb")).unwrap();
-    let length = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
-    let gltf: Value = serde_json::from_slice(&glb[20..20 + length]).unwrap();
+    let (gltf, bin) = contents(&glb);
     let names = |list: &str| -> Vec<String> {
         let list = gltf[list].as_array().unwrap().iter();
         list.map(|entry| entry["name"].as_str().unwrap().to_string())
@@ -536,4 +571,36 @@ fn blender_makes_a_prop_and_rejects_a_broken_one() {
         let base = accessor["min"][1].as_f64().unwrap();
         assert!(base.abs() < 0.03, "it stands at {base}");
     }
+
+    // Calyx is left-handed, so the right of who looks at the front, along -Z, is
+    // -X there. The box is as high as the prop.
+    for (name, triangles) in triangles(&gltf, bin) {
+        assert_unmirrored(&name, &triangles);
+        let box_corners: Vec<_> = triangles
+            .iter()
+            .flatten()
+            .filter(|c| c.at[1] > 1.4)
+            .collect();
+        assert!(box_corners.len() > 3, "{name} has no box");
+        for corner in box_corners {
+            let [x, _, z] = corner.at;
+            assert!(x < -0.4 && z > 0.1, "the box of {name} is at {x}, {z}");
+        }
+    }
+}
+
+/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
+#[test]
+#[ignore = "needs an installed Blender"]
+fn narrow_gaps_do_not_tear_a_prop() {
+    let setup = Setup::new("drawers");
+    let chest = setup.lamp("size = 1.0\ntriangles = 400\ntexture = 256\nseed = 2");
+    let said = setup
+        .model(
+            &Carpenter::new(drawer_boxes()),
+            &Blender::find(None).unwrap(),
+            &chest,
+        )
+        .unwrap();
+    assert!(!said.contains("rejected"), "{said}");
 }

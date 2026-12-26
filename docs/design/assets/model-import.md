@@ -21,6 +21,15 @@ Code: `crates/calyx_scene/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
 - Imported meshes without tangents get them from `assets/import/tangents.rs`;
   see [PBR materials](../rendering/pbr-materials.md#tangents).
 
+## Axes
+
+glTF is right-handed and Calyx is left-handed. The glTF import reads the points
+unchanged and only turns the faces around, so a glTF or GLB file from elsewhere
+comes in mirrored: lettering on it reads backwards. To correct one, mirror it on
+one axis in Blender before the export, apply the transform and recalculate the
+normals to the outside. [`calyx_gen`](../tools/asset-gen.md#how-the-mesh-is-made)
+does that for its own files.
+
 ## Levels of detail
 
 Nodes with meshes whose names differ only in the number of an `_LOD<n>` suffix,

@@ -256,15 +256,17 @@ def faces(boxes, cuts):
 
 def texture_place(kit, axis, way, corner):
     """Where `corner` of a face lies in the texture, whose repeats start at the
-    cell's edges. A cell holds whole repeats, so they run on in the next one."""
+    cell's edges. A cell holds whole repeats, so they run on in the next one.
+    U grows to the right for who looks at the face in Calyx, whose space is
+    left-handed: facing -Z, the right is -X."""
     x, y, z = corner
     half = kit.half
     if axis == 0:
-        u, v = half - way * z, y
+        u, v = half + way * z, y
     elif axis == 1:
-        u, v = half + x, half - way * z
+        u, v = half - x, half - way * z
     else:
-        u, v = half + way * x, y
+        u, v = half - way * x, y
     return u * kit.repeats, v * kit.repeats
 
 
