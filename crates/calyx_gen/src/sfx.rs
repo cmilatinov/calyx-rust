@@ -53,9 +53,15 @@ impl SoundFile {
             true => Clip::seconds_for_loop(self.seconds),
             false => self.seconds,
         };
-        if !(0.5..=longest).contains(&self.seconds) || needed > longest {
+        let shortest = if self.looped {
+            Clip::SHORTEST_LOOP
+        } else {
+            0.5
+        };
+        if self.seconds.is_nan() || self.seconds < shortest || needed > longest {
             return Err(format!(
-                "seconds has to be at least 0.5, and at most {longest} for a sound or {} for a loop",
+                "seconds has to be from 0.5 to {longest} for a sound, and from {} to {} for a loop",
+                Clip::SHORTEST_LOOP,
                 Clip::longest_loop(longest)
             ));
         }

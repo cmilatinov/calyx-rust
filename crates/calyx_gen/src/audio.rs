@@ -105,20 +105,24 @@ impl Clip {
     }
 
     /// The separate sounds in it, such as the footsteps of somebody walking.
-    /// Leaves out what the start or the end of the clip may have cut off.
+    /// Leaves out what the start or the end of the clip may have cut off, and
+    /// noises much quieter than the loudest sound.
     pub fn events(&self) -> Vec<Clip> {
         /// Compared to the loudest window. What is quieter lies between two.
         const BETWEEN: f32 = 0.01;
         /// A shorter rest is part of one sound.
         const REST: usize = 12;
+        /// Compared to the loudest window. A sound without one as loud is noise.
+        const NOISE: f32 = 0.1;
 
         let levels = self.levels();
-        let loud = levels.iter().fold(0.0f32, |a, b| a.max(*b)) * BETWEEN;
+        let loudest = |levels: &[f32]| levels.iter().fold(0.0f32, |a, b| a.max(*b));
+        let whole = loudest(&levels);
         let mut found = Vec::new();
         let mut start = None;
         let mut rest = REST;
         for (at, level) in levels.iter().enumerate() {
-            if *level > loud {
+            if *level > whole * BETWEEN {
                 // At the start of the clip nothing tells how long the rest was.
                 if rest >= REST {
                     start = (at > 0).then_some(at);
@@ -127,7 +131,9 @@ impl Clip {
             } else {
                 rest += 1;
                 if let (REST, Some(start)) = (rest, start) {
-                    found.push(self.part(start * WINDOW, (at - start) * WINDOW));
+                    if loudest(&levels[start..at]) > whole * NOISE {
+                        found.push(self.part(start * WINDOW, (at - start) * WINDOW));
+                    }
                 }
             }
         }

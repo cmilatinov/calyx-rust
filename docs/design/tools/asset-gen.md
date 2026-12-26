@@ -146,8 +146,9 @@ model always works on 30 s, so a short sound takes as long as a long one, about
 
 - **Variations** are separate sounds cut out of one generated sound, such as the
   steps of somebody walking. So describe the sound repeating, with pauses, and
-  ask for enough seconds. Asked for a single step, the model made two and a half.
-- **`loop = true`** makes a loop of about `seconds`, at most 22.
+  ask for enough seconds. Noises more than 20 dB quieter than the loudest sound
+  do not count. Asked for a single step, the model made two and a half.
+- **`loop = true`** makes a loop of about `seconds`, from 3 to 22.
 
 ## Music
 

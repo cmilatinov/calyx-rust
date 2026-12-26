@@ -43,6 +43,10 @@ pub fn write_page(folder: &Path) -> Result<PathBuf, String> {
             record.request.seed,
         );
         for sound in &record.sounds {
+            // Somebody may have deleted the sound and not its record.
+            if !folder.join(&record.asset).join(&sound.file).is_file() {
+                continue;
+            }
             page += &row(folder, &record.asset, sound)?;
         }
     }

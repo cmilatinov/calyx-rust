@@ -44,6 +44,9 @@ pub struct Seam {
 }
 
 impl Clip {
+    /// The shortest loop, in seconds, so that the fade is not most of it.
+    pub const SHORTEST_LOOP: f32 = 3.0;
+
     /// How long a sound has to be to make a loop of `seconds`.
     pub fn seconds_for_loop(seconds: f32) -> f32 {
         seconds * (1.0 + TOLERANCE) + (COMPARED * STEP) as f32 / RATE as f32
@@ -90,7 +93,8 @@ impl Clip {
         let part = |at: usize| powers[at..at + COMPARED].iter().sum::<f32>();
         let usual = powers.iter().sum::<f32>() / powers.len() as f32 * COMPARED as f32;
         let steps = |seconds: f32| (seconds * RATE as f32 / STEP as f32).round() as usize;
-        let shortest = steps(seconds * (1.0 - TOLERANCE)).max(FADE.div_ceil(STEP));
+        // `aligned` may move the end back by more than a step.
+        let shortest = steps(seconds * (1.0 - TOLERANCE)).max(FADE.div_ceil(STEP) + 2);
         let longest = steps(seconds * (1.0 + TOLERANCE));
         let last = notes.len().checked_sub(COMPARED)?;
         let mut best: Option<(usize, usize, f32)> = None;

@@ -187,9 +187,22 @@ fn separate_sounds_are_cut_apart() {
     samples.truncate(samples.len() - RATE / 5);
     // A rest of 20 ms is part of the sound.
     samples[2 * RATE / 5..][..RATE / 50].fill(0.0);
+    // A noise 30 dB quieter between the second and the third is no sound.
+    for (at, sample) in tone(300.0, 0.05).iter().enumerate() {
+        samples[RATE / 2 + RATE * 3 / 40 + at] = sample * 0.03;
+    }
     let events = Clip::new(vec![samples]).events();
     let seconds: Vec<f32> = events.iter().map(Clip::seconds).collect();
     assert_eq!(seconds.len(), 2, "{seconds:?}");
     assert_near(seconds[0], 0.2, 0.02);
     assert_near(seconds[1], 0.3, 0.02);
+}
+
+#[test]
+fn a_short_loop_holds_the_whole_fade() {
+    let sound = wind(12.0);
+    for tenths in 5..30 {
+        let looped = sound.best_loop(tenths as f32 / 10.0);
+        assert!(looped.is_none_or(|looped| looped.clip.seconds() >= 1.5));
+    }
 }

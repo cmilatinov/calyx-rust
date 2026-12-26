@@ -303,9 +303,17 @@ fn an_unusable_sound_is_refused() {
     let err = setup.sfx(&loud, &asset("seconds = 2")).unwrap_err();
     assert!(err.contains("distorted"), "{err}");
     let long = Whistler::new(hum);
-    for bad in ["seconds = 0.1", "seconds = 31", "seconds = 25\nloop = true"] {
+    for bad in [
+        "seconds = 0.1",
+        "seconds = 31",
+        "seconds = 25\nloop = true",
+        "seconds = 2\nloop = true",
+    ] {
         let err = setup.sfx(&long, &asset(bad)).unwrap_err();
-        assert!(err.contains("30 for a sound or 22 for a loop"), "{err}");
+        assert!(
+            err.contains("30 for a sound, and from 3 to 22 for a loop"),
+            "{err}"
+        );
     }
     let err = setup.sfx(&long, &asset("seconds = 9\nloop = true\nvariations = 2"));
     assert!(err.unwrap_err().contains("a loop has no variations"));
@@ -371,4 +379,10 @@ fn the_page_plays_and_names_every_sound() {
         assert!(page.contains(text), "{text} is not in the page");
     }
     assert!(!page.contains("crate"));
+
+    // A deleted sound leaves the others on the page.
+    std::fs::remove_file(setup.output("theme/music.wav")).unwrap();
+    setup.sfx(&whistler, &whistle).unwrap();
+    let page = std::fs::read_to_string(setup.output("listen.html")).unwrap();
+    assert!(page.contains("sound-2.wav") && !page.contains("music.wav"));
 }
