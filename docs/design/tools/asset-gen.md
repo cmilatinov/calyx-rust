@@ -128,8 +128,8 @@ horizon = 0.58  # found when left out
 - **Sun.** `directional_light` in `record.json` holds the values for a
   `ComponentDirectionalLight` and its rotation. The direction is that of the
   brightest spot, and the color that of the glow around it. The sun gives 3
-  times the light that the sky puts on the ground, which is a choice. The white
-  disc in the EXR gives part of it, so the intensity is only the rest.
+  times the light that the sky puts on the ground, which is a choice. The disc in
+  the EXR gives part of it, so the intensity is only the rest.
 
 ## Stored stages
 

@@ -343,7 +343,8 @@ fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
     // The disc itself is white, so its color comes from the glow around it.
     let mut glow = [0.0; 3];
     // The light of the sky on the ground, and of the disc on a surface that
-    // faces the sun.
+    // faces the sun. The disc is what is brighter than 1 near the sun, so a
+    // warm one counts as a white one does.
     let mut on_ground = 0.0;
     let mut from_disc = 0.0;
     let texel = TAU / width as f32 * PI / height as f32;
@@ -352,18 +353,16 @@ fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
             let seen = direction(x as f32 + 0.5, y as f32 + 0.5, width, height);
             let light = radiance.get_pixel(x, y).0;
             let across = (1.0 - seen[1] * seen[1]).sqrt();
-            let brightness = 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2];
-            let light = brightness * across * texel;
-            on_ground += light * seen[1];
+            let brightness = brightness(light);
+            on_ground += brightness * seen[1] * across * texel;
 
             let pixel = image.get_pixel(x, y).0;
             let near = seen.iter().zip(&towards).map(|(a, b)| a * b).sum::<f32>();
             if near < 15.0_f32.to_radians().cos() {
                 continue;
             }
-            if pixel.iter().all(|channel| *channel >= 250) {
-                from_disc += light * near;
-            } else {
+            from_disc += (brightness - 1.0).max(0.0) * near * across * texel;
+            if pixel.iter().any(|channel| *channel < 250) {
                 let shown = pixel.map(from_srgb);
                 let weight = shown.iter().sum::<f32>().powi(4) * across;
                 for channel in 0..3 {
@@ -393,9 +392,15 @@ fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
         ],
         color: [color[0], color[1], color[2], 255],
         // The disc in the sky lights the scene already, so its share is left
-        // out: the sun would count twice.
-        intensity: (SUN_TO_SKY * on_ground - from_disc).max(0.0),
+        // out: the sun would count twice. The engine multiplies the intensity
+        // by the color, which would make a warm sun darker.
+        intensity: (SUN_TO_SKY * on_ground - from_disc).max(0.0)
+            / brightness(color.map(|channel| f32::from(channel) / 255.0)),
     }
+}
+
+fn brightness(light: [f32; 3]) -> f32 {
+    0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2]
 }
 
 fn brightest(plane: &Plane, width: u32, rows: u32) -> (u32, u32) {

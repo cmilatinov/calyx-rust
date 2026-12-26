@@ -17,14 +17,14 @@ const HEIGHT: f32 = 1024.0;
 const SUN: (f32, f32) = (1500.0, 400.0);
 const HORIZON: u32 = 600;
 
-/// Blue sky with a white sun of `radius` pixels and an orange glow around it,
-/// over dark ground.
-fn sky_with_sun(radius: f32, x: u32, y: u32) -> [u8; 3] {
+/// Blue sky with a sun of `radius` pixels and an orange glow around it, over
+/// dark ground.
+fn sky_with_sun(disc: [u8; 3], radius: f32, x: u32, y: u32) -> [u8; 3] {
     let from_sun = (x as f32 - SUN.0).hypot(y as f32 - SUN.1);
     if y >= HORIZON {
         [60, 50, 40]
     } else if from_sun < radius {
-        [255; 3]
+        disc
     } else if from_sun < radius + 35.0 {
         [250, 200, 120]
     } else {
@@ -33,7 +33,7 @@ fn sky_with_sun(radius: f32, x: u32, y: u32) -> [u8; 3] {
 }
 
 fn sunny(x: u32, y: u32) -> [u8; 3] {
-    sky_with_sun(25.0, x, y)
+    sky_with_sun([255; 3], 25.0, x, y)
 }
 
 /// The direction that a point of a panorama shows, by
@@ -157,26 +157,38 @@ fn a_sky_lights_from_its_sun() {
 }
 
 #[test]
-fn the_light_leaves_out_what_the_disc_gives() {
-    // The model often draws a white area this wide around the sun.
+fn the_disc_and_the_light_give_the_sun_together() {
+    // The model often draws an area this wide around the sun.
     const RADIUS: f32 = 70.0;
-    let text = "description = \"clear sky\"";
-    let (folder, _) = run(sky, "wide sun", text, &|x, y| sky_with_sun(RADIUS, x, y)).unwrap();
-    let radiance = image::open(folder.join("sky.exr")).unwrap().to_rgb32f();
-    let light = &record(&folder)["directional_light"];
-
-    let is_white = |light: [f32; 3]| light.iter().all(|channel| *channel > 5.0);
-    let mut disc = radiance.clone();
-    for pixel in disc.pixels_mut().filter(|pixel| !is_white(pixel.0)) {
-        pixel.0 = [0.0; 3];
-    }
     let brightness = |light: [f32; 3]| dot(light, [0.2126, 0.7152, 0.0722]);
-    let from_disc = brightness(light_on(floats(&light["towards"]), &disc, |_| true));
-    let on_ground = brightness(light_on([0.0, 1.0, 0.0], &radiance, |_| true));
-    let from_light = light["intensity"].as_f64().unwrap() as f32;
-    assert!(from_disc > from_light * 0.1, "{from_disc} {from_light}");
-    let sun = from_disc + from_light;
-    assert!((sun / on_ground - 3.0).abs() < 0.05, "{sun} {on_ground}");
+    let text = "description = \"clear sky\"";
+    for (name, disc) in [("white sun", [255; 3]), ("warm sun", [255, 245, 200])] {
+        let paint = |x, y| sky_with_sun(disc, RADIUS, x, y);
+        let (folder, _) = run(sky, name, text, &paint).unwrap();
+        let radiance = image::open(folder.join("sky.exr")).unwrap().to_rgb32f();
+        let light = &record(&folder)["directional_light"];
+
+        // The engine multiplies the color by the intensity.
+        let color = floats(&light["color"]).map(|channel| channel / 255.0);
+        let from_light = brightness(color) * light["intensity"].as_f64().unwrap() as f32;
+        // What the sky has above a radiance of 1 is the disc and its glow.
+        let mut above = radiance.clone();
+        for pixel in above.pixels_mut() {
+            pixel.0 = [(brightness(pixel.0) - 1.0).max(0.0); 3];
+        }
+        let from_disc = light_on(floats(&light["towards"]), &above, |_| true)[0];
+        let on_ground = brightness(light_on([0.0, 1.0, 0.0], &radiance, |_| true));
+
+        assert!(
+            from_disc > from_light * 0.1,
+            "{name}: {from_disc} {from_light}"
+        );
+        let sun = from_disc + from_light;
+        assert!(
+            (sun / on_ground - 3.0).abs() < 0.05,
+            "{name}: {sun} {on_ground}"
+        );
+    }
 }
 
 #[test]
