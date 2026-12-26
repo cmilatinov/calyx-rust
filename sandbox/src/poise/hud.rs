@@ -492,7 +492,7 @@ fn dash_tile(
         key: "Shift",
         icon: "dash",
         name: Some(if tumbling { "Boost" } else { "Dash" }),
-        count: (upright && all > 1 && dodges > 0).then_some(dodges),
+        charges: (upright && all > 1).then(|| (a.dodges_back(all), all)),
         wait,
         filled: filled(wait, cooldown),
         faded: !upright && !tumbling,

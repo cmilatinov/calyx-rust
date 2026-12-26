@@ -935,4 +935,11 @@ fn two_dodges_can_be_spent_at_once_and_come_back_one_by_one() {
     assert_eq!(left(cooldown), (1, 0));
     assert_eq!(left(cooldown * 2.0), (0, 0));
     assert_eq!(left(cooldown * 0.5), (1, 0));
+    let mut back = |remaining: f32| {
+        abilities.dodge_cooldown_remaining = remaining;
+        abilities.dodges_back(2)
+    };
+    assert_eq!(back(0.0), 2.0);
+    assert_eq!(back(cooldown * 0.5), 1.5);
+    assert!((back(cooldown * 1.75) - 0.25).abs() < 1e-3);
 }

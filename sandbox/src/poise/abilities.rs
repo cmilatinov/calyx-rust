@@ -490,6 +490,17 @@ impl ComponentTankAbilities {
         most.saturating_sub(spent.max(0.0) as u32)
     }
 
+    /// How many of its `most` dodges are back, with the share of the next.
+    pub(crate) fn dodges_back(&self, most: u32) -> f32 {
+        let left = self.dodges_left(most);
+        if left == most {
+            return most as f32;
+        }
+        let back = most as f32 - self.dodge_cooldown_remaining / self.dodge_cooldown;
+        // Short of the next until it can be used.
+        back.clamp(left as f32, left as f32 + 0.999)
+    }
+
     fn swing_tuning(&self) -> SwingTuning {
         SwingTuning {
             radius: self.swing_radius,

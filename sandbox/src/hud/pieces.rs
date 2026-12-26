@@ -222,6 +222,9 @@ pub(crate) struct Tile {
     pub name: Option<&'static str>,
     /// How many are left, for what runs out.
     pub count: Option<u32>,
+    /// What comes back one at a time: how many are back, with the share of the
+    /// one on its way, and the most there can be.
+    pub charges: Option<(f32, u32)>,
     /// Seconds until it is back, shown in place of the icon.
     pub wait: f32,
     /// How far it is back, 0 to 1, while it is not all there.
@@ -272,8 +275,9 @@ impl Tile {
         } else {
             ink
         };
+        let high = if self.charges.is_some() { 28.0 } else { 38.0 };
         let mut top = row()
-            .height(px(38.0 * u))
+            .height(px(high * u))
             .gap(4.0 * u)
             .align_items(AlignItems::Center);
         top = if self.wait > 0.0 {
@@ -281,11 +285,18 @@ impl Tile {
             let seconds = format!("{:.1}", (self.wait * 10.0).ceil() / 10.0);
             top.child(words(seconds, 28.0 * u, UiFont::Bold, ink))
         } else {
-            top.child(icon(self.icon, 34.0 * u, ink)).children(
+            top.child(icon(self.icon, (high - 4.0) * u, ink)).children(
                 self.count
                     .map(|count| words(count.to_string(), 20.0 * u, UiFont::Bold, ink)),
             )
         };
+        let charges = self.charges.map(|(back, most)| {
+            let gap = 4.0;
+            let wide = (width - 18.0 - gap * (most - 1) as f32) / most as f32;
+            row()
+                .gap(gap * u)
+                .children((0..most).map(move |i| charge(back - i as f32, wide * u, u)))
+        });
         let bottom = row()
             .gap(6.0 * u)
             .align_items(AlignItems::Center)
@@ -305,9 +316,26 @@ impl Tile {
             })
             .align_items(AlignItems::Center)
             .justify_content(calyx_engine::ui::JustifyContent::SpaceBetween)
-            .children([top, bottom]);
+            .children([Some(top), charges, Some(bottom)].into_iter().flatten());
         container().child(back).child(content)
     }
+}
+
+/// One charge of a tile as a bar: blue once it is back, and before
+/// that amber up to the `share` that is.
+fn charge(share: f32, w: f32, u: f32) -> Element {
+    let share = share.clamp(0.0, 1.0);
+    let (h, line) = (10.0 * u, 2.0 * u);
+    painted(w, h, move |p| {
+        p.fill(0.0, 0.0, w, h, INK, 3.5 * u);
+        let (inner, high) = (w - 2.0 * line, h - 2.0 * line);
+        p.fill(line, line, inner, high, PAPER, u);
+        let part = inner * share;
+        let color = if share >= 1.0 { BLUE } else { AMBER };
+        if part > 0.0 {
+            p.fill(line, line, part, high, color, u);
+        }
+    })
 }
 
 /// Tiles side by side.
