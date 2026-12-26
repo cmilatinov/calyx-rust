@@ -1,8 +1,9 @@
 # Asset Generator
 
-`calyx_gen` makes game assets from words with models that run on the
-developer's own PC. It works for any Calyx project. Its `--help` lists the
-options, and it runs as `cargo run --release -p calyx_gen -- ...`.
+`calyx_gen` makes concept images, props, textures and skies from words, with
+models that run on the developer's own PC. It works for any Calyx project.
+Its `--help` lists the options, and it runs as
+`cargo run --release -p calyx_gen -- ...`.
 
 Code: `crates/calyx_gen/src/`.
 
@@ -38,7 +39,7 @@ tracks. `sandbox/asset_sources/models/` belongs to `calyx_model_gen`, so use
 another folder there.
 
 ```toml
-# <project>/asset_sources/props/lantern.toml
+# <project>/asset_sources/props/lantern.toml, for `concept`
 description = "old brass oil lantern with a glass chimney"
 seed = 11   # 1 when left out; each further image adds 1
 images = 2  # 1 when left out
@@ -58,8 +59,8 @@ The output goes to `assets/calyx_gen/props/lantern/`. `calyx_gen` writes a
 `record.json` there holds the model, prompt, seeds and license of the asset,
 and the version and license of every tool that made it.
 
-A packaged game holds every asset of its project, so it also holds the concept
-images, unless the project
+A packaged game holds every asset of its project, so it also holds
+`concept-<n>.png` and `tiled.png`, unless the project
 [leaves its unused assets out](../project/standalone-player.md#unused-assets).
 
 ## Concepts
@@ -126,6 +127,82 @@ not in the generated object, or 1% of the prop has no color. It also rejects an
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
 
+## Textures
+
+```toml
+# asset_sources/surfaces/brick.toml, for `texture`
+description = "old red brick wall with light mortar"
+material = "stone"
+seed = 1       # 1 when left out
+relief = -1.0  # 1 when left out
+```
+
+`texture` writes a 1024 x 1024 set that tiles, and `tiled.png`, which shows it
+3 x 3 times to look for repeats. It takes about 25 s.
+
+| File | Holds | Slot of `engine/shaders/mesh/pbr` |
+| --- | --- | --- |
+| `color.png` | Color without baked light | Base color |
+| `normal.png` | Normals, +Y up the image | Normal |
+| `orm.png` | Occlusion in R, roughness in G, metalness in B | Metallic-roughness and occlusion |
+| `height.png` | Height, white is high, 16 bits | None |
+
+- **Seams.** `sd-cli --circular` makes an image that tiles. The step across its
+  edges was 1.0 times the step between other pixels, and 2.9 and 5.6 times
+  without it, so nothing repairs seams afterwards.
+- **Baked light.** Changes of brightness and tint over more than 8 % of the
+  width are evened out, and over more than 2.5 % for bare metal and ice, whose
+  images show reflections. Broad stains go with them.
+- **Material.** An image shows no metalness, so `material` sets it, with the
+  mean roughness and the depth. `Material` in `texture.rs` lists the kinds.
+  Rust on `metal` is metal too.
+- **Height is a guess.** Dark parts count as deep, so set a negative `relief`
+  when they are the raised ones, such as bricks between light mortar. Dark
+  cracks in those bricks then stand out as ridges.
+- **Repeats.** A single stain or scratch shows in every tile. Try another seed
+  or a plainer description. For bare metal, leave out scratches and wear, which
+  come as one patch: "brushed stainless steel, straight fine vertical brushing
+  lines, clean".
+
+A material that uses these files directly does not repeat them, because Calyx
+clamps an image file at its edges. A glTF model whose sampler repeats tiles
+them.
+
+## Skies
+
+```toml
+# asset_sources/skies/arctic.toml, for `sky`
+description = "clear arctic sky with a low bright sun over a flat snowy plain"
+seed = 1        # 1 when left out
+horizon = 0.58  # found when left out
+```
+
+`sky` writes a 2048 x 1024 panorama as `sky.exr`, the
+[skybox](../rendering/skies.md) for a sky light at intensity 1, and as
+`panorama.png`. It takes about 70 s.
+
+- **Wrap.** `sd-cli --circularx` makes the left and right edges meet.
+- **Horizon.** The model puts it below the middle, and bends it when it sees
+  only words. `sky` shows it a plain layout too, which keeps the horizon level.
+  It then finds the horizon and stretches the image to bring it to the middle.
+  When it finds a wrong one, set `horizon` to its row in the stored image, 0 at
+  the top and 1 at the bottom.
+- **Poles.** The last 20 degrees before each pole blur along the horizon, more
+  so near the pole, where the model draws streaks.
+- **Radiance.** The image looks like a finished photo, so `sky` applies the
+  inverse of the engine's ACES tone mapping. The sky then shows in a game as in
+  `panorama.png`, and its bright parts exceed 1. White stops at 6. An 8-bit
+  image does not hold the real brightness, so this is an estimate.
+- **Sun.** `directional_light` in `record.json` holds the values for a
+  `ComponentDirectionalLight` and its rotation. The direction is that
+  of the widest bright circle in the sky, and the color that of the glow around
+  it. The sun gives 3 times the light that the sky puts on the ground,
+  which is a choice. The disc in the EXR gives part of it, so the intensity is
+  only the rest. A sky with no bright circle of at least 0.3 degrees radius gets
+  no light. A white cloud can still pass for a sun, white haze can outshine a
+  small sunset sun, and a sun within 20 degrees of the zenith blurs with the
+  pole, so compare the direction with the panorama.
+
 ## Sounds
 
 ```toml
@@ -190,13 +267,14 @@ measured, and only a person can say whether a sound is good.
 
 ## Stored stages
 
-A finished image, sound or 3D object is kept in `stages/<stage>/<hash>/` in
-the Calyx Tools folder. The hash covers the prompt, seed, size or length, the reference image's
-contents, the tool's arguments and the hashes of its files, which
+A finished image, sound or 3D object is kept in `stages/<stage>/<hash>/` in the
+Calyx Tools folder. The hash covers the prompt, seed, size or length, edges, the
+input image's contents, the tool's arguments and the hashes of its files, which
 `settings.json` there lists. A later run with the same ones uses it again.
-Deleting `stages/` is safe for images and sound effects. Music may come out
+Deleting `stages/` is safe for everything but music, which may come out
 different afterwards, because its plan is made anew. The Blender step of a prop
-takes about a minute and runs every time.
+takes about a minute and runs every time, as do the maps, the EXR and the
+finishing of sounds, in a few seconds.
 
 ## Sharing the GPU
 
@@ -219,9 +297,10 @@ takes about a minute and runs every time.
 ## Tests
 
 `cargo test -p calyx_gen` needs no GPU, model or internet connection.
-`tests/concept.rs` runs the command with a fake `ImageTool` and `GpuProbe`,
-`tests/sounds.rs` runs `sfx` and `music` with fake tools that make tones, and
-`tests/doctor.rs` downloads from a web server it starts itself.
+`tests/concept.rs`, `tests/texture.rs` and `tests/sky.rs` run the commands with
+a fake `ImageTool` and `GpuProbe`, `tests/sounds.rs` runs `sfx` and `music` with
+fake tools that make tones, and `tests/doctor.rs` downloads from a web server it
+starts itself.
 `tests/model.rs` does the same for `model` and `import` with a fake `ImageTo3d`
 and `MeshTool`. Its test of `prop.py` needs Blender and is ignored by default.
 Run it with `cargo test -p calyx_gen --test model -- --ignored`.

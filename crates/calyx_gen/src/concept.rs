@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::gpu::Gpu;
 use crate::hash;
-use crate::image::{ImageRequest, ImageTool, Reference, ToolInfo};
+use crate::image::{ImageRequest, ImageTool, Reference, ToolInfo, Wrap};
 use crate::project::{AssetFile, Project};
 use crate::stage::Stages;
 
@@ -71,10 +71,11 @@ pub fn concept(
                 seed: u64::from(asset.seed) + u64::from(index),
                 width: SIZE,
                 height: SIZE,
+                wrap: Wrap::None,
                 reference: reference.clone(),
             };
             let _ = write!(out, "{name}, image {} of {}: ", index + 1, asset.images);
-            images.push((image(studio, &request, out)?, request));
+            images.push((image(studio, "concept", &request, out)?, request));
         }
         write_output(studio, name, &images)
             .map_err(|err| format!("cannot write the images of {name}: {err}"))?;
@@ -98,13 +99,18 @@ pub fn one_line(description: &str) -> String {
     words.join(" ").trim_end_matches('.').to_string()
 }
 
-/// The file of the image `request` asks for, made now unless an earlier run
-/// made it.
-fn image(studio: &Studio, request: &ImageRequest, out: &mut dyn Write) -> Result<PathBuf, String> {
+/// The file of the image `request` asks for in the stage called `stage`, made
+/// now unless an earlier run made it.
+pub fn image(
+    studio: &Studio,
+    stage: &str,
+    request: &ImageRequest,
+    out: &mut dyn Write,
+) -> Result<PathBuf, String> {
     let info = studio.tool.info();
     let stage = studio
         .stages
-        .stage("concept", &(request, &info.arguments, info.versions()));
+        .stage(stage, &(request, &info.arguments, info.versions()));
     if let Some(folder) = stage.finished() {
         let _ = writeln!(out, "made before");
         return Ok(folder.join(IMAGE));

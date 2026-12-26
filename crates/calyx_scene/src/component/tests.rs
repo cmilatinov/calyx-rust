@@ -2,6 +2,7 @@ use crate::assets::{AssetAccess, AssetRef};
 use crate::component::*;
 use crate::math::{Color, ScalarValue};
 use crate::net::ComponentNetworkObject;
+use crate::reflect::{ReflectedType, TypeInfo};
 use crate::scene::SceneData;
 use crate::test_support::{test_registries, test_scene};
 use nalgebra_glm::Vec3;
@@ -399,4 +400,21 @@ fn rigid_body_types_keep_their_saved_names() {
             serde_json::from_value(serde_json::json!({ "ty": name })).unwrap();
         assert_eq!(body.ty, ty);
     }
+}
+
+#[test]
+fn a_sun_brighter_than_1_can_be_entered() {
+    let mut types = crate::reflect::type_registry::TypeRegistry {
+        types: Default::default(),
+        identities: Default::default(),
+        plugin: Default::default(),
+        project_registrations: Vec::new(),
+    };
+    ComponentDirectionalLight::register(&mut types);
+    let Some(TypeInfo::Struct(info)) = types.type_info::<ComponentDirectionalLight>() else {
+        panic!("expected StructInfo");
+    };
+    let intensity = info.field("intensity").unwrap();
+    assert!(intensity.attr("min").is_some());
+    assert!(intensity.attr("max").is_none());
 }

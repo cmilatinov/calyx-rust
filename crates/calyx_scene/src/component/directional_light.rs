@@ -15,7 +15,7 @@ pub struct ComponentDirectionalLight {
     /// Light color.
     pub color: Color,
     /// Scalar intensity multiplier.
-    #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
+    #[reflect_attr(min = 0.0, speed = 0.01)]
     pub intensity: f32,
     /// Whether the light casts shadows. Only the first enabled directional
     /// light that casts shadows gets them; the others light unoccluded.

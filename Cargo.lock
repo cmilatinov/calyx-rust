@@ -1111,6 +1111,7 @@ dependencies = [
  "calyx_engine",
  "clap",
  "flate2",
+ "image",
  "serde",
  "serde_json",
  "sha2",
