@@ -14,6 +14,7 @@ use crate::app_state::tests::test_state;
 use crate::asset_open::tests::AssetRoot;
 use crate::asset_open::{SceneSwitchAnswer, OPEN_DURING_PLAY};
 use crate::file_dialog::FileDialog;
+use crate::options::OptionsFile;
 use crate::panel::PanelId;
 use crate::panel::Panels;
 use crate::prefab_mode::{PrefabPromptAnswer, CLOSE_PREFAB_FIRST, PLAY_IN_PREFAB_MODE};
@@ -73,7 +74,12 @@ impl Test {
         };
         assert!(state.session.open_scene_file(root.file("first.cxscene")));
         let mut test = Self {
-            window: EditorWindow::new(None, &state.session, Panels::new(".")),
+            window: EditorWindow::new(
+                &mut OptionsFile::open(None),
+                None,
+                &state.session,
+                Panels::new("."),
+            ),
             root,
             ctx: egui::Context::default(),
             state,

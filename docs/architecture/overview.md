@@ -472,6 +472,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     and no keys.
   - `theme.rs` holds the editor's colors, sizes and text styles. No screen
     sets its own.
+- **`options.rs`**: `OptionsFile`, what the editor remembers on this PC, such
+  as whether the game is muted, in `options.json` in the user's data folder.
 - **`file_dialog.rs`**: the native file dialogs. Tests replace
   `EditorAppState::pick_file`.
 - **`packaging.rs`**: `Packaging`, which saves the settings and the open

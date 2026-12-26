@@ -15,6 +15,7 @@ use crate::asset_open::SceneOpenTarget;
 use crate::dock::layouts::LayoutFile;
 use crate::dock::{self, view::Mark};
 use crate::file_dialog::FileDialog;
+use crate::options::OptionsFile;
 use crate::panel::Panels;
 use crate::prefab_mode::{self, PrefabPromptOutcome};
 use crate::session::EditorSession;
@@ -86,8 +87,10 @@ impl Screen for Screens {
 }
 
 impl EditorWindow {
-    /// The window of `session`, with what `storage` holds of the last time.
+    /// The window of `session`, with the `options` of the last time. See
+    /// [`OptionsFile::read`] for `storage`.
     pub(crate) fn new(
+        options: &mut OptionsFile,
         storage: Option<&dyn eframe::Storage>,
         session: &EditorSession,
         panels: Panels,
@@ -96,7 +99,7 @@ impl EditorWindow {
             host: WindowHost::default(),
             screens: Screens {
                 top_bar: TopBar::default(),
-                settings: Settings::new(storage, session),
+                settings: Settings::new(options, storage, session),
                 prompts: Prompts,
                 panels,
                 mark: None,
@@ -104,9 +107,9 @@ impl EditorWindow {
         }
     }
 
-    /// Writes into `storage` what the editor remembers for the next time.
-    pub(crate) fn store_options(&self, storage: &mut dyn eframe::Storage) {
-        self.screens.settings.store_options(storage);
+    /// Writes into `options` what the editor remembers for the next time.
+    pub(crate) fn store_options(&self, options: &mut OptionsFile) {
+        self.screens.settings.store_options(options);
     }
 
     /// Writes the layouts of `state` into `file`.

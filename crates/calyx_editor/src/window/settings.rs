@@ -16,6 +16,7 @@ use calyx_project::Project;
 use self::package::package_status;
 use crate::actions::{EditorAction, SettingsAnswer, SettingsPage};
 use crate::file_dialog::{FileDialog, PickFile};
+use crate::options::OptionsFile;
 use crate::packaging::{default_output_in_project, PackageOptions, Packaging, Run};
 use crate::session::EditorSession;
 use crate::ui::theme::{
@@ -497,18 +498,22 @@ fn option(theme: &Theme, id: &str, option: Element) -> Element {
 }
 
 impl Settings {
-    /// The closed dialog of the project of `session`, with what `storage` holds for it.
-    pub(super) fn new(storage: Option<&dyn eframe::Storage>, session: &EditorSession) -> Self {
+    /// The closed dialog of the project of `session`, with the `options` for it.
+    pub(super) fn new(
+        options: &mut OptionsFile,
+        storage: Option<&dyn eframe::Storage>,
+        session: &EditorSession,
+    ) -> Self {
         Self {
             window: SETTINGS_SIZE,
-            packaging: Packaging::new(storage, session.project.current_project()),
+            packaging: Packaging::new(options, storage, session.project.current_project()),
             form: None,
             focus: None,
         }
     }
 
-    pub(super) fn store_options(&self, storage: &mut dyn eframe::Storage) {
-        self.packaging.store_options(storage);
+    pub(super) fn store_options(&self, options: &mut OptionsFile) {
+        self.packaging.store_options(options);
     }
 
     /// Opens `page`. A dialog that was closed shows what the project's file holds now,
