@@ -124,7 +124,6 @@ pub(crate) enum TextureFilter {
 }
 
 /// One triangle mesh, split per material, with its skin.
-#[derive(Default)]
 pub(crate) struct ImportedMesh {
     pub name: String,
     pub positions: Vec<Vec3>,

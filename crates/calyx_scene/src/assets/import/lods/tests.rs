@@ -22,7 +22,10 @@ fn triangle(name: &str) -> ImportedMesh {
         normals: vec![Vec3::z(); 3],
         tangents: vec![Vec3::x().push(1.0); 3],
         indices: vec![0, 1, 2],
-        ..Default::default()
+        uvs: Vec::new(),
+        bones: Vec::new(),
+        material: None,
+        lods: None,
     }
 }
 
@@ -197,4 +200,64 @@ fn a_level_on_a_mirrored_node_keeps_facing_the_same_way() {
     let [a, b, c] = [0, 1, 2].map(|corner| level.vertices[level.indices[corner] as usize]);
     assert!((b - a).cross(&(c - a)).dot(&level.normals[0]) > 0.0);
     assert_eq!(level.tangents[0], nalgebra_glm::vec4(-1.0, 0.0, 0.0, -1.0));
+}
+
+/// Nodes that share mesh data, as linked duplicates in Blender do, share one imported mesh.
+#[test]
+fn a_level_shown_apart_from_the_detailed_mesh_stays_a_mesh_of_its_own() {
+    let at = |x: f32| nalgebra_glm::translation(&Vec3::new(x, 0.0, 0.0));
+    let mut scene = scene(vec![
+        (triangle("Rock_LOD0"), at(1.0)),
+        (triangle("Rock_LOD1"), at(1.0)),
+        (triangle("Rock_LOD2"), at(1.0)),
+    ]);
+    // A second rock with all its levels but the last, and a simple one far away.
+    for (name, mesh, x) in [
+        ("Rock_LOD0.001", 0, 9.0),
+        ("Rock_LOD1.001", 1, 9.0),
+        ("FarRock", 1, 50.0),
+    ] {
+        scene.root.children.push(node(name, vec![mesh], at(x)));
+    }
+
+    group(&mut scene);
+
+    assert_eq!(levels(&scene), [("Rock_LOD0", 2), ("Rock_LOD1", 0)]);
+    let shown: Vec<_> = scene
+        .root
+        .children
+        .iter()
+        .map(|node| (node.name.as_str(), node.meshes.clone(), node.only_lods))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("Rock_LOD0", vec![0], false),
+            ("Rock_LOD1", vec![], true),
+            ("Rock_LOD2", vec![], true),
+            ("Rock_LOD0.001", vec![0], false),
+            ("Rock_LOD1.001", vec![], true),
+            ("FarRock", vec![1], false),
+        ]
+    );
+}
+
+/// An FBX can hold two objects of one name under different parents.
+#[test]
+fn objects_that_share_their_names_each_keep_their_own_levels_in_place() {
+    let at = |x: f32| nalgebra_glm::translation(&Vec3::new(x, 0.0, 0.0));
+    let mut scene = scene(vec![
+        (triangle("Rock_LOD0"), at(0.0)),
+        (triangle("Rock_LOD1"), at(0.0)),
+        (triangle("Rock_LOD0"), at(9.0)),
+        (triangle("Rock_LOD1"), at(9.0)),
+    ]);
+
+    group(&mut scene);
+
+    assert_eq!(levels(&scene), [("Rock_LOD0", 1), ("Rock_LOD0", 1)]);
+    for mesh in &scene.meshes {
+        let level = &mesh.lods.as_ref().unwrap().levels[0];
+        assert_eq!(level.vertices, mesh.positions);
+    }
 }

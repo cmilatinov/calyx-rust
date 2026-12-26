@@ -32,7 +32,9 @@ name counts and not its mesh data's. How a view picks a level is in
 - The lowest number is the most detailed level. It keeps its name and so its
   sub-asset id, `<model>/Rock_LOD0`. `Mesh::lods` holds the others, in the order
   of their numbers, which may have gaps. They are no sub-assets, and their
-  nodes make no objects unless they have children.
+  nodes make no objects unless they have children. A node that shows a simpler
+  level's mesh data where the most detailed level is not shown, such as a cheap
+  rock in the background, keeps it as a mesh of its own.
 - Everything except the scene renderer, such as thumbnail framing, reads only
   the most detailed level.
 - A mesh with several materials is one mesh per material. Each takes the parts
