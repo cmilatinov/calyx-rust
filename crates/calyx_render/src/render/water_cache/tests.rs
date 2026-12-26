@@ -173,10 +173,10 @@ fn the_water_rings_the_meshes_that_cross_its_surface() {
     };
     // A rock in the middle of the river, a deck above it and a cube
     // crossing the plane far from the water.
-    let rock = spawn("rock", Vec3::new(0.0, 0.0, 0.0));
+    spawn("rock", Vec3::new(0.0, 0.0, 0.0));
     spawn("deck", Vec3::new(0.0, 2.0, 4.0));
     spawn("far", Vec3::new(40.0, 0.0, 0.0));
-    let mut scene = builder.finish();
+    let scene = builder.finish();
     let owner = scene.uuid(river);
     let mut cache = WaterCache::default();
     cache.begin_frame(&context, &scene);
@@ -196,6 +196,21 @@ fn the_water_rings_the_meshes_that_cross_its_surface() {
         .unwrap();
     cache.end_frame();
     assert_eq!(same.mesh.id, ringed.mesh.id);
+
+    // A copy of the scene, as undo and play make: the same mesh too.
+    let mut scene = scene.clone();
+    let [river, rock] = ["river", "rock"].map(|name| {
+        scene
+            .objects()
+            .find(|object| scene.name(*object) == name)
+            .expect("the copy has every object")
+    });
+    cache.begin_frame(&context, &scene);
+    let copied = cache
+        .draw(&context, &scene, river, owner, &water, None)
+        .unwrap();
+    cache.end_frame();
+    assert_eq!(copied.mesh.id, ringed.mesh.id);
 
     // Lifted clear of the water, the rock is ringed no more.
     scene.set_transform(rock, &nalgebra_glm::translation(&Vec3::new(0.0, 3.0, 0.0)));

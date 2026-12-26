@@ -1,9 +1,8 @@
-use super::super::handle::{thumbnail_view, ThumbnailRequestMemo};
+use super::super::handle::thumbnail_view;
 use super::super::pipeline::*;
-use super::super::service::ThumbnailService;
+use super::super::service::{run_source_checks, ThumbnailService};
 use super::super::*;
 use std::cell::Cell;
-use std::time::Duration;
 
 fn request(asset_id: u128, source_version: u64) -> ThumbnailRequest {
     ThumbnailRequest {
@@ -67,89 +66,6 @@ fn only_a_ready_thumbnail_view_has_a_texture() {
 }
 
 #[test]
-fn request_memo_reuses_request_until_the_refresh_interval_passes() {
-    let mut memo = ThumbnailRequestMemo::new(Duration::from_secs(1));
-    let asset_id = Uuid::from_u128(1);
-    let computed = Cell::new(0);
-    let start = Instant::now();
-    let compute = |version| {
-        computed.set(computed.get() + 1);
-        Some(request(1, version))
-    };
-
-    let reuse = memo.reuse_interval(asset_id);
-    assert!(reuse >= Duration::from_millis(500) && reuse <= Duration::from_secs(1));
-
-    let first = memo.get_or_compute(asset_id, start, || compute(1));
-    let cached = memo.get_or_compute(asset_id, start + reuse - Duration::from_millis(1), || {
-        compute(2)
-    });
-    let refreshed = memo.get_or_compute(asset_id, start + reuse, || compute(3));
-
-    assert_eq!(first.map(|r| r.source_version), Some(1));
-    assert_eq!(cached.map(|r| r.source_version), Some(1));
-    assert_eq!(refreshed.map(|r| r.source_version), Some(3));
-    assert_eq!(computed.get(), 2);
-}
-
-#[test]
-fn request_memo_spreads_a_folders_refreshes_over_the_interval() {
-    let memo = ThumbnailRequestMemo::new(Duration::from_secs(1));
-    let intervals = (0..120)
-        .map(|_| memo.reuse_interval(Uuid::new_v4()))
-        .collect::<Vec<_>>();
-
-    for interval in &intervals {
-        assert!(*interval >= Duration::from_millis(500) && *interval <= Duration::from_secs(1));
-    }
-    let distinct = intervals
-        .iter()
-        .map(|interval| interval.as_millis() / 50)
-        .collect::<HashSet<_>>();
-    assert!(
-        distinct.len() >= 8,
-        "a folder's requests come due across the interval, not in one frame"
-    );
-}
-
-#[test]
-fn request_memo_caches_unsupported_assets_and_keys_by_asset() {
-    let mut memo = ThumbnailRequestMemo::new(Duration::from_secs(1));
-    let now = Instant::now();
-    let computed = Cell::new(0);
-
-    for _ in 0..3 {
-        let result = memo.get_or_compute(Uuid::from_u128(1), now, || {
-            computed.set(computed.get() + 1);
-            None
-        });
-        assert_eq!(result, None);
-    }
-    let other = memo.get_or_compute(Uuid::from_u128(2), now, || Some(request(2, 5)));
-
-    assert_eq!(computed.get(), 1);
-    assert_eq!(other.map(|r| r.asset_id), Some(Uuid::from_u128(2)));
-}
-
-#[test]
-fn request_memo_drops_expired_entries_once_it_grows() {
-    let mut memo = ThumbnailRequestMemo::new(Duration::from_secs(1));
-    let start = Instant::now();
-    for id in 0..ThumbnailRequestMemo::PRUNE_THRESHOLD as u128 {
-        memo.get_or_compute(Uuid::from_u128(id), start, || None);
-    }
-    assert_eq!(memo.len(), ThumbnailRequestMemo::PRUNE_THRESHOLD);
-
-    memo.get_or_compute(
-        Uuid::from_u128(u128::MAX),
-        start + Duration::from_secs(2),
-        || None,
-    );
-
-    assert_eq!(memo.len(), 1);
-}
-
-#[test]
 fn handle_requests_supported_assets_and_skips_unsupported_ones() {
     let root = std::env::temp_dir().join(format!("calyx-thumbnail-handle-{}", Uuid::new_v4()));
     let texture_dir = root.join("textures");
@@ -170,6 +86,7 @@ fn handle_requests_supported_assets_and_skips_unsupported_ones() {
         handle.view_for_asset(registry, texture_id, ThumbnailPriority::High),
         ThumbnailView::Loading
     );
+    run_source_checks(&service, registry);
     let request = ThumbnailRequest::from_asset_path(registry, &texture_path).unwrap();
     assert_eq!(request.asset_id, texture_id);
     assert_eq!(
@@ -194,6 +111,63 @@ fn handle_requests_supported_assets_and_skips_unsupported_ones() {
     fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
+/// Drawing a tile must not read the asset's files on the calling thread: a scene
+/// file of some megabytes once froze the editor for seconds.
+#[test]
+fn a_view_leaves_the_source_version_to_the_worker_and_checks_it_again_after_a_change() {
+    let root = std::env::temp_dir().join(format!("calyx-thumbnail-source-{}", Uuid::new_v4()));
+    fs::create_dir_all(&root).expect("failed to create asset root");
+    let path = root.join("source.png");
+    fs::write(&path, b"a").expect("failed to write texture source");
+    let context = calyx_engine::test_support::test_registries_with_assets(vec![root.clone()]);
+    let registry = context.assets();
+    let id = registry
+        .asset_id("source")
+        .expect("the texture is registered");
+    let service = ThumbnailService::default();
+    let handle = service.handle();
+    let view = || handle.view_for_asset(registry, id, ThumbnailPriority::Normal);
+    let queued = || service.shared.state.lock().unwrap().pipeline.queued_len();
+    let key = || {
+        ThumbnailRequest::from_asset_path(registry, &path)
+            .unwrap()
+            .key()
+    };
+
+    let revision = handle.revision();
+    assert_eq!(view(), ThumbnailView::Loading);
+    assert_eq!(view(), ThumbnailView::Loading);
+    assert_eq!(queued(), 0, "the version is not known yet");
+    run_source_checks(&service, registry);
+    assert_eq!(queued(), 1);
+    assert!(handle.revision() > revision, "the UI asks again");
+    let first = key();
+
+    // The same version found again changes nothing for the UI.
+    let revision = handle.revision();
+    handle.refresh_asset(id, ThumbnailPriority::Normal);
+    run_source_checks(&service, registry);
+    assert_eq!(handle.revision(), revision);
+
+    // The watcher reports a write: the next view has the source checked, and
+    // the new version replaces the old one.
+    fs::write(&path, b"changed").expect("failed to change the texture source");
+    registry.recv_notify_event(
+        notify::Event::new(notify::EventKind::Modify(notify::event::ModifyKind::Any))
+            .add_path(path.clone()),
+    );
+    assert_ne!(key(), first);
+    view();
+    run_source_checks(&service, registry);
+    assert_eq!(service.status(first), ThumbnailStatus::Missing);
+    assert!(matches!(
+        service.status(key()),
+        ThumbnailStatus::Queued { .. }
+    ));
+
+    fs::remove_dir_all(root).expect("failed to remove temp asset root");
+}
+
 #[test]
 fn view_cache_asks_again_only_while_loading_or_after_a_change() {
     let root = std::env::temp_dir().join(format!("calyx-thumbnail-cache-{}", Uuid::new_v4()));
@@ -203,50 +177,41 @@ fn view_cache_asks_again_only_while_loading_or_after_a_change() {
     let mut service = ThumbnailService::default();
     let handle = service.handle();
     let ready = Uuid::from_u128(1);
-    let loading = Uuid::from_u128(2);
+    let hidden = Uuid::from_u128(2);
+    let loading = Uuid::from_u128(3);
     let asks = Cell::new(0);
     let ask = |view: ThumbnailView| {
         asks.set(asks.get() + 1);
         view
     };
     let mut cache = ThumbnailViewCache::default();
-    let start = Instant::now();
 
-    // The first frame sees everything as changed and asks for every view.
-    cache.begin_frame(registry, &handle, start);
-    assert!(cache.is_refreshing());
+    cache.begin_frame(registry, &handle);
     cache.view(ready, || ask(ThumbnailView::Ready(texture_id())));
+    cache.view(hidden, || ask(ThumbnailView::Ready(texture_id())));
     cache.view(loading, || ask(ThumbnailView::Loading));
-    assert_eq!(asks.get(), 2);
+    assert_eq!(asks.get(), 3);
 
-    // Once the change is a refresh interval old, a finished view is kept
-    // and only the loading one is asked for.
-    let idle = start + Duration::from_secs(2);
-    cache.begin_frame(registry, &handle, idle);
-    assert!(!cache.is_refreshing());
+    // Nothing changed: only the loading view is asked for.
+    cache.begin_frame(registry, &handle);
     assert_eq!(
         cache.view(ready, || ask(ThumbnailView::Unsupported)),
         ThumbnailView::Ready(texture_id())
     );
     cache.view(loading, || ask(ThumbnailView::Loading));
-    assert_eq!(asks.get(), 3);
-    cache.begin_frame(registry, &handle, idle + Duration::from_secs(5));
-    cache.view(ready, || ask(ThumbnailView::Unsupported));
-    assert_eq!(asks.get(), 3, "an idle frame asks for no finished view");
+    assert_eq!(asks.get(), 4);
 
     // Clearing the service's textures moves its revision, so every view is
-    // asked for again for a refresh interval.
+    // asked for once more, also one that is drawn again only frames later.
     service.invalidate_cache();
-    let changed = idle + Duration::from_secs(10);
-    cache.begin_frame(registry, &handle, changed);
-    assert!(cache.is_refreshing());
-    assert_eq!(
-        cache.view(ready, || ask(ThumbnailView::Loading)),
-        ThumbnailView::Loading
-    );
-    assert_eq!(asks.get(), 4);
-    cache.begin_frame(registry, &handle, changed + Duration::from_secs(2));
-    assert!(!cache.is_refreshing());
+    cache.begin_frame(registry, &handle);
+    for _ in 0..2 {
+        cache.view(ready, || ask(ThumbnailView::Unsupported));
+    }
+    assert_eq!(asks.get(), 5);
+    cache.begin_frame(registry, &handle);
+    cache.view(hidden, || ask(ThumbnailView::Unsupported));
+    assert_eq!(asks.get(), 6);
 
     fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }

@@ -366,10 +366,22 @@ impl DrawCollection {
             self.ambient_light = lights::collect_ambient_light(scene);
             self.sky_lights = collect_sky_lights(scene);
         }
-        self.collect_foliage(scene);
-        self.collect_terrain(scene);
-        self.collect_water(scene);
-        self.collect_skinned_meshes(scene);
+        {
+            crate::profile_scope!("Foliage");
+            self.collect_foliage(scene);
+        }
+        {
+            crate::profile_scope!("Terrain");
+            self.collect_terrain(scene);
+        }
+        {
+            crate::profile_scope!("Water");
+            self.collect_water(scene);
+        }
+        {
+            crate::profile_scope!("Skinned meshes");
+            self.collect_skinned_meshes(scene);
+        }
         self.grass = GrassFieldUniform::new(first_grass_field(scene), 0.0);
         self.particles = collect_particle_emitters(scene);
         {
@@ -507,7 +519,7 @@ impl DrawCollection {
     /// Adds every visible, enabled terrain, through the ordinary mesh
     /// batches.
     fn collect_terrain(&mut self, scene: &Scene) {
-        self.terrain.begin_frame(scene.id());
+        self.terrain.begin_frame();
         let mut query = <(Entity, &ComponentTerrain)>::query();
         for (entity, terrain) in query.iter(scene.world()) {
             let Some(owner) = scene.game_object_from_entity(*entity) else {

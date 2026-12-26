@@ -149,9 +149,12 @@ impl FolderListings {
                     .flatten()
                     .filter_map(|entry| {
                         let path = entry.path();
-                        if path.is_file()
-                            && path.extension().and_then(|e| e.to_str()) == Some("meta")
-                        {
+                        // The listing holds the type, so only a link is looked up.
+                        let is_dir = match entry.file_type() {
+                            Ok(ty) if !ty.is_symlink() => ty.is_dir(),
+                            _ => path.is_dir(),
+                        };
+                        if !is_dir && path.extension().and_then(|e| e.to_str()) == Some("meta") {
                             return None;
                         }
                         let Some(name) = file_name_str(&path) else {
@@ -159,7 +162,6 @@ impl FolderListings {
                             return None;
                         };
                         let folded = name.to_lowercase();
-                        let is_dir = path.is_dir();
                         let asset_id = (!is_dir)
                             .then(|| registry.asset_id_from_path(&path))
                             .flatten();
