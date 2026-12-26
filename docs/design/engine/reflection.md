@@ -73,4 +73,5 @@ each, and runs twice too. Its edits apply to the loaded asset and are not undo
 steps. Save in the menu beside the name writes the file. An inspector whose
 `saves_edits` returns true, such as the material's, needs no Save: the asset is
 written a second after the last edit, or when the user selects something else or closes
-the editor. That also happens while the Inspector is hidden or closed.
+the editor. That also happens while the Inspector is hidden or closed. The
+texture's one setting is in its `.meta`, which is written at once.

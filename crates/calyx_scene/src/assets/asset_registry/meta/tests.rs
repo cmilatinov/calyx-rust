@@ -3,7 +3,7 @@ use crate::assets::error::AssetError;
 use crate::assets::{Asset, LoadedAsset};
 use crate::registries::Registries;
 use crate::scene::Scene;
-use crate::test_support::test_registries_with_assets;
+use crate::test_support::{test_registries_with_assets, TestAssets};
 use crate::utils::TypeUuid;
 use notify::event::{CreateKind, DataChange, ModifyKind};
 use notify::{Event, EventKind};
@@ -74,6 +74,46 @@ fn created(path: &Path) -> Event {
 fn modified(path: &Path) -> Event {
     Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
         .add_path(path.to_path_buf())
+}
+
+/// Whether a texture repeats is kept in its `.meta`, one that clamps leaves the
+/// `.meta` as it was, and a change another tool makes applies to the loaded
+/// texture.
+#[test]
+fn whether_a_texture_repeats_is_kept_in_its_meta() {
+    let assets = TestAssets::engine().copied();
+    let path = assets.engine_root().join("tile.png");
+    image::RgbaImage::new(2, 2).save(&path).unwrap();
+    let context = assets.registries();
+    let registry = context.assets();
+    let meta_path = path.with_extension("meta");
+    let on_disk = || std::fs::read_to_string(&meta_path).unwrap();
+    let id = registry.asset_id("tile").unwrap();
+    let repeats = || registry.asset_meta_from_id(id).unwrap().repeat;
+    let clamped = on_disk();
+    assert!(!clamped.contains("repeat") && !repeats());
+
+    registry.set_texture_repeat(id, true).unwrap();
+    assert!(on_disk().contains(r#""repeat": true"#) && repeats());
+    assert_eq!(meta_id_on_disk(&meta_path), id);
+    let texture = registry.load::<Texture>("tile").unwrap();
+    let repeated = on_disk();
+    assert!(repeated.contains("repeat"), "loading it keeps the setting");
+    registry.set_texture_repeat(id, false).unwrap();
+    assert_eq!(on_disk(), clamped);
+
+    let sampler = || texture.read().sampler.clone();
+    for (content, expected) in [(&repeated, true), (&clamped, false)] {
+        let before = sampler();
+        std::fs::write(&meta_path, content).unwrap();
+        registry.recv_notify_event(modified(&meta_path));
+        assert_eq!(repeats(), expected);
+        assert_ne!(sampler(), before, "the loaded texture takes the setting");
+        let before = sampler();
+        registry.recv_notify_event(modified(&meta_path));
+        assert_eq!(sampler(), before);
+    }
+    assert!(registry.set_texture_repeat(Uuid::new_v4(), true).is_err());
 }
 
 fn settle(registry: &AssetRegistry) {

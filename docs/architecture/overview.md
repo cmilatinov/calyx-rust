@@ -553,7 +553,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   gradient, asset and game object references, collider, rigid body, UUID,
   blend mode, local volume shape, particle spawn shape) and the asset
   inspectors (Material, Shader, Prefab, Scene, AnimationGraph, ActionMap,
-  AudioClip, PostProcessProfile);
+  AudioClip, Texture, PostProcessProfile);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors are part of a screen of the UI library: they
   show a value with the fields of `InspectorUi` and get an
