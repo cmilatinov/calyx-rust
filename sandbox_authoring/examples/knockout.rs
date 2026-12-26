@@ -1000,8 +1000,10 @@ fn main() {
             &|path| mask.save(path).unwrap(),
         )
     });
-    // The arena's ground material over these masks.
-    let text = std::fs::read_to_string(assets.join("generated/ground/sunny.cxmat")).unwrap();
+    // The ground material keeps its look, over these masks.
+    let name = "game/materials/knockout_ground";
+    let path = assets.join(format!("{name}.cxmat"));
+    let text = std::fs::read_to_string(&path).unwrap();
     let mut look: serde_json::Value = serde_json::from_str(&text).unwrap();
     for variable in look["variables"].as_array_mut().unwrap() {
         for (name, mask) in ["mask_a_texture", "mask_b_texture"].into_iter().zip(masks) {
@@ -1010,8 +1012,6 @@ fn main() {
             }
         }
     }
-    let name = "game/materials/knockout_ground";
-    let path = assets.join(format!("{name}.cxmat"));
     std::fs::write(&path, serde_json::to_string_pretty(&look).unwrap()).unwrap();
     write_meta(
         &path.with_extension("meta"),
@@ -1055,7 +1055,7 @@ fn main() {
         bank,
         ComponentMesh {
             mesh: AssetRef::from_id(mesh),
-            material: AssetRef::from_id(material("creek_bank")),
+            material: AssetRef::from_id(asset_id(&assets, "game/materials/creek_bank")),
             cast_shadows: true,
         },
     );
@@ -1216,7 +1216,8 @@ fn main() {
         author.scene.add_component(pickup, component);
         let rail = gun == Gun::RailGun;
         let width = if rail { 0.28 } else { 0.6 };
-        let paint = material(if rail { "pickup_blue" } else { "pickup_yellow" });
+        let paint = if rail { "pickup_blue" } else { "pickup_yellow" };
+        let paint = asset_id(&assets, &format!("game/materials/{paint}"));
         let steel = material("metal_caps");
         for (part, center, size, paint) in [
             ("Stand", vec3(0.0, 0.2, 0.0), vec3(1.2, 0.4, 1.2), steel),
@@ -1238,8 +1239,8 @@ fn main() {
 
     // The player and two bots against three bots.
     for (team, side, paint) in [
-        (1, 1.0, "game/materials/tanks/sunny/player_1"),
-        (2, -1.0, "game/materials/tanks/sunny/player_2"),
+        (1, 1.0, "game/materials/tanks/player_1"),
+        (2, -1.0, "game/materials/tanks/player_2"),
     ] {
         let (spots, yaw) = START;
         for (i, (angle, radius)) in spots.into_iter().enumerate() {

@@ -20,12 +20,12 @@ const fn material(
 
 pub const MATERIALS: [Choice; 10] = [
     Choice::new("None"),
-    material("Tanks", "player_1", "tanks/sunny", [91, 157, 214]),
-    material("Tanks", "player_2", "tanks/sunny", [217, 105, 79]),
-    material("Tanks", "player_3", "tanks/sunny", [227, 184, 76]),
-    material("Tanks", "player_4", "tanks/sunny", [127, 175, 98]),
-    material("Tanks", "tracks_and_gun", "tanks/sunny", [74, 77, 71]),
-    material("Tanks", "wheels", "tanks/sunny", [107, 110, 102]),
+    material("Tanks", "player_1", "tanks", [91, 157, 214]),
+    material("Tanks", "player_2", "tanks", [217, 105, 79]),
+    material("Tanks", "player_3", "tanks", [227, 184, 76]),
+    material("Tanks", "player_4", "tanks", [127, 175, 98]),
+    material("Tanks", "tracks_and_gun", "tanks", [74, 77, 71]),
+    material("Tanks", "wheels", "tanks", [107, 110, 102]),
     material("Game", "tank_dark", "game/materials", [90, 94, 88]),
     material("Game", "tank_green", "game/materials", [110, 154, 85]),
     material("Game", "tank_light", "game/materials", [217, 210, 188]),

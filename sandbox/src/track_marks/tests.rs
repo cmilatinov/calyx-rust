@@ -237,9 +237,9 @@ fn a_full_mark_darkens_by_the_tint_and_no_mark_leaves_the_ground_white() {
     assert_eq!(table[255], [204, 179, 153, 255]);
 }
 
-/// The sandbox's Sunny ground material and flat heightmap.
-const GROUND_MATERIAL: &str = "aee596fc-b294-0364-b6f9-5f40f4976543";
-const HEIGHTMAP: &str = "bbdac185-6020-2ced-2478-957277f4faf3";
+/// The arena's ground material and heightmap.
+const GROUND_MATERIAL: &str = "cdd339e7-dc07-a404-9d4c-3127e8965513";
+const HEIGHTMAP: &str = "37f101fa-24bd-f7c3-a056-61f4a4c42218";
 
 fn tank(scene: &mut Scene, x: f32, y: f32, z: f32) -> GameObject {
     let tank = scene.create(
@@ -273,7 +273,7 @@ fn tanks_on_a_terrain_print_into_a_copy_of_its_material_and_tanks_above_it_do_no
     let registries = context;
     let mut scene = registries.scene();
     let terrain = scene.create(None, None);
-    // The arena's ground: flat at Y 0, 200 m square.
+    // The arena's ground: 200 m square, and flat at Y 0 round the tanks.
     scene.set_world_transform(terrain, Transform::from_xyz(0.0, -1.3, 0.0).matrix());
     let original = AssetRef::<Material>::from_id(GROUND_MATERIAL.parse().unwrap());
     scene.add_component(
@@ -286,8 +286,8 @@ fn tanks_on_a_terrain_print_into_a_copy_of_its_material_and_tanks_above_it_do_no
             cast_shadows: false,
         },
     );
-    let ground = tank(&mut scene, 30.0, 0.0, 30.0);
-    let deck = tank(&mut scene, 40.0, 2.0, 30.0);
+    let ground = tank(&mut scene, -25.0, 0.0, 45.0);
+    let deck = tank(&mut scene, -15.0, 2.0, 45.0);
 
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     runner.set_step_seconds(1.0 / 60.0);
@@ -296,9 +296,9 @@ fn tanks_on_a_terrain_print_into_a_copy_of_its_material_and_tanks_above_it_do_no
         "the tanks give the terrain its marks when play starts"
     );
     for step in 0..=40 {
-        let z = 30.0 + step as f32 * 0.1;
-        place(runner.scene_mut(), ground, 30.0, 0.0, z, 0.0);
-        place(runner.scene_mut(), deck, 40.0, 2.0, z, 0.0);
+        let z = 45.0 + step as f32 * 0.1;
+        place(runner.scene_mut(), ground, -25.0, 0.0, z, 0.0);
+        place(runner.scene_mut(), deck, -15.0, 2.0, z, 0.0);
         runner.step();
     }
 
@@ -341,9 +341,9 @@ fn tanks_on_a_terrain_print_into_a_copy_of_its_material_and_tanks_above_it_do_no
             };
             assert_eq!(texture.id(), runtime.texture.id());
             let forward = vec2(0.0, 1.0);
-            assert!(band(&runtime.field, vec2(30.0 + TREAD_OFFSET, 32.0), forward) > 200);
+            assert!(band(&runtime.field, vec2(-25.0 + TREAD_OFFSET, 47.0), forward) > 200);
             assert_eq!(
-                band(&runtime.field, vec2(40.0 + TREAD_OFFSET, 32.0), forward),
+                band(&runtime.field, vec2(-15.0 + TREAD_OFFSET, 47.0), forward),
                 0,
                 "a tank up on a deck prints nothing"
             );

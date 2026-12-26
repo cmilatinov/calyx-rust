@@ -63,3 +63,9 @@ first level does not use. It checks which meshes become levels of another.
 triangle, each shared by several objects. The empty `Front`, turned and scaled, holds `Rock_LOD0`
 and `Rock_LOD1`. The empty `Back`, turned and scaled another way, holds a copy of each named
 `RockBack` and `RockBackLow`, and `FarRock` is the triangle on its own.
+
+## Tank_002
+
+`fbx/Tank_002.fbx` is the sandbox tank's source model, credited in
+[Third-Party Sandbox Assets](../../../../../sandbox/THIRD_PARTY_ASSETS.md). Its left and right parts
+share node names. It checks that such parts import as distinct objects.

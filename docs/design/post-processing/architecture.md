@@ -540,7 +540,7 @@ Removing the per-shader curves and the `* 5.0` changes every scene's brightness.
 
 The grid, gizmos and outline composite after post (#379, see Editor Overlays), so they keep their authored colors. Editor clear colors are still tone mapped.
 
-- **Showcase scene**: #378 added a scene as the fixed reference for the look. It was removed with the sandbox's other old scenes; its materials are still in `sandbox/assets/showcase/post_processing/materials/` and `sandbox/assets/shared/materials/`.
+- **Showcase scene**: #378 added a scene as the fixed reference for the look. It was removed with the sandbox's other old scenes and their materials.
 
 ## Testing
 

@@ -640,8 +640,7 @@ entry point that registers its types and post-process passes, and as an
   `match_rules`, `game_state`, `match_sounds` and `restart`, `vision` (what a side sees, its
   lines of sight, the fog of war effect with its pass, and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
-  `collision` (its collision groups and static obstacles), `map_palette`
-  (`MapPalette`, the map palettes, which model generation shares),
+  `collision` (its collision groups and static obstacles),
   `player_volumes` (the file with the player's volumes) and the `hud`.
   `poise` is the knockout prototype, the only scene there is. The first
   arena was removed, so the menu, the lobby, the sessions and the first HUD

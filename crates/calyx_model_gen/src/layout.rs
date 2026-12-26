@@ -3,7 +3,8 @@
 //! ```text
 //! <out>/models/<model>.obj            the model, with <model>.meta
 //! <out>/models/outline/<model>.obj    its ink hull, when it has one
-//! <out>/materials/<map>/<role>.cxmat  each role the models use, per map,
+//! <out>/materials/<map>/<role>.cxmat  each role the models use, per written
+//!                                     map,
 //!                                     with ink when any model has a hull
 //! ```
 //!
@@ -19,9 +20,8 @@ use calyx_authoring::{ids, TYPE_MATERIAL, TYPE_MESH, TYPE_PREFAB};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::palette;
+use crate::palette::{self, MapPalette};
 use crate::params::{Model, Part, Shape};
-use sandbox::map_palette::MapPalette;
 
 /// The namespace of every generated asset's id.
 pub const NAMESPACE: Uuid = Uuid::from_u128(0xe6b60a1c_4e82_4a6f_9275_a09402916599);
@@ -194,7 +194,7 @@ impl Layout {
         }
     }
 
-    /// What generating `models` writes. Materials come per map, in palette
+    /// What generating `models` writes. Materials come per written map, in palette
     /// order, for each role a model uses, and ink when a model has a hull.
     pub fn plan(&self, models: &[Model]) -> Plan {
         let expanded: Vec<Model> = models
@@ -227,7 +227,7 @@ impl Layout {
             expanded.iter().any(|m| m.role == role.name)
                 || (role.name == palette::INK && models.iter().any(|m| m.outline.is_some()))
         };
-        let materials = MapPalette::ALL
+        let materials = MapPalette::WRITTEN
             .iter()
             .flat_map(|map| {
                 palette::ROLES
@@ -241,7 +241,7 @@ impl Layout {
             let Shape::Parts { parts } = &model.shape else {
                 continue;
             };
-            for map in MapPalette::ALL {
+            for map in MapPalette::WRITTEN {
                 prefabs.push(PrefabPlan {
                     asset: self.asset(
                         &["prefabs", map.folder(), &model.name],

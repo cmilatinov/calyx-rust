@@ -139,14 +139,10 @@ middle of the tank. Practice targets and sentries stand higher and need none.
   stops emission when the round disappears, and deletes the emitter after the
   last particles drain. One-shot emitters also expire; the particle
   simulation drops their GPU state.
-- Rounds reuse the approved look-dev sphere and emissive materials, with a
+- Rounds are a sphere in the emissive `game/materials/ember`, with a
   round head and a narrow luminous tail; visual children compensate the
   physics root scale.
-- `ComponentCombatPalette` selects the scene's `MapPalette`
-  (`map_palette.rs`, the palette enum model generation also uses): Sunny
-  (default), Sunbaked or Moonlit signals. Moonlit uses its weaker shell
-  amber and reduced shell/muzzle lights, independently of sodium lamps. Damaging hits use a
-  brighter, briefly sustained streak burst in every palette.
+- Damaging hits use a brighter, briefly sustained streak burst.
 
 ## Combat sounds
 
@@ -208,11 +204,9 @@ The engine side of groups is in [Physics](../engine/physics.md#collision-groups)
 
 ## Obstacles
 
-An arena obstacle is a prefab in `sandbox/assets/game/prefabs/obstacles/`
-with its meshes and the fewest colliders that follow its outline within 0.5 m,
-one for most. No scene uses them now, and the generator that wrote them is
-removed. `vision.rs` decides by a collider's name whether the minimap outlines
-it and whether it blocks sight, and instances keep the names the prefab gives.
+The knockout scene's builder places each obstacle as an instance of a kit
+prefab and gives it colliders of its own. `vision.rs` decides by a collider's name whether the minimap outlines
+it and whether it blocks sight.
 
 ## Brush
 

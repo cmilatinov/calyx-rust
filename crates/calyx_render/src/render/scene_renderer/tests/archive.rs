@@ -13,7 +13,7 @@ fn props_frame(context: &Registries) -> image::RgbaImage {
     let assets = context.assets();
     // A renderer loads the sky in the background and lights the scene once it
     // is there, so without this a frame depends on how fast the sky loads.
-    let sky = "shared/skyboxes/industrial_sunset_puresky_4k";
+    let sky = "game/skyboxes/industrial_sunset_puresky_4k";
     assets.load::<Skybox>(sky).expect("the scene's sky loads");
     let mut builder = SceneBuilder::new(context.clone());
     let light = builder.spawn("sky");

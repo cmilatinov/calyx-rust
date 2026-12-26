@@ -1,8 +1,7 @@
 //! Contracts shared by generated combat props and the gameplay scene.
-use std::{collections::BTreeSet, path::Path};
+use std::path::Path;
 
-use calyx_model_gen::{layout::Layout, obj::ObjMesh, params::Model};
-use sandbox::map_palette::MapPalette;
+use calyx_model_gen::{layout::Layout, obj::ObjMesh, palette, params::Model};
 use serde_json::Value;
 
 const ID: &str = "02289c92-3412-406e-a7e5-3bbb15d7041e";
@@ -86,14 +85,11 @@ fn assert_prefab_geometry(data: &Value, instance_name: &str, model: &str) {
 }
 
 #[test]
-fn combat_prop_prefabs_and_stable_references_match_their_sources_in_every_palette() {
+fn the_reticle_prefab_and_its_stable_references_match_their_source() {
     let layout = Layout::new(&sandbox().join("assets/generated")).unwrap();
-    let models = ["sentry", "explosive_barrel", "aim_reticle"].map(|name| {
-        Model::load(&sandbox().join(format!("asset_sources/models/{name}.toml"))).unwrap()
-    });
-    let plan = layout.plan(&models);
-    let ids: BTreeSet<_> = plan.prefabs.iter().map(|p| p.asset.id).collect();
-    assert_eq!(ids.len(), 9);
+    let model = Model::load(&sandbox().join("asset_sources/models/aim_reticle.toml")).unwrap();
+    let plan = layout.plan(&[model]);
+    assert_eq!(plan.prefabs.len(), 1);
     for prefab in &plan.prefabs {
         assert_eq!(read(&prefab.asset.path), prefab.data(&layout));
         assert_eq!(
@@ -116,60 +112,7 @@ fn combat_prop_prefabs_and_stable_references_match_their_sources_in_every_palett
 }
 
 #[test]
-fn sentry_barrel_follows_the_head_and_ends_at_the_gameplay_muzzle() {
-    let prefab = read(sandbox().join("assets/generated/prefabs/sunny/sentry.cxprefab"));
-    let data = &prefab["data"];
-    let (head_id, head) = named(data, "head");
-    let (barrel_id, barrel) = named(data, "barrel");
-    let (muzzle_id, muzzle) = named(data, "muzzle");
-    let (base_id, _) = named(data, "base");
-    let children = data["hierarchy"][head_id].as_array().unwrap();
-    assert!(children.contains(&Value::from(barrel_id)));
-    assert!(children.contains(&Value::from(muzzle_id)));
-    assert!(!children.contains(&Value::from(base_id)));
-    let head_y = head[TRANSFORM]["transform"]["position"][1]
-        .as_f64()
-        .unwrap();
-    let barrel_y = barrel[TRANSFORM]["transform"]["position"][1]
-        .as_f64()
-        .unwrap();
-    assert!((head_y + barrel_y - 0.5).abs() < 1e-6);
-    let mesh = ObjMesh::parse(
-        &std::fs::read_to_string(sandbox().join("assets/generated/models/sentry__muzzle.obj"))
-            .unwrap(),
-    )
-    .unwrap();
-    let height = mesh.bounds().1[1];
-    let end = muzzle[TRANSFORM]["transform"]["position"][2]
-        .as_f64()
-        .unwrap()
-        + height;
-    assert!((end - 1.2).abs() < 1e-6);
-}
-
-#[test]
-fn barrel_lid_is_recessed_between_the_drum_and_rim_without_coplanar_tops() {
-    let prefab = read(sandbox().join("assets/generated/prefabs/sunny/explosive_barrel.cxprefab"));
-    let top = |part: &str| {
-        let (_, components) = named(&prefab["data"], part);
-        let mesh = ObjMesh::parse(
-            &std::fs::read_to_string(sandbox().join(format!(
-                "assets/generated/models/explosive_barrel__{part}.obj"
-            )))
-            .unwrap(),
-        )
-        .unwrap();
-        components[TRANSFORM]["transform"]["position"][1]
-            .as_f64()
-            .unwrap()
-            + mesh.bounds().1[1]
-    };
-    assert!(top("drum") + 0.01 < top("lid"));
-    assert!(top("lid") + 0.01 < top("top_rim"));
-}
-
-#[test]
-fn reticle_has_an_open_center_and_no_ink_in_every_palette() {
+fn reticle_has_an_open_center_and_no_ink() {
     let mesh = ObjMesh::parse(
         &std::fs::read_to_string(
             sandbox().join("assets/generated/models/aim_reticle__aim_ring.obj"),
@@ -190,7 +133,7 @@ fn reticle_has_an_open_center_and_no_ink_in_every_palette() {
         });
         assert!(center[0].hypot(center[2]) > 0.4);
     }
-    for map in MapPalette::ALL {
+    for map in palette::MapPalette::WRITTEN {
         let data = read(sandbox().join(format!(
             "assets/generated/prefabs/{}/aim_reticle.cxprefab",
             map.folder()
