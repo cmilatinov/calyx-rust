@@ -44,7 +44,7 @@ pub struct ComponentOutline {
     /// The smallest angle, in degrees, between the normals on either side of
     /// an edge that draws an inner line. Smooth normals that turn more gently
     /// than this from one pixel to the next, as on rounded shapes, draw none.
-    #[reflect_attr(min = 0.0, max = 180.0, speed = 0.5)]
+    #[reflect_attr(min = 0.0, max = 180.0, speed = 0.5, unit = "°")]
     pub normal_threshold: f32,
 }
 

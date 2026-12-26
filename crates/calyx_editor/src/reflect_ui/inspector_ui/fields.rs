@@ -61,15 +61,23 @@ impl Number {
         Self { min, max, ..self }
     }
 
-    /// What the `speed`, `min` and `max` attributes of `field` say, with `step` for a
-    /// field without a speed.
+    /// What the `speed`, `min`, `max` and `unit` attributes of `field` say, with `step`
+    /// for a field without a speed.
     pub fn of_field(field: Option<&NamedField>, step: f64) -> Self {
         let attribute = |name: &str| match field?.attr(name)? {
             AttributeValue::Float(value) => Some(value),
             AttributeValue::Integer(value) => Some(value as f64),
             _ => None,
         };
-        Self::step(attribute("speed").unwrap_or(step)).range(
+        let unit = match field.and_then(|field| field.attr("unit")) {
+            Some(AttributeValue::String(unit)) => unit,
+            _ => "",
+        };
+        Self {
+            unit,
+            ..Self::step(attribute("speed").unwrap_or(step))
+        }
+        .range(
             attribute("min").unwrap_or(f64::NEG_INFINITY),
             attribute("max").unwrap_or(f64::INFINITY),
         )

@@ -2,8 +2,8 @@ use std::cell::{Cell, RefCell};
 
 use calyx_engine::component::{
     Component, ComponentBone, ComponentCamera, ComponentFoliage, ComponentOutline,
-    ComponentParticleSystem, ComponentPointLight, ComponentRigidBody, ComponentTonemap,
-    ComponentTransform, OutlineStyle, ParticleEmission, TonemappingPreset,
+    ComponentParticleSystem, ComponentPointLight, ComponentRigidBody, ComponentSpotLight,
+    ComponentTonemap, ComponentTransform, OutlineStyle, ParticleEmission, TonemappingPreset,
 };
 use calyx_engine::math::{Curve, ScalarValue};
 use calyx_engine::reflect::type_registry::TypeRegistry;
@@ -199,6 +199,18 @@ fn each_part_of_a_vector_follows_the_attributes_of_its_field() {
     type_number(&mut h, "/scale_range-y", "-5", &mut show);
     drop(show);
     assert_eq!(foliage.scale_range, Vec2::new(0.001, 0.001));
+}
+
+#[test]
+fn a_number_shows_the_unit_that_its_field_names() {
+    let mut light = ComponentSpotLight {
+        outer_angle: 30.0,
+        ..Default::default()
+    };
+    let mut h = InspectorHarness::new();
+    let mut show = fields(&mut h, &mut light);
+    h.idle(3, &mut show);
+    assert!(h.texts().contains(&"30°".to_string()), "{:?}", h.texts());
 }
 
 #[test]

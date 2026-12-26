@@ -42,7 +42,7 @@ pub struct ComponentNavMeshSurface {
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub step_height: f32,
     /// The steepest ground the agent walks on, in degrees from level.
-    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1)]
+    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1, unit = "°")]
     pub max_slope: f32,
     /// The collision groups that count: a collider counts when it belongs to
     /// one of them.

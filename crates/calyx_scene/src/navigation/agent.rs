@@ -70,7 +70,7 @@ pub struct ComponentNavMeshAgent {
     #[reflect_attr(min = 0.01, speed = 0.1)]
     pub acceleration: f32,
     /// How fast it turns to face where it goes, in degrees per second.
-    #[reflect_attr(min = 0.0, speed = 1.0)]
+    #[reflect_attr(min = 0.0, speed = 1.0, unit = "°/s")]
     pub turn_speed: f32,
     /// How far from the end of its path it stops, measured along the path.
     #[reflect_attr(min = 0.0, speed = 0.1)]

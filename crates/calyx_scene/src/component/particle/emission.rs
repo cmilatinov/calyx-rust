@@ -27,7 +27,7 @@ pub struct ParticleEmission {
     /// Maximum live particle count.
     pub max_particles: u32,
     /// Loop duration for timed emission. `0.0` means unbounded.
-    #[reflect_attr(min = 0.0, speed = 0.1)]
+    #[reflect_attr(min = 0.0, speed = 0.1, unit = "s")]
     pub duration: f32,
 }
 
