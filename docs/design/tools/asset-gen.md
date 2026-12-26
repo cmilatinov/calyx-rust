@@ -93,7 +93,9 @@ relief = -1.0  # 1 when left out
   when they are the raised ones, such as bricks between light mortar. Dark
   cracks in those bricks then stand out as ridges.
 - **Repeats.** A single stain or scratch shows in every tile. Try another seed
-  or a plainer description.
+  or a plainer description. For bare metal, leave out scratches and wear, which
+  come as one patch: "brushed stainless steel, straight fine vertical brushing
+  lines, clean".
 
 A material that uses these files directly does not repeat them, because Calyx
 clamps an image file at its edges. A glTF model whose sampler repeats tiles
@@ -105,7 +107,6 @@ them.
 # asset_sources/skies/arctic.toml, for `sky`
 description = "clear arctic sky with a low bright sun over a flat snowy plain"
 seed = 1        # 1 when left out
-sun = true      # false for a sky without a visible sun
 horizon = 0.58  # found when left out
 ```
 
@@ -126,10 +127,14 @@ horizon = 0.58  # found when left out
   `panorama.png`, and its bright parts exceed 1. White stops at 6. An 8-bit
   image does not hold the real brightness, so this is an estimate.
 - **Sun.** `directional_light` in `record.json` holds the values for a
-  `ComponentDirectionalLight` and its rotation. The direction is that of the
-  brightest spot, and the color that of the glow around it. The sun gives 3
-  times the light that the sky puts on the ground, which is a choice. The disc in
-  the EXR gives part of it, so the intensity is only the rest.
+  `ComponentDirectionalLight` and its rotation. The direction is that
+  of the widest bright circle in the sky, and the color that of the glow around
+  it. The sun gives 3 times the light that the sky puts on the ground,
+  which is a choice. The disc in the EXR gives part of it, so the intensity is
+  only the rest. A sky with no bright circle of at least 0.3 degrees radius gets
+  no light. A white cloud can still pass for a sun, white haze can outshine a
+  small sunset sun, and a sun within 20 degrees of the zenith blurs with the
+  pole, so compare the direction with the panorama.
 
 ## Stored stages
 

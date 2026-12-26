@@ -207,12 +207,106 @@ fn calyx_shows_the_sky_as_it_was_painted() {
 
 #[test]
 fn an_overcast_sky_has_no_light_for_a_sun() {
-    let text = "description = \"grey sky\"\nsun = false";
-    let (folder, _) = run(sky, "overcast", text, &|_, y| {
-        [if y < 600 { 180 } else { 230 }; 3]
-    })
-    .unwrap();
-    assert!(record(&folder)["directional_light"].is_null());
+    // Plain grey, grey with specks as bright as a sun, and all white.
+    let speck = |x: u32, y: u32| x % 200 < 2 && y % 100 < 2;
+    let skies: [&dyn Fn(u32, u32) -> u8; 3] = [
+        &|_, _| 180,
+        &|x, y| if speck(x, y) { 255 } else { 180 },
+        &|_, _| 255,
+    ];
+    for grey in skies {
+        let light = light_for("overcast", &|x, y| [grey(x, y); 3]);
+        assert!(light.is_null(), "{light}");
+    }
+}
+
+/// The directional light of a sky that `above` paints, over dark ground.
+fn light_for(name: &str, above: &dyn Fn(u32, u32) -> [u8; 3]) -> serde_json::Value {
+    let text = "description = \"sky\"\nhorizon = 0.5";
+    let paint = |x: u32, y: u32| if y < 512 { above(x, y) } else { [60, 50, 40] };
+    let (folder, _) = run(sky, name, text, &paint).unwrap();
+    record(&folder)["directional_light"].clone()
+}
+
+/// The direction at `elevation` and `azimuth` in degrees.
+fn at(elevation: f32, azimuth: f32) -> [f32; 3] {
+    direction(
+        (azimuth / 360.0 + 0.5) * WIDTH,
+        (0.5 - elevation / 180.0) * HEIGHT,
+    )
+}
+
+/// How many degrees the light is off for a white sun of `radius` degrees at
+/// `sun` in a blue sky, with a flat cloud of grey `cloud` that is much wider.
+fn degrees_off(name: &str, sun: [f32; 3], radius: f32, cloud: u8) -> f32 {
+    let within = |x: u32, y: u32, centre: [f32; 3], radius: f32| {
+        dot(direction(x as f32 + 0.5, y as f32 + 0.5), centre) > radius.to_radians().cos()
+    };
+    let light = light_for(name, &|x, y| {
+        if within(x, y, sun, radius) {
+            [255; 3]
+        } else if within(x, y, at(30.0, -90.0), 20.0) {
+            [cloud; 3]
+        } else {
+            [70, 120, 190]
+        }
+    });
+    dot(floats(&light["towards"]), sun)
+        .min(1.0)
+        .acos()
+        .to_degrees()
+}
+
+#[test]
+fn a_wide_bright_cloud_is_not_the_sun() {
+    for (radius, cloud) in [(0.5, 218), (2.0, 218), (4.0, 243)] {
+        let off = degrees_off("cloud", at(40.0, 60.0), radius, cloud);
+        assert!(
+            off < 0.5,
+            "radius {radius}, cloud {cloud}: {off} degrees off"
+        );
+    }
+}
+
+#[test]
+fn haze_below_a_low_sun_is_not_the_sun() {
+    // Colors of a generated arctic sky, whose haze joins the sun to the
+    // horizon and is wider than the sun.
+    let sun = at(17.0, 10.0);
+    let light = light_for("haze", &|x, y| {
+        let seen = direction(x as f32 + 0.5, y as f32 + 0.5);
+        if dot(seen, sun) > 7.0_f32.to_radians().cos() {
+            [255; 3]
+        } else if seen[1] < 0.2 && seen[0] > 0.5 {
+            [255, 254, 234]
+        } else {
+            [70, 120, 190]
+        }
+    });
+    let off = dot(floats(&light["towards"]), sun)
+        .min(1.0)
+        .acos()
+        .to_degrees();
+    assert!(off < 0.5, "{off} degrees off");
+}
+
+#[test]
+fn a_low_or_wide_sun_is_found_at_its_centre() {
+    for (elevation, radius) in [
+        (0.0, 2.0),
+        (2.0, 2.0),
+        (3.0, 4.0),
+        (5.0, 2.0),
+        (40.0, 12.0),
+        (40.0, 20.0),
+        (40.0, 30.0),
+    ] {
+        let off = degrees_off("placed sun", at(elevation, 60.0), radius, 200);
+        assert!(
+            off < 0.5,
+            "elevation {elevation}, radius {radius}: {off} degrees off"
+        );
+    }
 }
 
 #[test]
@@ -224,7 +318,7 @@ fn a_pole_has_one_color() {
         _ if x % 256 < 128 => [0, 0, 100],
         _ => [0, 0, 140],
     };
-    let text = "description = \"sky\"\nhorizon = 0.5\nsun = false";
+    let text = "description = \"sky\"\nhorizon = 0.5";
     let (folder, _) = run(sky, "pole", text, &paint).unwrap();
     let shown = image::open(folder.join("panorama.png")).unwrap().to_rgb8();
     let first = shown[(0, 0)];

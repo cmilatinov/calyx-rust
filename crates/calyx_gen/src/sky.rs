@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::concept::{self, Studio};
 use crate::hash;
 use crate::image::{ImageRequest, Reference, ToolInfo, Wrap};
-use crate::plane::{from_srgb, luminance, to_srgb, Plane};
+use crate::plane::{from_srgb, to_srgb};
 use crate::project::description;
 
 /// The panorama's size. One of 2816 x 1408 took 105 s and all 8 GB of an
@@ -29,6 +29,14 @@ const BRIGHTEST: f32 = 6.0;
 /// to about 9 in a clear summer sky.
 const SUN_TO_SKY: f32 = 3.0;
 
+/// What a sun is brighter than in its brightest color channel. A flat cloud of
+/// sRGB 243 reaches 3.6, and a sunset sun of [255, 220, 130] 4.5.
+const SUN_RADIANCE: f32 = 4.0;
+
+/// The radius of the smallest sun, in degrees. Specks as bright as a sun in
+/// generated overcast skies stay below 0.2, and the suns are larger than 2.
+const SMALLEST_SUN: f32 = 0.3;
+
 /// One asset file for a sky.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,9 +47,6 @@ pub struct SkyFile {
     pub description: String,
     #[serde(default = "one")]
     pub seed: u32,
-    /// Whether the sun shows, so that it gets a directional light.
-    #[serde(default = "yes")]
-    pub sun: bool,
     /// Where the horizon is in the generated image, from 0 at its top to 1,
     /// when it is not found right. The image is stretched to bring it to the
     /// middle.
@@ -50,10 +55,6 @@ pub struct SkyFile {
 
 fn one() -> u32 {
     1
-}
-
-fn yes() -> bool {
-    true
 }
 
 /// What a panorama becomes.
@@ -127,6 +128,9 @@ pub fn sky(studio: &Studio, assets: &[PathBuf], out: &mut dyn Write) -> Result<(
             .map_err(|err| format!("cannot read {}: {err}", path.display()))?
             .to_rgb8();
         let made = expand(&source, asset);
+        if made.sun.is_none() {
+            let _ = writeln!(out, "{name}: no sun found, so it gets no directional light");
+        }
         write_output(studio, &folder, name, &request, made)
             .map_err(|err| format!("cannot write the sky {name}: {err}"))?;
     }
@@ -173,7 +177,8 @@ pub fn expand(source: &RgbImage, asset: &SkyFile) -> Sky {
         let shown = image.get_pixel(x, y).0.map(from_srgb);
         Rgb(before_tone_mapping(shown))
     });
-    let sun = asset.sun.then(|| find_sun(&image, &radiance));
+    let sun =
+        find_sun(&radiance).map(|(towards, radius)| sunlight(&image, &radiance, towards, radius));
     Sky {
         image,
         radiance,
@@ -324,21 +329,85 @@ fn direction(x: f32, y: f32, width: u32, height: u32) -> [f32; 3] {
     ]
 }
 
-/// The light for the brightest spot above the horizon.
-fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
-    let (width, height) = image.dimensions();
+/// The direction and the radius in radians of the widest bright circle that
+/// fits in the sky, or none for a sky without a sun. Blurring finds a wide
+/// cloud instead, and the middle of all bright pixels is too low when haze
+/// joins a sun to the horizon. The horizon does not bound the circle, so that a
+/// sun it cuts off is not found too high.
+fn find_sun(radiance: &Rgb32FImage) -> Option<([f32; 3], f32)> {
+    let (width, height) = radiance.dimensions();
     let middle = height / 2;
-    // The ground is black, so that sunlit snow does not count. The blur finds
-    // the centre of the white disc and its glow.
-    let mut sky = image.clone();
-    for y in middle..height {
+    let seen = |x: u32, y: u32| direction(x as f32 + 0.5, y as f32 + 0.5, width, height);
+
+    // How bright each pixel that a sun can have is, and how bright the
+    // brightest are. As much as the smallest sun covers is left out, so that a
+    // few specks do not count.
+    let level = |x: u32, y: u32| {
+        let light = radiance.get_pixel(x, y).0;
+        let is_sun = light.iter().any(|channel| *channel > SUN_RADIANCE);
+        is_sun.then(|| light.iter().sum::<f32>())
+    };
+    let mut levels: Vec<_> = (0..middle)
+        .flat_map(|y| (0..width).filter_map(move |x| level(x, y)))
+        .collect();
+    levels.sort_by(|a, b| b.total_cmp(a));
+    let smallest = PI * (SMALLEST_SUN / 180.0 * height as f32).powi(2);
+    let brightest = *levels.get(smallest as usize)?;
+    // Haze that joins a sun to the horizon is nearly as bright, but yellower.
+    let is_bright = |x: u32, y: u32| level(x, y).is_some_and(|level| level > 0.9 * brightest);
+
+    let mut bright = Vec::new();
+    let mut around = Vec::new();
+    for y in 0..middle {
         for x in 0..width {
-            sky.put_pixel(x, y, Rgb([0; 3]));
+            if is_bright(x, y) {
+                bright.push(seen(x, y));
+            } else if is_bright((x + 1) % width, y)
+                || is_bright((x + width - 1) % width, y)
+                || (y > 0 && is_bright(x, y - 1))
+                || (y + 1 < middle && is_bright(x, y + 1))
+            {
+                around.push(seen(x, y));
+            }
         }
     }
-    let bright = luminance(&sky).blur(width as f32 / 120.0);
-    let (x, y) = brightest(&bright, width, middle);
-    let towards = direction(x as f32 + 0.5, y as f32 + 0.5, width, height);
+
+    let cosine = |a: &[f32; 3], b: &[f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let mut sun = None;
+    // The cosine of the radius: the smaller it is, the wider the circle.
+    let mut best = SMALLEST_SUN.to_radians().cos();
+    // What bounded the last circle most likely bounds the next one too, which
+    // saves looking at the others.
+    let mut last = around.first()?;
+    for centre in &bright {
+        if cosine(centre, last) >= best {
+            continue;
+        }
+        let mut nearest = -1.0;
+        for edge in &around {
+            let cosine = cosine(centre, edge);
+            if cosine > nearest {
+                nearest = cosine;
+                last = edge;
+                if nearest >= best {
+                    break;
+                }
+            }
+        }
+        if nearest < best {
+            best = nearest;
+            sun = Some((*centre, nearest.acos()));
+        }
+    }
+    sun
+}
+
+/// The light for the sun that covers `radius` radians around `towards`.
+fn sunlight(image: &RgbImage, radiance: &Rgb32FImage, towards: [f32; 3], radius: f32) -> Sun {
+    let (width, height) = image.dimensions();
+    let middle = height / 2;
+    // The disc and its glow.
+    let reach = radius.max(15.0_f32.to_radians()).cos();
 
     // The disc itself is white, so its color comes from the glow around it.
     let mut glow = [0.0; 3];
@@ -358,7 +427,7 @@ fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
 
             let pixel = image.get_pixel(x, y).0;
             let near = seen.iter().zip(&towards).map(|(a, b)| a * b).sum::<f32>();
-            if near < 15.0_f32.to_radians().cos() {
+            if near < reach {
                 continue;
             }
             from_disc += (brightness - 1.0).max(0.0) * near * across * texel;
@@ -401,14 +470,6 @@ fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
 
 fn brightness(light: [f32; 3]) -> f32 {
     0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2]
-}
-
-fn brightest(plane: &Plane, width: u32, rows: u32) -> (u32, u32) {
-    let value = |(x, y): &(u32, u32)| plane.at((*x).into(), (*y).into());
-    (0..rows)
-        .flat_map(|y| (0..width).map(move |x| (x, y)))
-        .max_by(|a, b| value(a).total_cmp(&value(b)))
-        .unwrap_or_default()
 }
 
 fn write_output(

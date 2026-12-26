@@ -121,6 +121,10 @@ fn no_map_has_a_seam_of_its_own() {
         made_of("stone", 1.0, &image),
         made_of("stone", 1.0, &moved(&image)),
     );
+    for (x, y, there) in there.height.enumerate_pixels() {
+        let here = here.height[((x + 45) % 128, (y + 45) % 128)];
+        assert!(here[0].abs_diff(there[0]) <= 256, "{here:?} {there:?}");
+    }
     for (here, there) in [
         (&here.color, &there.color),
         (&here.normal, &there.normal),
