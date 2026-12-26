@@ -388,6 +388,9 @@ Code: `crates/calyx_editor/src/window/settings.rs` and `packaging.rs`.
   project path in `options.json` in the editor's per-user folder, not in the
   project. The editor writes the options that it changed itself within 30
   seconds and when it closes, so two open editors keep each other's.
+- The Editor page turns vertical sync off for the editor's own window, from its
+  next start. It is on by default. The choice is in `options.json` too, and the
+  player does not read it: that has `CALYX_VSYNC`.
 
 ### The release build
 
