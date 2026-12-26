@@ -285,6 +285,11 @@ impl SimulatedSystem {
         self.emitter.live_count()
     }
 
+    /// How many slots from the first one on hold every live particle.
+    pub fn used_slots(&self) -> u32 {
+        self.emitter.used_slots()
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn emitter(&self) -> &EmitterState {
         &self.emitter

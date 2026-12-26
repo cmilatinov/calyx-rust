@@ -124,6 +124,13 @@ impl EmitterState {
         self.live
     }
 
+    /// How many slots from the first one on hold every live particle. Spawns take the lowest
+    /// free slot, so this follows the live count rather than the capacity.
+    pub fn used_slots(&self) -> u32 {
+        let last = self.slots.iter().rposition(LedgerSlot::is_alive);
+        last.map_or(0, |last| last as u32 + 1)
+    }
+
     /// The ledger, one entry per slot.
     #[cfg(any(test, feature = "test-support"))]
     pub fn slots(&self) -> &[LedgerSlot] {
