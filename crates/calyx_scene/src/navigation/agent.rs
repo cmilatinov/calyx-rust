@@ -446,7 +446,7 @@ impl ComponentUpdate for ComponentNavMeshAgent {
         let ComponentEventContext {
             scene, game_object, ..
         } = ctx;
-        let seconds = resources.time.delta_time * resources.time.time_scale;
+        let seconds = resources.time.delta_time;
         if seconds <= 0.0 {
             return;
         }

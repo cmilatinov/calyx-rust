@@ -143,7 +143,14 @@ fn what_does_not_count_causes_no_rebuild() {
 
 #[test]
 fn a_collider_that_keeps_moving_causes_few_rebuilds() {
+    for time_scale in [1.0, 2.0, 0.5] {
+        rebuild_for_a_moving_collider(time_scale);
+    }
+}
+
+fn rebuild_for_a_moving_collider(time_scale: f32) {
     let (mut runner, surface) = start(DYNAMIC);
+    runner.resources_mut().time.time_scale = time_scale;
     let wall = spawn_wall(runner.scene_mut());
     let mut last = mesh(&runner, surface);
     let mut rebuilds = 0;
@@ -157,8 +164,12 @@ fn a_collider_that_keeps_moving_causes_few_rebuilds() {
         last = next;
     }
     // One at once and then one for each interval.
-    let most = (steps as f32 * SECONDS / REBUILD_INTERVAL) as usize + 1;
-    assert!((2..=most).contains(&rebuilds), "{rebuilds} rebuilds");
+    let most = (steps as f32 * SECONDS * time_scale / REBUILD_INTERVAL) as usize + 1;
+    assert!(
+        (most - 1..=most).contains(&rebuilds),
+        "{rebuilds} rebuilds at {time_scale}"
+    );
+    runner.resources_mut().time.time_scale = 1.0;
 
     step_over_interval(&mut runner);
     assert!(!is_open(runner.scene(), surface), "where it stopped counts");
