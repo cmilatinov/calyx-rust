@@ -1,7 +1,7 @@
 //! Contracts for the raised area's ramp and platform: they meet the walls'
 //! height on the one-metre grid, the ramp's slope and kerbs match the
-//! colliders the arena gives them, and the generated prefabs and the arena
-//! keep resolving their assets in every palette.
+//! colliders their users give them, and the generated prefabs keep
+//! resolving their assets in every palette.
 use std::{collections::BTreeSet, path::Path};
 
 use calyx_model_gen::{
@@ -10,9 +10,6 @@ use calyx_model_gen::{
     params::{Model, Shape},
 };
 use serde_json::Value;
-
-const ID: &str = "02289c92-3412-406e-a7e5-3bbb15d7041e";
-const TRANSFORM: &str = "c5b3b71f-1f14-4b5b-9881-436118684d29";
 
 fn sandbox() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sandbox")
@@ -178,36 +175,5 @@ fn ramp_and_platform_prefabs_keep_stable_references_in_every_palette() {
             assert!(part.mesh.path.is_file());
             assert!(part.material.path.is_file());
         }
-    }
-    // The arena's instances link to its obstacle prefabs of the Sunny models
-    // and keep their parts.
-    let arena = read(sandbox().join("assets/game/scenes/arena.cxscene"));
-    for (instance_name, model, parts) in [
-        ("Arena Platform", "platform", 8),
-        ("Arena Ramp South", "ramp", 3),
-        ("Arena Ramp West", "ramp", 3),
-    ] {
-        let (instance, _) = arena["components"]
-            .as_object()
-            .unwrap()
-            .iter()
-            .find(|(_, c)| c[ID]["name"] == instance_name)
-            .unwrap_or_else(|| panic!("the arena has {instance_name}"));
-        let meta =
-            read(sandbox().join(format!("assets/game/prefabs/obstacles/sunny/{model}.meta")));
-        assert_eq!(
-            arena["prefab_links"][instance]["prefab"],
-            meta["main"]["id"]
-        );
-        let linked = arena["prefab_links"]
-            .as_object()
-            .unwrap()
-            .values()
-            .filter(|link| {
-                link["instance"] == instance.as_str() && link["object"] != link["instance"]
-            })
-            .count();
-        assert!(linked >= parts, "{instance_name} keeps {linked} parts");
-        assert!(arena["components"][instance][TRANSFORM].is_object());
     }
 }

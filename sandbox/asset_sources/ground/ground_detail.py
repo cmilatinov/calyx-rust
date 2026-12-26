@@ -28,7 +28,7 @@ import numpy as np
 from PIL import Image
 
 N = 512
-# Must match `DETAIL_TILE` in `sandbox_authoring/examples/remake_arena/ground.rs`.
+# The metres one tile of the detail covers on the ground.
 TILE_METRES = 6.0
 
 YY, XX = np.mgrid[0:N, 0:N].astype(np.float32)

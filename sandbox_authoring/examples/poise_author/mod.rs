@@ -1,5 +1,5 @@
 //! PROTOTYPE (#610): what the prototype's scene generators share: the player
-//! prefab, and an [`Author`] of scenes lit like the arena.
+//! prefab, and an [`Author`] of scenes.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -412,12 +412,12 @@ impl Author {
         (assets, registries)
     }
 
-    /// Writes the player prefab, and starts from a copy of the arena scene.
-    pub fn with_arena() -> Self {
+    /// Writes the player prefab, and starts from the scene `name` as it is.
+    pub fn open(name: &str) -> Self {
         let (assets, registries) = Self::prepare();
-        let text = std::fs::read_to_string(assets.join("game/scenes/arena.cxscene")).unwrap();
+        let text = std::fs::read_to_string(assets.join(format!("{name}.cxscene"))).unwrap();
         let (scene, dropped) = Scene::load(&registries, serde_json::from_str(&text).unwrap());
-        assert!(dropped.is_empty(), "the arena dropped components");
+        assert!(dropped.is_empty(), "{name} dropped components");
         Author { scene, assets }
     }
 }

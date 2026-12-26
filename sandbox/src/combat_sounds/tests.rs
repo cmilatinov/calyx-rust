@@ -300,13 +300,8 @@ fn a_destroyed_tanks_engine_is_silent() {
 /// the fog.
 #[test]
 fn the_arena_plays_the_players_shots_reload_and_hidden_enemies() {
-    let (copy, assets) = game_assets();
-    let mut scene = assets
-        .assets()
-        .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
-        .expect("the arena should load")
-        .read()
-        .clone();
+    let (_copy, assets) = game_assets();
+    let mut scene = crate::match_scene::match_scene(&assets);
     let (state, _) = scene.query::<ComponentGameState>().next().unwrap();
     let player = scene.objects_with::<ComponentTankHud>().next().unwrap();
     assert!(scene.has::<ComponentAudioListener>(player));

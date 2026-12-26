@@ -119,9 +119,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`sandbox`** (cdylib + rlib + binary `game`): the tank game project; see
   below.
 - **`sandbox_authoring`** (examples only): the programs that write the
-  sandbox's committed content: `remake_arena` (the arena scene, its
-  obstacle prefabs, ground, border and masks) and `water_test` (the water
-  look-dev scene). They are examples because they need the engine's
+  sandbox's committed content: `knockout` (the scene, its ground, masks and
+  the tank prefab). They are examples because they need the engine's
   `test-support` registries, which a binary's dependency would add to every
   `cargo build --workspace`.
 - **`demos`** (cdylib + rlib + binary `demos_game`): a project of standalone
@@ -638,8 +637,10 @@ entry point that registers its types and post-process passes, and as an
   `collision` (its collision groups and static obstacles), `map_palette`
   (`MapPalette`, the map palettes, which model generation shares),
   `player_volumes` (the file with the player's volumes) and the `hud`.
-  `poise` is the knockout prototype, off outside its own scenes.
-  `sandbox_authoring` holds the arena and water scene builders. See
+  `poise` is the knockout prototype, the only scene there is. The first
+  arena was removed, so the menu, the lobby, the sessions and the first HUD
+  run only in the tests' match scene (`sandbox/tests/match_scene/`) for now.
+  `sandbox_authoring` holds the knockout scene's builder. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
 - **`demos`**: demo scenes, with the terrain demo's rover as its only code.

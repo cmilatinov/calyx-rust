@@ -48,15 +48,12 @@ states on every run. Open a window only for what
 ```
 cargo run -p calyx_ctl -- --headless launch --project ./sandbox   # builds, starts it, waits; prints {port, pid}
 calyx_ctl --headless info                                # poll until assemblies_loaded
-calyx_ctl --headless scene load sandbox/assets/game/scenes/arena.cxscene   # the tank gameplay scene
+calyx_ctl --headless scene load sandbox/assets/game/scenes/knockout.cxscene   # the tank gameplay scene
 calyx_ctl --headless object create Marker                # edit the open scene
 calyx_ctl --headless transform Marker --position 0 2 0
 calyx_ctl --headless scene save sandbox/assets/game/scenes/scratch.cxscene   # delete it and its .meta afterwards
 calyx_ctl --headless screenshot --target viewport --out logs/scene.png
 calyx_ctl --headless play                                # runs the open scene; `--scene PATH` runs another
-calyx_ctl --headless input key Enter --hold-frames 3     # Play on the main menu
-calyx_ctl --headless wait --frames 60
-calyx_ctl --headless input key Enter --hold-frames 3     # Ready in the lobby
 calyx_ctl --headless wait --frames 150                   # the match starts
 calyx_ctl --headless input raw '[{"type":"key_down","key":"W"}]'
 calyx_ctl --headless step --frames 60                    # one second of driving, then paused
@@ -262,11 +259,8 @@ same game and HUD update as the windowed player. This script plays the
 sandbox's arena from launch to shutdown:
 
 ```
-export CALYX_SCENE=assets/game/scenes/arena.cxscene    # the scene to open, in Bash
+export CALYX_SCENE=assets/game/scenes/knockout.cxscene    # the scene to open, in Bash
 calyx_ctl --player launch --project ./sandbox --headless
-calyx_ctl --player input key Enter --hold-frames 3     # Play on the main menu
-calyx_ctl --player wait --frames 60
-calyx_ctl --player input key Enter --hold-frames 3     # Ready in the lobby
 calyx_ctl --player wait --frames 150                   # the match starts
 calyx_ctl --player input raw '[{"type":"key_down","key":"W"}]'
 calyx_ctl --player step --frames 60                    # one second of driving
@@ -513,7 +507,7 @@ the numbers while playing, press F3 or run `calyx_ctl --player input key F3`; se
 environment variables, set for its `launch`, prepare it:
 
 - `CALYX_SCENE`: a scene to open in place of the project's `startup_scene`,
-  relative to the project directory (`assets/game/scenes/arena.cxscene`).
+  relative to the project directory (`assets/game/scenes/knockout.cxscene`).
 - `CALYX_VSYNC=0`: present without waiting for vertical sync, so the frame
   time is the player's own and not the display's refresh interval.
 - `CALYX_PROFILE=<file>`: for a player that no command measures, profile
@@ -539,19 +533,15 @@ root. `launch` builds the release player and starts it with the libraries it
 needs:
 
 ```
-export CALYX_SCENE=assets/game/scenes/arena.cxscene CALYX_VSYNC=0 CALYX_WINDOW=1920x1080
+export CALYX_SCENE=assets/game/scenes/knockout.cxscene CALYX_VSYNC=0 CALYX_WINDOW=1920x1080
 calyx_ctl --player launch --project ./sandbox --release
-calyx_ctl --player input key Enter --hold-frames 3     # Play on the main menu
-sleep 2
-calyx_ctl --player input key Enter --hold-frames 3     # Ready in the lobby
 sleep 10                                               # the match starts
 calyx_ctl --player profiler read --frames 600 --out logs/arena-profile.json
 calyx_ctl --player shutdown
 ```
 
 The keys go to the player alone, so it needs no focus, but its window must stay
-unminimized. A report of the menus or the lobby has a `depth_of_field` chain
-pass, their blurred backdrop, and costs the GPU more than the match. Quote
+unminimized. Quote
 `frame`, `cpu` and `gpu`, and the scopes under `Player update`. Without
 `CALYX_WINDOW` the window opens at the project's `[window]` size, in points.
 

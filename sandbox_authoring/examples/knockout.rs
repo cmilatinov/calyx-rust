@@ -7,8 +7,8 @@
 //! farm, the east team's a depot, the north one a barnyard and the middle one a
 //! windmill in an orchard. The ground, its collider, the banks and the water all
 //! come from the same outlines, and one water fills the sea and the river, so
-//! nothing overlaps. The sky, the sun, the ground material, the farmhouse and
-//! the tall grass are the arena's.
+//! nothing overlaps. It keeps the scene's sky, sun, post-processing, farmhouse and
+//! tall grass, and makes everything else anew.
 #![recursion_limit = "256"]
 
 mod poise_author;
@@ -261,9 +261,11 @@ const STONES: [(f32, f32); 9] = [
     (31.5, 63.0),
     (271.5, 62.5),
 ];
-/// The farmhouse: where it stands in the arena, and here.
-const FARMHOUSE: (Vec2, (f32, f32)) = (Vec2::new(-12.0, -15.5), (207.0, 60.5));
-/// Where the arena's patches of tall grass go.
+/// The scene this writes, and starts from.
+const SCENE: &str = "game/scenes/knockout";
+/// Where the farmhouse stands.
+const FARMHOUSE: (f32, f32) = (207.0, 60.5);
+/// Where the patches of tall grass go.
 const BRUSH: [(&str, f32, f32); 7] = [
     ("Creek West", 173.5, 44.5),
     ("Farmyard", 246.5, 62.0),
@@ -779,7 +781,7 @@ fn check(stands: &[(&str, Vec2, f32)], inland: &dyn Fn(Vec2) -> f32) {
 }
 
 fn main() {
-    let mut author = Author::with_arena();
+    let mut author = Author::open(SCENE);
     let assets = author.assets.clone();
     let material =
         |name: &str| -> Uuid { asset_id(&assets, &format!("generated/materials/sunny/{name}")) };
@@ -810,10 +812,10 @@ fn main() {
         _ => -shore.beyond_land(p),
     };
 
-    // Out: everything of the arena's but its light and its ground.
+    // Out: everything but the light, the ground, the farmhouse and the grass.
     let creek = author
         .scene
-        .read_component::<ComponentWater, _, _>(find(&author, "Arena Creek"), Clone::clone)
+        .read_component::<ComponentWater, _, _>(find(&author, "Sea"), Clone::clone)
         .unwrap();
     let kept = ["Arena", "Sky", "Sun", "Post Process"];
     let roots: Vec<_> = author
@@ -1082,7 +1084,7 @@ fn main() {
     for x in [-0.55, 3.55] {
         stands.push(("fence", field + vec2(x, 6.2), 0.0));
     }
-    let (from, (angle, radius)) = FARMHOUSE;
+    let (angle, radius) = FARMHOUSE;
     let (to, facing) = (spot(angle, radius), 90.0 - outward(angle, radius));
     stands.push(("farmhouse", to, facing));
     // A lamp at each side of both ends of every bridge.
@@ -1121,7 +1123,7 @@ fn main() {
                 ("crate_framed", vec3(0.0, 1.71, 0.0), 12.0),
                 ("crate_framed", vec3(1.55, 0.0, 0.1), 6.0),
             ],
-            // The arena's own, moved here below.
+            // Already in the scene.
             "farmhouse" => &[],
             _ => &[(model, vec3(0.0, 0.0, 0.0), 0.0)],
         };
@@ -1138,15 +1140,6 @@ fn main() {
         for (part, (center, size)) in solids(model).into_iter().enumerate() {
             author.solid(root, &format!("{name} collision {part}"), center, size);
         }
-    }
-    // The farmhouse's walls and its fallen roof, turned about its middle.
-    let moved = Transform::from_components(vec3(to.x, 0.0, to.y), turn(facing), Vec3::repeat(1.0))
-        .matrix()
-        * nalgebra_glm::translation(&vec3(-from.x, 0.0, -from.y));
-    for part in ["Arena Wall Farmhouse", "Arena Prop Farmhouse Roof"] {
-        let part = find(&author, part);
-        let place = moved * author.scene.transform(part).matrix();
-        author.scene.set_transform(part, &place);
     }
     for (i, (angle, radius)) in STONES.into_iter().enumerate() {
         let p = spot(angle, radius);
@@ -1275,5 +1268,5 @@ fn main() {
                 });
         }
     }
-    author.save("game/scenes/knockout", "arena/scene");
+    author.save(SCENE, "arena/scene");
 }

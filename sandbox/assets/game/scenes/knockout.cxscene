@@ -66058,7 +66058,7 @@
         "friction": 0.800000011920929,
         "shape": {
           "TriangleMesh": {
-            "mesh": "786c2e04-06a9-0bc4-d23b-1098329a9678"
+            "mesh": "f626f937-83bd-f7c3-a022-3968a77a4570"
           }
         }
       },
@@ -71478,7 +71478,7 @@
       "93fd32b1-7127-4c88-8e89-893512af58de": {
         "cast_shadows": true,
         "material": "cf92f24e-f5da-57bc-b2d6-8e1fcd936b0b",
-        "mesh": "0963e34d-948b-f2c8-65de-e24a417daced"
+        "mesh": "70cdffa5-c182-2f95-d91b-b25edd28e1a5"
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
         "transform": {
@@ -83369,7 +83369,7 @@
       "340f9d11-c4eb-43db-9844-fd5dfa5be321": {
         "cast_shadows": false,
         "height_scale": 1.2999999523162842,
-        "heightmap": "c7716117-87a9-0bc4-d235-eda37b8a1d30",
+        "heightmap": "37f101fa-24bd-f7c3-a056-61f4a4c42218",
         "material": "83bba357-fe38-d724-d009-27760681809d",
         "size": [
           200.0,

@@ -8,6 +8,12 @@ holds its own rules; this doc keeps the ones that span modules.
 
 Code: `sandbox/src/`.
 
+The game's only scene is the [knockout prototype](#knockout-prototype)'s. The
+first arena was removed. It had the main menu, the lobby, the online sessions,
+the sentries and the first HUD. Their code is still here to build on, and
+the tests run it in a small match scene, `sandbox/tests/match_scene/`. Where
+this doc says "the arena", it means that first one.
+
 ## Input
 
 `sandbox/assets/input.cxinput` is the sandbox's action map: `shoot` (primary
@@ -58,8 +64,8 @@ joins a session and gives every player in it a tank.
   `--join <address>` joins:
 
   ```
-  CALYX_SCENE=assets/game/scenes/arena.cxscene cargo run --release -p sandbox --bin game -- --host
-  CALYX_SCENE=assets/game/scenes/arena.cxscene cargo run --release -p sandbox --bin game -- --join 127.0.0.1:7777
+  CALYX_SCENE=<a scene with a session> cargo run --release -p sandbox --bin game -- --host
+  CALYX_SCENE=<a scene with a session> cargo run --release -p sandbox --bin game -- --join 127.0.0.1:7777
   ```
 
 - On every peer the scene's own tank is the local player's, with the camera,
@@ -204,20 +210,9 @@ The engine side of groups is in [Physics](../engine/physics.md#collision-groups)
 
 An arena obstacle is a prefab in `sandbox/assets/game/prefabs/obstacles/`
 with its meshes and the fewest colliders that follow its outline within 0.5 m,
-one for most. `remake_arena`'s `obstacles.rs` writes them, so change a shape
-there and run it: a prefab edited in the editor is overwritten by the next
-run. `vision.rs` decides by a collider's name whether the minimap outlines
+one for most. No scene uses them now, and the generator that wrote them is
+removed. `vision.rs` decides by a collider's name whether the minimap outlines
 it and whether it blocks sight, and instances keep the names the prefab gives.
-
-## Openings in the arena
-
-A gap between two pieces of cover, or between cover and the border, the
-creek's banks or a bridge's rails, is at least 2.8 m wide or at most 0.5 m.
-The hull's 1.5 m by 2 m collider turns in a 2.5 m circle, and 0.3 m is the
-margin. `every_opening_in_the_arena_fits_a_tank_or_is_closed` in
-`sandbox/tests/feature_regressions.rs` lists every opening of the arena in
-between, except onto a nook smaller than the hull's footprint. Run it after
-moving anything in `remake_arena`.
 
 ## Brush
 
@@ -402,7 +397,7 @@ project's volumes stay.
 
 `poise.rs` and `poise/` are a throwaway prototype (#610): a Smash-style
 knockout meter with ring-outs, guns, abilities, bots and team domination. It
-works only on tanks carrying its components, so the arena is unchanged.
+works only on tanks carrying its components.
 `poise.rs`'s rustdoc maps its modules. Its HUD, `poise/hud.rs`, is built from the
 same pieces as the arena's. Its scene starts in the match, without the menu and
 the lobby.
@@ -411,9 +406,8 @@ the lobby.
   match, `assets/game/scenes/knockout.cxscene`, and the tank prefab. The map is
   its own: four islands of about one size, each with a theme. The west team's is
   a farm, the east team's a depot, the north one a barnyard and the middle one a
-  windmill in an orchard. The sky, the light, the ground's colors, the farmhouse
-  and the tall grass come from `arena.cxscene`, so run it again after
-  `remake_arena`.
+  windmill in an orchard. It starts from the scene it wrote last: it
+  keeps its sky, light, farmhouse and tall grass, and makes the rest anew.
 - One set of outlines makes the ground's collider and height, the banks and the
   water's `land`, so they cannot drift apart. Every prop has a box as big as it
   is drawn. The generator stops when a prop hangs over the water, stands in a lane

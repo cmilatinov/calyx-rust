@@ -165,7 +165,7 @@ fn saved_camera(source: &str) -> serde_json::Value {
 fn the_tank_prefab_and_the_arena_frame_the_tank_from_far() {
     for source in [
         include_str!("../../assets/game/prefabs/tank.cxprefab"),
-        include_str!("../../assets/game/scenes/arena.cxscene"),
+        crate::match_scene::MATCH_SCENE,
     ] {
         let camera = saved_camera(source);
         let rig: ComponentTankCamera =
@@ -281,11 +281,7 @@ impl Arena {
     fn new() -> Self {
         let test_assets = calyx_engine::test_support::TestAssets::sandbox();
         let assets = test_assets.registries();
-        let scene_ref = assets
-            .assets()
-            .reload_by_path::<Scene>(&test_assets.sandbox_root().join("game/scenes/arena.cxscene"))
-            .expect("the arena should load");
-        let mut scene = scene_ref.read().clone();
+        let mut scene = crate::match_scene::match_scene(&assets);
         let named = |scene: &Scene, name: &str| {
             scene
                 .objects()

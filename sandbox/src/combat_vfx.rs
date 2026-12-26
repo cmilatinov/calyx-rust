@@ -149,8 +149,7 @@ pub(crate) fn shell_visual(palette: ComponentCombatPalette) -> ComponentMesh {
 
 pub(crate) fn spawn_round_visual(scene: &mut Scene, projectile: GameObject) {
     // Keep the physics transform and radius untouched. Visual dimensions are
-    // in metres, exactly as authored in tank_direction.cxscene, independently
-    // of the firing tank's collision radius.
+    // in metres, independently of the firing tank's collision radius.
     let parent_scale = scene.world_transform(projectile).scale.x.max(f32::EPSILON);
     let palette = ComponentCombatPalette::in_scene(scene);
     for (name, position, scale) in [
