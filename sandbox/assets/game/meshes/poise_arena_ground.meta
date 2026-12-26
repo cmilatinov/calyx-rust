@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "786c2e04-06a9-0bc4-d23b-1098329a9678",
+    "name": "game/meshes/poise_arena_ground",
+    "display_name": "poise_arena_ground",
+    "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+  },
+  "inner": []
+}

@@ -494,8 +494,7 @@ the selection behind it in the theme's `selection` color, and draws the caret as
 a thin bar. The field clips its
 text to the space between its parts. There is no multi-line editing.
 
-A widget whose painting depends on more than its resolved style, such as the
-sandbox's bevelled menu buttons, reads `LayoutNode::hovered`,
+A widget whose painting depends on more than its resolved style reads `LayoutNode::hovered`,
 `LayoutNode::pressed` and `LayoutNode::focus_visible` in `UiWidget::paint`.
 
 ## Checkboxes, radio buttons and sliders

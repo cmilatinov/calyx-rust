@@ -289,7 +289,12 @@ pub(crate) fn update_projectile(
 /// Fraction of the `start`..`end` segment a round of `radius` travels before
 /// it touches a static obstacle in [`crate::collision::ROUNDS_GROUP`], if it
 /// touches one.
-fn first_obstacle_time(scene: &Scene, start: Vec3, end: Vec3, radius: f32) -> Option<f32> {
+pub(crate) fn first_obstacle_time(
+    scene: &Scene,
+    start: Vec3,
+    end: Vec3,
+    radius: f32,
+) -> Option<f32> {
     let obstacles = static_obstacles(scene);
     let is_obstacle = |object| obstacles.contains(&object);
     scene
@@ -393,7 +398,12 @@ fn segment_intersects_sphere(start: Vec3, end: Vec3, center: Vec3, radius: f32) 
 
 /// First contact along the swept round, for placing feedback on the hit
 /// surface instead of hiding it at the target's centre.
-fn segment_sphere_entry(start: Vec3, end: Vec3, center: Vec3, radius: f32) -> Option<f32> {
+pub(crate) fn segment_sphere_entry(
+    start: Vec3,
+    end: Vec3,
+    center: Vec3,
+    radius: f32,
+) -> Option<f32> {
     let segment = end - start;
     let segment_length_squared = segment.magnitude_squared();
     let offset = start - center;

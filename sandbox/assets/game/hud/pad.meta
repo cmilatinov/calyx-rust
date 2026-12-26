@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "c29344da-6f5b-40ad-969a-9328b6b1b085",
+    "name": "game/hud/pad",
+    "display_name": "pad",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

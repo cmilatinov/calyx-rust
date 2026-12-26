@@ -453,3 +453,20 @@ fn egui_paints_a_border_inside_its_element() {
     let turned = painted_border(edge, turned);
     assert!(around.contains_rect(turned), "{turned}");
 }
+
+#[test]
+fn a_see_through_color_blends_halfway_to_what_is_under_it() {
+    let paper = to_egui_color(UiColor::rgba(240, 240, 240, 128));
+    assert_eq!(paper.to_array(), [120, 120, 120, 128]);
+    // Over a mid grey, as egui's shader blends it.
+    let blended = paper.r() as f32 + 100.0 * (1.0 - paper.a() as f32 / 255.0);
+    assert!((blended - 170.0).abs() < 1.0);
+    assert_eq!(
+        to_egui_color(UiColor::rgba(9, 8, 7, 255)),
+        egui::Color32::from_rgb(9, 8, 7)
+    );
+    assert_eq!(
+        to_egui_color(UiColor::rgba(9, 8, 7, 0)),
+        egui::Color32::TRANSPARENT
+    );
+}

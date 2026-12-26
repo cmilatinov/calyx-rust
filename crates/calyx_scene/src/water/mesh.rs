@@ -77,6 +77,11 @@ pub struct WaterPath {
     /// no shallows or foam band run across the mouth and two rivers meet
     /// without a wall or a foam line between them.
     pub openings: Vec<WaterCircle>,
+    /// Land that lies in the water, each piece as a closed ring of points in
+    /// local X and Z: its outline is a shore too, and no water is meshed
+    /// under it. So one wide water can fill every channel between several
+    /// islands.
+    pub land: Vec<Vec<Vec2>>,
 }
 
 /// One cross-section of a [`WaterPath`]: where the centreline is, which way
@@ -334,6 +339,32 @@ impl WaterPath {
             .fold(0.0, f32::max)
     }
 
+    /// How far local `point` lies off the nearest piece of [`Self::land`],
+    /// negative on it; `f32::MAX` without any land.
+    pub fn beyond_land(&self, point: Vec2) -> f32 {
+        let mut nearest = f32::MAX;
+        let mut inside = false;
+        for ring in &self.land {
+            for (i, &a) in ring.iter().enumerate() {
+                let b = ring[(i + 1) % ring.len()];
+                let along = b - a;
+                if (a.y > point.y) != (b.y > point.y)
+                    && point.x < a.x + (point.y - a.y) / along.y * along.x
+                {
+                    inside = !inside;
+                }
+                let share = (point - a).dot(&along) / along.norm_squared().max(1e-12);
+                let foot = a + along * share.clamp(0.0, 1.0);
+                nearest = nearest.min((point - foot).norm_squared());
+            }
+        }
+        match nearest {
+            f32::MAX => f32::MAX,
+            squared if inside => -squared.sqrt(),
+            squared => squared.sqrt(),
+        }
+    }
+
     /// The river's triangle mesh, or `None` when the path is not valid.
     ///
     /// Each triangle runs counter-clockwise seen from above, as a
@@ -390,8 +421,14 @@ impl WaterPath {
             } else {
                 (section.half_width - t.abs()).max(0.0)
             };
+            let shore = shore.min(self.beyond_land(position));
             (position, vec2(section.s + along, t), shore)
         };
+        let vertices: Vec<_> = (0..=rows)
+            .flat_map(|row| (0..=columns).map(move |column| (column, row)))
+            .map(|(column, row)| vertex(column, row))
+            .collect();
+        let vertex = |column: usize, row: usize| vertices[row * (columns + 1) + column];
         let count = columns * rows * 6;
         let mut geometry = WaterGeometry {
             positions: Vec::with_capacity(count),
@@ -421,6 +458,10 @@ impl WaterPath {
                 for corners in split {
                     let corners = upward(corners);
                     let centroid_shore = (corners[0].2 + corners[1].2 + corners[2].2) / 3.0;
+                    if centroid_shore < -2.0 * self.cell_size {
+                        // Wholly under the land.
+                        continue;
+                    }
                     let centroid = (corners[0].0 + corners[1].0 + corners[2].0) / 3.0;
                     let nearest = Self::nearest_footprint(&footprints, centroid);
                     let random = hash01(index, 0, 0x2c1b);

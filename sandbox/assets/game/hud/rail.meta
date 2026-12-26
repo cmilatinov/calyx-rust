@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "d6fd6216-ae2a-4063-aaf6-3b35e25c4f95",
+    "name": "game/hud/rail",
+    "display_name": "rail",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

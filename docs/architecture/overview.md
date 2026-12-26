@@ -633,7 +633,9 @@ entry point that registers its types and post-process passes, and as an
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`
   (`MapPalette`, the map palettes, which model generation shares),
-  `player_volumes` (the file with the player's volumes) and the `hud`. `sandbox_authoring` holds the arena and water scene builders. See
+  `player_volumes` (the file with the player's volumes) and the `hud`.
+  `poise` is the knockout prototype, off outside its own scenes.
+  `sandbox_authoring` holds the arena and water scene builders. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
 - **`demos`**: demo scenes, with the terrain demo's rover as its only code.

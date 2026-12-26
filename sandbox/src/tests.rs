@@ -53,6 +53,39 @@ fn plugin_main_exports_only_sandbox_reflection_types() {
     assert!(registry
         .type_registration::<crate::track_marks::ComponentTrackMarks>()
         .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::ComponentKnockout>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::ComponentDummyDriver>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::ComponentFlash>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::abilities::ComponentTankAbilities>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::guns::ComponentTankGuns>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::guns::ComponentGunRound>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::pickups::ComponentGunPickup>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::well::ComponentGravityWell>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::domination::ComponentCaptureZone>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::domination::ComponentDomination>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::hud::ComponentPoiseHud>()
+        .is_some());
     assert!(registry.type_registration::<ComponentTransform>().is_none());
     assert_eq!(
         registry.post_process_passes().len(),

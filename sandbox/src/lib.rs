@@ -19,6 +19,8 @@ pub mod match_rules;
 mod match_snapshot;
 pub mod match_sounds;
 mod player_volumes;
+/// PROTOTYPE (#610): a knockout meter, knockdowns, knockouts and abilities.
+pub mod poise;
 mod prediction;
 pub mod projectile;
 pub mod remote_input;
