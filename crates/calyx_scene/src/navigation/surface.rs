@@ -1,5 +1,5 @@
 use crate as calyx_engine;
-use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
+use crate::component::{component, ComponentGizmos, ComponentReadContext, GroupMask, HookTarget};
 use crate::navigation::{Agent, WalkBox};
 use crate::render::Gizmos;
 use nalgebra_glm::{vec3, vec4, Vec3};
@@ -43,9 +43,9 @@ pub struct ComponentNavMeshSurface {
     /// The steepest ground the agent walks on, in degrees from level.
     #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1)]
     pub max_slope: f32,
-    /// The collision groups that count, as a bit mask: a collider counts when
-    /// it belongs to one of them.
-    pub groups: u32,
+    /// The collision groups that count: a collider counts when it belongs to
+    /// one of them.
+    pub groups: GroupMask,
 }
 
 impl Default for ComponentNavMeshSurface {
@@ -57,7 +57,7 @@ impl Default for ComponentNavMeshSurface {
             agent_height: 2.0,
             step_height: 0.4,
             max_slope: 45.0,
-            groups: u32::MAX,
+            groups: GroupMask::ALL,
         }
     }
 }

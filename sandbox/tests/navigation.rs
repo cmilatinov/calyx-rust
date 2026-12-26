@@ -5,6 +5,7 @@
 // enough that proving it `Send`/`Sync` passes the default limit.
 #![recursion_limit = "256"]
 
+use calyx_engine::component::GroupMask;
 use calyx_engine::navigation::ComponentNavMeshSurface;
 use calyx_engine::scene::Scene;
 use calyx_engine::test_support::TestAssets;
@@ -32,7 +33,7 @@ fn every_spawn_point_of_the_arena_can_be_reached_from_the_first() {
             agent_radius: 1.0,
             agent_height: 1.5,
             // What stops a tank, so brush does not count.
-            groups: HULL_GROUP,
+            groups: GroupMask(HULL_GROUP),
             ..Default::default()
         },
     );

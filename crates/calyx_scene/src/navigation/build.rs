@@ -143,7 +143,7 @@ impl BuildInput {
                 colliders: colliders
                     .iter()
                     .filter(|collider| {
-                        collider.groups & surface.groups != 0
+                        collider.groups & surface.groups.0 != 0
                             && collider
                                 .shape
                                 .compute_aabb(&collider.position)

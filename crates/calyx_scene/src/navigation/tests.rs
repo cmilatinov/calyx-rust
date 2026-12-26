@@ -5,7 +5,7 @@ use crate::assets::mesh::Mesh;
 use crate::assets::AssetRef;
 use crate::component::{
     component, ColliderShape, CollisionGroups, ComponentCollider, ComponentEventContext,
-    ComponentRigidBody, ComponentStart, HookTarget, Orientation, RigidBodyType,
+    ComponentRigidBody, ComponentStart, GroupMask, HookTarget, Orientation, RigidBodyType,
 };
 use crate::navigation::ComponentNavMeshSurface;
 use crate::scene::{GameObject, Scene};
@@ -58,7 +58,7 @@ fn blocks(change: impl FnOnce(&mut Scene, GameObject)) -> bool {
     let surface = spawn_surface(
         &mut scene,
         ComponentNavMeshSurface {
-            groups: 0b11,
+            groups: GroupMask(0b11),
             ..Default::default()
         },
     );
