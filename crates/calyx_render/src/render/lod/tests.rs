@@ -44,8 +44,10 @@ fn an_object_behind_the_camera_has_the_level_of_one_as_far_ahead() {
 
 #[test]
 fn an_orthographic_view_picks_the_same_level_at_any_distance() {
-    let mut camera = Camera::default();
-    camera.projection = nalgebra_glm::ortho_lh(-5.0, 5.0, -5.0, 5.0, 0.1, 1000.0);
+    let camera = Camera {
+        projection: nalgebra_glm::ortho_lh(-5.0, 5.0, -5.0, 5.0, 0.1, 1000.0),
+        ..Default::default()
+    };
     let view = LodView::new(&camera, &Transform::default());
     // One fifth of the height.
     assert_eq!([1.0, 500.0].map(|z| view.level(&at(z), UNIT, 3)), [1, 1]);
