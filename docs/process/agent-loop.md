@@ -521,7 +521,7 @@ environment variables, set for its `launch`, prepare it:
   the JSON `profiler read` prints, to `<file>` every 600 frames, one per
   line. A thread of its own makes and writes each report, so that the frames
   it covers do not include that work. `CALYX_PROFILE=1` only logs the reports, as
-  `calyx_engine::runtime::player` `info` records in the player's log
+  `calyx_engine::runtime::player::profile_log` `info` records in the player's log
   (`logs/calyx_player_<timestamp>.log`).
 - `CALYX_WINDOW=<width>x<height>`: the window's inner size in physical
   pixels, in place of the project's window size in points, so the player
