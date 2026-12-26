@@ -84,7 +84,7 @@ pub(crate) fn mound_height(x: f32, z: f32) -> f32 {
 }
 
 /// The corners in order: bit 0 is X, bit 1 is Y and bit 2 is Z.
-fn solid(corners: [Vec3; 8]) -> Shape {
+pub(crate) fn solid(corners: [Vec3; 8]) -> Shape {
     let sides = [
         [0, 2, 3, 1],
         [4, 5, 7, 6],

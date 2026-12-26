@@ -31,6 +31,8 @@ pub struct GizmoOptions {
     /// The game object selected in the editor, for gizmos that only draw while
     /// their object, or one related to it, is selected (a camera path's).
     pub selected: Option<Uuid>,
+    /// Whether navigation agents draw where they are going.
+    pub nav_agents: bool,
 }
 
 /// Per-instance draw data for gizmo rendering.
@@ -93,6 +95,11 @@ impl Gizmos<'_> {
     /// that only draw while their object, or one related to it, is selected.
     pub fn selected_object(&self) -> Option<Uuid> {
         self.options.selected
+    }
+
+    /// Whether navigation agents draw where they are going.
+    pub fn shows_nav_agents(&self) -> bool {
+        self.options.nav_agents
     }
 
     /// Emits a wireframe sphere centered at `center`.

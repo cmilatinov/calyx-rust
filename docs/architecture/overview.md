@@ -222,8 +222,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `client.rs` and `server.rs` each hold an enum over the two transports, and
   `steam.rs` holds the Steam ones. See [Networking](../design/net/networking.md).
 - **`navigation`**: `ComponentNavMeshSurface`, which generates a navigation
-  mesh from the scene's colliders with `calyx_navigation`, and the meshes a
-  scene holds (`Scene::nav_mesh`). It uses no renderer code but the gizmos. See
+  mesh from the scene's colliders with `calyx_navigation`, the meshes a scene
+  holds (`Scene::nav_mesh`), and `ComponentNavMeshAgent`, which walks on them.
+  It uses no renderer code but the gizmos. See
   [Navigation](../design/engine/navigation.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
   shape queries, and the frame's collision and contact-force events. The
