@@ -44,6 +44,7 @@ const SHOWN: &str = "scene/shown";
 const SHOWN_LIST: &str = "scene/shown-list";
 const FIELD_OF_VIEW: &str = "scene/field-of-view";
 const PARTICLES: &str = "scene/particles";
+const NAV_AGENTS: &str = "scene/nav-agents";
 const GIZMO_STATUS: &str = "scene/gizmo-status";
 
 pub struct PanelViewport {
@@ -134,6 +135,9 @@ impl Screen for PanelViewport {
         let particles = toggle_tool(theme, "smoke", view.preview_particles)
             .id(PARTICLES)
             .tooltip(text("Simulate particles in edit mode"));
+        let nav_agents = toggle_tool(theme, "target", view.show_nav_agents)
+            .id(NAV_AGENTS)
+            .tooltip(text("Show where navigation agents are going"));
         let image = image(IMAGE)
             .id(VIEW)
             .tab_stop(false)
@@ -154,7 +158,7 @@ impl Screen for PanelViewport {
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .children([
-                toolbar(theme).children([shown, field_of_view, particles]),
+                toolbar(theme).children([shown, field_of_view, particles, nav_agents]),
                 view,
             ])
     }
@@ -175,6 +179,9 @@ impl Screen for PanelViewport {
         }
         if frame.clicked(PARTICLES) {
             view.preview_particles = !view.preview_particles;
+        }
+        if frame.clicked(NAV_AGENTS) {
+            view.show_nav_agents = !view.show_nav_agents;
         }
     }
 

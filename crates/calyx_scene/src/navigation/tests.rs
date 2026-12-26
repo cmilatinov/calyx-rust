@@ -14,14 +14,14 @@ use crate::test_support::{test_registries, test_scene};
 const START: Vec3 = Vec3::new(-6.0, 0.0, 0.0);
 const TARGET: Vec3 = Vec3::new(6.0, 0.0, 0.0);
 
-fn cuboid(half_extents: Vec3) -> ComponentCollider {
+pub(super) fn cuboid(half_extents: Vec3) -> ComponentCollider {
     ComponentCollider {
         shape: ColliderShape::Cuboid { half_extents },
         ..Default::default()
     }
 }
 
-fn spawn(scene: &mut Scene, position: Vec3, collider: ComponentCollider) -> GameObject {
+pub(super) fn spawn(scene: &mut Scene, position: Vec3, collider: ComponentCollider) -> GameObject {
     let object = scene.create(None, None);
     scene.set_transform(object, &nalgebra_glm::translation(&position));
     scene.add_component(object, collider);
@@ -29,7 +29,7 @@ fn spawn(scene: &mut Scene, position: Vec3, collider: ComponentCollider) -> Game
 }
 
 /// Ground from -8 to 8 with its top at zero.
-fn spawn_ground(scene: &mut Scene) -> GameObject {
+pub(super) fn spawn_ground(scene: &mut Scene) -> GameObject {
     spawn(scene, vec3(0.0, -0.5, 0.0), cuboid(vec3(8.0, 0.5, 8.0)))
 }
 
@@ -38,7 +38,7 @@ fn spawn_wall(scene: &mut Scene) -> GameObject {
     spawn(scene, vec3(0.0, 1.5, 0.0), cuboid(vec3(0.5, 1.5, 8.0)))
 }
 
-fn spawn_surface(scene: &mut Scene, surface: ComponentNavMeshSurface) -> GameObject {
+pub(super) fn spawn_surface(scene: &mut Scene, surface: ComponentNavMeshSurface) -> GameObject {
     let object = scene.create(None, None);
     scene.add_component(object, surface);
     object
@@ -98,7 +98,7 @@ fn colliders_that_stand_still_count() {
     assert!(!blocks(|scene, wall| {
         let parent = scene.create(None, None);
         scene.add_component(parent, ComponentRigidBody::default());
-        scene.set_parent(wall, Some(parent));
+        scene.set_parent(wall, Some(parent)).unwrap();
     }));
 }
 
