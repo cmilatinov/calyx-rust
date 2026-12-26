@@ -131,7 +131,8 @@ instances.
   and draws on its own from then on. A registry change re-resolves the
   members' assets and merges again a batch whose geometry was reloaded.
 - **Object ids.** Each merged vertex carries its object's id in `uv3.x` for
-  the object id pass (the batch's instance has `object_id` `u32::MAX`), so
+  the object id and silhouette passes (the batch's instance has `object_id`
+  `u32::MAX`), so
   picking and the selection outline see each object. Object ids therefore
   stay fixed while the collection draws the same scene.
 - **Culling.** The camera passes skip a batch whose box lies outside the view

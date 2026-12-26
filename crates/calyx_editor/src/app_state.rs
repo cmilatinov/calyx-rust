@@ -315,8 +315,7 @@ impl EditorAppState {
         project.load_build(load, &mut game.scenes);
     }
 
-    /// Runs one frame of the game and finishes the Scene view, whose outline
-    /// follows the selection the panels left. Returns whether the simulation
+    /// Runs one frame of the game and finishes the Scene view. Returns whether the simulation
     /// was running when the frame's update began.
     pub(crate) fn update_game(&mut self, ctx: &egui::Context) -> bool {
         let simulated = self.session.game.scenes.is_simulating();
@@ -326,7 +325,7 @@ impl EditorAppState {
         }
         {
             profile_scope!("Scene view finalize");
-            self.render_view_outline();
+            self.view.scene_renderer.finalize_scene();
         }
         simulated
     }
@@ -409,19 +408,9 @@ impl EditorAppState {
         Ok(())
     }
 
-    pub(crate) fn render_view_outline(&mut self) {
-        self.view
-            .scene_renderer
-            .set_hovered_game_object(self.view.hovered_game_object);
-        self.view
-            .scene_renderer
-            .set_selected_game_object(self.session.selection.first(SelectionType::GameObject));
-        self.view.scene_renderer.finalize_scene();
-    }
-
-    /// Renders the Scene view of the scene as it is now, up to the outline
-    /// that [`Self::render_view_outline`] draws. The draws it collects are the
-    /// Game view's too, as both show the same scene.
+    /// Renders the Scene view of the scene as it is now, up to
+    /// [`SceneRenderer::finalize_scene`]. The draws it collects are the Game
+    /// view's too, as both show the same scene.
     pub(crate) fn render_scene_view(&mut self, ctx: &egui::Context) {
         let Self { session, view, .. } = self;
         let EditorSession {
@@ -442,6 +431,7 @@ impl EditorAppState {
                 camera, transform, ..
             },
             viewport_size,
+            hovered_game_object,
             ..
         } = view;
 
@@ -453,15 +443,14 @@ impl EditorAppState {
         camera.update_projection();
         camera.clear_color = prefab_mode.scene_view_backdrop();
         let game_view_size = Self::physical_size(ctx, *game_size);
-        // Gizmos that only draw for the selection, such as a camera path's,
-        // see it while the scene renders; the outline gets it afterwards.
+        let selected = selection.first(SelectionType::GameObject);
         let gizmos = GizmoOptions {
             game_view_aspect: Self::has_renderable_size(game_view_size.0, game_view_size.1)
                 .then(|| game_view_size.0 as f32 / game_view_size.1 as f32),
-            selected: selection.first(SelectionType::GameObject),
+            selected,
         };
-        scene_renderer.set_hovered_game_object(None);
-        scene_renderer.set_selected_game_object(None);
+        scene_renderer.set_hovered_game_object(*hovered_game_object);
+        scene_renderer.set_selected_game_object(selected);
 
         let scene = scenes.simulation_scene();
         let particles = Some(&*particles);

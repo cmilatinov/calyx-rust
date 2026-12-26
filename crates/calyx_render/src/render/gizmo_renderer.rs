@@ -54,6 +54,7 @@ pub struct GizmoRenderer {
     shader: Shader,
     icon_shader: Shader,
     icon_object_id_shader: Shader,
+    icon_silhouette_shader: Shader,
     gizmo_bind_group: wgpu::BindGroup,
     icon_texture: IconTexture,
     lines_bind_group: wgpu::BindGroup,
@@ -149,6 +150,10 @@ impl GizmoRenderer {
             game,
             Path::new("engine/shaders/editor/gizmo_icon_object_id.wgsl"),
         )?;
+        let icon_silhouette_shader = Self::load_shader(
+            game,
+            Path::new("engine/shaders/editor/gizmo_icon_silhouette.wgsl"),
+        )?;
 
         let gizmo_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("gizmo_bind_group"),
@@ -201,6 +206,7 @@ impl GizmoRenderer {
             shader,
             icon_shader,
             icon_object_id_shader,
+            icon_silhouette_shader,
             gizmo_bind_group,
             icon_texture,
             lines_bind_group,
@@ -512,6 +518,33 @@ impl GizmoRenderer {
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
         render_pass.set_bind_group(1, &self.icon_texture.object_id_bind_group, &[]);
+        self.icons_gpu.bind(render_pass);
+        render_pass.draw_indexed(0..(self.icons_mesh.indices.len() as u32), 0, 0..1);
+    }
+
+    /// Draws the icons of the outlined objects into their silhouettes, for
+    /// objects that have only an icon. `outline_targets` names the objects.
+    pub(crate) fn render_icon_silhouettes(
+        &self,
+        target: wgpu::ColorTargetState,
+        outline_targets: &wgpu::BindGroup,
+        render_pass: &mut wgpu::RenderPass<'_>,
+    ) {
+        if self.icons_mesh.indices.is_empty() {
+            return;
+        }
+        let options = PipelineOptions::builder()
+            .cull_mode(None)
+            .depth_stencil(None)
+            .fragment_targets(vec![Some(target)])
+            .build();
+        let Some(pipeline) = self.icon_silhouette_shader.pipeline(&options) else {
+            return;
+        };
+        render_pass.set_pipeline(&pipeline);
+        render_pass.set_bind_group(0, &self.gizmo_bind_group, &[]);
+        render_pass.set_bind_group(1, &self.icon_texture.object_id_bind_group, &[]);
+        render_pass.set_bind_group(2, outline_targets, &[]);
         self.icons_gpu.bind(render_pass);
         render_pass.draw_indexed(0..(self.icons_mesh.indices.len() as u32), 0, 0..1);
     }
