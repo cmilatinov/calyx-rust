@@ -4,6 +4,8 @@ pub use debug::*;
 pub use events::*;
 pub use query::*;
 
+pub(crate) use mesh_shapes::{MeshShapeKind, MeshShapes};
+
 mod config;
 mod context;
 mod debug;

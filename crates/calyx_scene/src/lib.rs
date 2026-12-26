@@ -26,6 +26,9 @@ pub mod context;
 pub mod input;
 /// Logging setup and logger implementations.
 pub mod logging;
+/// Navigation surfaces: components that generate a mesh of the walkable ground
+/// from a scene's colliders.
+pub mod navigation;
 /// Multiplayer networking types and synchronization systems.
 pub mod net;
 /// Physics configuration, state, and debug helpers.

@@ -1026,7 +1026,6 @@ version = "0.1.0"
 dependencies = [
  "calyx_engine",
  "calyx_engine_derive",
- "calyx_navigation",
  "calyx_project",
  "calyx_remote_protocol",
  "calyx_render",
@@ -1190,6 +1189,7 @@ dependencies = [
  "calyx_core",
  "calyx_engine_derive",
  "calyx_engine_feature_pins",
+ "calyx_navigation",
  "calyx_project",
  "calyx_shader",
  "calyx_ui",
