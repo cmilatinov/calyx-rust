@@ -104,8 +104,10 @@ component's JSON: that is also why the size is still saved under `curve`.
   play advances nothing.
 - Play binds the new play copy and so starts from empty particles, and Stop
   rebinds to the edit scene, so the preview starts over. In-place edits keep
-  the edit scene's `SceneId` and the preview runs on; an undo restores a
-  snapshot, a new `SceneId`, and restarts it.
+  the edit scene's `SceneId` and the preview runs on, and so does it when
+  an undo or redo changes only component values. One that adds or removes
+  objects or components, or changes the hierarchy, a component's enabled state
+  or a prefab link, builds a new scene with a new `SceneId` and restarts it.
 - Before it updates, the editor calls `GameContext::prepare_scene` with the
   same `UpdatedScene::Editor`, which runs `Scene::prepare` and then
   `ParticleSimulation::prepare` on the play copy when one exists, paused

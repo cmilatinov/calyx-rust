@@ -561,7 +561,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   edit as a diff against it, so idle frames serialize nothing.
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
-  panels and inspectors request them through.
+  panels and inspectors request them through. Its worker also finds out which
+  version of its source an asset has, which reads every file the asset
+  references, so drawing a thumbnail reads no file.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the
