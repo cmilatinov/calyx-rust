@@ -9,7 +9,9 @@ scenes), `crates/calyx_scene/src/navigation/` (`surface.rs` for
 `context.rs` for the meshes a scene holds, `baked.rs` for those of a packaged
 game, `agent.rs` for
 `ComponentNavMeshAgent`). The demo is
-`demos/assets/navigation/navigation_demo.cxscene`.
+`demos/assets/navigation/navigation_demo.cxscene`. Its front yard has a static
+surface. The one behind has a dynamic surface and a gate above an opening: lower
+the gate to y = 1.25 during play, and the agent there takes the other opening.
 
 ## Surfaces
 
