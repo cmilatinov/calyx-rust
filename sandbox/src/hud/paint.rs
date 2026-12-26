@@ -7,6 +7,8 @@ use calyx_engine::ui::{
 /// What cards are made of, and what is written on them.
 pub(crate) const PAPER: UiColor = UiColor::rgba(245, 240, 230, 255);
 pub(crate) const INK: UiColor = UiColor::rgba(35, 40, 44, 255);
+/// What sets a part of a card apart, such as the player's own row.
+pub(crate) const SAND: UiColor = UiColor::rgba(227, 220, 203, 255);
 /// The player's side and the other one.
 pub(crate) const BLUE: UiColor = UiColor::rgba(47, 102, 176, 255);
 pub(crate) const RED: UiColor = UiColor::rgba(181, 54, 43, 255);

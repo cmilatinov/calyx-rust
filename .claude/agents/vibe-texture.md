@@ -13,11 +13,15 @@ Read `.claude/skills/vibe/tools.md` first, then the sections "Textures",
 1. Write a texture's asset file for each surface in `room.md`, run `texture`,
    and look at `tiled.png`. A stain or knot that jumps out nine times needs
    another `seed` or a plainer description, at most twice.
+   - Describe no seams, gaps, rivets or planks for the wall, the ceiling and the
+     trim, since the pieces are already made of panels and boards. The grain of a
+     wooden trim has to run from left to right, and of a wooden outside upwards.
    - Choose plain surfaces. They cover the whole room, and the props carry the
-     detail. The trim is darker or lighter than the wall, so edges show.
+     detail. The trim differs from the wall enough to show, but a white wall with a
+     dark trim looks half-timbered.
    - A door needs a surface for its leaf, in another color than the wall.
-   - Walls show each mark at uneven distances, but as often as before. One
-     chipped rivet is still a reason for another seed.
+   - Every panel shows another part of its surface, but a mark comes back as often
+     as in `tiled.png`. One stain that jumps out is a reason for another seed.
    - A door or window that looks outside needs a surface for the ground there.
 2. When `room.md` has a sky, make it, look at `panorama.png`, and compare the
    sun in it with the direction in `record.json`.

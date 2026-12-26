@@ -184,6 +184,8 @@ fn a_piece_becomes_a_prefab_with_a_mesh_per_surface_and_its_boxes() {
             "outside",
             "trim",
             "wall",
+            "glass",
+            "metal",
             "wall_color"
         ]
     );
@@ -339,49 +341,59 @@ fn made(setup: &Setup, shell: &str) -> (Value, BTreeMap<String, Vec<[Corner; 3]>
 #[ignore = "needs an installed Blender"]
 fn no_two_wall_panels_show_the_same_part_of_the_texture() {
     let (_, meshes) = made(&Setup::new("panels"), SHELL);
-    let mut starts: BTreeMap<(&str, usize, bool), f64> = BTreeMap::new();
+    // Where the texture starts on each large face that looks into the room.
+    let mut starts = BTreeSet::new();
     for (name, triangles) in &meshes {
         let (piece, "wall") = parts(name) else {
             continue;
         };
         for corners in triangles {
-            let normal = corners[0].normal;
-            // The walls of every piece look along +X or +Z. On a straight one,
-            // only the narrow sides of a line look along X.
-            let axis = if normal[2] > 0.5 { 2 } else { 0 };
-            if normal[axis] < 0.5 || (axis == 0 && !piece.ends_with("corner")) {
+            // The front of a panel lies on the edge of the cell.
+            let flat = |axis: usize| {
+                corners.iter().all(|c| {
+                    let face = rounded(c.at[axis].abs()) == rounded(1.0);
+                    c.normal[axis] > 0.99 && face
+                })
+            };
+            let Some(axis) = [0, 2].into_iter().find(|axis| flat(*axis)) else {
                 continue;
-            }
-            // The boards hide the rest of the wall.
-            if corners.iter().any(|c| c.at[1] < 0.099 || c.at[1] > 2.701) {
-                continue;
-            }
-            let along = |corner: &Corner| corner.at[2 - axis];
-            let right = corners.iter().map(along).sum::<f64>() > 0.0;
+            };
+            // Two meters for each repeat.
+            let start = |corner: &Corner| {
+                let along = corner.at[2 - axis] * if axis == 2 { -0.5 } else { 0.5 };
+                let place = [
+                    corner.texture[0] - along,
+                    corner.texture[1] + corner.at[1] * 0.5,
+                ];
+                place.map(|p| (p.rem_euclid(1.0) * 1000.0).round() as i64 % 1000)
+            };
+            let known = start(&corners[0]);
             for corner in corners {
-                // Two meters for each repeat.
-                let u = if axis == 2 {
-                    1.0 - along(corner)
-                } else {
-                    1.0 + along(corner)
-                };
-                let start = (corner.texture[0] - u * 0.5).rem_euclid(1.0);
-                let known = *starts.entry((piece, axis, right)).or_insert(start);
-                let off = (start - known).abs();
-                assert!(off.min(1.0 - off) < 1e-4, "{name} has a cut within a panel");
-                // The height stays, so seams along the wall go on.
-                let v = (corner.texture[1] + corner.at[1] * 0.5).rem_euclid(1.0);
-                assert!(v.min(1.0 - v) < 1e-4, "{name} is moved up or down");
+                let now = start(corner);
+                let off = [0, 1].map(|i| (now[i] - known[i]).rem_euclid(1000));
+                assert!(
+                    off.iter().all(|o| *o <= 1 || *o >= 999),
+                    "{piece} has a cut within a panel"
+                );
             }
+            starts.insert(known);
         }
     }
-    // Two for each straight piece, and four for each corner.
-    assert_eq!(starts.len(), 20);
-    let mut sorted: Vec<f64> = starts.into_values().collect();
-    sorted.sort_by(f64::total_cmp);
-    for pair in sorted.windows(2) {
-        assert!(pair[1] - pair[0] > 0.03, "two panels start at {pair:?}");
+    // Rounding can split one start into two that are beside each other.
+    let mut apart: Vec<[i64; 2]> = Vec::new();
+    for start in starts {
+        let near = |other: &[i64; 2], by: i64| {
+            [0, 1].iter().all(|i| {
+                let off = (start[*i] - other[*i]).rem_euclid(1000);
+                off <= by || off >= 1000 - by
+            })
+        };
+        if !apart.iter().any(|other| near(other, 1)) {
+            assert!(!apart.iter().any(|other| near(other, 30)), "{start:?}");
+            apart.push(start);
+        }
     }
+    assert!(apart.len() > 40, "only {} panels", apart.len());
 }
 
 #[test]
@@ -392,7 +404,7 @@ fn a_door_leaf_covers_its_opening_and_turns_out_of_it() {
     // The hinge's place that asset-gen.md gives.
     let hinge = [-0.53, 0.0, -0.96];
     let frame = -1.0 + 0.02;
-    let leaf: Vec<[Corner; 3]> = ["door", "trim"]
+    let leaf: Vec<[Corner; 3]> = ["door", "metal"]
         .iter()
         .flat_map(|surface| meshes[&format!("door_leaf_{surface}")].clone())
         .collect();
@@ -549,7 +561,7 @@ fn neighbouring_pieces_share_their_edges() {
             |at: &[i64; 3]| at[1] == 0 && at[2] == rounded(-1.0) && at[0].abs() <= rounded(0.5);
         corners.filter(shown).collect()
     };
-    assert!(doorway("door_trim").len() > 2);
+    assert_eq!(doorway("door_trim").len(), 2);
     assert_eq!(doorway("door_trim"), doorway("floor_floor"));
 
     let room = Room(meshes);
@@ -575,4 +587,15 @@ fn neighbouring_pieces_share_their_edges() {
         room.assert_joined(here, (piece, [2.0, 0.0], 0), (0, 1.0));
         room.assert_joined(here, (piece, [0.0, 2.0], 0), (2, 1.0));
     }
+}
+
+#[test]
+#[ignore = "needs an installed Blender"]
+fn short_boards_beside_a_wide_door_go_on_in_the_next_piece() {
+    // They are higher than they are long.
+    let shell = SHELL.replace("door = [1.0", "door = [1.6");
+    let (_, meshes) = made(&Setup::new("wide door"), &shell);
+    let room = Room(meshes);
+    let next = ("wall", [2.0, 0.0], 0);
+    room.assert_joined(("door", [0.0; 2], 0), next, (0, 1.0));
 }
