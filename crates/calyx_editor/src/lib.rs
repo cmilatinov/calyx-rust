@@ -17,7 +17,7 @@ use eframe::egui;
 
 use self::app_state::EditorAppState;
 use self::dock::layouts::LayoutFile;
-use self::options::OptionsFile;
+use self::options::{OptionsFile, WindowPlace};
 use self::panel::*;
 use self::project_manager::ProjectManager;
 // The inspector's list-edit tests patch values the way undo does.
@@ -76,6 +76,7 @@ pub struct EditorApp {
     gamepads: GamepadReader,
     window: EditorWindow,
     options: OptionsFile,
+    window_place: WindowPlace,
     layout_file: LayoutFile,
     // Keep the state off the caller's stack while its renderers compile shaders.
     // In debug builds, moving it by value through the app constructor leaves
@@ -122,6 +123,7 @@ impl EditorApp {
             gamepads: GamepadReader::new(),
             window,
             options,
+            window_place: WindowPlace::new(cc.storage),
             layout_file,
             state,
             _log: log,
@@ -134,6 +136,7 @@ impl eframe::App for EditorApp {
         profiler::new_frame();
         profile_scope!("Editor update");
         profiler::time_ui_pass(ctx);
+        self.window_place.follow(ctx);
         self.state.begin_frame(ctx);
         if std::mem::take(&mut self.state.shutdown_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -169,7 +172,8 @@ impl eframe::App for EditorApp {
         self.state.remote_raw_input_hook(raw_input);
     }
 
-    fn save(&mut self, _storage: &mut dyn eframe::Storage) {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.window_place.store(&mut self.options, storage);
         self.window.store_options(&mut self.options);
         self.options
             .store(MUTED_OPTION, &self.state.session.game.audio.muted);

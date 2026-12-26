@@ -483,6 +483,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     sets its own.
 - **`options.rs`**: `OptionsFile`, what the editor remembers on this PC, such
   as whether the game is muted, in `options.json` in the user's data folder.
+  Its `WindowPlace` keeps the window's place and size there too, and gives
+  them to eframe, which opens the window from its own `app.ron`.
 - **`file_dialog.rs`**: the native file dialogs. They run beside the editor,
   one at a time: `EditorAppState::ask_for_file` opens one, and the window uses
   the file in the frame after the user chose it. Tests replace

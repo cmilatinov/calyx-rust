@@ -1,5 +1,5 @@
-//! What the editor remembers from one time to the next, such as whether the game is muted,
-//! by name in a file of the editor's per-user folder.
+//! What the editor remembers from one time to the next, such as whether the game is muted
+//! and where its window was, by name in a file of the editor's per-user folder.
 
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -7,6 +7,10 @@ use std::path::PathBuf;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{Map, Value};
+
+mod window_place;
+
+pub(crate) use self::window_place::WindowPlace;
 
 const FILE_NAME: &str = "options.json";
 
@@ -75,6 +79,12 @@ impl OptionsFile {
             }
             Err(error) => log::warn!("Could not save the option \"{name}\": {error}"),
         }
+    }
+
+    /// The option `name` as the file has it now, also when another editor wrote it.
+    fn current<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
+        let options = self.contents().ok()?;
+        serde_json::from_value(options.get(name)?.clone()).ok()
     }
 
     /// The options that the file has now.
