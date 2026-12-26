@@ -8,7 +8,7 @@ use calyx_engine::assets::material::{
 };
 use calyx_engine::component::{
     Component, ComponentBloom, ComponentCamera, ComponentCameraPath,
-    ComponentGlobalPostProcessVolume, ComponentID, ComponentTransform,
+    ComponentGlobalPostProcessVolume, ComponentTransform,
 };
 use calyx_engine::render::Shader;
 use calyx_engine::ui::PaintCommand;
@@ -209,21 +209,20 @@ fn a_component_is_pinned_moved_and_unpinned() {
     let object = test.select_added();
     test.add::<ComponentBloom>(object);
     test.add::<ComponentCamera>(object);
-    let [id, transform, bloom, camera] = [
-        ComponentID::type_uuid(),
+    let [transform, bloom, camera] = [
         ComponentTransform::type_uuid(),
         ComponentBloom::type_uuid(),
         ComponentCamera::type_uuid(),
     ];
-    let types = [id, transform, bloom, camera];
+    let types = [transform, bloom, camera];
     let head = head::<ComponentCamera>(object);
     assert_eq!(test.order(object, &types), types);
     test.pick_in_menu(&head, "Pin to top");
-    assert_eq!(test.order(object, &types), [id, transform, camera, bloom]);
+    assert_eq!(test.order(object, &types), [transform, camera, bloom]);
     test.pick_in_menu(&head, "Move up");
-    assert_eq!(test.order(object, &types), [id, camera, transform, bloom]);
+    assert_eq!(test.order(object, &types), [camera, transform, bloom]);
     test.pick_in_menu(&head, "Move down");
-    assert_eq!(test.order(object, &types), [id, transform, camera, bloom]);
+    assert_eq!(test.order(object, &types), [transform, camera, bloom]);
     test.pick_in_menu(&head, "Unpin");
     assert_eq!(test.order(object, &types), types);
 }
