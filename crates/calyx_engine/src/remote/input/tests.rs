@@ -24,6 +24,7 @@ fn oversized_key_holds_are_rejected() {
     let events = [InputEventSpec::KeyPress {
         key: "W".to_string(),
         hold_frames: Some(u32::MAX),
+        modifiers: None,
     }];
     let (kind, _) = compile_input_events(&events, game_rect)
         .expect_err("an unbounded hold must not allocate a bucket per frame");
@@ -35,12 +36,43 @@ fn key_press_schedules_the_release_after_the_hold() {
     let events = [InputEventSpec::KeyPress {
         key: "W".to_string(),
         hold_frames: Some(3),
+        modifiers: None,
     }];
     let buckets = compile_input_events(&events, game_rect).expect("script should compile");
     assert_eq!(buckets.len(), 4, "press at 0, release at 3");
     assert_eq!(buckets[0].len(), 1);
     assert_eq!(buckets[3].len(), 1);
     assert!(buckets[1].is_empty() && buckets[2].is_empty());
+}
+
+#[test]
+fn key_press_holds_its_modifiers() {
+    let events: Vec<InputEventSpec> =
+        serde_json::from_str(r#"[{"type":"key_press","key":"Z","modifiers":{"ctrl":true}}]"#)
+            .expect("script should parse");
+    let buckets = compile_input_events(&events, game_rect).expect("script should compile");
+    let keys: Vec<(egui::Key, bool, egui::Modifiers)> = buckets
+        .iter()
+        .flatten()
+        .filter_map(|event| match event {
+            egui::Event::Key {
+                key,
+                pressed,
+                modifiers,
+                ..
+            } => Some((*key, *pressed, *modifiers)),
+            _ => None,
+        })
+        .collect();
+    let ctrl = egui::Modifiers {
+        ctrl: true,
+        command: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        keys,
+        [(egui::Key::Z, true, ctrl), (egui::Key::Z, false, ctrl)]
+    );
 }
 
 #[test]

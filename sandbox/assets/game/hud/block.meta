@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "f57cd69c-a0d3-4b5c-9ff6-701bb708b6b9",
+    "name": "game/hud/block",
+    "display_name": "block",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

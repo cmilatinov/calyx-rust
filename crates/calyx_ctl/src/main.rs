@@ -11,11 +11,14 @@
 //! as one JSON object. Exit codes: `0` command succeeded, `1` the editor
 //! answered with an error, `2` transport/discovery/timeout failure, a
 //! response that does not match the protocol, a profile that `--out` could not
-//! save, or a file that `profiler compare` cannot read as a profile.
+//! save, a file that `profiler compare` cannot read as a profile, or output that
+//! could not be written. A reader that stops early, such as `head`, is not a
+//! failure.
 
 mod args;
 mod client;
 mod launch;
+mod output;
 mod profiler_compare;
 
 use std::path::{Path, PathBuf};
@@ -40,6 +43,7 @@ use args::{
     UnsavedSceneAnswer,
 };
 use client::{discover, Client, CtlError};
+use output::{print_message, print_output};
 
 #[derive(Parser)]
 #[command(
@@ -462,12 +466,9 @@ fn run(cli: Cli) -> i32 {
             },
             Duration::from_secs(*ready_timeout),
         ) {
-            Ok(info) => {
-                println!("{}", serde_json::to_string(&info).unwrap());
-                0
-            }
+            Ok(info) => print_output(&serde_json::to_string(&info).unwrap()),
             Err(error) => {
-                eprintln!("{error}");
+                print_message(error);
                 2
             }
         };
@@ -475,12 +476,9 @@ fn run(cli: Cli) -> i32 {
 
     if let Action::Profiler(ProfilerAction::Compare { before, after }) = &cli.action {
         return match profiler_compare::compare_files(before, after) {
-            Ok(comparison) => {
-                println!("{}", serde_json::to_string_pretty(&comparison).unwrap());
-                0
-            }
+            Ok(comparison) => print_output(&serde_json::to_string_pretty(&comparison).unwrap()),
             Err(error) => {
-                eprintln!("{error}");
+                print_message(error);
                 2
             }
         };
@@ -491,7 +489,7 @@ fn run(cli: Cli) -> i32 {
         None => match discover(host, &cli.project) {
             Ok(info) => info.port,
             Err(error) => {
-                eprintln!("{error}");
+                print_message(error);
                 return 2;
             }
         },
@@ -508,7 +506,7 @@ fn run(cli: Cli) -> i32 {
     let (command, timeout) = match build_command(&cli.action, base_timeout) {
         Ok(pair) => pair,
         Err(message) => {
-            eprintln!("{message}");
+            print_message(message);
             return 2;
         }
     };
@@ -516,7 +514,7 @@ fn run(cli: Cli) -> i32 {
     let mut client = match Client::connect(port, base_timeout) {
         Ok(client) => client,
         Err(error) => {
-            eprintln!("cannot reach the {host}: {error}");
+            print_message(format_args!("cannot reach the {host}: {error}"));
             return 2;
         }
     };
@@ -525,31 +523,34 @@ fn run(cli: Cli) -> i32 {
         Ok(payload) => {
             if let ResponsePayload::Ok { data } = &payload {
                 if let Err(error) = read_response(&command, data) {
-                    eprintln!(
+                    print_message(format_args!(
                         "the {host}'s response does not match calyx_remote_protocol: {error}"
-                    );
+                    ));
                     return 2;
                 }
             }
-            println!("{}", serde_json::to_string_pretty(&payload).unwrap());
+            let printed = print_output(&serde_json::to_string_pretty(&payload).unwrap());
             match payload {
                 ResponsePayload::Ok { data } => match &cli.action {
                     Action::Profiler(ProfilerAction::Read {
                         out: Some(path), ..
                     }) => match save_report(path, &data) {
-                        Ok(()) => 0,
+                        Ok(()) => printed,
                         Err(error) => {
-                            eprintln!("cannot save the profile to {}: {error}", path.display());
+                            print_message(format_args!(
+                                "cannot save the profile to {}: {error}",
+                                path.display()
+                            ));
                             2
                         }
                     },
-                    _ => 0,
+                    _ => printed,
                 },
                 ResponsePayload::Error { .. } => 1,
             }
         }
         Err(error) => {
-            eprintln!("{error}");
+            print_message(error);
             2
         }
     }
@@ -575,7 +576,7 @@ fn wait_for_simulation_state(
     let mut client = match Client::connect(port, timeout) {
         Ok(client) => client,
         Err(error) => {
-            eprintln!("cannot reach the {host}: {error}");
+            print_message(format_args!("cannot reach the {host}: {error}"));
             return 2;
         }
     };
@@ -585,24 +586,27 @@ fn wait_for_simulation_state(
                 let info = match InfoResponse::deserialize(&data) {
                     Ok(info) => info,
                     Err(error) => {
-                        eprintln!("the info does not match calyx_remote_protocol: {error}");
+                        print_message(format_args!(
+                            "the info does not match calyx_remote_protocol: {error}"
+                        ));
                         return 2;
                     }
                 };
                 if info.is_simulating == expected {
-                    println!("{}", serde_json::to_string_pretty(&data).unwrap());
-                    return 0;
+                    return print_output(&serde_json::to_string_pretty(&data).unwrap());
                 }
             }
             Ok(ResponsePayload::Error { .. }) => {}
             Err(CtlError::Timeout(_)) => {}
             Err(error) => {
-                eprintln!("{error}");
+                print_message(error);
                 return 2;
             }
         }
         if std::time::Instant::now() > deadline {
-            eprintln!("timed out waiting for is_simulating == {expected}");
+            print_message(format_args!(
+                "timed out waiting for is_simulating == {expected}"
+            ));
             return 2;
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -886,6 +890,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
                 InputAction::Key { key, hold_frames } => vec![InputEventSpec::KeyPress {
                     key: key.clone(),
                     hold_frames: Some(*hold_frames),
+                    modifiers: None,
                 }],
                 InputAction::Click {
                     x,

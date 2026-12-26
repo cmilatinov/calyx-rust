@@ -185,6 +185,34 @@ fn keys_of_one_frame_act_in_their_order() {
 }
 
 #[test]
+fn a_list_takes_the_keys_of_the_frame_it_opens_in() {
+    let mut test = Test::new(&FRUIT, &[]);
+    let frame = test.frame(typed("berry"));
+    assert_eq!(rows(&frame), ["Blueberry", "Elderberry"]);
+
+    // Without a search field too.
+    let mut test = Test::new(&FRUIT[..3], &[]);
+    test.press(UiKey::ArrowDown);
+    assert_eq!(test.marked(), Some(FRUIT[1]));
+
+    // One that is in front again lost its keys to what closed.
+    let mut hud = Hud::new(Theme::default(), VIEW);
+    let mut frame = |dialog: bool, input| {
+        hud.build_frame(input, |ui| {
+            let over = dialog.then(|| Dialog::new("over").build());
+            let options = FRUIT.iter().map(|name| ListOption::new(*name, *name));
+            let list = OptionList::new("list").options(options).build(ui);
+            Combobox::new("fruit", "Fruit")
+                .build()
+                .child(list.children(over))
+        })
+    };
+    frame(false, UiInput::default());
+    frame(true, UiInput::default());
+    assert_eq!(rows(&frame(false, typed("berry"))), FRUIT);
+}
+
+#[test]
 fn escape_closes_and_gives_focus_back_and_the_search_is_forgotten() {
     let (mut test, _) = Test::opened(&FRUIT, &[]);
     test.frame(typed("fig"));

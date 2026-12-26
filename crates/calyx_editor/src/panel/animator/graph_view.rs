@@ -5,7 +5,6 @@ use calyx_engine::ui::{
     custom_paint, row, text, AlignItems, Anchor, Border, CornerRadius, EdgeInsets, Element,
     JustifyContent, PaintCommand, Theme, UiColor, UiCursor, UiLength, UiPoint, UiRect,
 };
-use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use crate::ui::theme::graph::{
@@ -80,50 +79,113 @@ pub struct TransitionLine {
     pub id: Uuid,
     pub from: UiPoint,
     pub to: UiPoint,
+    /// Where the head of its arrow is.
+    pub head: UiPoint,
 }
 
 impl TransitionLine {
     fn is_near(&self, place: UiPoint) -> bool {
+        let (forward, aside) = self.place_beside(place);
+        let length = length(sub(self.to, self.from));
+        length > 0.0 && (0.0..=length).contains(&forward) && aside.abs() <= TRANSITION_REACH
+    }
+
+    /// How far along the line `place` is, and how far aside of it.
+    fn place_beside(&self, place: UiPoint) -> (f32, f32) {
         let (along, to_place) = (sub(self.to, self.from), sub(place, self.from));
-        let length = length(along);
-        if length == 0.0 {
-            return false;
+        let length = length(along).max(f32::EPSILON);
+        (
+            (to_place.x * along.x + to_place.y * along.y) / length,
+            (to_place.y * along.x - to_place.x * along.y) / length,
+        )
+    }
+
+    /// Whether a part of the line lies on `other`, so that only one of them could be seen
+    /// there.
+    fn lies_on(&self, other: &Self) -> bool {
+        let length_of = |line: &Self| length(sub(line.to, line.from));
+        let (long, short) = if length_of(self) >= length_of(other) {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        let [a, b] = [short.from, short.to].map(|end| long.place_beside(end));
+        let is_beside = a.1.abs() > TRANSITION_REACH || b.1.abs() > TRANSITION_REACH;
+        // The lines from a state to its neighbors on both sides only touch there.
+        let shared = a.0.max(b.0).min(length_of(long)) - a.0.min(b.0).max(0.0);
+        !is_beside && shared > TRANSITION_REACH
+    }
+
+    fn moved(self, by: UiPoint) -> Self {
+        Self {
+            from: add(self.from, by),
+            to: add(self.to, by),
+            head: add(self.head, by),
+            ..self
         }
-        let forward = (to_place.x * along.x + to_place.y * along.y) / length;
-        let aside = (to_place.y * along.x - to_place.x * along.y) / length;
-        (0.0..=length).contains(&forward) && aside.abs() <= TRANSITION_REACH
     }
 }
 
-/// The lines of all transitions. Those that join the same two states lie side by side.
+/// The lines of all transitions. Those that would lie on each other lie side by side.
 pub fn transition_lines(graph: &AnimationGraph) -> Vec<TransitionLine> {
-    let mut joined: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    // Each group of lines that lie on each other, also by way of a third one.
+    let mut groups: Vec<Vec<TransitionLine>> = Vec::new();
     for edge in graph.edge_indices() {
-        if let Some((source, target)) = graph.edge_endpoints(edge) {
-            let states = (source.min(target), source.max(target));
-            joined.entry(states).or_default().push((edge, source));
+        let Some((source, target)) = graph.edge_endpoints(edge) else {
+            continue;
+        };
+        let (from, to) = (graph[source].position, graph[target].position);
+        let line = TransitionLine {
+            id: graph[edge].id,
+            from,
+            to,
+            head: head_place(graph, from, to),
+        };
+        let is_on = |group: &mut Vec<TransitionLine>| group.iter().any(|it| it.lies_on(&line));
+        let mut group: Vec<_> = groups.extract_if(.., is_on).flatten().collect();
+        group.push(line);
+        groups.push(group);
+    }
+    groups.into_iter().flat_map(side_by_side).collect()
+}
+
+/// The lines of `group` moved aside, each into the first lane where none lies on it.
+fn side_by_side(group: Vec<TransitionLine>) -> Vec<TransitionLine> {
+    let along = sub(group[0].to, group[0].from);
+    let scale = TRANSITION_GAP / length(along).max(f32::EPSILON);
+    let aside = UiPoint::new(-along.y * scale, along.x * scale);
+    let mut lanes: Vec<Vec<TransitionLine>> = Vec::new();
+    for line in group {
+        let is_free = |lane: &&mut Vec<TransitionLine>| !lane.iter().any(|it| it.lies_on(&line));
+        match lanes.iter_mut().find(is_free) {
+            Some(lane) => lane.push(line),
+            None => lanes.push(vec![line]),
         }
     }
-    let mut lines = Vec::new();
-    for ((first, second), edges) in joined {
-        let ends = (graph[first].position, graph[second].position);
-        let along = sub(ends.1, ends.0);
-        let scale = TRANSITION_GAP / length(along).max(f32::EPSILON);
-        let aside = UiPoint::new(-along.y * scale, along.x * scale);
-        let middle = (edges.len() - 1) as f32 / 2.0;
-        for (index, (edge, source)) in edges.into_iter().enumerate() {
+    let middle = (lanes.len() - 1) as f32 / 2.0;
+    let lanes = lanes.into_iter().enumerate();
+    lanes
+        .flat_map(|(index, lane)| {
             let offset = aside.scaled(index as f32 - middle);
-            let (start, end) = (add(ends.0, offset), add(ends.1, offset));
-            let (from, to) = if source == first {
-                (start, end)
-            } else {
-                (end, start)
-            };
-            let id = graph[edge].id;
-            lines.push(TransitionLine { id, from, to });
-        }
-    }
-    lines
+            lane.into_iter().map(move |line| line.moved(offset))
+        })
+        .collect()
+}
+
+/// Where the head of the arrow between two states is: at its middle, or nearer to an end
+/// where another state covers that.
+fn head_place(graph: &AnimationGraph, from: UiPoint, to: UiPoint) -> UiPoint {
+    let place = |part: f32| add(from, sub(to, from).scaled(part));
+    let is_covered = |place: UiPoint| {
+        graph.node_weights().any(|node| {
+            let from_state = sub(place, node.position);
+            from_state.x.abs() < STATE_WIDTH / 2.0 && from_state.y.abs() < STATE_HEIGHT / 2.0
+        })
+    };
+    let mut places = [0.5, 0.25, 0.75].map(place).into_iter();
+    places
+        .find(|place| !is_covered(*place))
+        .unwrap_or(place(0.5))
 }
 
 /// The transition at the `place` in the graph.
@@ -164,11 +226,13 @@ pub fn transitions(
                 colors.muted.on
             };
             let ends = [line.from, line.to].map(|end| view.to_panel(area, end));
-            commands.extend(arrow(ends, color, is_lit(line)));
+            let head = view.to_panel(area, line.head);
+            commands.extend(arrow(ends, head, color, is_lit(line)));
         }
         if let Some((from, pointer)) = shown.new {
             let from = view.to_panel(area, from);
-            commands.extend(arrow([from, pointer], colors.primary.color, true));
+            let middle = add(from, sub(pointer, from).scaled(0.5));
+            commands.extend(arrow([from, pointer], middle, colors.primary.color, true));
         }
         commands
     };
@@ -177,8 +241,13 @@ pub fn transitions(
         .height(UiLength::Fill)
 }
 
-/// A line with the head of an arrow at its middle, as the states cover the ends.
-fn arrow([from, to]: [UiPoint; 2], color: UiColor, is_lit: bool) -> [PaintCommand; 2] {
+/// A line with the head of an arrow at `place` on it, as the states cover the ends.
+fn arrow(
+    [from, to]: [UiPoint; 2],
+    place: UiPoint,
+    color: UiColor,
+    is_lit: bool,
+) -> [PaintCommand; 2] {
     let (width, head) = if is_lit {
         (LIT_LINE_WIDTH, LIT_ARROW)
     } else {
@@ -187,10 +256,9 @@ fn arrow([from, to]: [UiPoint; 2], color: UiColor, is_lit: bool) -> [PaintComman
     let along = sub(to, from);
     let forward = along.scaled(head / length(along).max(f32::EPSILON));
     let aside = UiPoint::new(-forward.y / 2.0, forward.x / 2.0);
-    let middle = add(from, along.scaled(0.5));
     let (tip, back) = (
-        add(middle, forward.scaled(0.5)),
-        sub(middle, forward.scaled(0.5)),
+        add(place, forward.scaled(0.5)),
+        sub(place, forward.scaled(0.5)),
     );
     [
         PaintCommand::Line {

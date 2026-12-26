@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "f59bd6e5-53be-4e99-bee7-1d5db4160fab",
+    "name": "game/hud/down",
+    "display_name": "down",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

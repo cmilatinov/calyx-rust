@@ -22,6 +22,10 @@ pub struct WindowHost {
     icons: Option<Icons>,
     /// Whether a dialog or a popover is open. It alone gets input then.
     is_covered: bool,
+    /// Whether the press that closed one may still go on. egui gave it to the
+    /// [cover](cover), so the screen would not get the rest of it, such as the release that
+    /// ends a right click beside a menu.
+    closing_press: bool,
     /// The input kept from egui until the end of the pass.
     held: Option<Box<InputState>>,
 }
@@ -54,6 +58,11 @@ impl WindowHost {
         let grips = (0..self.grips.len()).filter_map(|index| ctx.read_response(grip_id(index)));
         let response = grips.fold(response, |all, grip| all | grip);
         let focus_request = screen.take_focus_request();
+        let closing_press = std::mem::take(&mut self.closing_press) && {
+            let pointer = ctx.input(|input| input.pointer.latest_pos());
+            let is_there = |pointer| !self.views.iter().any(|view| view.contains(pointer));
+            pointer.is_some_and(is_there)
+        };
         let (ui_input, held) = if was_covered {
             cover(ctx, floating, window);
             let input = UiInput {
@@ -63,12 +72,14 @@ impl WindowHost {
             (input, Held::default())
         } else {
             let gamepad = state.session.game.resources.input.gamepad();
-            input(&response, gamepad, focus_request)
+            input(&response, gamepad, focus_request, closing_press)
         };
         let takes_keys = was_covered || has_focus(&response);
-        let takes_pointer = was_covered || has_pointer(&response);
+        let takes_pointer = was_covered || closing_press || has_pointer(&response);
         let frame = build_frame(&mut self.host, ctx, window, ui_input, held, screen, state);
         self.is_covered = frame.dialog.is_some();
+        let is_down = ctx.input(|input| input.pointer.any_down());
+        self.closing_press = !self.is_covered && (was_covered || closing_press && is_down);
         if was_covered && !self.is_covered && frame.focused().is_some() {
             // The library gave focus back to where it was, and the keys go with it.
             response.request_focus();

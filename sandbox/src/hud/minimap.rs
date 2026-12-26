@@ -1,6 +1,7 @@
 //! A top-down map of the arena, drawn from world positions each frame.
 
-use super::paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED, STEEL};
+use super::paint::{Painter, BLUE, GREY, INK, PAPER, RED, WHITE};
+use super::pieces::painted;
 use crate::combat::same_side;
 use crate::health::ComponentHealth;
 use crate::projectile::ComponentProjectileTarget;
@@ -14,10 +15,11 @@ use crate::vision::line_of_sight::{ring_contains, GroundRect};
 use crate::vision::sight::{side_sight, sight_rays};
 use crate::vision::{ground, TeamVision, VisionFrame};
 use calyx_engine::scene::{GameObject, Scene};
-use calyx_engine::ui::{UiColor, UiPoint, UiRect, UiSize};
+use calyx_engine::ui::{CornerRadius, Element, PaintCommand, UiColor, UiPoint, UiRect, UiSize};
 use calyx_engine::utils::Uuid;
 use calyx_engine::water::WaterPath;
 use nalgebra_glm::{vec2, Vec2};
+use std::sync::{Arc, Mutex};
 
 /// Half the side of the square the map shows when the scene has no arena,
 /// in metres, centred on the player.
@@ -26,11 +28,17 @@ const UNBOUNDED_HALF_EXTENT: f32 = 25.0;
 /// vision range: far enough to show the arena past what the main view
 /// already shows.
 const MAP_REACH: f32 = 3.0;
-/// The creek's banks, blue against the walls' grey-green.
-const CREEK_BANK: UiColor = UiColor::rgba(70, 140, 235, 255);
-/// A bridge's deck and rails, the only warm lines on the ground.
-const BRIDGE_DECK: UiColor = UiColor::rgba(112, 92, 62, 255);
-const BRIDGE_RAIL: UiColor = UiColor::rgba(222, 196, 150, 255);
+/// The ground in sight, and out of it.
+const LIT_LAND: UiColor = UiColor::rgba(217, 219, 195, 255);
+const LAND: UiColor = UiColor::rgba(190, 194, 166, 255);
+/// What lies past the arena's edge.
+const OUTSIDE: UiColor = UiColor::rgba(160, 165, 141, 255);
+const WATER: UiColor = UiColor::rgba(127, 180, 204, 255);
+const BANK: UiColor = UiColor::rgba(86, 137, 161, 255);
+const BRIDGE_DECK: UiColor = UiColor::rgba(192, 138, 62, 255);
+const BRIDGE_RAIL: UiColor = UiColor::rgba(133, 90, 34, 255);
+const BLOCK: UiColor = UiColor::rgba(136, 136, 119, 255);
+const BLOCK_EDGE: UiColor = UiColor::rgba(98, 99, 86, 255);
 
 /// Which part of the ground the map shows, and which way it faces.
 ///
@@ -270,16 +278,19 @@ fn rect_center(rect: UiRect) -> UiPoint {
     )
 }
 
-/// Clip convex geometry against a polygonal circle before sending it to the UI.
-/// This avoids square map corners and contacts bleeding over its steel rim.
+/// The map's outlines, traced again only when the arena changes.
 /// Retains only the current geometry, independent of player/camera movement.
 ///
 /// It also keeps the sight rays last cast, with the sight they were cast
 /// for: casting every ray against the cover is most of what the map costs,
 /// and the sight holds still while the side's tanks do.
 #[derive(Default)]
-pub(super) struct BoundaryCache {
+pub(crate) struct BoundaryCache {
     edge: Vec<Vec2>,
+    /// The land in the water, each piece with its triangles.
+    islands: Vec<(Vec<Vec2>, Vec<u32>)>,
+    /// The ground inside the edge, as triangles of its points.
+    land: Vec<u32>,
     cover: Vec<GroundRect>,
     edges: Vec<(Vec2, Vec2)>,
     water: Vec<WaterPath>,
@@ -313,9 +324,11 @@ impl BoundaryCache {
             && self.cover.iter().zip(cover).all(|(a, b)| nearly_same(a, b));
         if !same_edge || !same_cover {
             self.edges = playable_boundary(edge, cover);
+            self.land = triangles(edge);
             // The banks end at the edge.
             self.water.clear();
             self.banks.clear();
+            self.islands.clear();
             self.edge.clear();
             self.edge.extend_from_slice(edge);
             self.cover.clear();
@@ -329,6 +342,11 @@ impl BoundaryCache {
         if self.water != water || self.bridges != bridges {
             self.banks = creek_banks(&self.edge, water, bridges);
             self.water = water.to_vec();
+            self.islands = water
+                .iter()
+                .flat_map(|path| &path.land)
+                .map(|ring| (ring.clone(), triangles(ring)))
+                .collect();
             self.bridges = bridges.to_vec();
         }
         &self.banks
@@ -369,6 +387,14 @@ fn creek_banks(edge: &[Vec2], water: &[WaterPath], bridges: &[GroundRect]) -> Ve
                 {
                     banks.push((a, b));
                 }
+            }
+        }
+    }
+    for ring in water.iter().flat_map(|path| &path.land) {
+        for (i, &a) in ring.iter().enumerate() {
+            let b = ring[(i + 1) % ring.len()];
+            if !bridges.iter().any(|deck| deck.contains((a + b) * 0.5)) {
+                banks.push((a, b));
             }
         }
     }
@@ -427,50 +453,115 @@ fn playable_boundary(edge: &[Vec2], cover: &[GroundRect]) -> Vec<(Vec2, Vec2)> {
     result
 }
 
-fn clip_line_circle(
-    a: (f32, f32),
-    b: (f32, f32),
-    center: (f32, f32),
-    radius: f32,
-) -> Option<((f32, f32), (f32, f32))> {
-    let start = vec2(a.0 - center.0, a.1 - center.1);
-    let d = vec2(b.0 - a.0, b.1 - a.1);
-    let len = d.norm_squared();
-    if len < 1e-8 {
-        return None;
-    }
-    let k = start.dot(&d);
-    let disc = k * k - len * (start.norm_squared() - radius * radius);
-    if disc < 0.0 {
-        return None;
-    }
-    let near = ((-k - disc.sqrt()) / len).max(0.0);
-    let far = ((-k + disc.sqrt()) / len).min(1.0);
-    if near >= far {
-        return None;
-    }
-    Some((
-        (a.0 + d.x * near, a.1 + d.y * near),
-        (a.0 + d.x * far, a.1 + d.y * far),
-    ))
+/// A ring the map marks on the ground, such as a capture zone.
+#[derive(Clone, Copy)]
+pub(crate) struct MapRing {
+    pub center: Vec2,
+    pub radius: f32,
+    pub color: UiColor,
 }
 
-pub(super) fn paint_map(
+/// The map on its card, `side` points across.
+pub(crate) fn map_element(
+    state: MinimapState,
+    rings: Vec<MapRing>,
+    cache: Arc<Mutex<BoundaryCache>>,
+    side: f32,
+    u: f32,
+) -> Element {
+    painted(side, side, move |p| {
+        paint_map(p, &state, &rings, &cache, side, u)
+    })
+}
+
+/// The part of the triangles of `ring` cut from its corners: enough for an
+/// arena's edge, which may bend inwards.
+fn triangles(ring: &[Vec2]) -> Vec<u32> {
+    let cross = |a: Vec2, b: Vec2, c: Vec2| {
+        let (d, e) = (b - a, c - a);
+        d.x * e.y - d.y * e.x
+    };
+    let area: f32 = (0..ring.len())
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            a.x * b.y - a.y * b.x
+        })
+        .sum();
+    let turn = area.signum();
+    let mut left: Vec<usize> = (0..ring.len()).collect();
+    let mut indices = Vec::new();
+    while left.len() > 2 {
+        let n = left.len();
+        let ear = (0..n).find(|&i| {
+            let [a, b, c] = [left[(i + n - 1) % n], left[i], left[(i + 1) % n]];
+            let corner = [ring[a], ring[b], ring[c]];
+            cross(corner[0], corner[1], corner[2]) * turn > 0.0
+                && !left.iter().any(|&other| {
+                    ![a, b, c].contains(&other)
+                        && (0..3).all(|side| {
+                            cross(corner[side], corner[(side + 1) % 3], ring[other]) * turn >= 0.0
+                        })
+                })
+        });
+        // A ring that crosses itself has no ear left.
+        let ear = ear.unwrap_or(0);
+        let [a, b, c] = [left[(ear + n - 1) % n], left[ear], left[(ear + 1) % n]];
+        indices.extend([a as u32, b as u32, c as u32]);
+        left.remove(ear);
+    }
+    indices
+}
+
+/// Whether `path` is water the land lies in, not a creek through it.
+fn is_sea(path: &WaterPath) -> bool {
+    path.points.iter().any(|point| point.width > 40.0)
+}
+
+fn fill_water(p: &mut Painter, path: &WaterPath, placed: &impl Fn(&Vec2) -> UiPoint) {
+    let sections = path.sections().unwrap_or_default();
+    let shores = |section: &calyx_engine::water::WaterSection| {
+        let reach = section.normal * section.half_width;
+        [section.center + reach, section.center - reach]
+    };
+    let points: Vec<_> = sections.iter().flat_map(shores).collect();
+    let rows = sections.len().saturating_sub(1) as u32;
+    let indices = (0..rows)
+        .flat_map(|i| {
+            let at = i * 2;
+            [at, at + 1, at + 3, at, at + 3, at + 2]
+        })
+        .collect();
+    p.commands.push(PaintCommand::FillTriangleMesh {
+        points: points.iter().map(placed).collect(),
+        indices,
+        color: WATER,
+    });
+}
+
+fn paint_map(
     p: &mut Painter,
     state: &MinimapState,
-    cache: &std::sync::Mutex<BoundaryCache>,
-    x: f32,
-    y: f32,
-    radius: f32,
+    rings: &[MapRing],
+    cache: &Mutex<BoundaryCache>,
+    side: f32,
+    u: f32,
 ) {
-    let vision = state.vision_range;
-    p.circle(x, y, radius + 4.0, STEEL);
-    p.circle(x, y, radius, UiColor::rgba(3, 8, 12, 255));
-    let rect = UiRect::from_min_size(
-        UiPoint::new(x - radius, y - radius),
-        UiSize::new(radius * 2.0, radius * 2.0),
-    );
-    let extent = vision.max(1.0) * MAP_REACH;
+    let border = 5.0 * u;
+    p.card(0.0, 0.0, side, side, 12.0 * u);
+    let inner = side - 2.0 * border;
+    // Where nothing hides a tank, all of the ground is in sight.
+    let land = if state.sight.viewers.is_empty() {
+        LIT_LAND
+    } else {
+        LAND
+    };
+    let ground_color = if state.edge.is_empty() { land } else { OUTSIDE };
+    p.fill(border, border, inner, inner, ground_color, 7.0 * u);
+    let clip = p.rect(border, border, inner, inner);
+    p.commands.push(PaintCommand::PushClip(clip));
+    let origin = p.origin;
+    let rect = UiRect::from_min_size(UiPoint::new(border, border), UiSize::new(inner, inner));
+    let extent = state.vision_range.max(1.0) * MAP_REACH;
     let view = MinimapView::facing(
         state.player_position,
         vec2(extent, extent),
@@ -480,28 +571,67 @@ pub(super) fn paint_map(
         let point = view.map_point(world, rect);
         (point.x, point.y)
     };
-    // Keep other friendly tanks' light inside the map's rim.
-    let inside = |world: Vec2| {
-        let offset = world - state.player_position;
-        let limit = extent * 0.97;
-        if offset.norm() > limit {
-            state.player_position + offset.normalize() * limit
-        } else {
-            world
-        }
+    let scale = view.scale(rect);
+    let mut cache = cache
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    cache.edges(&state.edge, &state.cover);
+    let placed = |world: &Vec2| {
+        let (x, y) = mapped(*world);
+        UiPoint::new(origin.x + x, origin.y + y)
     };
-    // Concentric, vertex-coloured rays light the ground every tank lending
-    // its sight sees, as the main view's fog of war shows it: out along its
-    // sight rays to where the fog's blockers stop them, fading with distance
-    // and with the tank's weight as the main view's fog does.
+    let (sea, creeks): (Vec<_>, Vec<_>) = state.water.iter().partition(|path| is_sea(path));
+    for path in sea {
+        fill_water(p, path, &placed);
+    }
+    cache.banks(&state.water, &state.bridges);
+    // The land is what the sea leaves of it, or else all inside the edge.
+    let mut fill_land = |ring: &[Vec2], indices: &[u32]| {
+        p.commands.push(PaintCommand::FillTriangleMesh {
+            points: ring.iter().map(placed).collect(),
+            indices: indices.to_vec(),
+            color: land,
+        });
+    };
+    if !cache.islands.is_empty() {
+        for (ring, indices) in &cache.islands {
+            fill_land(ring, indices);
+        }
+    } else if !state.edge.is_empty() {
+        fill_land(&state.edge, &cache.land);
+    }
+    // The creek and its bridges, whether in sight or not, so a route over
+    // it can be planned from the map.
+    for path in creeks {
+        fill_water(p, path, &placed);
+    }
+    for &(a, b) in cache.banks(&state.water, &state.bridges) {
+        p.line(mapped(a), mapped(b), BANK, 1.5 * u);
+    }
+    for block in &state.cover {
+        p.polygon(&block.corners().map(mapped), BLOCK);
+    }
+    for &(a, b) in cache.edges(&state.edge, &state.cover) {
+        p.line(mapped(a), mapped(b), BLOCK_EDGE, 1.5 * u);
+    }
+    for deck in &state.bridges {
+        let [across, along] = deck.half_axes;
+        let (from, to) = (deck.center - along, deck.center + along);
+        let width = across.norm() * 2.0 * scale;
+        p.line(mapped(from), mapped(to), BRIDGE_DECK, width);
+        for side in [across, -across] {
+            p.line(mapped(from + side), mapped(to + side), BRIDGE_RAIL, 1.5 * u);
+        }
+    }
+    // Rays light the ground every tank lending its sight sees, as the main
+    // view's fog of war shows it: out along its sight rays to where the
+    // fog's blockers stop them, fading with distance and with the tank's
+    // weight as the main view's fog does.
     let mut points = Vec::new();
     let mut colors = Vec::new();
     let mut indices = Vec::new();
     const RAYS: usize = 240;
     const RINGS: usize = 12;
-    let mut cache = cache
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
     for (viewer, rays) in state
         .sight
         .viewers
@@ -517,9 +647,9 @@ pub(super) fn paint_map(
             let direction = vec2(angle.cos(), angle.sin());
             for ring in 0..=RINGS {
                 let distance = length * ring as f32 / RINGS as f32;
-                points.push(mapped(inside(viewer.position + direction * distance)));
+                points.push(mapped(viewer.position + direction * distance));
                 let light = viewer.sight(distance);
-                colors.push(UiColor::rgba(28, 145, 191, (light * 110.0) as u8));
+                colors.push(UiColor::rgba(255, 255, 240, (light * 110.0) as u8));
                 if i > 0 && ring > 0 {
                     let b = first + (i * (RINGS + 1) + ring) as u32;
                     let a = b - (RINGS + 1) as u32;
@@ -529,52 +659,13 @@ pub(super) fn paint_map(
         }
     }
     p.gradient(&points, &colors, &indices);
-    // The creek and its bridges, whether in sight or not, so a route over
-    // it can be planned from the map.
-    for deck in &state.bridges {
-        let [across, along] = deck.half_axes;
-        let (from, to) = (deck.center - along, deck.center + along);
-        let width = across.norm() * 2.0 * view.scale(rect);
-        // The strip's square ends stay inside the rim.
-        if let Some((from, to)) =
-            clip_line_circle(mapped(from), mapped(to), (x, y), radius - width * 0.5)
-        {
-            p.line(from, to, BRIDGE_DECK, width);
-        }
-    }
-    cache.edges(&state.edge, &state.cover);
-    let rails = state.bridges.iter().flat_map(|deck| {
-        let [across, along] = deck.half_axes;
-        [across, -across].map(|side| {
-            let rail = deck.center + side;
-            ((rail - along, rail + along), BRIDGE_RAIL)
-        })
-    });
-    let banks = cache.banks(&state.water, &state.bridges);
-    for ((a, b), color) in banks.iter().map(|&bank| (bank, CREEK_BANK)).chain(rails) {
-        if let Some((from, to)) = clip_line_circle(mapped(a), mapped(b), (x, y), radius - 2.0) {
-            p.line(from, to, color, 1.8);
-        }
+    for ring in rings {
+        let (x, y) = mapped(ring.center);
+        let radius = ring.radius * scale;
+        p.arc(x, y, radius, 1.0, INK, 5.0 * u);
+        p.arc(x, y, radius, 1.0, ring.color, 2.5 * u);
     }
     let seeing = state.vision.points();
-    for &(a, b) in cache.edges(&state.edge, &state.cover) {
-        // Most of the arena's outline lies off the map; only what the map
-        // shows asks what the side sees, a line of sight per point.
-        let Some((from, to)) = clip_line_circle(mapped(a), mapped(b), (x, y), radius - 2.0) else {
-            continue;
-        };
-        let seen = seeing.visible(a) || seeing.visible(b) || seeing.visible((a + b) * 0.5);
-        p.line(
-            from,
-            to,
-            if seen {
-                UiColor::rgba(107, 161, 164, 255)
-            } else {
-                UiColor::rgba(40, 61, 65, 255)
-            },
-            1.8,
-        );
-    }
     for blip in &state.blips {
         // An enemy fades in and out with fog, as it does in the main view.
         let opacity = if blip.friendly {
@@ -588,14 +679,11 @@ pub(super) fn paint_map(
             continue;
         }
         let point = mapped(blip.position);
-        if (point.0 - x).hypot(point.1 - y) > radius - 12.0 {
-            continue;
-        }
         if blip.kind == BlipKind::Player {
             let dir = view.map_direction(blip.heading.unwrap_or(vec2(0.0, 1.0)));
             let side = vec2(-dir.y, dir.x);
             // Concave chevron, split into two convex blade triangles.
-            for (size, color) in [(14.0, BLACK), (11.0, LIGHT)] {
+            for (size, color) in [(14.0 * u, INK), (10.5 * u, WHITE)] {
                 let at = |forward: f32, sideways: f32| {
                     (
                         point.0 + dir.x * forward * size + side.x * sideways * size,
@@ -610,32 +698,25 @@ pub(super) fn paint_map(
                 }
             }
         } else {
-            p.circle(point.0, point.1, 6.5, BLACK.with_alpha(opacity));
-            p.circle(
-                point.0,
-                point.1,
-                5.0,
-                (if blip.friendly { CYAN } else { RED }).with_alpha(opacity),
-            );
+            let color = match blip.kind {
+                BlipKind::Target => GREY,
+                _ if blip.friendly => BLUE,
+                _ => RED,
+            };
+            p.circle(point.0, point.1, 7.0 * u, INK.with_alpha(opacity));
+            p.circle(point.0, point.1, 5.5 * u, color.with_alpha(opacity));
         }
     }
-    for i in 0..24 {
-        let a = i as f32 * std::f32::consts::TAU / 24.0;
-        let major = i % 6 == 0;
-        let inside = radius + if major { 0.0 } else { 2.0 };
-        p.line(
-            (x + a.cos() * inside, y + a.sin() * inside),
-            (x + a.cos() * (radius + 4.0), y + a.sin() * (radius + 4.0)),
-            MUTED.with_alpha(if major { 0.8 } else { 0.4 }),
-            if major { 2.5 } else { 1.5 },
-        );
-    }
-    let north = view.map_direction(vec2(0.0, 1.0));
-    let nx = x + north.x * (radius + 2.0);
-    let ny = y + north.y * (radius + 2.0);
-    p.circle(nx, ny, 17.0, STEEL);
-    p.circle(nx, ny, 14.5, BLACK);
-    p.middle(nx, ny, "N", 24.0, LIGHT, None);
+    p.commands.push(PaintCommand::PopClip);
+    // Rounds off the clip's square corners.
+    p.commands.push(PaintCommand::StrokeRect {
+        rect: p.rect(0.0, 0.0, side, side),
+        border: calyx_engine::ui::Border {
+            color: PAPER,
+            width: border,
+        },
+        radius: CornerRadius::all(12.0 * u),
+    });
 }
 
 #[cfg(test)]

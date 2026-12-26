@@ -333,6 +333,9 @@ What goes in:
   use. [`.cxassets` files](../assets/asset-files.md#cxassets-files)
   says which files those are. Nothing else in the project is packed: a Rust
   source or a `.pdn` among the assets stays out.
+- The meshes of static navigation surfaces are generated and packed with their
+  scenes. A surface that fails to generate
+  [stops the packaging](../engine/navigation.md#baked-meshes).
 - Every model is imported for this. As in the editor, that writes `.meta` files
   in the project's and the engine's folders: an asset without one gets one, and
   a model whose sub-assets are out of date in its `.meta` gets it rewritten.
@@ -382,9 +385,9 @@ Code: `crates/calyx_editor/src/window/settings.rs` and `packaging.rs`.
   folder itself without the `logs/` at its top. The zip replaces a previous
   one only when it is complete. When it fails, the package is still there.
 - The output folder and build kind saved last are remembered per
-  project path in the editor's `eframe` storage on the PC, not in the project.
-  `eframe` writes that file every 30 seconds and when the editor closes. Two
-  editors open at once overwrite each other's file.
+  project path in `options.json` in the editor's per-user folder, not in the
+  project. The editor writes the options that it changed itself within 30
+  seconds and when it closes, so two open editors keep each other's.
 
 ### The release build
 

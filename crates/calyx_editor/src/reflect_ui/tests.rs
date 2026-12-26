@@ -4,7 +4,8 @@ use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::{AssetAccess, AssetRef};
 use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentRigidBody, ComponentTransform,
-    GroupMask, LocalVolumeShape, ParticleBlendMode, ParticleSpawnShape, RigidBodyType,
+    GroupMask, LocalVolumeShape, ParticleBillboard, ParticleBlendMode, ParticleSpawnShape,
+    RigidBodyType,
 };
 use calyx_engine::math::{Color, Curve, CurveInterpolation, Gradient};
 use calyx_engine::reflect::Reflect;
@@ -18,6 +19,7 @@ use super::inspector_ui::InspectorUi;
 use super::slot::Slot;
 use super::test_harness::{any_changed, assert_drag, combined, InspectorHarness, OWNER};
 use super::type_inspector::{InspectorContext, InspectorResponse};
+use crate::ui::theme::LEAST_INSPECTOR;
 use crate::ui::OBJECT;
 
 const RIGHT: (f32, f32) = (40.0, 0.0);
@@ -270,7 +272,7 @@ fn a_vector_reports_a_drag_of_one_part() {
 #[test]
 fn a_vector_goes_below_its_name_in_a_narrow_inspector() {
     let mut h = InspectorHarness::new();
-    for (width, is_below) in [(360.0, false), (200.0, true)] {
+    for (width, is_below) in [(440.0, false), (200.0, true)] {
         h.size.width = width;
         let mut value = ComponentTransform::default();
         let mut show = show_component(&h, &mut value);
@@ -278,6 +280,21 @@ fn a_vector_goes_below_its_name_in_a_narrow_inspector() {
         let part = h.rect("/Position-x");
         assert_eq!(part.min.x < 85.0, is_below, "{part:?}");
         assert!(part.width() >= 44.0, "{part:?}");
+    }
+}
+
+/// The numbers of a vector show whole in every width the inspector can have.
+#[test]
+fn a_long_number_of_a_vector_is_not_cut_off() {
+    let mut h = InspectorHarness::new();
+    for width in (LEAST_INSPECTOR as usize..600).step_by(20) {
+        h.size.width = width as f32;
+        let mut value = ComponentTransform::default();
+        value.transform.position.z = -123.456;
+        let mut show = show_component(&h, &mut value);
+        h.idle(3, &mut show);
+        let (room, needed) = h.text_room("-123.456");
+        assert!(needed <= room, "{needed} in {room} at {width}");
     }
 }
 
@@ -390,6 +407,30 @@ fn a_particle_spawn_shape_reports_a_choice_and_a_drag() {
     };
     assert_ne!(extents.x, 0.5);
     assert_eq!(extents.y, 0.5);
+}
+
+#[test]
+fn a_particle_billboard_shows_its_choice_and_keeps_its_length() {
+    let mut h = InspectorHarness::new();
+    let mut value = ParticleBillboard::default();
+    let mut show = show(&h, &mut value);
+
+    assert_idle(&h.idle(3, &mut show));
+    assert_eq!(h.text_of("/value"), "Camera Facing");
+    assert_discrete(&h.pick("/value", "1", &mut show));
+    assert_eq!(h.text_of("/value"), "Velocity Aligned");
+    assert_drag(&h.drag("/value/Length Scale", RIGHT, &mut show));
+    assert_discrete(&h.pick("/value", "2", &mut show));
+    drop(show);
+    let ParticleBillboard::Directional {
+        direction,
+        length_scale,
+    } = value
+    else {
+        panic!("{value:?}");
+    };
+    assert_eq!(direction, Vec3::z());
+    assert!(length_scale > 1.0);
 }
 
 #[test]

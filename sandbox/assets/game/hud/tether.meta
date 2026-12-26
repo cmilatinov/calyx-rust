@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "50dd81e2-1393-4a8b-93a1-7ae1036b7d07",
+    "name": "game/hud/tether",
+    "display_name": "tether",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

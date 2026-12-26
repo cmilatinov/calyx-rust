@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "2d534b1d-c093-4841-8cc1-76f22659a0f9",
+    "name": "game/hud/well",
+    "display_name": "well",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

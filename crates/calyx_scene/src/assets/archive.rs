@@ -19,7 +19,7 @@ use crate::error::BoxedError;
 /// The first bytes of a `.cxassets` file.
 const MAGIC: [u8; 8] = *b"CXASSETS";
 /// The format this build writes, and the only one it opens.
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 /// The magic, the format number and the index's packed size.
 const HEADER_SIZE: u64 = 8 + 4 + 8;
 /// The largest unpacked index a file may hold, so a damaged one cannot fill

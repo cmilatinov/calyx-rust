@@ -14,6 +14,9 @@ use super::theme::WidgetKind;
 use super::widgets::{ElementId, UiLayoutKind, UiWidget};
 
 pub(super) const PLACEHOLDER_ALPHA: f32 = 0.45;
+/// How far right of the caret the placeholder starts, in font sizes, so that the caret
+/// does not touch its first letter.
+const PLACEHOLDER_INDENT: f32 = 0.18;
 
 /// A single-line text field. The game builds it with the value it holds. A
 /// click, Tab or `InputState::focus_hud`
@@ -174,15 +177,13 @@ impl UiWidget for TextFieldWidget {
         let opacity = node.style.opacity;
         let edit = node.text_edit.as_ref();
         let value = edit.map_or(self.value.as_str(), |edit| edit.value.as_str());
-        let (text, color) = if value.is_empty() {
-            (
-                self.placeholder.clone(),
-                node.style
-                    .text_color
-                    .with_alpha(opacity * PLACEHOLDER_ALPHA),
-            )
+        let text_color = node.style.text_color;
+        let (text, color, indent) = if value.is_empty() {
+            let color = text_color.with_alpha(opacity * PLACEHOLDER_ALPHA);
+            let indent = PLACEHOLDER_INDENT * node.style.font_size;
+            (self.placeholder.clone(), color, indent)
         } else {
-            (value.to_owned(), node.style.text_color.with_alpha(opacity))
+            (value.to_owned(), text_color.with_alpha(opacity), 0.0)
         };
         let rect = self.text_rect(node);
         commands.push(PaintCommand::PushClip(rect));
@@ -192,6 +193,7 @@ impl UiWidget for TextFieldWidget {
             font: node.style.font,
             font_size: node.style.font_size,
             color,
+            indent,
             scroll: edit.map_or(0.0, |edit| edit.scroll),
             selection: edit.map_or(0..0, TextEditState::selection),
             selection_color: node.selection_color.with_alpha(opacity),
@@ -214,6 +216,9 @@ pub struct TextFieldText {
     pub font: UiFont,
     pub font_size: f32,
     pub color: UiColor,
+    /// How far right of its usual place the text is painted, in points. The caret and
+    /// the selection stay where they are.
+    pub indent: f32,
     /// How far the text is moved left, in points, to keep the caret inside
     /// `rect`.
     pub scroll: f32,

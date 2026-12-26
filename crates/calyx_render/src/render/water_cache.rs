@@ -78,7 +78,7 @@ fn linear(color: Color) -> ShaderVariableValue {
 const REGION_MARGIN: f32 = 1.0;
 
 /// What the meshes are built from, bit for bit: the path's points, cell
-/// size, obstacles, waterlines and openings, and the bank profile.
+/// size, obstacles, waterlines, openings and land, and the bank profile.
 fn mesh_key(path: &WaterPath, banks: &BankProfile) -> Vec<u32> {
     let mut key = vec![path.cell_size.to_bits(), path.points.len() as u32];
     for point in &path.points {
@@ -95,6 +95,11 @@ fn mesh_key(path: &WaterPath, banks: &BankProfile) -> Vec<u32> {
     key.push(path.openings.len() as u32);
     for circle in &path.openings {
         key.extend([circle.center.x, circle.center.y, circle.radius].map(f32::to_bits));
+    }
+    key.push(path.land.len() as u32);
+    for ring in &path.land {
+        key.push(ring.len() as u32);
+        key.extend(ring.iter().flat_map(|p| [p.x.to_bits(), p.y.to_bits()]));
     }
     key.extend([banks.height, banks.depth, banks.run, banks.lip].map(f32::to_bits));
     key

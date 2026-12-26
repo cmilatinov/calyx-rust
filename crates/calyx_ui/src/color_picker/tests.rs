@@ -228,6 +228,41 @@ fn a_drag_ends_also_when_steps_cancel_out_at_its_release() {
 }
 
 #[test]
+fn a_drag_whose_only_change_an_arrow_takes_back_has_no_end() {
+    let half = UiColor { a: 128, ..RED };
+    // The change comes with the release, or while the button is still down.
+    for down in [false, true] {
+        let mut hud = hud();
+        let bar = rect(
+            &hud.build_frame(UiInput::default(), picker(half)),
+            "picker-alpha",
+        );
+        let end = 0.5 * bar.height();
+        let at = |alpha: f32, down| {
+            let x = bar.min.x + end + alpha / 255.0 * (bar.width() - 2.0 * end);
+            pointer(x, bar.center().y, down)
+        };
+        hud.build_frame(at(128.0, false), picker(half));
+        hud.build_frame(at(128.0, true), picker(half));
+        let focused = UiInput {
+            focus_request: focus("picker-alpha").focus_request,
+            ..at(128.0, true)
+        };
+        assert_eq!(hud.build_frame(focused, picker(half)).color("picker"), None);
+        // An arrow moves the thumb by 5 of the 255 values.
+        let and_back = UiInput {
+            keyboard: key(UiKey::ArrowRight).keyboard,
+            ..at(123.0, down)
+        };
+        let frame = hud.build_frame(and_back, picker(half));
+        assert_eq!(frame.color("picker"), None, "{down}");
+        assert!(!frame.edit_ended("picker"), "{down}");
+        let released = hud.build_frame(at(123.0, false), picker(half));
+        assert!(!released.edit_ended("picker"), "{down}");
+    }
+}
+
+#[test]
 fn escape_takes_a_drag_back() {
     let mut hud = hud();
     let changed = press(&mut hud, RED, "picker-area", 0.5, 0.5).color("picker");

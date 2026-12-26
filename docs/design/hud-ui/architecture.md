@@ -82,7 +82,7 @@ fn player_row(player: &Player) -> Element {
 - `child` adds one element. `children` adds any number, so an `Option` adds an element only when it holds one.
 - `style` takes over the fields a `StylePatch` sets. Each style field also has a method of its own name, such as `gap` or `background`.
 - `TextField`, `ScrollArea`, `List`, `ListRow`, `Split`, `Slider`, `NumberField`, `VectorField`, `ColorField`, `ColorPicker`, `Combobox`, `OptionList`, `Dialog`, `Popover` and `Menu` have options of their own. Set those first, then call `build()` to get the element.
-- `Element::new(widget)` makes an element from any `UiWidget`, such as the sandbox's bevelled menu button.
+- `Element::new(widget)` makes an element from any `UiWidget`, such as a gauge a game draws itself.
 - Text and buttons are measured by the layout. Code needs the `UiContext` that `build_hud` receives only to read the theme or to measure text itself.
 - An imported function is hidden by a local variable of the same name. After `let row = ...`, write `ui::row()`.
 

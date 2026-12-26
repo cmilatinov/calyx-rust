@@ -164,7 +164,7 @@ impl UiRuntime {
 impl FrameContext<'_> {
     /// Reports `number`, when it is not the one the game built the field with, and
     /// returns whether it did. A mixed field stands for other numbers too, which a
-    /// `typed` one replaces.
+    /// `typed` one replaces, also when a step in the same frame goes on from it.
     pub(super) fn report_number(
         &mut self,
         id: &ElementId,
@@ -172,8 +172,9 @@ impl FrameContext<'_> {
         number: f64,
         typed: bool,
     ) -> bool {
-        let changes = number != field.value || (typed && field.mixed);
         let response = self.response(id);
+        let typed = typed || (response.number.is_some() && response.number_by.is_none());
+        let changes = number != field.value || (typed && field.mixed);
         response.number = changes.then_some(number);
         response.number_by = (changes && !typed).then_some(number - field.value);
         changes

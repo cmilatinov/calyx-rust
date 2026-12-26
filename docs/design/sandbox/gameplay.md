@@ -14,7 +14,8 @@ Code: `sandbox/src/`.
 button, Space), `jump` (Space), `scoreboard` (Tab), `menu_confirm` (Enter),
 `restart_match` (R),
 and the `move_forward` (W/S) and `move_right` (D/A) axes. Menu buttons take
-clicks as runtime UI elements, without an action.
+clicks as runtime UI elements, without an action. The rest of the map, such as
+`dodge` and `ability_1`, belongs to the [knockout prototype](#knockout-prototype).
 
 R starts the match over at once, also from its results (`restart.rs`), with the
 targets and sentries it began with. It does nothing in a multiplayer session:
@@ -396,3 +397,76 @@ saved for the player in `Tank Arena/volumes.toml` in the system's settings
 folder (`%APPDATA%` on Windows), which the HUD loads in its first update, also
 in the editor's Play mode. Without the file, or with a damaged one, the
 project's volumes stay.
+
+## Knockout prototype
+
+`poise.rs` and `poise/` are a throwaway prototype (#610): a Smash-style
+knockout meter with ring-outs, guns, abilities, bots and team domination. It
+works only on tanks carrying its components, so the arena is unchanged.
+`poise.rs`'s rustdoc maps its modules. Its HUD, `poise/hud.rs`, is built from the
+same pieces as the arena's. Its scenes start in the match, without the menu and
+the lobby.
+
+- `cargo run -p sandbox_authoring --example poise_arena` writes the domination
+  match, `assets/game/scenes/poise_arena.cxscene`, and the tank prefab. The map is
+  its own: four islands of about one size, each with a theme. The west team's is
+  a farm, the east team's a depot, the north one a barnyard and the middle one a
+  windmill in an orchard. The sky, the light, the ground's colors, the farmhouse
+  and the tall grass come from `arena.cxscene`, so run it again after
+  `remake_arena`.
+- One set of outlines makes the ground's collider and height, the banks and the
+  water's `land`, so they cannot drift apart. Every prop has a box as big as it
+  is drawn. The generator stops when a prop hangs over the water, stands in a lane
+  or a zone, or leaves a gap too narrow for a tank.
+- `--example poise_domination` writes the match on a small deck, and
+  `--example poise_poc` the first test arena, against one bot.
+- On this map, a tank is out as soon as it touches water. The ground's collider
+  is a triangle mesh cut at the shores, so whatever is not ground is water.
+- Bots find their way with `poise/nav.rs`, a grid over the drive surfaces
+  sampled when the match starts. How hard they are is in the Dummy Driver's
+  fields: `ability_pause`, `burst_time`, `burst_pause`, `aim_error`,
+  `dodge_skill` and `recover_skill`.
+- `poise/drive.rs` is the quick driving: a tank goes the way its keys point on the
+  screen and its hull swings round after it, tail first when that is the shorter
+  turn. It saves up two dodges, and the air boost spends one. T switches every
+  tank between this and the old driving. The values are on the Quick Drive
+  component, and the bots drive slower than the player.
+- Every hit goes through `strike`, so all share one knockback curve:
+  `base * exp(knockback_growth * percent)`, capped at `knockback_cap`.
+- A shot that would have hit in the first `dodge_perfect_window` seconds of a
+  dodge goes back at its shooter and refills the dodger's gun. When the player
+  does it, the game slows down for `perfect_slow_time` real seconds. The rail beam
+  stops at the dodger and is sent back once.
+- A tumbling or hooked tank that runs into cover goes through `slam`: percent by
+  impact speed, counted once per contact, and a bounce.
+- The rail gun and the rocket launcher come from `ComponentGunPickup`s, with
+  limited shots that a knockout or the reset takes away. Only the domination
+  scenes have pickups.
+- A tank has three ability slots, on its Tank Abilities component. The player
+  starts with the hook, the boot and the block, and changes them while testing
+  (`poise/loadout.rs`).
+- The block is a shield held up. It takes every hit in the tank's place, wears down
+  while up and with each hit, and grows back while down. Worn through, it is
+  gone for `block_broken_time`. A blocking tank stands still and cannot shoot,
+  but may dash out. The hook goes through a block.
+- A match ends at `target_score`, or after `time_limit` seconds for the side ahead.
+  A tie then goes on until one side leads.
+- `poise/tally.rs` records who hit whom, for the hit markers, the kill feed and
+  the end screen.
+- `poise/gadgets.rs` holds abilities that only the player uses, not the bots. A bounce pad throws every tank, and a passed-on sticky bomb hurts whoever
+  carries it, its owner too. The others affect enemies only.
+  The swap and the ground slam work out of a tumble.
+- While its key is down, the swap marks the enemy nearest the cursor. Letting go
+  locks it, and `swap_delay` seconds later the two trade places. With nobody in
+  range, or if it fails, it has no cooldown.
+- A swap trades positions and what the tanks were doing there, so whoever takes
+  a tumbling tank's place falls on in it.
+- Teammates' colliders ignore each other (`collision::team_groups`), so two
+  launched tanks of one team cannot lock together in the air.
+- A raised wall is a fixed collider like the arena's cover. The bots' grid does not
+  know it: they steer round it by its distance.
+- Its keys: 1 to 4 choose the gun, Shift dodges, and boosts back while tumbling. Q
+  (or the secondary button), E and R use the ability slots, and Z, X and C change
+  what is in them. T switches the driving, Backspace resets the match. K puts
+  the player back at its start at once, for play-testing. After a match, Enter
+  plays again and Escape leaves.

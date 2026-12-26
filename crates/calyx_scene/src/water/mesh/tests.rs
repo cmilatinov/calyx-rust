@@ -17,6 +17,7 @@ fn straight() -> WaterPath {
         obstacles: Vec::new(),
         waterlines: Vec::new(),
         openings: Vec::new(),
+        land: Vec::new(),
     }
 }
 
@@ -36,6 +37,7 @@ fn meander() -> WaterPath {
         }],
         waterlines: Vec::new(),
         openings: Vec::new(),
+        land: Vec::new(),
     }
 }
 
@@ -384,4 +386,32 @@ fn banks_rise_from_under_the_water_to_a_lip_on_both_shores() {
             ..profile
         })
         .is_none());
+}
+
+#[test]
+fn land_is_a_shore_with_no_water_under_it() {
+    // A square island in the middle of a wide water.
+    let sea = WaterPath {
+        points: vec![point(-30.0, 0.0, 60.0), point(30.0, 0.0, 60.0)],
+        land: vec![vec![
+            vec2(-10.0, -10.0),
+            vec2(10.0, -10.0),
+            vec2(10.0, 10.0),
+            vec2(-10.0, 10.0),
+        ]],
+        ..straight()
+    };
+    assert_abs_diff_eq!(sea.beyond_land(vec2(0.0, 0.0)), -10.0);
+    assert_abs_diff_eq!(sea.beyond_land(vec2(13.0, 14.0)), 5.0);
+    let geometry = sea.geometry().unwrap();
+    let mut beside = 0;
+    for (position, extra) in geometry.positions.iter().zip(&geometry.extra) {
+        let inland = position.x.abs().max(position.z.abs());
+        assert!(inland > 6.0, "water under the land at {position:?}");
+        if (11.0..14.0).contains(&inland) && position.x.abs().min(position.z.abs()) < 9.0 {
+            assert_abs_diff_eq!(extra.z, inland - 10.0, epsilon = 1e-3);
+            beside += 1;
+        }
+    }
+    assert!(beside > 100);
 }

@@ -72,6 +72,7 @@ fn run_with_log(project_path: PathBuf, log: Log<DefaultLogger>) -> eframe::Resul
             ..Default::default()
         }
         .with_icon(icon.clone()),
+        // `options::WindowPlace` keeps another editor's newer place in what this writes.
         persist_window: true,
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: wgpu_configuration(),

@@ -65,6 +65,9 @@ pub struct AnimationParameters(pub HashMap<Uuid, AnimationParameterValue>);
 
 impl Lerp<f32> for AnimationParameters {
     fn lerp(mut self, Self(other): Self, t: f32) -> Self {
+        // A trigger that a transition took back is not set any longer.
+        self.0
+            .retain(|id, value| !value.is_trigger() || other.contains_key(id));
         for (id, other) in other {
             if let Some(current) = self.0.get_mut(&id) {
                 current.lerp_to(other, t);
@@ -114,7 +117,8 @@ pub struct ComponentAnimator {
     #[reflect_skip]
     #[serde(skip)]
     current_pose: AnimatorPose,
-    /// Runtime parameter values keyed by parameter UUID.
+    /// Runtime parameter values keyed by parameter UUID. A trigger is here while it is
+    /// set, until a transition that waits for it begins.
     #[reflect_skip]
     #[serde(skip)]
     pub parameters: HashMap<Uuid, AnimationParameterValue>,
@@ -239,17 +243,16 @@ impl ComponentAnimator {
     }
 
     fn init(&mut self, assets: &Registries) {
-        // A graph without parameters leaves the map empty, so the start state also marks that
-        // init has run.
-        if !self.parameters.is_empty() || self.current_state.is_some() {
+        if self.current_state.is_some() {
             return;
         }
         let Some(graph_ref) = self.animation_graph.get_ref(assets) else {
             return;
         };
         let graph = graph_ref.read();
-        for param in graph.parameters.iter() {
-            self.parameters.insert(param.id, param.value);
+        // One that is set already keeps its value. A trigger is not set at first.
+        for param in graph.parameters.iter().filter(|it| !it.value.is_trigger()) {
+            self.parameters.entry(param.id).or_insert(param.value);
         }
         self.current_state = graph
             .start_node
@@ -296,16 +299,20 @@ impl ComponentAnimator {
     }
 
     fn begin_transition(&mut self, transition: EdgeIndex, graph: &AnimationGraph) {
-        if let Some(duration) = graph
-            .edge_weight(transition)
-            .map(|transition| transition.duration)
-        {
-            self.current_transition = Some(AnimatorTransition {
-                transition,
-                time: 0.0,
-                duration,
-            });
+        let Some(begun) = graph.edge_weight(transition) else {
+            return;
+        };
+        // It takes back the triggers it waited for, so that each sets off one transition.
+        for condition in &begun.conditions {
+            if matches!(condition.condition, AnimationCondition::Trigger) {
+                self.parameters.remove(&condition.parameter);
+            }
         }
+        self.current_transition = Some(AnimatorTransition {
+            transition,
+            time: 0.0,
+            duration: begun.duration,
+        });
     }
 
     fn end_transition(&mut self, graph: &AnimationGraph) {

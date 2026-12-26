@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use calyx_engine::component::ComponentID;
 use calyx_engine::test_support::TestAssets;
 use calyx_engine::ui::gamepad::GamepadButton;
+use calyx_engine::ui::{PaintCommand, UiRect, UiSize};
 
 use super::*;
 use crate::ui::test_screen::{empty_project, rect, texts_in, TestScreen, WithTools};
@@ -404,6 +405,49 @@ fn hover(it: &mut Fixture, name: &str) {
 }
 
 #[test]
+fn a_dragged_row_goes_without_its_eye() {
+    let mut it = Fixture::new();
+    hover(&mut it, "Tree");
+    let frame = it.screen.show(&mut it.tree, &mut it.state);
+    let eye = rect(&frame, &format!("{EYE}{}", it.id("Tree"))).unwrap();
+    let shown = |frame: &UiFrame, area: UiRect| -> Vec<String> {
+        let texts = frame.paint_commands.iter().filter_map(|it| match it {
+            PaintCommand::Text(text) if area.contains(text.position) => Some(text.text.clone()),
+            PaintCommand::Image { rect, texture, .. } if area.contains(rect.center()) => {
+                Some(texture.clone())
+            }
+            _ => None,
+        });
+        texts.collect()
+    };
+    let eye = shown(&frame, eye);
+    assert_eq!(eye.len(), 1);
+
+    let start = rect(&frame, &it.row("Tree")).unwrap().center();
+    // Below all rows, where only the picture is.
+    let end = UiPoint::new(20.0, 300.0);
+    let mut dragged = None;
+    for (at, pointer_down) in [(start, true), (end, true)] {
+        let input = UiInput {
+            pointer_position: Some(at),
+            pointer_down,
+            ..Default::default()
+        };
+        let Fixture {
+            screen,
+            tree,
+            state,
+            ..
+        } = &mut it;
+        dragged = Some(screen.frame(tree, state, input, Held::default()));
+    }
+    let below = UiRect::from_min_size(end, UiSize::new(280.0, 100.0));
+    let picture = shown(&dragged.unwrap(), below);
+    assert!(picture.contains(&"Tree".to_owned()), "{picture:?}");
+    assert!(!picture.contains(&eye[0]), "{picture:?}");
+}
+
+#[test]
 fn a_search_shows_the_matches_with_their_parents() {
     let mut it = Fixture::new();
     it.search("OO");
@@ -455,8 +499,14 @@ fn an_object_is_saved_as_a_prefab() {
         std::env::temp_dir().join(format!("calyx-house-{}.cxprefab", std::process::id()))
     }
     let mut it = Fixture::new();
-    it.state.pick_file = |dialog| (dialog == FileDialog::SavePrefab).then(file);
+    it.state.pick_file = |_, _| Box::pin(std::future::ready(Some(file())));
     it.pick("House", SAVE_AS_PREFAB);
+    let house = it.id("House");
+    assert_eq!(
+        it.state.picked_file(),
+        Some((FileDialog::SavePrefab(house), file()))
+    );
+    save_as_prefab(&it.state.session, house, &file());
     let saved = std::fs::read_to_string(file()).unwrap();
     std::fs::remove_file(file()).unwrap();
     for name in ["House", "Roof", "Chimney", "Door"] {

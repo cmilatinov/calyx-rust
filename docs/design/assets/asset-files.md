@@ -71,6 +71,10 @@ An entry of `files` has these fields:
   but for [skies](#packed-skies), and so is any other file one of them uses,
   such as a glTF's `.bin`. Nothing else is, so a `.pdn` beside a texture stays
   out.
+- The [navigation mesh](../engine/navigation.md#baked-meshes) of each static
+  surface in a packed scene is a file of its own, `<scene file>/<id>.navmesh`,
+  with the id of the surface's object. No folder on disk has it. It holds
+  `NavMesh::to_bytes`, and its `meta` is `null`.
 - A used file that is missing or outside the asset folders is left out with a
   warning. A `.meta` that does not parse stops the packing.
 - Packing imports every model and records the sub-assets the import made. An

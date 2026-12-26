@@ -221,7 +221,7 @@ pub(crate) fn cursor_ground_point(
 }
 
 /// The ray from `camera_object`, placed at `camera_transform`, through the
-/// cursor.
+/// cursor. None in a view without a size, such as a minimised window's.
 pub(crate) fn cursor_ray(
     scene: &Scene,
     input: &Input,
@@ -229,6 +229,9 @@ pub(crate) fn cursor_ray(
     camera_transform: &Transform,
 ) -> Option<Ray> {
     let rect = input.surface_rect()?;
+    if rect.width() <= 0.0 || rect.height() <= 0.0 {
+        return None;
+    }
     let cursor = input.pointer_pos()?;
     let aspect = rect.width() / rect.height().max(f32::EPSILON);
     let camera = scene

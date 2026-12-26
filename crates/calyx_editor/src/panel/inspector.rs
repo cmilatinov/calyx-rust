@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 use std::collections::HashSet;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use calyx_engine::assets::animation_graph::AnimationGraph;
@@ -15,6 +16,7 @@ use calyx_engine::ui::{
 use uuid::Uuid;
 
 use crate::commands;
+use crate::file_dialog::FileDialog;
 use crate::panel::Panel;
 use crate::reflect_ui::asset_inspector::{AssetInspector, AssetInspectorContext};
 use crate::reflect_ui::assets::animation_graph_inspector::AnimationGraphInspector;
@@ -25,6 +27,7 @@ use crate::reflect_ui::pinned_components::PinState;
 use crate::reflect_ui::slot::Slot;
 use crate::reflect_ui::type_inspector::InspectorContext;
 use crate::selection::SelectionType;
+use crate::session::EditorSession;
 use crate::thumbnail::{ThumbnailPriority, ThumbnailView};
 use crate::ui::theme::{
     action, hairline, icon, title, tool, CONTROL_HEIGHT, HEAD_ICON, PANEL_MARGIN, POPUP_MOTION,
@@ -152,7 +155,6 @@ impl Screen for PanelInspector {
             }
             None => {}
         }
-        self.save_edits(state);
     }
 
     fn image(&mut self, key: &str, state: &mut EditorAppState) -> Option<UiImage> {
@@ -257,7 +259,8 @@ impl PanelInspector {
             commands::set_component_enabled(&mut state.session, object, type_uuid, enabled);
         }
         if frame.clicked(CREATE_PROFILE) {
-            create_profile(state, object);
+            let volume = state.session.game.scenes.simulation_scene().uuid(object);
+            state.ask_for_file(FileDialog::SaveProfile(volume));
         }
     }
 
@@ -408,15 +411,21 @@ impl PanelInspector {
         state.view.audio_preview = audio_preview.get();
     }
 
-    /// Writes the asset with an edit once the user made no other for a while, or looks at
-    /// something else.
-    fn save_edits(&mut self, state: &EditorAppState) {
-        let Some((asset, edited)) = self.unsaved else {
-            return;
+    /// Writes the asset with an edit once the user made no other for a while, or selected
+    /// something else. Call it in every frame, also while the inspector is hidden.
+    pub(crate) fn save_edits(&mut self, state: &EditorAppState) {
+        let is_over = |(asset, edited): (Uuid, Instant)| {
+            edited.elapsed() >= SAVE_DELAY || Shown::of(state) != Some(Shown::Asset(asset))
         };
-        if self.shown != Some(Shown::Asset(asset)) || edited.elapsed() >= SAVE_DELAY {
+        if self.unsaved.is_some_and(is_over) {
+            self.save_edits_now(state);
+        }
+    }
+
+    /// Writes the asset with an edit, such as before the editor closes.
+    pub(crate) fn save_edits_now(&mut self, state: &EditorAppState) {
+        if let Some((asset, _)) = self.unsaved.take() {
             state.session.game.registries.assets().persist(asset);
-            self.unsaved = None;
         }
     }
 
@@ -545,16 +554,16 @@ fn shown_components(state: &EditorAppState, object: GameObject) -> Vec<(Uuid, Pi
     order.into_iter().zip(pins).collect()
 }
 
-/// Moves the effects of the volume `object` into a new profile asset that the
-/// volume then uses, as one undo step.
-fn create_profile(state: &mut EditorAppState, object: GameObject) {
-    state.session.flush_pending_inspector_value_edits();
-    let edit = PostProcessProfileInspector::create_from_volume_with_dialog(
-        &mut state.session.game,
-        object,
-        state.pick_file,
-    );
-    if let Some(edit) = edit {
-        state.session.commit_scene_edit(edit);
+/// Moves the effects of the object `volume` into a new profile asset at `path`
+/// that the volume then uses, as one undo step.
+pub(crate) fn create_profile(session: &mut EditorSession, volume: Uuid, path: &Path) {
+    let Some(object) = session.game.scenes.simulation_scene().find(volume) else {
+        log::warn!("Created no profile: the volume was removed meanwhile");
+        return;
+    };
+    session.flush_pending_inspector_value_edits();
+    let game = &mut session.game;
+    if let Some(edit) = PostProcessProfileInspector::create_as_undo_step(game, object, path) {
+        session.commit_scene_edit(edit);
     }
 }

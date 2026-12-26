@@ -297,8 +297,10 @@ fn temporary_path(path: &Path) -> PathBuf {
 }
 
 fn autosave_root(project_path: &Path) -> PathBuf {
+    // Tests write theirs to the temporary folder, and not beside the user's.
     dirs::data_local_dir()
         .or_else(dirs::cache_dir)
+        .filter(|_| !cfg!(test))
         .unwrap_or_else(std::env::temp_dir)
         .join("Calyx")
         .join("Editor")

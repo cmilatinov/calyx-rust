@@ -30,6 +30,53 @@ fn editor_camera_map_flies_with_keys_and_modifiers() {
     let _ = ctx.end_pass();
 }
 
+/// The rotation of a camera after the same right drag, in frames of
+/// `frame_seconds`.
+fn rotation_after_a_drag(frame_seconds: f32) -> UnitQuaternion<f32> {
+    let ctx = egui::Context::default();
+    let mut camera = EditorCamera::default();
+    let mut time = Time::default();
+    time.static_delta_time = frame_seconds;
+    let button = |pressed| Event::PointerButton {
+        pos: egui::pos2(100.0, 100.0),
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let to = |x, y| Event::PointerMoved(egui::pos2(x, y));
+    for events in [
+        vec![to(100.0, 100.0)],
+        vec![button(true)],
+        vec![to(140.0, 100.0)],
+        vec![to(180.0, 130.0)],
+    ] {
+        ctx.begin_pass(RawInput {
+            events,
+            ..Default::default()
+        });
+        egui::CentralPanel::default().show(&ctx, |ui| {
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+            let response = ui.interact(rect, ui.id().with("view"), egui::Sense::drag());
+            let mut state = std::mem::take(&mut camera.input);
+            let input = Input::from_ctx(&ctx, Some(&response), &mut state, true);
+            camera.update(&time, &input);
+            camera.input = state;
+        });
+        let _ = ctx.end_pass();
+    }
+    camera.transform.rotation
+}
+
+#[test]
+fn a_drag_turns_the_camera_as_far_at_any_frame_rate() {
+    let start = EditorCamera::default().transform.rotation;
+    let fast = rotation_after_a_drag(1.0 / 240.0);
+    let slow = rotation_after_a_drag(1.0 / 10.0);
+
+    assert!(fast.angle_to(&start) > 0.1, "the drag should turn it");
+    assert!(fast.angle_to(&slow) < 1e-4, "{fast} against {slow}");
+}
+
 #[test]
 fn look_at_faces_the_target_and_flying_turns_from_there() {
     let mut camera = EditorCamera::default();
