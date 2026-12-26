@@ -333,7 +333,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   runs one frame of the game and its HUD, `player/headless.rs` runs those
   frames without a window, `overlay.rs` draws the profile over the game and takes
   the pointer there, `switches.rs` holds the render scale, shadow and effect switches
-  in that view, and `remote.rs` holds the commands the player
+  in that view, `profile_log.rs` writes the profiles that `CALYX_PROFILE` asks for,
+  and `remote.rs` holds the commands the player
   supports, with screenshots in
   `remote/capture.rs`. See
   [Standalone Player](../design/project/standalone-player.md).

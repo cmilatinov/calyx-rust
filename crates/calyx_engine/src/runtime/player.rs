@@ -1,6 +1,7 @@
 mod game;
 mod headless;
 mod overlay;
+mod profile_log;
 mod remote;
 mod scene_assets;
 mod startup;
@@ -8,6 +9,7 @@ mod switches;
 
 use self::game::PlayerGame;
 use self::overlay::{ProfilerOverlay, RenderFacts};
+use self::profile_log::ProfileLog;
 use self::remote::PlayerRemote;
 use self::startup::{GameSource, Startup};
 use self::switches::{RenderSwitches, ViewEffect};
@@ -17,7 +19,7 @@ use crate::context::GameContext;
 use crate::error::{BoxedError, DynError};
 use crate::logging::{log_panics, DefaultLogger, Log};
 use crate::plugin::PluginMain;
-use crate::profiler::{self, CaptureRequest};
+use crate::profiler;
 use crate::reflect::type_registry::reflected_crates;
 use crate::render::{RenderContext, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
@@ -54,8 +56,7 @@ struct GameApp {
     /// The window's inner size in physical pixels from [`WINDOW_ENV`], set
     /// on the first frame, once the display's scale is known.
     window_pixels: Option<(u32, u32)>,
-    /// Keeps the profiler's capture on when [`PROFILE_ENV`] is set.
-    profile: Option<CaptureRequest>,
+    profile: Option<ProfileLog>,
     /// `None` in a release package.
     overlay: Option<ProfilerOverlay>,
     vertical_sync: bool,
@@ -89,7 +90,7 @@ impl GameApp {
             package,
             failed,
             window_pixels: window_pixels(std::env::var_os(WINDOW_ENV).as_deref()),
-            profile: std::env::var_os(PROFILE_ENV).map(|_| profiler::request_capture()),
+            profile: ProfileLog::from_env(),
             overlay: ProfilerOverlay::for_package(package),
             vertical_sync: present_mode(std::env::var_os(VSYNC_ENV).as_deref())
                 == wgpu::PresentMode::AutoVsync,
@@ -220,8 +221,8 @@ impl RunningGame {
 impl eframe::App for GameApp {
     fn update(&mut self, ctx: &Context, _frame: &mut Frame) {
         profiler::new_frame();
-        if self.profile.is_some() {
-            log_profile();
+        if let Some(profile) = &mut self.profile {
+            profile.frame();
         }
         crate::profile_scope!("Player update");
         profiler::time_ui_pass(ctx);
@@ -304,48 +305,6 @@ fn render_game(
     );
     renderer.finalize_scene();
     true
-}
-
-/// Environment variable that turns profiling on in the player, which then
-/// logs a profile of the last [`PROFILE_LOG_FRAMES`] frames every as many
-/// frames. A value other than `1` names a file each profile is also
-/// appended to, one JSON report per line.
-const PROFILE_ENV: &str = "CALYX_PROFILE";
-const PROFILE_LOG_FRAMES: u64 = 600;
-
-fn log_profile() {
-    let frame = profiler::current_frame();
-    if !profiler::is_capturing() || frame == 0 || !frame.is_multiple_of(PROFILE_LOG_FRAMES) {
-        return;
-    }
-    let report = profiler::report(PROFILE_LOG_FRAMES as usize);
-    let json = match serde_json::to_string(&report) {
-        Ok(json) => json,
-        Err(error) => {
-            log::warn!("Failed to serialize the profile: {error}");
-            return;
-        }
-    };
-    log::info!("Profile of the last {} frames: {json}", report.frames);
-    if let Some(path) = profile_file(std::env::var_os(PROFILE_ENV).as_deref()) {
-        use std::io::Write;
-        let written = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .and_then(|mut file| writeln!(file, "{json}"));
-        if let Err(error) = written {
-            log::warn!("Failed to write the profile to {}: {error}", path.display());
-        }
-    }
-}
-
-/// The file profiles are appended to: the value of [`PROFILE_ENV`], unless
-/// it is `1` or empty, which only turn profiling on.
-fn profile_file(value: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
-    value
-        .filter(|value| !value.is_empty() && *value != "1")
-        .map(PathBuf::from)
 }
 
 /// Environment variable naming a scene the player opens in place of the

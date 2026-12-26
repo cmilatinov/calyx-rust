@@ -1,6 +1,6 @@
 use super::{
     asset_files, default_filter, native_options, player_icon, player_scene, present_mode,
-    profile_file, renderer_options, window_pixels,
+    renderer_options, window_pixels,
 };
 use calyx_project::package::BuildKind;
 use calyx_project::Project;
@@ -47,17 +47,6 @@ fn player_opens_the_scene_the_environment_names_over_the_startup_scene() {
             Some(OsStr::new("assets/game/scenes/arena.cxscene"))
         ),
         Some(project_directory().join("assets/game/scenes/arena.cxscene"))
-    );
-}
-
-#[test]
-fn player_appends_profiles_to_the_file_the_environment_names() {
-    assert_eq!(profile_file(None), None);
-    assert_eq!(profile_file(Some(OsStr::new("1"))), None);
-    assert_eq!(profile_file(Some(OsStr::new(""))), None);
-    assert_eq!(
-        profile_file(Some(OsStr::new("logs/profile.jsonl"))),
-        Some(PathBuf::from("logs/profile.jsonl"))
     );
 }
 
