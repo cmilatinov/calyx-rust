@@ -22,6 +22,65 @@ pub enum GizmoIcon {
     Light,
 }
 
+/// What gizmos are about. The scene view shows and hides each category on its own.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum GizmoCategory {
+    /// The physics' colliders, joints and contacts.
+    Colliders,
+    /// Lights and how far they reach.
+    Lights,
+    /// Cameras and the paths they fly.
+    Cameras,
+    /// Navigation surfaces, and where agents are going.
+    Navigation,
+    /// Everything else, such as sounds, particles, volumes and a game's own gizmos.
+    Informational,
+}
+
+impl GizmoCategory {
+    pub const ALL: [Self; 5] = [
+        Self::Colliders,
+        Self::Lights,
+        Self::Cameras,
+        Self::Navigation,
+        Self::Informational,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Colliders => "Colliders",
+            Self::Lights => "Lights",
+            Self::Cameras => "Cameras",
+            Self::Navigation => "Navigation",
+            Self::Informational => "Informational",
+        }
+    }
+}
+
+/// The gizmo categories a view shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GizmoCategories([bool; GizmoCategory::ALL.len()]);
+
+impl GizmoCategories {
+    pub const ALL: Self = Self([true; GizmoCategory::ALL.len()]);
+    pub const NONE: Self = Self([false; GizmoCategory::ALL.len()]);
+
+    pub fn contains(self, category: GizmoCategory) -> bool {
+        self.0[category as usize]
+    }
+
+    /// Shows `category` when it is hidden, and hides it otherwise.
+    pub fn toggle(&mut self, category: GizmoCategory) {
+        self.0[category as usize] ^= true;
+    }
+}
+
+impl Default for GizmoCategories {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
 /// What the view tells component gizmos about the editor around it, read
 /// through [`Gizmos`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -31,8 +90,8 @@ pub struct GizmoOptions {
     /// The game object selected in the editor, for gizmos that only draw while
     /// their object, or one related to it, is selected (a camera path's).
     pub selected: Option<Uuid>,
-    /// Whether navigation agents draw where they are going.
-    pub nav_agents: bool,
+    /// The categories that draw.
+    pub categories: GizmoCategories,
 }
 
 /// Per-instance draw data for gizmo rendering.
@@ -95,11 +154,6 @@ impl Gizmos<'_> {
     /// that only draw while their object, or one related to it, is selected.
     pub fn selected_object(&self) -> Option<Uuid> {
         self.options.selected
-    }
-
-    /// Whether navigation agents draw where they are going.
-    pub fn shows_nav_agents(&self) -> bool {
-        self.options.nav_agents
     }
 
     /// Emits a wireframe sphere centered at `center`.

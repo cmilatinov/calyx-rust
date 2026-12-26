@@ -10,19 +10,19 @@ use crate::scene_document::SceneDocument;
 use crate::scene_edit::{write_untracked, SceneEdit, UntrackedScene};
 use crate::selection::SelectionType;
 use crate::ui::theme::{
-    icon, name_list, picker, strong, toggle_tool, toolbar, CONTROL_HEIGHT, FIELD_ICON,
-    FIELD_OF_VIEW_WIDTH,
+    check_box, hairline, icon, name_list, option_room, picker, strong, toggle_tool, toolbar,
+    CONTROL_HEIGHT, FIELD_ICON, FIELD_OF_VIEW_WIDTH, POPUP_MOTION,
 };
 use crate::ui::{has_focus, Screen};
 use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::render::GBufferView;
+use calyx_engine::render::{GBufferView, GizmoCategories, GizmoCategory};
 use calyx_engine::scene::GameObject;
 use calyx_engine::ui::{
-    column, image, stack, text, Anchor, EdgeInsets, Element, NumberField, Theme, UiContext,
-    UiFrame, UiImage, UiLength,
+    column, image, stack, text, Anchor, EdgeInsets, Element, NumberField, Popover, Theme,
+    UiContext, UiFrame, UiImage, UiLength,
 };
 use egui::epaint::Vertex;
 use egui::Ui;
@@ -45,12 +45,15 @@ const SHOWN_LIST: &str = "scene/shown-list";
 const FIELD_OF_VIEW: &str = "scene/field-of-view";
 const PARTICLES: &str = "scene/particles";
 const GIZMOS: &str = "scene/gizmos";
-const NAV_AGENTS: &str = "scene/nav-agents";
+const GIZMO_LIST: &str = "scene/gizmo-list";
+const ALL_GIZMOS: &str = "scene/gizmos/all";
 const GIZMO_STATUS: &str = "scene/gizmo-status";
 
 pub struct PanelViewport {
     /// Whether the list of what the view can show is open.
     choosing_shown: bool,
+    /// Whether the list of gizmo categories is open.
+    choosing_gizmos: bool,
     gizmo: Gizmo,
     /// The gizmo drag in progress, from its first move to the pointer's
     /// release.
@@ -68,6 +71,7 @@ impl Default for PanelViewport {
     fn default() -> Self {
         Self {
             choosing_shown: false,
+            choosing_gizmos: false,
             gizmo: Gizmo::new(GizmoConfig::default()),
             transform_edit: None,
             drag_suspended: false,
@@ -136,12 +140,11 @@ impl Screen for PanelViewport {
         let particles = toggle_tool(theme, "smoke", view.preview_particles)
             .id(PARTICLES)
             .tooltip(text("Simulate particles in edit mode"));
-        let gizmos = toggle_tool(theme, "eye", view.show_gizmos)
+        let list = self.choosing_gizmos.then(|| gizmo_list(theme, view.gizmos));
+        let gizmos = picker(theme, "Gizmos", &shown_gizmos(view.gizmos))
             .id(GIZMOS)
-            .tooltip(text("Show gizmos, such as colliders and icons"));
-        let nav_agents = toggle_tool(theme, "target", view.show_nav_agents)
-            .id(NAV_AGENTS)
-            .tooltip(text("Show where navigation agents are going"));
+            .tooltip(text("The lines and icons drawn over the scene"))
+            .children(list);
         let image = image(IMAGE)
             .id(VIEW)
             .tab_stop(false)
@@ -162,7 +165,7 @@ impl Screen for PanelViewport {
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .children([
-                toolbar(theme).children([shown, field_of_view, particles, gizmos, nav_agents]),
+                toolbar(theme).children([shown, field_of_view, particles, gizmos]),
                 view,
             ])
     }
@@ -185,10 +188,21 @@ impl Screen for PanelViewport {
             view.preview_particles = !view.preview_particles;
         }
         if frame.clicked(GIZMOS) {
-            view.show_gizmos = !view.show_gizmos;
+            self.choosing_gizmos = true;
         }
-        if frame.clicked(NAV_AGENTS) {
-            view.show_nav_agents = !view.show_nav_agents;
+        if frame.clicked(ALL_GIZMOS) {
+            view.gizmos = match view.gizmos {
+                GizmoCategories::ALL => GizmoCategories::NONE,
+                _ => GizmoCategories::ALL,
+            };
+        }
+        for category in GizmoCategory::ALL {
+            if frame.clicked(gizmos_id(category)) {
+                view.gizmos.toggle(category);
+            }
+        }
+        if frame.close_requested(GIZMO_LIST) {
+            self.choosing_gizmos = false;
         }
     }
 
@@ -201,6 +215,42 @@ impl Screen for PanelViewport {
 /// What the view shows: the lit image, or one G-buffer target in its place.
 fn shown_name(shown: Option<GBufferView>) -> &'static str {
     shown.map_or("Lit", GBufferView::label)
+}
+
+/// The id of the check box of `category`.
+fn gizmos_id(category: GizmoCategory) -> String {
+    format!("scene/gizmos/{}", category.label())
+}
+
+/// How many of the gizmo categories show.
+fn shown_gizmos(shown: GizmoCategories) -> String {
+    let all = GizmoCategory::ALL;
+    match all.iter().filter(|it| shown.contains(**it)).count() {
+        0 => "None".into(),
+        count if count == all.len() => "All".into(),
+        count => format!("{count} of {}", all.len()),
+    }
+}
+
+/// The gizmo categories to choose from. It stays open while the user does.
+fn gizmo_list(theme: &Theme, shown: GizmoCategories) -> Element {
+    let option = |id: &str, name: &str, is_on: bool| {
+        option_room(theme, check_box(name, is_on).id(id))
+            .height(UiLength::Px(CONTROL_HEIGHT))
+            .width(UiLength::Fill)
+    };
+    let categories = GizmoCategory::ALL.map(|category| {
+        let is_on = shown.contains(category);
+        option(&gizmos_id(category), category.label(), is_on)
+    });
+    Popover::new(GIZMO_LIST)
+        .build()
+        .padding(EdgeInsets::symmetric(theme.spacing.lg, theme.spacing.sm))
+        .child(option(ALL_GIZMOS, "All", shown == GizmoCategories::ALL))
+        .child(hairline(theme))
+        .children(categories)
+        .enter(POPUP_MOTION)
+        .leave(POPUP_MOTION)
 }
 
 impl PanelViewport {

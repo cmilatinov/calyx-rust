@@ -147,5 +147,5 @@ both.
 
 The Scene view draws each agent's target in yellow, its remaining path in green,
 its desired velocity in blue and its actual velocity in orange. An arrow is as
-long as the way covered in a second. The target button in the Scene toolbar hides
-them all, and the eye button hides them with every other gizmo.
+long as the way covered in a second. Turning off Navigation in the Scene toolbar's
+gizmo list hides them all, together with the mesh of a selected surface.

@@ -8,7 +8,7 @@ use crate::component::{
 };
 use crate::input::Input;
 use crate::math::{self, Transform};
-use crate::render::Gizmos;
+use crate::render::{GizmoCategory, Gizmos};
 use crate::resource::Resources;
 use crate::scene::{GameObject, GameObjectRef, Scene};
 use nalgebra_glm::{Vec3, Vec4};
@@ -92,6 +92,8 @@ impl ComponentCameraPath {
 }
 
 impl ComponentGizmos for ComponentCameraPath {
+    const CATEGORY: GizmoCategory = GizmoCategory::Cameras;
+
     /// While the follower, the path object or one of its stops is selected:
     /// the curve the follower flies, a marker at each stop, and a line
     /// showing which way each stop points.

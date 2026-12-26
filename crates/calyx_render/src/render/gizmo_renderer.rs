@@ -19,7 +19,7 @@ use crate::physics::PhysicsDebugRenderer;
 use crate::registries::Registries;
 use crate::render::mesh_cache::GpuMesh;
 use crate::render::overlay::{OverlayContext, OverlayPass};
-use crate::render::{GizmoInstance, GizmoOptions, Gizmos, RenderUtils};
+use crate::render::{GizmoCategory, GizmoInstance, GizmoOptions, Gizmos, RenderUtils};
 use crate::scene::{HierarchyVisibility, Scene};
 
 use super::buffer::wgpu_buffer_init_desc;
@@ -313,6 +313,7 @@ impl GizmoRenderer {
                 // colliders that make up most of a scene cost nothing here.
                 let hooks: HashMap<ComponentTypeId, &ReflectComponentGizmos> = registry
                     .components_with_gizmos()
+                    .filter(|(_, hook)| gizmo_options.categories.contains(hook.category()))
                     .filter_map(|(type_uuid, hook)| {
                         let prototype = registry.component(type_uuid)?;
                         Some((prototype.component_type_id(), hook))
@@ -356,7 +357,9 @@ impl GizmoRenderer {
                     }
                 }
             }
-            if let Some(physics_debug_pipeline) = physics_debug_pipeline {
+            let shows_colliders = gizmo_options.categories.contains(GizmoCategory::Colliders);
+            if let Some(physics_debug_pipeline) = physics_debug_pipeline.filter(|_| shows_colliders)
+            {
                 crate::profile_scope!("Physics debug");
                 gizmos.set_object_id(0);
                 gizmos.set_opacity(1.0);
