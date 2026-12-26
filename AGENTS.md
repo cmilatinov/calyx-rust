@@ -10,7 +10,7 @@ Use these files for Calyx-specific context:
 - [docs/design/art/tank-game-direction.md](docs/design/art/tank-game-direction.md) - the tank game's visual style: clay + ink, map palettes, player colours, lighting, camera and asset sourcing.
 - [docs/design/hud-ui/runtime.md](docs/design/hud-ui/runtime.md) - runtime UI interaction, rendering and the backend boundary.
 - [docs/design/hud-ui/testing.md](docs/design/hud-ui/testing.md) - how the runtime UI is tested.
-- [docs/design/assets/asset-files.md](docs/design/assets/asset-files.md) - asset file types and `.meta` id ownership.
+- [docs/design/assets/asset-files.md](docs/design/assets/asset-files.md) - asset file types, `.meta` id ownership and textures that repeat.
 - [docs/design/assets/model-import.md](docs/design/assets/model-import.md) - FBX, OBJ, glTF and GLB import into prefabs, glTF materials, levels of detail and what is not imported.
 - [docs/design/rendering/gbuffer.md](docs/design/rendering/gbuffer.md) - the G-buffer geometry pass, its layout and deferred lighting.
 - [docs/design/rendering/draw-collection.md](docs/design/rendering/draw-collection.md) - the scene renderer, the shared per-frame `DrawCollection`, levels of detail and static batches.

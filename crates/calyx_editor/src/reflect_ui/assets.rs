@@ -8,6 +8,7 @@ pub mod post_process_profile_inspector;
 pub mod prefab_inspector;
 pub mod scene_inspector;
 pub mod shader_inspector;
+pub mod texture_inspector;
 
 /// The first of `stem.extension`, `stem_1.extension` and so on that `folder` does not have.
 pub(crate) fn free_path(folder: &Path, stem: &str, extension: &str) -> PathBuf {

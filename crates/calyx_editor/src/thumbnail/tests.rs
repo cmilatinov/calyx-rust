@@ -134,7 +134,15 @@ fn thumbnail_request_source_version_includes_referenced_asset_sources() {
         .expect("material should support thumbnails")
         .source_version;
 
+    registry
+        .set_texture_repeat(texture_id, true)
+        .expect("failed to make the texture repeat");
+    let third = ThumbnailRequest::from_asset_path(registry, &material_path)
+        .expect("material should support thumbnails")
+        .source_version;
+
     assert_ne!(first, second);
+    assert_ne!(second, third);
     fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
