@@ -39,6 +39,10 @@ The output goes to `assets/calyx_gen/props/lantern/`. `calyx_gen` writes a
 `record.json` there holds the model, prompt, seeds and license of the asset,
 and the version and license of every tool that made it.
 
+A packaged game holds every asset of its project, so it also holds the concept
+images, unless the project
+[leaves its unused assets out](../project/standalone-player.md#unused-assets).
+
 ## Concepts
 
 ```sh

@@ -112,7 +112,11 @@ fn image(studio: &Studio, request: &ImageRequest, out: &mut dyn Write) -> Result
         Some(folder) => folder,
         None => stage.run(|folder| {
             let image = folder.join(IMAGE);
-            studio.tool.generate(request, &image, &lock)?;
+            let mut request = request.clone();
+            if let Some(reference) = &mut request.reference {
+                reference.path = copy_unchanged(reference, folder)?;
+            }
+            studio.tool.generate(&request, &image, &lock)?;
             if !image.is_file() {
                 return Err(format!("{} wrote no image", info.model));
             }
@@ -120,6 +124,24 @@ fn image(studio: &Studio, request: &ImageRequest, out: &mut dyn Write) -> Result
         })?,
     };
     Ok(folder.join(IMAGE))
+}
+
+/// Copies `reference` into `folder`, unless its file changed since the run
+/// started: the image would then be stored under the hash of the old one.
+fn copy_unchanged(reference: &Reference, folder: &Path) -> Result<PathBuf, String> {
+    let mut copy = folder.join("reference");
+    if let Some(extension) = reference.path.extension() {
+        copy.set_extension(extension);
+    }
+    std::fs::copy(&reference.path, &copy)
+        .map_err(|err| format!("cannot copy {}: {err}", reference.path.display()))?;
+    if hash::of_file(&copy)? != reference.sha256 {
+        return Err(format!(
+            "{} changed during the run; run the command again",
+            reference.path.display()
+        ));
+    }
+    Ok(copy)
 }
 
 fn write_output(

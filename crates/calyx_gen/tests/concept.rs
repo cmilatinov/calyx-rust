@@ -222,6 +222,35 @@ fn only_what_a_change_affects_is_made_again() {
 }
 
 #[test]
+fn a_reference_that_changes_during_the_run_is_refused() {
+    let setup = Setup::new("reference");
+    let assets = [setup.asset("crate.toml", "description = \"crate\"")];
+    let reference = setup.root.join("look.png");
+    std::fs::write(&reference, "before").unwrap();
+    /// Changes the reference while the job waits for memory.
+    struct Probe(PathBuf);
+    impl GpuProbe for Probe {
+        fn free_mib(&self) -> Result<u64, String> {
+            std::fs::write(&self.0, "after").unwrap();
+            Ok(8000)
+        }
+        fn programs(&self) -> Result<Vec<String>, String> {
+            Ok(Vec::new())
+        }
+    }
+    let gpu = Gpu {
+        probe: Box::new(Probe(reference.clone())),
+        ..setup.gpu(8000)
+    };
+    let tool = FakePainter::new("v1");
+    let err = setup
+        .run_on(&gpu, &tool, &assets, Some(&reference))
+        .unwrap_err();
+    assert!(err.contains("changed during the run"), "{err}");
+    assert!(tool.made().is_empty());
+}
+
+#[test]
 fn a_failed_image_is_not_kept() {
     let setup = Setup::new("failure");
     let tool = FakePainter::new("v1");
