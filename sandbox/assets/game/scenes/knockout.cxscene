@@ -13964,7 +13964,6 @@
         "acceleration": 70.0,
         "dodges": 2,
         "friction": 32.0,
-        "on": true,
         "speed": 9.0,
         "turn_speed": 11.0
       },
@@ -32351,7 +32350,6 @@
         "acceleration": 70.0,
         "dodges": 2,
         "friction": 32.0,
-        "on": true,
         "speed": 9.0,
         "turn_speed": 11.0
       },
@@ -67836,7 +67834,6 @@
         "acceleration": 70.0,
         "dodges": 2,
         "friction": 32.0,
-        "on": true,
         "speed": 9.0,
         "turn_speed": 11.0
       },
@@ -80235,7 +80232,6 @@
         "acceleration": 70.0,
         "dodges": 2,
         "friction": 32.0,
-        "on": true,
         "speed": 11.0,
         "turn_speed": 11.0
       },
@@ -103143,7 +103139,6 @@
         "acceleration": 70.0,
         "dodges": 2,
         "friction": 32.0,
-        "on": true,
         "speed": 9.0,
         "turn_speed": 11.0
       },
@@ -110398,7 +110393,6 @@
         "acceleration": 70.0,
         "dodges": 2,
         "friction": 32.0,
-        "on": true,
         "speed": 9.0,
         "turn_speed": 11.0
       },

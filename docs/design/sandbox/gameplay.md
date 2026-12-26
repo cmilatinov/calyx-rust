@@ -404,11 +404,11 @@ project's volumes stay.
 knockout meter with ring-outs, guns, abilities, bots and team domination. It
 works only on tanks carrying its components, so the arena is unchanged.
 `poise.rs`'s rustdoc maps its modules. Its HUD, `poise/hud.rs`, is built from the
-same pieces as the arena's. Its scenes start in the match, without the menu and
+same pieces as the arena's. Its scene starts in the match, without the menu and
 the lobby.
 
-- `cargo run -p sandbox_authoring --example poise_arena` writes the domination
-  match, `assets/game/scenes/poise_arena.cxscene`, and the tank prefab. The map is
+- `cargo run -p sandbox_authoring --example knockout` writes the domination
+  match, `assets/game/scenes/knockout.cxscene`, and the tank prefab. The map is
   its own: four islands of about one size, each with a theme. The west team's is
   a farm, the east team's a depot, the north one a barnyard and the middle one a
   windmill in an orchard. The sky, the light, the ground's colors, the farmhouse
@@ -418,8 +418,6 @@ the lobby.
   water's `land`, so they cannot drift apart. Every prop has a box as big as it
   is drawn. The generator stops when a prop hangs over the water, stands in a lane
   or a zone, or leaves a gap too narrow for a tank.
-- `--example poise_domination` writes the match on a small deck, and
-  `--example poise_poc` the first test arena, against one bot.
 - On this map, a tank is out as soon as it touches water. The ground's collider
   is a triangle mesh cut at the shores, so whatever is not ground is water.
 - Bots find their way with `poise/nav.rs`, a grid over the drive surfaces
@@ -428,9 +426,8 @@ the lobby.
   `dodge_skill` and `recover_skill`.
 - `poise/drive.rs` is the quick driving: a tank goes the way its keys point on the
   screen and its hull swings round after it, tail first when that is the shorter
-  turn. It saves up two dodges, and the air boost spends one. T switches every
-  tank between this and the old driving. The values are on the Quick Drive
-  component, and the bots drive slower than the player.
+  turn. It saves up two dodges, and the air boost spends one. The values are on
+  the Quick Drive component, and the bots drive slower than the player.
 - Every hit goes through `strike`, so all share one knockback curve:
   `base * exp(knockback_growth * percent)`, capped at `knockback_cap`.
 - A shot that would have hit in the first `dodge_perfect_window` seconds of a
@@ -440,8 +437,7 @@ the lobby.
 - A tumbling or hooked tank that runs into cover goes through `slam`: percent by
   impact speed, counted once per contact, and a bounce.
 - The rail gun and the rocket launcher come from `ComponentGunPickup`s, with
-  limited shots that a knockout or the reset takes away. Only the domination
-  scenes have pickups.
+  limited shots that a knockout or the reset takes away.
 - A tank has three ability slots, on its Tank Abilities component. The player
   starts with the hook, the boot and the block, and changes them while testing
   (`poise/loadout.rs`).
@@ -467,6 +463,6 @@ the lobby.
   know it: they steer round it by its distance.
 - Its keys: 1 to 4 choose the gun, Shift dodges, and boosts back while tumbling. Q
   (or the secondary button), E and R use the ability slots, and Z, X and C change
-  what is in them. T switches the driving, Backspace resets the match. K puts
+  what is in them. Backspace resets the match. K puts
   the player back at its start at once, for play-testing. After a match, Enter
   plays again and Escape leaves.

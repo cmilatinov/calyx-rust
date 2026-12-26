@@ -1,4 +1,4 @@
-//! PROTOTYPE (poise_poc, #610): the knockout meter's state machine, how
+//! PROTOTYPE (#610): the knockout meter's state machine, how
 //! hard a hit knocks a tank back, the grappling hook's swing and the spring
 //! boot's reach, kept free of the scene so they can be tested alone.
 

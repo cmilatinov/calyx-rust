@@ -1,7 +1,5 @@
 //! PROTOTYPE (#610): what the prototype's scene generators share: the player
 //! prefab, and an [`Author`] of scenes lit like the arena.
-// Each generator uses its own part of this.
-#![allow(dead_code)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -30,8 +28,6 @@ const PREFAB_TYPE: &str = "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7";
 const SCENE_TYPE: &str = "9946a2e7-e022-447e-8e60-528da548087f";
 /// `game/meshes/arena_cube`, a unit cube.
 const CUBE_MESH: &str = "4d2d87eb-60b4-4dcc-b3d4-67bc444396c9";
-/// `generated/materials/sunny/ground_paving`.
-pub const PAVING_MATERIAL_PATH: &str = "generated/materials/sunny/ground_paving";
 /// The prototype's tank.
 pub const PLAYER_PREFAB: &str = "game/prefabs/poise_player";
 const TANK_BODY_PARTS: [&str; 3] = ["Body", "Turret Pivot", "Turret Head"];
@@ -222,15 +218,6 @@ fn remap(value: &mut Value, ids: &BTreeMap<String, String>) {
     }
 }
 
-/// The centre and size of a slab `thickness` deep, its top at `top`, over
-/// the rectangle `(x0, x1, z0, z1)`.
-pub fn slab_box((x0, x1, z0, z1): (f32, f32, f32, f32), top: f32, thickness: f32) -> (Vec3, Vec3) {
-    (
-        vec3((x0 + x1) * 0.5, top - thickness * 0.5, (z0 + z1) * 0.5),
-        vec3(x1 - x0, thickness, z1 - z0),
-    )
-}
-
 pub struct Author {
     pub scene: Scene,
     pub assets: PathBuf,
@@ -341,30 +328,6 @@ impl Author {
         object
     }
 
-    /// A kit prop with the solids the arena gives it.
-    pub fn prop(&mut self, parent: GameObject, model: &str, name: &str, x: f32, z: f32, yaw: f32) {
-        let root = self.instance(
-            &format!("generated/prefabs/sunny/{model}"),
-            name,
-            Some(parent),
-            vec3(x, 0.0, z),
-            yaw,
-        );
-        let bounds = |y, w, h, d| (vec3(0.0, y, 0.0), vec3(w, h, d));
-        let solids = match model {
-            "wall_long" => vec![bounds(0.8, 4.0, 1.6, 1.2)],
-            "wall_short" => vec![bounds(0.8, 2.0, 1.6, 1.2)],
-            "barrier_hazard" | "barrier_plain" => vec![bounds(0.5, 2.5, 1.0, 1.1)],
-            "crate_framed" => vec![bounds(0.55, 1.1, 1.1, 1.1)],
-            "crate_large" => vec![bounds(0.825, 1.65, 1.65, 1.65)],
-            "sandbag_stack" => vec![bounds(0.63, 1.94, 1.27, 0.5)],
-            other => panic!("no solids for {other}"),
-        };
-        for (i, (center, size)) in solids.into_iter().enumerate() {
-            self.solid(root, &format!("{name} solid {i}"), center, size);
-        }
-    }
-
     /// Has `tank`, an instance of the player prefab, play for `team`.
     pub fn enlist(&mut self, tank: GameObject, team: u32) {
         let body = self.part(tank, "Tank");
@@ -455,38 +418,6 @@ impl Author {
         let text = std::fs::read_to_string(assets.join("game/scenes/arena.cxscene")).unwrap();
         let (scene, dropped) = Scene::load(&registries, serde_json::from_str(&text).unwrap());
         assert!(dropped.is_empty(), "the arena dropped components");
-        Author { scene, assets }
-    }
-
-    /// Writes the player prefab, and starts a scene with the arena's sky,
-    /// sun and post-processing.
-    pub fn with_rig() -> Self {
-        let (assets, registries) = Self::prepare();
-        // The arena's sun, sky and post-processing, without fog of war: the
-        // prototype has no sides to hide from each other.
-        let arena = read(&assets.join("game/scenes/arena.cxscene"));
-        let id_type = ComponentID::type_uuid().to_string();
-        let fog_of_war = sandbox::vision::fog_of_war::ComponentFogOfWar::type_uuid().to_string();
-        let mut rig = SceneData::default();
-        for object in arena["components"].as_object().unwrap().values() {
-            let object_name = object[&id_type]["name"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string();
-            if !["Sky", "Sun", "Post Process"].contains(&object_name.as_str()) {
-                continue;
-            }
-            let new_id = stable(&object_name);
-            let mut components: BTreeMap<Uuid, Value> =
-                serde_json::from_value(object.clone()).unwrap();
-            components.insert(id_type.parse().unwrap(), identity(new_id, &object_name));
-            components.remove(&fog_of_war.parse().unwrap());
-            rig.components.insert(new_id, components);
-            rig.roots.push(new_id);
-        }
-        assert_eq!(rig.roots.len(), 3, "the arena's rig");
-        let (scene, dropped) = Scene::load(&registries, rig);
-        assert!(dropped.is_empty(), "the rig dropped components");
         Author { scene, assets }
     }
 }
