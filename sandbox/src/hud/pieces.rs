@@ -5,12 +5,13 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use super::paint::{
-    icon_texture, Painter, AMBER, BLUE, GREY, ICON_MARGIN, INK, PAPER, RED, SKY, WAITING, WHITE,
+    icon_texture, Painter, AMBER, BLUE, GREY, ICON_MARGIN, INK, PAPER, RED, SAND, SKY, WAITING,
+    WHITE,
 };
 use calyx_engine::ui::{
-    column, container, custom_paint, image, row, sized_box, text, AlignItems, Anchor, Border,
-    CornerRadius, EdgeInsets, Element, PaintCommand, PointerEvents, StateLook, Transition, UiColor,
-    UiCursor, UiFont, UiLength, UiPoint, WidgetLook,
+    column, container, custom_paint, image, progress_bar, row, sized_box, text, AlignItems, Anchor,
+    Border, CornerRadius, EdgeInsets, Element, PaintCommand, PointerEvents, StateLook, Transition,
+    UiColor, UiCursor, UiFont, UiLength, UiPoint, WidgetLook,
 };
 
 /// How far the HUD keeps from the edges of the view.
@@ -108,28 +109,43 @@ pub(crate) fn keycap(key: &str, color: UiColor, u: f32) -> Element {
         .child(words(key, 13.0 * u, UiFont::Bold, color))
 }
 
+/// A side's score, `size` points high, on its colour.
+fn score(
+    value: String,
+    color: UiColor,
+    (w, h): (f32, f32),
+    size: f32,
+    radius: CornerRadius,
+) -> Element {
+    words(value, size, UiFont::Bold, WHITE)
+        .text_anchor(Anchor::Center)
+        .width(px(w))
+        .height(px(h))
+        .background(color)
+        .radius(radius)
+}
+
+/// The corners of what is at the right end of a row.
+fn right_corners(radius: f32) -> CornerRadius {
+    CornerRadius {
+        top_right: radius,
+        bottom_right: radius,
+        ..CornerRadius::none()
+    }
+}
+
 /// Both sides' scores with the time between them.
 pub(crate) fn score_bar(left: String, time: String, right: String, u: f32) -> Element {
-    let (side, middle, h) = (84.0 * u, 116.0 * u, 54.0 * u);
-    painted(side * 2.0 + middle, h, move |p| {
-        let r = 8.0 * u;
-        p.card(0.0, 0.0, side * 2.0 + middle, h, r);
-        let blue = CornerRadius::left(r);
-        let red = CornerRadius {
-            top_right: r,
-            bottom_right: r,
-            ..CornerRadius::none()
-        };
-        p.fill_corners(0.0, 0.0, side, h, BLUE, blue);
-        p.fill_corners(side + middle, 0.0, side, h, RED, red);
-        for (x, value, color) in [
-            (side * 0.5, &left, WHITE),
-            (side + middle * 0.5, &time, INK),
-            (side * 1.5 + middle, &right, WHITE),
-        ] {
-            p.middle(x, h * 0.5, value, 28.0 * u, color);
-        }
-    })
+    let (side, size, r) = ((84.0 * u, 54.0 * u), 28.0 * u, 8.0 * u);
+    let time = words(time, size, UiFont::Bold, INK)
+        .text_anchor(Anchor::Center)
+        .width(px(116.0 * u))
+        .height(px(side.1));
+    let bar = row()
+        .child(score(left, BLUE, side, size, CornerRadius::left(r)))
+        .child(time)
+        .child(score(right, RED, side, size, right_corners(r)));
+    card(bar, r)
 }
 
 /// A capture zone's letter in its owner's colour, with the taker's colour
@@ -324,18 +340,18 @@ impl Tile {
 /// One charge of a tile as a bar: blue once it is back, and before
 /// that amber up to the `share` that is.
 fn charge(share: f32, w: f32, u: f32) -> Element {
-    let share = share.clamp(0.0, 1.0);
-    let (h, line) = (10.0 * u, 2.0 * u);
-    painted(w, h, move |p| {
-        p.fill(0.0, 0.0, w, h, INK, 3.5 * u);
-        let (inner, high) = (w - 2.0 * line, h - 2.0 * line);
-        p.fill(line, line, inner, high, PAPER, u);
-        let part = inner * share;
-        let color = if share >= 1.0 { BLUE } else { AMBER };
-        if part > 0.0 {
-            p.fill(line, line, part, high, color, u);
-        }
-    })
+    let color = if share >= 1.0 { BLUE } else { AMBER };
+    container()
+        .padding(EdgeInsets::all(2.0 * u))
+        .background(INK)
+        .radius(CornerRadius::all(3.5 * u))
+        .child(
+            progress_bar(share, color)
+                .width(px(w - 4.0 * u))
+                .height(px(6.0 * u))
+                .background(PAPER)
+                .radius(CornerRadius::all(u)),
+        )
 }
 
 /// Tiles side by side.
@@ -553,11 +569,7 @@ pub(crate) fn menu_button(
     let fills = if primary {
         [INK, UiColor::rgba(58, 65, 70, 255), GREY]
     } else {
-        [
-            UiColor::rgba(227, 220, 203, 255),
-            UiColor::rgba(214, 205, 185, 255),
-            WAITING,
-        ]
+        [SAND, UiColor::rgba(214, 205, 185, 255), WAITING]
     };
     let ink = if primary { PAPER } else { INK };
     let [resting, hovered, pressed] = fills.map(|fill| StateLook::new(fill, ink, fill));
@@ -612,12 +624,6 @@ pub(crate) fn table(heads: &[&str], groups: Vec<(UiColor, Vec<TableRow>)>, u: f3
                 .height(px(h))
         })
     };
-    let line = |h: f32| {
-        row()
-            .width(UiLength::Fill)
-            .height(px(h))
-            .padding(EdgeInsets::symmetric(16.0 * u, 0.0))
-    };
     let first = |name: String, font: UiFont, h: f32| {
         words(name, 21.0 * u, font, INK)
             .text_anchor(Anchor::CenterLeft)
@@ -626,54 +632,69 @@ pub(crate) fn table(heads: &[&str], groups: Vec<(UiColor, Vec<TableRow>)>, u: f3
     };
     let head_h = 26.0 * u;
     let heads = heads.iter().map(|head| head.to_string()).collect();
-    let head = line(head_h)
+    let head = row()
+        .width(UiLength::Fill)
+        .height(px(head_h))
+        .padding(EdgeInsets::symmetric(16.0 * u, 0.0))
         .child(first(String::new(), UiFont::Medium, head_h))
         .children(cells(heads, 16.0 * u, UiFont::Medium, head_h));
-    let h = 46.0 * u;
+    let h = LIST_ROW * u;
     column()
         .width(UiLength::Fill)
         .gap(10.0 * u)
         .child(head)
         .children(groups.into_iter().map(|(color, rows)| {
-            let stripe = sized_box()
-                .width(px(5.0 * u))
-                .height(px(h * rows.len() as f32))
-                .flex_shrink(0.0)
-                .background(color);
-            row().width(UiLength::Fill).child(stripe).child(
-                column()
-                    .width(UiLength::Fill)
-                    .children(rows.into_iter().map(|entry| {
-                        let (font, back) = if entry.own {
-                            (UiFont::Bold, UiColor::rgba(227, 220, 203, 255))
-                        } else {
-                            (UiFont::Medium, UiColor::TRANSPARENT)
-                        };
-                        line(h)
-                            .background(back)
-                            .child(first(entry.name, font, h))
-                            .children(cells(entry.values, 21.0 * u, font, h))
-                    })),
-            )
+            let rows = rows.into_iter().map(|entry| {
+                let font = own_font(entry.own);
+                list_row(entry.own, u)
+                    .child(first(entry.name, font, h))
+                    .children(cells(entry.values, 21.0 * u, font, h))
+            });
+            striped(color, rows.collect(), u)
         }))
+}
+
+/// How high a row of a list is, in design points.
+pub(crate) const LIST_ROW: f32 = 46.0;
+
+/// The font of a list's row, bold for the player's `own`.
+pub(crate) fn own_font(own: bool) -> UiFont {
+    if own {
+        UiFont::Bold
+    } else {
+        UiFont::Medium
+    }
+}
+
+/// A row of a list, on sand for the player's `own`.
+pub(crate) fn list_row(own: bool, u: f32) -> Element {
+    row()
+        .width(UiLength::Fill)
+        .height(px(LIST_ROW * u))
+        .padding(EdgeInsets::symmetric(16.0 * u, 0.0))
+        .background(if own { SAND } else { UiColor::TRANSPARENT })
+}
+
+/// List `rows` beside a stripe in their side's colour.
+pub(crate) fn striped(color: UiColor, rows: Vec<Element>, u: f32) -> Element {
+    let stripe = sized_box()
+        .width(px(5.0 * u))
+        .height(px(LIST_ROW * u * rows.len() as f32))
+        .flex_shrink(0.0)
+        .background(color);
+    row()
+        .width(UiLength::Fill)
+        .child(stripe)
+        .child(column().width(UiLength::Fill).children(rows))
 }
 
 /// The head of a screen, with both sides' scores on its right.
 pub(crate) fn heading(title: &str, scores: Option<[String; 2]>, u: f32) -> Element {
     let scores = scores.map(|[left, right]| {
-        painted(208.0 * u, 60.0 * u, move |p| {
-            let (w, h, r) = (104.0 * u, 60.0 * u, 8.0 * u);
-            let blue = CornerRadius::left(r);
-            let red = CornerRadius {
-                top_right: r,
-                bottom_right: r,
-                ..CornerRadius::none()
-            };
-            p.fill_corners(0.0, 0.0, w, h, BLUE, blue);
-            p.fill_corners(w, 0.0, w, h, RED, red);
-            p.middle(w * 0.5, h * 0.5, &left, 34.0 * u, WHITE);
-            p.middle(w * 1.5, h * 0.5, &right, 34.0 * u, WHITE);
-        })
+        let (side, size, r) = ((104.0 * u, 60.0 * u), 34.0 * u, 8.0 * u);
+        row()
+            .child(score(left, BLUE, side, size, CornerRadius::left(r)))
+            .child(score(right, RED, side, size, right_corners(r)))
     });
     row()
         .width(UiLength::Fill)

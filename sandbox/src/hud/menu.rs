@@ -6,15 +6,17 @@
 //! [`MenuAction::element_id`], so the HUD's update learns which was clicked
 //! from [`Input::hud_clicked`](calyx_engine::input::Input::hud_clicked).
 use super::paint::{BLUE, GREY, INK, RED, WAITING};
-use super::pieces::{heading, menu_button, px, screen, words};
+use super::pieces::{
+    heading, list_row, menu_button, own_font, px, screen, striped, words, LIST_ROW,
+};
 use crate::combat::same_side;
 use crate::game_state::{game_phase, ComponentGameState, GamePhase};
 use crate::match_rules::{match_rules, MatchMode};
 use calyx_engine::audio::Volumes;
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{
-    column, row, sized_box, AlignItems, Anchor, EdgeInsets, Element, Slider, StateLook, Transition,
-    UiFont, UiLength, WidgetLook,
+    column, row, sized_box, AlignItems, Anchor, Element, Slider, StateLook, Transition, UiFont,
+    UiLength, WidgetLook,
 };
 
 /// What a button does.
@@ -308,17 +310,11 @@ fn roster_column(
     ready: bool,
     u: f32,
 ) -> Element {
-    let h = 46.0 * u;
+    let h = LIST_ROW * u;
     let entry = |name: String, status: &'static str, own: bool| {
-        let font = if own { UiFont::Bold } else { UiFont::Medium };
-        let back = calyx_engine::ui::UiColor::rgba(227, 220, 203, if own { 255 } else { 0 });
-        row()
-            .width(UiLength::Fill)
-            .height(px(h))
-            .padding(EdgeInsets::symmetric(16.0 * u, 0.0))
-            .background(back)
+        list_row(own, u)
             .child(
-                words(name, 21.0 * u, font, INK)
+                words(name, 21.0 * u, own_font(own), INK)
                     .text_anchor(Anchor::CenterLeft)
                     .width(UiLength::Fill)
                     .height(px(h)),
@@ -353,15 +349,7 @@ fn roster_column(
     if overflow {
         list.push(entry(format!("{} more", rows.len() - shown), "", false));
     }
-    let stripe = sized_box()
-        .width(px(5.0 * u))
-        .height(px(h * list.len() as f32))
-        .flex_shrink(0.0)
-        .background(color);
-    row()
-        .width(UiLength::Fill)
-        .child(stripe)
-        .child(column().width(UiLength::Fill).children(list))
+    striped(color, list, u)
 }
 
 #[cfg(test)]

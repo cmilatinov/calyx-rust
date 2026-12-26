@@ -392,6 +392,12 @@ from world positions, the kill feed, the menu, and a scoreboard while the
 `scoreboard` action is held. The menu's buttons are runtime UI elements whose
 clicks its update reads with `Input::hud_clicked`, as
 [HUD / Runtime UI Behavior](../hud-ui/runtime.md#click-handling) describes.
+
+Cards, lists, buttons, scores and tiles are engine elements, built in
+`hud/pieces.rs`. `Painter` in `hud/paint.rs` draws only what no engine element
+does: card shadows, the back of a tile that fills up, rings, the minimap, and
+what is placed over tanks and the ground.
+
 The main menu's sliders set the Master, Music, Effects and UI volumes. They are
 saved for the player in `Tank Arena/volumes.toml` in the system's settings
 folder (`%APPDATA%` on Windows), which the HUD loads in its first update, also
