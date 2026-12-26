@@ -87,8 +87,7 @@ code spawns, not even in a start hook.
 - On each frame the engine compares the colliders that count with those of the
   last build. Game code reports nothing. Adding, removing, moving, reshaping,
   enabling or disabling one, or changing the surface, generates the whole mesh
-  again. A moving dynamic or kinematic body does not, and neither does a move of
-  less than 1 cm since the last build: rounding makes fixed bodies creep.
+  again. A moving dynamic or kinematic body does not.
 - A build runs on another thread. Until it is done, `Scene::nav_mesh` returns
   the old mesh and agents walk on it. Then they plan again.
 - The first change builds at once. After that a surface starts at most one build

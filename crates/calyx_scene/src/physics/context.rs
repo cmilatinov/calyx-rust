@@ -11,7 +11,6 @@ use crate::scene::{GameObject, Scene};
 use indexmap::IndexMap;
 use legion::Entity;
 use nalgebra::{Point3, Translation3, UnitQuaternion, Vector3};
-use nalgebra_glm::Mat4;
 use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -672,7 +671,13 @@ impl PhysicsContext {
     }
 
     pub fn update(scene: &mut Scene, time: &Time, config: &PhysicsConfiguration) {
-        let (raw_collisions, raw_forces) = scene.physics_mut().step_simulation(time, config);
+        let physics = scene.physics_mut();
+        let poses_before: HashMap<_, _> = physics
+            .bodies
+            .iter()
+            .map(|(handle, body)| (handle, *body.position()))
+            .collect();
+        let (raw_collisions, raw_forces) = physics.step_simulation(time, config);
 
         // Resolve raw Rapier events directly to GameObjects.
         let resolve = |h: ColliderHandle| scene.collider_object(h);
@@ -723,23 +728,31 @@ impl PhysicsContext {
         events.contact_forces = contact_forces;
 
         let physics = scene.physics();
-        let transforms: Vec<(GameObject, Mat4)> = scene
+        let poses: Vec<_> = scene
             .query::<(ComponentTransform, ComponentRigidBody)>()
             .filter_map(|(go, _)| {
-                let rb_handle = *physics.entity_rigid_body.get(&go.entity())?;
-                let rb = &physics.bodies[rb_handle];
-                let old_transform = scene.world_transform(go);
-                let transform = Transform::from_components(
-                    *rb.translation(),
-                    UnitQuaternion::from(*rb.rotation()),
-                    old_transform.scale,
-                )
-                .matrix();
-                Some((go, transform))
+                let handle = *physics.entity_rigid_body.get(&go.entity())?;
+                let body = &physics.bodies[handle];
+                let pose = *body.position();
+                // A step rounds the pose of a kinematic body without velocity.
+                let is_resting = body.is_kinematic() && !body.is_moving();
+                let is_moved = !is_resting && poses_before.get(&handle) != Some(&pose);
+                Some((go, pose, is_moved, scene.world_transform(go)))
             })
             .collect();
-        for (go, transform) in transforms {
-            scene.set_world_transform(go, transform);
+        for (go, pose, is_moved, old_transform) in poses {
+            // Writing a pose rounds it, and the next `prepare` reads it back, so
+            // a body that is written on every frame drifts. One that did not move
+            // needs it only when a body above it has just moved its object.
+            if !is_moved && scene.world_transform(go) == old_transform {
+                continue;
+            }
+            let transform = Transform::from_components(
+                pose.translation.vector,
+                pose.rotation,
+                old_transform.scale,
+            );
+            scene.set_world_transform(go, transform.matrix());
         }
     }
 
