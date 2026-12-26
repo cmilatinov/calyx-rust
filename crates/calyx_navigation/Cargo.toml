@@ -6,7 +6,9 @@ description = "Navigation meshes of the Calyx engine: generating one from shapes
 publish = false
 
 [dependencies]
+bincode.workspace = true
 glam.workspace = true
 nalgebra-glm.workspace = true
 rerecast.workspace = true
+serde.workspace = true
 thiserror.workspace = true

@@ -1,12 +1,15 @@
 use std::sync::Arc;
 
+use nalgebra_glm::{vec3, Vec3};
 use serde_json::json;
 
 use super::*;
 use crate::assets::material::Material;
 use crate::assets::mesh::Mesh;
-use crate::assets::{AssetSource, FolderSource};
+use crate::assets::{AssetRef, AssetSource, FolderSource};
+use crate::component::{ColliderShape, ComponentCollider, ComponentID};
 use crate::input::PROJECT_ACTION_MAP_NAME;
+use crate::navigation::{ComponentNavMeshSurface, NavMesh};
 use crate::registries::Registries;
 use crate::scene::Prefab;
 use crate::test_support::{test_render_context, TestAssets};
@@ -635,4 +638,149 @@ fn a_sky_is_packed_rearranged_and_a_broken_one_as_it_is() {
     assert!(read("sky/room.hdr").unwrap() != sky);
     assert_eq!(read("sky/broken.hdr").unwrap(), b"not a sky");
     assert!(archive.load::<Skybox>("sky/broken").is_err());
+}
+
+const SURFACE: Uuid = Uuid::from_u128(0x5f);
+
+/// Writes the scene `name`: ground, a wall that is a triangle mesh from a glTF,
+/// a component no build knows, and `surface`.
+fn write_level(game: &Game, folders: &AssetRegistry, name: &str, surface: ComponentNavMeshSurface) {
+    let mut scene = folders.registries().scene();
+    let mut spawn = |position, collider: ComponentCollider| {
+        let object = scene.create(None, None);
+        scene.set_transform(object, &nalgebra_glm::translation(&position));
+        scene.add_component(object, collider);
+        object
+    };
+    let half_extents = vec3(8.0, 0.5, 8.0);
+    let ground = ColliderShape::Cuboid { half_extents };
+    spawn(vec3(0.0, -0.5, 0.0), collider(ground));
+    let mesh = AssetRef::from_id(folders.asset_id("gltf/shape/Triangle").unwrap());
+    let wall = spawn(
+        Vec3::zeros(),
+        collider(ColliderShape::TriangleMesh { mesh }),
+    );
+    let id = ComponentID {
+        id: SURFACE,
+        name: "Level Surface".into(),
+        visible: true,
+    };
+    let object = scene.spawn(id, None);
+    scene.add_component(object, surface);
+
+    let wall = scene.uuid(wall);
+    let mut data = SceneData::from(&scene);
+    let of_the_game = (Uuid::new_v4(), json!({ "speed": 3.0 }));
+    data.components
+        .get_mut(&wall)
+        .unwrap()
+        .extend([of_the_game]);
+    game.write(name, serde_json::to_vec(&data).unwrap());
+}
+
+fn collider(shape: ColliderShape) -> ComponentCollider {
+    ComponentCollider {
+        shape,
+        ..Default::default()
+    }
+}
+
+/// The scene asset `name` as a game starts it.
+fn started(registry: &AssetRegistry, name: &str) -> Scene {
+    let mut scene = registry.load::<Scene>(name).unwrap().read().clone();
+    scene.start();
+    scene
+}
+
+fn surface_mesh(scene: &Scene) -> Arc<NavMesh> {
+    scene.nav_mesh(scene.find(SURFACE).unwrap()).unwrap()
+}
+
+fn baked(registry: &AssetRegistry, scene: &str) -> Option<Vec<u8>> {
+    let scene = registry.root_path().join(scene);
+    registry.source().read(&baked_path(&scene, SURFACE)).ok()
+}
+
+#[test]
+fn a_packed_scene_uses_the_baked_meshes_of_its_static_surfaces() {
+    let game = Game::new();
+    // Importing the model gives its mesh the id that the scene names.
+    game.pack(&game.folders());
+    let folders = game.folders();
+    let fixed = ComponentNavMeshSurface::default();
+    write_level(&game, &folders, "levels/fixed.cxscene", fixed.clone());
+    let changing = ComponentNavMeshSurface {
+        dynamic: true,
+        ..fixed
+    };
+    write_level(&game, &folders, "levels/changing.cxscene", changing);
+    let files = || {
+        let mut files = FolderSource.paths(&game.project).unwrap();
+        files.sort();
+        files
+    };
+    // Opening the folder again writes the scenes' `.meta` files.
+    let folders = game.folders();
+    let before = files();
+    let archive = game.pack(&folders);
+    assert_eq!(files(), before);
+
+    let mesh = surface_mesh(&started(&folders, "levels/fixed"));
+    assert!(!mesh.is_empty());
+    let bytes = baked(&archive, "levels/fixed.cxscene").expect("the mesh is baked");
+    assert_eq!(NavMesh::from_bytes(&bytes).unwrap(), *mesh);
+    assert_eq!(baked(&archive, "levels/changing.cxscene"), None);
+
+    // Both scenes have their mesh. The baked one is shared, not made again.
+    let changing = started(&archive, "levels/changing");
+    assert_eq!(surface_mesh(&changing), mesh);
+    let packed = [(); 2].map(|()| surface_mesh(&started(&archive, "levels/fixed")));
+    assert_eq!(packed[0], mesh);
+    assert!(Arc::ptr_eq(&packed[0], &packed[1]));
+
+    // A folder in place of the project's part has none, so they are generated.
+    let replaced = game.open(Some(&game.project), None);
+    let generated = [(); 2].map(|()| surface_mesh(&started(&replaced, "levels/fixed")));
+    assert_eq!(generated[0], mesh);
+    assert!(!Arc::ptr_eq(&generated[0], &generated[1]));
+}
+
+#[test]
+fn a_static_surface_from_a_prefab_gets_a_mesh_in_a_package() {
+    let game = Game::new();
+    let archive = game.pack(&game.folders());
+    let mut scene = archive.registries().scene();
+    scene.start();
+    let object = scene.create(None, None);
+    scene.add_component(object, ComponentNavMeshSurface::default());
+    scene.prepare();
+    assert!(scene.nav_mesh(object).is_some());
+}
+
+#[test]
+fn a_surface_without_ground_packs_and_one_that_fails_stops_the_packing() {
+    let game = Game::new();
+    game.pack(&game.folders());
+    let folders = game.folders();
+    let above_the_ground = ComponentNavMeshSurface {
+        center: vec3(0.0, 50.0, 0.0),
+        ..Default::default()
+    };
+    write_level(&game, &folders, "levels/empty.cxscene", above_the_ground);
+    let archive = game.pack(&game.folders());
+    assert!(surface_mesh(&started(&archive, "levels/empty")).is_empty());
+
+    let broken = ComponentNavMeshSurface {
+        agent_radius: 0.0,
+        ..Default::default()
+    };
+    write_level(&game, &folders, "levels/broken.cxscene", broken);
+    let path = game.package().join("game.cxassets");
+    let error = game
+        .folders()
+        .write_archive(&path, &AssetSelection::default(), None)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("broken.cxscene"), "{error}");
+    assert!(error.contains("Level Surface"), "{error}");
 }

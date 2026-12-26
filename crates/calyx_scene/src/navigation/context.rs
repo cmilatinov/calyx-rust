@@ -6,7 +6,7 @@ use legion::Entity;
 use uuid::Uuid;
 
 use crate::navigation::build::{BuildInput, StillCollider};
-use crate::navigation::{ComponentNavMeshSurface, GenerateError, NavMesh};
+use crate::navigation::{BakedMeshes, ComponentNavMeshSurface, GenerateError, NavMesh};
 use crate::physics::MeshShapes;
 use crate::scene::{GameObject, Scene};
 
@@ -23,6 +23,8 @@ pub(crate) struct NavigationContext {
     /// started.
     preview: Option<(Entity, SurfaceMesh)>,
     shapes: MeshShapes,
+    /// Used in place of generating a static surface's mesh.
+    pub(crate) baked: BakedMeshes,
 }
 
 /// A surface's mesh, which another thread can generate again.
@@ -125,11 +127,7 @@ impl SurfaceMesh {
     ) {
         // Dragging a setting must not fill the log.
         if let (Some(Err(error)), false) = (&result, self.has_failed) {
-            log::error!(
-                "No navigation mesh for the surface {} ({}): {error}",
-                scene.name(object),
-                scene.uuid(object)
-            );
+            log::error!("No navigation mesh for {}: {error}", label(scene, object));
         }
         self.mesh = result.and_then(Result::ok).map(Arc::new);
         self.has_failed = self.mesh.is_none();
@@ -154,19 +152,56 @@ impl NavigationContext {
             return;
         }
         crate::profile_scope!("Navigation meshes");
-        let colliders = Self::colliders(scene);
+        let mut colliders = None;
         for object in missing {
-            let Some(input) = BuildInput::new(scene, object, &colliders) else {
-                continue;
-            };
             let mut surface = SurfaceMesh::default();
-            surface.set(scene, object, Some(input.generate()));
-            surface.input = is_dynamic(scene, object).then_some(input);
+            let is_dynamic = is_dynamic(scene, object);
+            let baked = scene.navigation().baked.get(&scene.uuid(object));
+            if let Some(mesh) = baked.filter(|_| !is_dynamic) {
+                surface.mesh = Some(mesh.clone());
+                log::info!(
+                    "Using the baked navigation mesh of {}",
+                    label(scene, object)
+                );
+            } else {
+                let colliders = colliders.get_or_insert_with(|| Self::colliders(scene));
+                let Some(input) = BuildInput::new(scene, object, colliders) else {
+                    continue;
+                };
+                if !is_dynamic && is_packaged(scene) {
+                    log::info!(
+                        "Generating the navigation mesh of {}, which was not baked",
+                        label(scene, object)
+                    );
+                }
+                surface.set(scene, object, Some(input.generate()));
+                surface.input = is_dynamic.then_some(input);
+            }
             scene
                 .navigation_mut()
                 .surfaces
                 .insert(object.entity(), surface);
         }
+    }
+
+    /// Generates the mesh of each static surface of `scene`, which has not
+    /// started, as starting it would.
+    pub(crate) fn bake(
+        scene: &mut Scene,
+    ) -> impl Iterator<Item = (GameObject, Result<NavMesh, GenerateError>)> + '_ {
+        let objects: Vec<_> = scene
+            .objects_with::<ComponentNavMeshSurface>()
+            .filter(|&object| !is_dynamic(scene, object))
+            .collect();
+        let colliders = match objects.is_empty() {
+            true => Vec::new(),
+            false => Self::colliders(scene),
+        };
+        let scene = &*scene;
+        objects.into_iter().filter_map(move |object| {
+            let input = BuildInput::new(scene, object, &colliders)?;
+            Some((object, input.generate()))
+        })
     }
 
     /// Generates the meshes of dynamic surfaces again, on other threads, when
@@ -213,7 +248,22 @@ impl NavigationContext {
     }
 }
 
-fn is_dynamic(scene: &Scene, object: GameObject) -> bool {
+/// The surface on `object`, for messages.
+pub(crate) fn label(scene: &Scene, object: GameObject) -> String {
+    format!(
+        "the surface {} ({})",
+        scene.name(object),
+        scene.uuid(object)
+    )
+}
+
+/// Whether `scene` is in a packaged game, which has baked meshes.
+fn is_packaged(scene: &Scene) -> bool {
+    let assets = scene.registries().assets();
+    assets.source().is_read_only(assets.root_path())
+}
+
+pub(super) fn is_dynamic(scene: &Scene, object: GameObject) -> bool {
     scene
         .read_component::<ComponentNavMeshSurface, _, _>(object, |surface| surface.dynamic)
         .unwrap_or(false)

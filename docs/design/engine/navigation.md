@@ -6,7 +6,8 @@ the colliders in a box. Agents walk across it, and game code finds paths on it.
 Code: `crates/calyx_navigation/` (generating a mesh and finding a path, without
 scenes), `crates/calyx_scene/src/navigation/` (`surface.rs` for
 `ComponentNavMeshSurface`, `build.rs` for the colliders that count,
-`context.rs` for the meshes a scene holds, `agent.rs` for
+`context.rs` for the meshes a scene holds, `baked.rs` for those of a packaged
+game, `agent.rs` for
 `ComponentNavMeshAgent`). The demo is
 `demos/assets/navigation/navigation_demo.cxscene`.
 
@@ -54,6 +55,26 @@ count.
   `Scene::preview_nav_mesh` generates it on another thread, again after each
   change to the surface or its colliders. A headless editor waits for it, so a
   screenshot always has it. The preview is not saved.
+
+## Baked meshes
+
+[Packaging](../project/standalone-player.md#making-a-package) generates the mesh of
+every static surface in every packed scene and stores it in the
+[`.cxassets` file](../assets/asset-files.md#cxassets-files). The packaged game loads
+it with the scene and does not generate it. Nobody starts a bake by hand, and
+packaging writes no mesh into the project.
+
+- The mesh is the one that `Scene::start` generates from the saved scene, so a
+  game acts the same in the editor and in a package.
+- A surface that fails to generate stops the packaging, with an error that names
+  the scene and the surface. A mesh without ground gives a warning in the log.
+- Dynamic surfaces are not baked. Neither are surfaces in prefabs, because their
+  mesh depends on where they are spawned. The game generates those, and its log
+  says so for each static one.
+- The log of a packaged game has `Using the baked navigation mesh of` for each
+  surface that has one.
+- `CALYX_ASSETS` replaces the project's part of the package with a folder. That
+  folder has no baked meshes, so the game generates them.
 
 ## Dynamic surfaces
 
