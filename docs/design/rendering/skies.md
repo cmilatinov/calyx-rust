@@ -106,3 +106,16 @@ right, up and down is drawn the way round it was made; a mirror and a rough
 surface facing each axis take the colour the background shows there; single
 texels are filtered linearly at the centre column, the seam and a pole; and an
 8k panorama averages out where the view or a lighting map is coarser.
+
+## Lighting an interior
+
+A sky's light has no shadows, so it lights the floor of a closed room as
+strongly as open ground and tints it with the sky's color.
+
+To light the room less, lower the sky light's `intensity`, for example to 0.15.
+It multiplies the diffuse and specular light on every surface and nothing else,
+so the sky seen through a window keeps its brightness. Then light the room with
+point or spot lights, or with an ambient light for an even base.
+
+The intensity is one value for the whole scene, so the ground outside the
+window gets less sky light too.
