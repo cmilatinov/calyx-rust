@@ -11,13 +11,17 @@ Code: `crates/calyx_gen/src/`.
 `catalog.toml` pins every tool and model to its version, license, URL, size and
 SHA-256. They are in `C:\Program Files\Calyx Tools`, outside the repository, so
 that all worktrees share them. `--tools` names another folder.
+Every run writes to the folder, and Windows protects `C:\Program Files`. On a
+new PC, create it once as administrator and give your user write access to it.
 
 `calyx_gen doctor` hashes the downloads and lists each tool with its state. It
 then shows what is missing or damaged, and downloads it only when the answer is
 `yes`. A download with another hash is deleted and refused. The zips stay in
 `downloads/`, because `doctor` compares the unpacked files' sizes with them.
 
-`concept` compares only sizes before it starts, which takes no time.
+`concept` compares only sizes before it starts, which takes no time. Run
+`doctor` after a catalog entry changes. Otherwise old weights of the same size
+would make an image that is stored and recorded under the new hash.
 
 To replace a model, change its catalog entry and the code that starts it.
 
