@@ -90,7 +90,8 @@ def wall(kit, corner=None):
     boxes += [
         layer("trim", (0, BOARD), 0, BOARD_DEPTH),
         layer("trim", (upper, kit.height), 0, BOARD_DEPTH),
-        layer("trim", (kit.bottom, BOARD), -thick - BOARD_DEPTH, -thick),
+        # The rim of a storey below goes into the space under this board.
+        layer("trim", (kit.bottom + BOARD_DEPTH, BOARD), -thick - BOARD_DEPTH, -thick),
         layer("trim", (upper, kit.top), -thick - BOARD_DEPTH, -thick),
         # Over the joint with the ceiling, whose edge has other corners than the
         # wall. Without it the sun shines through single points of the joint.
@@ -349,6 +350,12 @@ def make_pieces(job):
     report = []
     for name, boxes, collision in made:
         cuts = [{end for box in boxes for end in box[axis]} for axis in (1, 2, 3)]
+        if name == "floor":
+            # The corners of a door's threshold, whose joint no board covers. The
+            # door can be on any side.
+            side = kit.door[0] / 2
+            for axis in (0, 2):
+                cuts[axis] |= {-side, -LINE, LINE, side}
         if name not in ("floor", "ceiling"):
             cuts[1] |= heights
             face = kit.half if name == "outer_corner" else -kit.half

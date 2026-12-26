@@ -180,6 +180,11 @@ fn mistakes_in_the_asset_file_are_refused() {
         "the window needs",
     );
     refused("sill = 1.0", "sill = 0.1", "sill has to be");
+    refused(
+        "height = 2.8",
+        "height = 2.8\nthickness = 1.0",
+        "less than half",
+    );
     refused("meter = 0.5", "meter = 0.7", "1.40 repeats");
     refused("meter = 0.5", "meter = 0.0", "0.00 repeats");
     refused("meter = 0.5", "meter = nan", "repeats");
@@ -313,6 +318,22 @@ impl Room {
     }
 }
 
+/// Whether a face of `triangles` that looks along `axis` in direction `way`
+/// covers the point `at`.
+fn covered(triangles: &[[Corner; 3]], axis: usize, way: f64, at: [f64; 3]) -> bool {
+    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    triangles.iter().any(|corners| {
+        let level = corners
+            .iter()
+            .all(|c| c.normal[axis] * way > 0.5 && rounded(c.at[axis]) == rounded(at[axis]));
+        let sides = [0, 1, 2].map(|i| {
+            let [a, b] = [corners[i].at, corners[(i + 1) % 3].at];
+            (b[u] - a[u]) * (at[v] - a[v]) - (b[v] - a[v]) * (at[u] - a[u])
+        });
+        level && (sides.iter().all(|s| *s >= 0.0) || sides.iter().all(|s| *s <= 0.0))
+    })
+}
+
 /// Run with `cargo test -p calyx_gen --test pieces -- --ignored`.
 #[test]
 #[ignore = "needs an installed Blender"]
@@ -391,6 +412,46 @@ fn neighbouring_pieces_share_their_edges() {
             );
         }
     }
+
+    // Boards cover the joints of a wall with the floor and the ceiling, and a rim
+    // covers the one on the roof. The rim takes the place that the wall of a
+    // second floor leaves free below its outer board.
+    let (top, face) = (2.7 + 0.1, -1.0);
+    for (piece, way) in [
+        ("wall", 1.0),
+        ("door", 1.0),
+        ("window", 1.0),
+        ("inner_corner", 1.0),
+        ("outer_corner", -1.0),
+    ] {
+        let trim = &meshes[&format!("{piece}_trim")];
+        // An outer corner's wall is on the other side of its cell.
+        let face = face * way;
+        for step in -9..=9 {
+            let x = f64::from(step) / 10.0 + 0.003;
+            let board = |y| covered(trim, 2, 1.0, [x, y, face + 0.02]);
+            assert!(board(2.65), "{piece} is open at the ceiling at {x}");
+            let doorway = piece == "door" && x.abs() < 0.5;
+            assert!(doorway || board(0.05), "{piece} is open at the floor");
+            assert!(covered(trim, 1, 1.0, [x, top + 0.02, face]), "{piece}");
+            let outer = |y| covered(trim, 2, -1.0, [x, y, face - 0.13 - 0.02]);
+            // The second wall of an outer corner stands before the last bit.
+            if piece != "outer_corner" || x < 0.8 {
+                assert!(outer(top + 0.01), "{piece} has no rim at {x}");
+                assert!(outer(-0.07), "{piece} has no outer board at {x}");
+                assert!(!outer(-0.09), "{piece} overlaps the rim below it");
+            }
+        }
+    }
+    // Nothing covers the joint in a doorway, so the corners there are shared.
+    let doorway = |mesh: &str| -> BTreeSet<[i64; 3]> {
+        let corners = meshes[mesh].iter().flatten().map(|c| c.at.map(rounded));
+        let shown =
+            |at: &[i64; 3]| at[1] == 0 && at[2] == rounded(-1.0) && at[0].abs() <= rounded(0.5);
+        corners.filter(shown).collect()
+    };
+    assert!(doorway("door_trim").len() > 2);
+    assert_eq!(doorway("door_trim"), doorway("floor_floor"));
 
     let room = Room(meshes);
     let corner = ("inner_corner", [0.0; 2], 0);

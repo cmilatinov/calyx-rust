@@ -177,13 +177,15 @@ A surface is the folder of a `texture` asset with `color.png`, `normal.png` and
 - A cell has to hold whole repeats of a texture, or `pieces` refuses the file.
   The texture then runs on in the next piece.
 - A floor or ceiling does not share the corners of the walls. The boards inside
-  and the rim on the roof cover those joints.
+  and the rim on the roof cover those joints. In a doorway there is no board, so
+  the floor has the corners of the door's threshold.
 - A high sun with a `light_size` puts faint light on the walls of a closed room,
   because of how [soft shadows](../rendering/shadows.md#soft-shadows) are
   filtered. Up to 1800 of 1.4 million pixels were brighter than 2 of 255 at 85
-  degrees above the horizon, and 2 at 53 degrees. Hard shadows let none through.
+  degrees above the horizon. Hard shadows let none through.
 - A new detail is one more box in `pieces.py`. The test compares the corners,
-  surfaces and texture places at every kind of joint.
+  surfaces and texture places where walls, floors or ceilings go on in the next
+  cell, and checks the boards, the rim and the doorway.
 
 ### Collision and memory
 
@@ -194,7 +196,7 @@ A surface is the folder of a `texture` asset with `color.png`, `normal.png` and
   textures. A set of textures is therefore in GPU memory once per set of pieces,
   and not once per piece: 10.7 MiB for each 1024 x 1024 image. It is also on disk
   twice, in the GLB and in the folder of the texture.
-- A wall has about 1000 triangles and a corner 2100. Pieces have no levels of
+- A wall has about 1000 triangles and a corner 2200. Pieces have no levels of
   detail, so they merge into the
   [static batches](../rendering/draw-collection.md#static-batches).
 

@@ -140,6 +140,10 @@ impl PiecesFile {
         if self.sill < AROUND_OPENING {
             return Err(format!("sill has to be at least {AROUND_OPENING} m"));
         }
+        // An outer corner holds two walls in one cell.
+        if self.thickness >= self.grid / 2.0 {
+            return Err("thickness has to be less than half of grid".into());
+        }
         let repeats = self.grid * self.repeats_per_meter;
         let whole = repeats.round() >= 1.0 && (repeats - repeats.round()).abs() < 1e-3;
         if !whole {
