@@ -96,8 +96,13 @@ impl EditorSceneAutosave {
         self.mark_clean(scene);
     }
 
-    pub fn scene_saved(&mut self, previous_file: Option<&Path>, file: &Path, scene: &Scene) {
-        self.mark_clean(scene);
+    pub fn scene_saved(
+        &mut self,
+        previous_file: Option<&Path>,
+        file: &Path,
+        scene: &SceneSnapshot,
+    ) {
+        self.mark_clean_with_fingerprint(scene_fingerprint(scene));
         if let Some(previous_file) = previous_file {
             self.discard_file(previous_file);
         }

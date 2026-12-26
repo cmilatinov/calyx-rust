@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_support::{test_render_context, test_scene};
+use crate::test_support::test_render_context;
 use nalgebra_glm::vec2;
 
 #[test]
@@ -11,9 +11,8 @@ fn cache_rebuilds_only_for_a_new_heightfield_or_extent_and_drops_removed_terrain
         ..Default::default()
     };
     let owner = Uuid::new_v4();
-    let scene = test_scene();
     let mut cache = TerrainCache::default();
-    cache.begin_frame(scene.id());
+    cache.begin_frame();
     let first = cache
         .mesh(&render_context, owner, &terrain, &field)
         .unwrap();
@@ -22,7 +21,7 @@ fn cache_rebuilds_only_for_a_new_heightfield_or_extent_and_drops_removed_terrain
     assert_ne!(first.id, Uuid::nil());
     cache.end_frame();
 
-    cache.begin_frame(scene.id());
+    cache.begin_frame();
     let same = cache
         .mesh(&render_context, owner, &terrain, &field)
         .unwrap();
@@ -48,7 +47,7 @@ fn cache_rebuilds_only_for_a_new_heightfield_or_extent_and_drops_removed_terrain
         .is_none());
     cache.end_frame();
 
-    cache.begin_frame(scene.id());
+    cache.begin_frame();
     cache.end_frame();
     assert!(cache.meshes.is_empty());
 }

@@ -3,7 +3,8 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use calyx_engine::scene::{Prefab, Scene, SceneSnapshot};
+use calyx_engine::profile_scope;
+use calyx_engine::scene::{Prefab, SceneSnapshot};
 use serde::Serialize;
 use sha1::{Digest, Sha1};
 use uuid::Uuid;
@@ -192,7 +193,7 @@ impl SceneAutosave {
     }
 }
 
-pub fn write_scene_file(path: &Path, scene: &Scene) -> Result<(), String> {
+pub fn write_scene_file(path: &Path, scene: &impl Serialize) -> Result<(), String> {
     prepare_json_file(path, scene, "scene file")?
         .commit()
         .map(|_| ())
@@ -358,11 +359,14 @@ fn path_hash(path: &Path) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-pub fn scene_fingerprint(scene: &Scene) -> Option<String> {
-    let value = serde_json::to_value(scene).ok()?;
-    let bytes = serde_json::to_vec(&value).ok()?;
-    let mut hasher = Sha1::new();
-    hasher.update(bytes);
+/// A hash of the scene as it is saved: of a scene or its [`SceneSnapshot`],
+/// which give the same one. Scene data is saved in a fixed order, so it is
+/// hashed as it is written.
+pub fn scene_fingerprint(scene: &impl Serialize) -> Option<String> {
+    profile_scope!("Scene fingerprint");
+    let mut writer = BufWriter::new(Sha1::new());
+    serde_json::to_writer(&mut writer, scene).ok()?;
+    let hasher = writer.into_inner().ok()?;
     Some(format!("{:x}", hasher.finalize()))
 }
 

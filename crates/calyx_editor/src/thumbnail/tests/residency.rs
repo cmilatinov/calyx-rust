@@ -4,7 +4,9 @@
 use super::super::cache::ThumbnailCache;
 use super::super::generator::ThumbnailGenerator;
 use super::super::pipeline::*;
-use super::super::service::{finish_worker_job, process_thumbnail_job, start_worker_job};
+use super::super::service::{
+    finish_worker_job, process_thumbnail_job, run_source_checks, start_worker_job,
+};
 use super::super::*;
 use crate::panel::FolderListings;
 use calyx_engine::registries::Registries;
@@ -72,6 +74,7 @@ impl Fixture {
         for asset_id in asset_ids {
             assert_eq!(view(*asset_id), ThumbnailView::Loading);
         }
+        run_source_checks(&service, context.assets());
 
         let mut generator = ThumbnailGenerator::with_render_settings(render_settings);
         loop {
