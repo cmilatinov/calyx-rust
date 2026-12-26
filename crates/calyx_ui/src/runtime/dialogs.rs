@@ -51,6 +51,8 @@ pub(super) struct DialogChange {
     /// Whether only submenus opened or closed. The player saw that in the last
     /// frame already.
     only_submenus: bool,
+    /// Whether what is in front now just opened.
+    opened: bool,
 }
 
 impl UiRuntime {
@@ -80,6 +82,7 @@ impl UiRuntime {
             }
         }
         focus = given_back.unwrap_or(focus);
+        let kept = self.state.dialogs.len();
         for (id, menu_item) in in_tree {
             if !self.state.dialogs.iter().any(|dialog| dialog.id == *id) {
                 let inside = HeldFocus {
@@ -100,12 +103,14 @@ impl UiRuntime {
         (self.state.top_dialog() != top_before.as_ref()).then(|| DialogChange {
             focus,
             only_submenus: self.state.top_of_game() == game_before.as_ref(),
+            opened: self.state.dialogs.len() > kept,
         })
     }
 
     /// Hands input over to what is in front after a dialog or popover opened or
     /// closed. The player made the frame's keys and presses for what was there
-    /// before, so they do nothing, and what the pointer held is let go of.
+    /// before, so they do nothing, and what the pointer held is let go of. An option
+    /// list that opened gets the keys, as players type right after they open one.
     pub(super) fn change_dialog(
         &mut self,
         change: DialogChange,
@@ -115,13 +120,16 @@ impl UiRuntime {
         let DialogChange {
             mut focus,
             only_submenus,
+            opened,
         } = change;
         if only_submenus {
             // What opened or closed the submenu, keys or the pointer, also marks the
             // item that has focus next.
             focus.visible = self.state.menu.by_keys;
         } else {
-            input.keyboard.clear();
+            if !opened || frame.option_list().is_none() {
+                input.keyboard.clear();
+            }
             input.gamepad = Default::default();
             self.release(&[], frame);
             self.state.scroll_drag = None;
@@ -132,8 +140,10 @@ impl UiRuntime {
             self.state.pressed_outside = false;
             self.state.previous_input.pointer_down = input.pointer_down;
             self.state.right_pressed = None;
-            // The right press that closed a popover goes on to what is there now.
+            // The right press that closed a popover goes on to what is there now. A
+            // quick one is already up again, and goes down for this frame only.
             let goes_on = std::mem::take(&mut self.state.right_pressed_outside);
+            input.secondary_down |= goes_on;
             self.state.previous_input.secondary_down = input.secondary_down && !goes_on;
         }
         self.state.menu.by_keys = focus.visible;
@@ -163,6 +173,8 @@ impl UiRuntime {
         let dialog = frame.top.dialog.as_ref();
         if dialog.is_some_and(|dialog| dialog.popover.is_some()) {
             let right = self.starts_right_press(input);
+            // One that did not close the popover is over once the button is up.
+            self.state.right_pressed_outside &= input.secondary_down;
             if outside && (right || self.starts_press(input)) {
                 self.state.right_pressed_outside = right;
                 frame.close_requested = true;

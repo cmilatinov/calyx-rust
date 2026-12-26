@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "8031e01b-3c77-4885-87dd-df1cd7e237bd",
+    "name": "game/hud/dash",
+    "display_name": "dash",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

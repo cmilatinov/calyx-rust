@@ -222,8 +222,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `client.rs` and `server.rs` each hold an enum over the two transports, and
   `steam.rs` holds the Steam ones. See [Networking](../design/net/networking.md).
 - **`navigation`**: `ComponentNavMeshSurface`, which generates a navigation
-  mesh from the scene's colliders with `calyx_navigation`, and the meshes a
-  scene holds (`Scene::nav_mesh`). It uses no renderer code but the gizmos. See
+  mesh from the scene's colliders with `calyx_navigation`, the meshes a scene
+  holds (`Scene::nav_mesh`), and `ComponentNavMeshAgent`, which walks on them.
+  It uses no renderer code but the gizmos. See
   [Navigation](../design/engine/navigation.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
   shape queries, and the frame's collision and contact-force events. The
@@ -482,7 +483,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     and no keys.
   - `theme.rs` holds the editor's colors, sizes and text styles. No screen
     sets its own.
-- **`file_dialog.rs`**: the native file dialogs. Tests replace
+- **`options.rs`**: `OptionsFile`, what the editor remembers on this PC, such
+  as whether the game is muted, in `options.json` in the user's data folder.
+  Its `WindowPlace` keeps the window's place and size there too, and gives
+  them to eframe, which opens the window from its own `app.ron`.
+- **`file_dialog.rs`**: the native file dialogs. They run beside the editor,
+  one at a time: `EditorAppState::ask_for_file` opens one, and the window uses
+  the file in the frame after the user chose it. Tests replace
   `EditorAppState::pick_file`.
 - **`packaging.rs`**: `Packaging`, which saves the settings and the open
   scene or prefab, runs the packager on the background executor and keeps its
@@ -627,7 +634,9 @@ entry point that registers its types and post-process passes, and as an
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`
   (`MapPalette`, the map palettes, which model generation shares),
-  `player_volumes` (the file with the player's volumes) and the `hud`. `sandbox_authoring` holds the arena and water scene builders. See
+  `player_volumes` (the file with the player's volumes) and the `hud`.
+  `poise` is the knockout prototype, off outside its own scenes.
+  `sandbox_authoring` holds the arena and water scene builders. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
 - **`demos`**: demo scenes, with the terrain demo's rover as its only code.

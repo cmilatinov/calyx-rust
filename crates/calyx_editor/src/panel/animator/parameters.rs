@@ -6,7 +6,6 @@ use calyx_engine::ui::{
     Element, NumberField, ScrollArea, TextField, Theme, UiContext, UiCursor, UiFrame, UiLength,
 };
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::ui::theme::{
@@ -16,8 +15,6 @@ use crate::ui::theme::{
 pub const ADD: &str = "animator/add-parameter";
 /// The kind of value that a dragged parameter carries.
 const PARAMETER: &str = "animation-parameter";
-/// How long the mark of a trigger stays on after a click.
-const TRIGGER_TIME: Duration = Duration::from_secs(3);
 
 /// The kinds of parameters, each with the value a new one has.
 const KINDS: [(&str, AnimationParameterValue); 4] = [
@@ -35,8 +32,6 @@ pub type LiveValues = HashMap<Uuid, AnimationParameterValue>;
 pub struct Parameters {
     /// The parameter whose list of kinds is open.
     choosing_kind: Option<Uuid>,
-    /// The trigger the user clicked last, and when.
-    triggered: Option<(Uuid, Instant)>,
     /// Before which parameter the dragged one would go.
     drop_at: Option<usize>,
 }
@@ -92,12 +87,7 @@ impl Parameters {
             .iter()
             .enumerate()
             .flat_map(|(index, parameter)| {
-                let value = live.and_then(|live| live.get(&parameter.id));
-                let value = value.unwrap_or(&parameter.value);
-                [
-                    drop_line(index),
-                    self.parameter(ui, theme, parameter, value),
-                ]
+                [drop_line(index), self.parameter(ui, theme, parameter, live)]
             });
         let list = ScrollArea::new("animator/parameters")
             .build()
@@ -120,7 +110,7 @@ impl Parameters {
         ui: &UiContext,
         theme: &Theme,
         parameter: &AnimationParameter,
-        value: &AnimationParameterValue,
+        live: Option<&LiveValues>,
     ) -> Element {
         let id = parameter.id;
         let kind = kind_name(&parameter.value);
@@ -128,7 +118,9 @@ impl Parameters {
             .then(|| name_list(ui, &part(id, "kinds"), KINDS.map(|(name, _)| name), kind));
         let kind = field(theme, Combobox::new(part(id, "kind"), kind).build()).children(kinds);
         let number = |value: f64| NumberField::new(part(id, "value"), value);
-        let value = match *value {
+        let is_set = live.is_some_and(|live| live.contains_key(&id));
+        let value = live.and_then(|live| live.get(&id));
+        let value = match *value.unwrap_or(&parameter.value) {
             AnimationParameterValue::Float(value) => {
                 let (min, max) = (f32::MIN.into(), f32::MAX.into());
                 let shown = number(value.into())
@@ -147,10 +139,16 @@ impl Parameters {
                 mark(check_box("", is_on).id(part(id, "value")))
             }
             AnimationParameterValue::Trigger => {
-                let is_lit = self.triggered.is_some_and(|(triggered, since)| {
-                    triggered == id && since.elapsed() < TRIGGER_TIME
-                });
-                mark(radio_button("", is_lit).id(part(id, "value")))
+                let hint = match live {
+                    Some(_) => "Set it off. A transition that waits for it takes it back.",
+                    None => "Select an object with an animator to set it off",
+                };
+                mark(
+                    radio_button("", is_set)
+                        .id(part(id, "value"))
+                        .disabled(live.is_none())
+                        .tooltip(text(hint)),
+                )
             }
         };
         let name = TextField::new(part(id, "name"), &parameter.name).placeholder("Name");
@@ -234,10 +232,7 @@ impl Parameters {
                     is_clicked.then_some(AnimationParameterValue::Bool(!is_on))
                 }
                 AnimationParameterValue::Trigger => {
-                    if is_clicked {
-                        self.triggered = Some((id, Instant::now()));
-                    }
-                    None
+                    is_clicked.then_some(AnimationParameterValue::Trigger)
                 }
             };
             if let Some(value) = value {

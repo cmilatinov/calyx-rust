@@ -444,6 +444,23 @@ fn a_mixed_field_says_how_to_change_the_other_numbers() {
 }
 
 #[test]
+fn steps_after_a_typed_number_replace_the_other_numbers() {
+    let mut hud = hud();
+    let root = built(NumberField::new("speed", 5.0).step(0.25).mixed(true));
+    click(&mut hud, &root);
+    let input = UiInput {
+        keyboard: vec![
+            UiKeyboardEvent::Text("8".into()),
+            UiKeyboardEvent::Key(UiKey::ArrowUp),
+            UiKeyboardEvent::Key(UiKey::ArrowUp),
+        ],
+        ..Default::default()
+    };
+    let stepped = hud.frame(&root, input);
+    assert_eq!(stepped.number_change("speed"), Some(NumberChange::To(8.5)));
+}
+
+#[test]
 fn a_look_without_a_mark_for_focus_leaves_it_to_the_ring() {
     let mut hud = hud();
     hud.theme.text_field.focused = hud.theme.text_field.resting;

@@ -147,3 +147,33 @@ fn impossible_settings_are_errors() {
     let error = NavMesh::generate(&[ground()], &flat, &AGENT).unwrap_err();
     assert!(matches!(error, GenerateError::InvalidBox), "{error}");
 }
+
+#[test]
+fn a_low_step_does_not_cut_the_ground() {
+    let is_crossed = |shape: Shape| {
+        let mesh = generate(&[ground(), shape]);
+        let path = mesh.find_path(vec3(-6.0, 0.0, 0.0), vec3(6.0, 0.0, 0.0));
+        !path.unwrap().is_partial
+    };
+    // The grid's lines are a sixth apart, so an edge at 1 is right on one.
+    for edge in [1.0, 1.05, 1.1] {
+        let step = |height: f32| {
+            let half = height / 2.0;
+            block(vec3(0.0, half, 0.0), vec3(edge, half, 10.0))
+        };
+        assert!(is_crossed(step(0.1)), "{edge}");
+        assert!(is_crossed(step(0.35)), "{edge}");
+        assert!(!is_crossed(step(0.7)), "{edge}");
+    }
+    // Sides too steep to walk on, but low enough to step over.
+    let bevelled = solid(std::array::from_fn(|index| {
+        let side = |bit: usize| if index & bit == 0 { -1.0 } else { 1.0 };
+        let (x, y) = if index & 2 == 0 {
+            (1.4, -0.1)
+        } else {
+            (1.0, 0.3)
+        };
+        vec3(side(1) * x, y, side(4) * 10.0)
+    }));
+    assert!(is_crossed(bevelled));
+}

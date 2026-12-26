@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "15b43431-ff35-4295-a691-7bb5cb4a8c36",
+    "name": "game/hud/star",
+    "display_name": "star",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

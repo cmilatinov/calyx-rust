@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "b057ffeb-cc76-4f69-861c-15caf76b8988",
+    "name": "game/hud/sticky",
+    "display_name": "sticky",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

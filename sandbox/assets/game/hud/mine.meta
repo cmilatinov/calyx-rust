@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "0480f64c-55d4-4521-9628-1cafcbd767d8",
+    "name": "game/hud/mine",
+    "display_name": "mine",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

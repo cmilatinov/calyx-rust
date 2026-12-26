@@ -603,7 +603,9 @@ has been delivered.
   or stepping an existing play session keeps this selection.
 - `input raw` takes an `InputEventSpec` array for scripted sequences, e.g.
   `[{"type":"key_down","key":"W"},{"type":"wait","frames":30},{"type":"key_up","key":"W"}]`.
-  Key names are egui names (`W`, `Space`, `Escape`, `ArrowLeft`).
+  Key names are egui names (`W`, `Space`, `Escape`, `ArrowLeft`). `key_down`,
+  `key_up` and `key_press` take modifiers:
+  `{"type":"key_press","key":"Z","modifiers":{"ctrl":true}}`.
 - Pointer events take a frame each, as a real mouse delivers them: a
   `pointer_move`, `pointer_down`, `pointer_up` or `click` that would share a
   frame with an earlier pointer event moves to the next frame, and the cursor
@@ -643,10 +645,10 @@ has been delivered.
 
 ## Pitfalls
 
-- **Modal dialogs freeze the loop.** `rfd` file dialogs block the update loop;
-  queued commands only run after a human closes the dialog. Always use the
-  path-based `scene load`/`scene save` instead of driving the Open scene and
-  Save commands via clicks.
+- **Only a human can answer a file dialog.** The editor goes on while one is
+  open, and so do commands, but it stays on the desktop and no other opens until
+  it is closed. Use the path-based `scene load`/`scene save` instead of driving
+  the Open scene and Save commands via clicks.
 - **Wait for `assemblies_loaded`** (`info`) before loading a scene that uses
   project components; loading earlier silently drops those components.
 - **Scene paths**: `scene load` canonicalizes, but prefer paths relative to

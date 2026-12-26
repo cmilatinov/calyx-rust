@@ -73,6 +73,9 @@ pub struct ComponentWater {
     /// the shore draws no shallows or foam band, so two waters meet without
     /// a wall between them.
     pub openings: Vec<WaterObstacle>,
+    /// Land that lies in the water, such as islands: shallows and foam run
+    /// round each as along the shores, and no water is drawn under it.
+    pub land: Vec<WaterLand>,
     /// Height of the wave crests above the rest surface, in local units.
     #[reflect_attr(min = 0.0, speed = 0.005)]
     pub wave_amplitude: f32,
@@ -213,6 +216,15 @@ impl Default for WaterObstacle {
     }
 }
 
+/// The outline of land in the water: a closed ring in local X and Z.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
+#[uuid = "c41d7f2a-9b35-4e08-a6d4-3e8f5b1c7092"]
+#[reflect(Default)]
+#[serde(default)]
+pub struct WaterLand {
+    pub outline: Vec<Vec2>,
+}
+
 impl Default for ComponentWater {
     fn default() -> Self {
         let point = |x: f32, z: f32, width: f32| WaterPoint {
@@ -230,6 +242,7 @@ impl Default for ComponentWater {
             shading: WaterShading::Smooth,
             obstacles: Vec::new(),
             openings: Vec::new(),
+            land: Vec::new(),
             wave_amplitude: 0.22,
             wave_length: 5.0,
             flow_speed: 1.2,
@@ -316,6 +329,7 @@ impl ComponentWater {
                     radius: opening.radius,
                 })
                 .collect(),
+            land: self.land.iter().map(|land| land.outline.clone()).collect(),
         }
     }
 

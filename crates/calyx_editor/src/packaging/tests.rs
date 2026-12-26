@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::fs;
 
 use calyx_engine::component::ComponentID;
@@ -7,27 +6,12 @@ use calyx_engine::test_support::{test_game_context, test_registries_with_assets}
 use uuid::Uuid;
 
 use super::*;
+use crate::asset_open::SceneOpenTarget;
 use crate::background::Background;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use crate::scene_file::{write_prefab_file, write_scene_file};
 use crate::ProjectManager;
-
-/// The editor's storage, which holds text by key.
-#[derive(Default)]
-struct Storage(HashMap<String, String>);
-
-impl eframe::Storage for Storage {
-    fn get_string(&self, key: &str) -> Option<String> {
-        self.0.get(key).cloned()
-    }
-
-    fn set_string(&mut self, key: &str, value: String) {
-        self.0.insert(key.into(), value);
-    }
-
-    fn flush(&mut self) {}
-}
 
 /// The editor on a scene of a project in a folder of its own, removed on
 /// drop, with a copy
@@ -66,7 +50,8 @@ impl Editor {
         let mut document = SceneDocument::new(&root);
         assert!(document.open_file(&mut game, root.join("assets/main.cxscene")));
         let session = EditorSession::new(game, document, root.clone(), background, project);
-        let packaging = Packaging::new(None, session.project.current_project());
+        let mut options = OptionsFile::open(None);
+        let packaging = Packaging::new(&mut options, None, session.project.current_project());
         Self {
             draft: Project::load(&root).unwrap(),
             root,
@@ -85,8 +70,8 @@ impl Editor {
     }
 
     fn save(&mut self) -> Result<Option<Request>, String> {
-        let no_pick = || panic!("asked for a file");
-        self.packaging.save(&self.draft, &mut self.session, no_pick)
+        assert!(!self.session.needs_file());
+        self.packaging.save(&self.draft, &mut self.session, None)
     }
 
     fn text(&self, path: &str) -> String {
@@ -219,12 +204,12 @@ fn packaging_saves_the_open_prefab() {
 #[test]
 fn a_scene_without_a_file_is_saved_where_the_user_picks() {
     let mut editor = Editor::new();
-    editor.session.new_scene_from_default();
+    editor.session.request_scene_open(SceneOpenTarget::New);
     let picked = editor.root.join("assets/picked.cxscene");
 
     let request = editor
         .packaging
-        .save(&editor.draft, &mut editor.session, || Some(picked.clone()));
+        .save(&editor.draft, &mut editor.session, Some(picked.clone()));
 
     assert!(request.unwrap().is_some());
     assert!(picked.is_file());
@@ -233,11 +218,11 @@ fn a_scene_without_a_file_is_saved_where_the_user_picks() {
 #[test]
 fn cancelling_save_as_cancels_the_package() {
     let mut editor = Editor::new();
-    editor.session.new_scene_from_default();
+    editor.session.request_scene_open(SceneOpenTarget::New);
 
     editor
         .packaging
-        .package(&editor.draft, &mut editor.session, || None);
+        .package(&editor.draft, &mut editor.session, None);
 
     assert!(matches!(editor.packaging.run, Run::None));
     assert!(!editor.session.background.read().is_running(TaskId::Package));
@@ -246,12 +231,12 @@ fn cancelling_save_as_cancels_the_package() {
 #[test]
 fn a_failed_save_is_shown_and_packages_nothing() {
     let mut editor = Editor::new();
-    editor.session.new_scene_from_default();
+    editor.session.request_scene_open(SceneOpenTarget::New);
     let outside = std::env::temp_dir().join("calyx-outside.cxscene");
 
     editor
         .packaging
-        .package(&editor.draft, &mut editor.session, || Some(outside.clone()));
+        .package(&editor.draft, &mut editor.session, Some(outside.clone()));
 
     let Run::Failed(error) = &editor.packaging.run else {
         panic!("the save should fail");
@@ -270,13 +255,13 @@ fn the_output_and_build_are_remembered_for_the_project_only() {
     let request = editor.save().unwrap().unwrap();
     assert_eq!(request.output, Some(editor.root.join("out/tank")));
     assert_eq!(request.build, BuildKind::Debug);
-    let mut storage = Storage::default();
-    editor.packaging.store_options(&mut storage);
+    let open = || OptionsFile::open(Some(editor.root.clone()));
+    editor.packaging.store_options(&mut open());
 
     let project = editor.session.project.current_project();
-    let restarted = Packaging::new(Some(&storage), project);
+    let restarted = Packaging::new(&mut open(), None, project);
     let other = Project::from_manifest("other-project", "name = \"other\"").unwrap();
-    let other = Packaging::new(Some(&storage), &Shared::new(other));
+    let other = Packaging::new(&mut open(), None, &Shared::new(other));
 
     assert_eq!(restarted.options, editor.packaging.options);
     assert_eq!(other.options, PackageOptions::default());

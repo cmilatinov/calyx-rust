@@ -1,5 +1,4 @@
 use crate::asset_open::{AssetOpenOutcome, AssetOpener, ReflectAssetOpener};
-use crate::file_dialog::{FileDialog, PickFile};
 use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorAction, AssetMenuItem, ReflectAssetInspector,
 };
@@ -12,6 +11,7 @@ use calyx_engine::{
     utils::TypeUuid,
 };
 use std::io::BufWriter;
+use std::path::Path;
 use uuid::Uuid;
 
 #[derive(Default, Clone, TypeUuid, Reflect)]
@@ -75,19 +75,12 @@ impl AssetInspector for ShaderInspector {
 }
 
 impl ShaderInspector {
-    /// Asks for a file and writes a material with the shader to it.
-    pub(crate) fn create_material(
-        session: &mut EditorSession,
-        asset_id: Uuid,
-        pick_file: PickFile,
-    ) {
+    /// Writes a material with the shader `asset_id` to `path`.
+    pub(crate) fn create_material(session: &mut EditorSession, asset_id: Uuid, path: &Path) {
         let Ok(asset) = session.game.registries.assets().load_dyn_by_id(asset_id) else {
             return;
         };
         let Some(shader) = asset.try_downcast::<Shader>() else {
-            return;
-        };
-        let Some(path) = pick_file(FileDialog::SaveMaterial) else {
             return;
         };
         let Ok(file) = std::fs::OpenOptions::new()

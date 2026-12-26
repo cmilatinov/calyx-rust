@@ -260,6 +260,14 @@ impl PhysicsContext {
         self.collider_object(collider)
     }
 
+    /// The world-space box round the collider on `object`, as its least and
+    /// greatest corners, or `None` while the physics world has none for it.
+    pub fn collider_bounds(&self, object: GameObject) -> Option<(Vector3<f32>, Vector3<f32>)> {
+        let handle = self.entity_collider.get(&object.entity())?;
+        let bounds = self.colliders.get(*handle)?.compute_aabb();
+        Some((bounds.mins.coords, bounds.maxs.coords))
+    }
+
     /// Queues `motion` on `entity`'s rigid body for the next physics step,
     /// after the changes already queued on it.
     pub(crate) fn queue_motion(&mut self, entity: Entity, motion: RigidBodyMotion) {
@@ -747,7 +755,8 @@ impl PhysicsContext {
 
         let collector = PhysicsEventCollector::default();
 
-        self.accumulated_time += time.delta_time * time.time_scale;
+        // The frame's delta is scaled already.
+        self.accumulated_time += time.delta_time;
         while self.accumulated_time >= Self::TIME_STEP {
             self.apply_pending_motion();
             self.integration_parameters.dt = Self::TIME_STEP;

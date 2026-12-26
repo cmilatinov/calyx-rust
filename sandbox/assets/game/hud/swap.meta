@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "e79e14cd-da5e-4365-aeac-ee5720f933bc",
+    "name": "game/hud/swap",
+    "display_name": "swap",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

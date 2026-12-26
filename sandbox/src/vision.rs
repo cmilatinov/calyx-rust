@@ -125,6 +125,7 @@ fn water_paths(scene: &Scene) -> Vec<WaterPath> {
             let mut path = scene.read_component::<ComponentWater, _, _>(object, |w| w.path())?;
             path.points.iter_mut().for_each(|p| place(&mut p.position));
             path.openings.iter_mut().for_each(|o| place(&mut o.center));
+            path.land.iter_mut().flatten().for_each(place);
             Some(path)
         })
         .collect()

@@ -32,6 +32,8 @@ pub struct SceneDocument {
     autosave: EditorSceneAutosave,
     /// Counts the changes to the undo history and the saved state.
     revision: u64,
+    /// Counts the scenes opened in the document.
+    opened: u64,
     /// Where a save asks for the saved scene's new thumbnail.
     thumbnails: Option<ThumbnailHandle>,
 }
@@ -68,6 +70,7 @@ impl SceneDocument {
             inspector_edits: InspectorEditTracker::default(),
             autosave,
             revision: 0,
+            opened: 0,
             thumbnails: None,
         }
     }
@@ -109,7 +112,7 @@ impl SceneDocument {
         let fingerprint = after.fingerprint().map(str::to_owned);
         if self.history.push(label, before, after) {
             self.revision += 1;
-            self.autosave.sync_dirty_to_fingerprint(fingerprint);
+            self.autosave.sync_dirty_to_fingerprint(game, fingerprint);
         }
     }
 
@@ -119,6 +122,11 @@ impl SceneDocument {
     /// unchanged, since every snapshot taken since holds the write.
     pub(crate) fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// Changes whenever another scene is opened, but not with an edit or a save.
+    pub(crate) fn opened(&self) -> u64 {
+        self.opened
     }
 
     /// Takes a write the authoring scene got outside any edit, such as an
@@ -275,16 +283,17 @@ impl SceneDocument {
     }
 
     /// Replaces the authoring scene with a copy of the default scene, with no
-    /// file.
-    pub fn open_default(&mut self, game: &mut GameContext) {
+    /// file. Keeps the current scene when its recovery autosave fails.
+    pub fn open_default(&mut self, game: &mut GameContext) -> bool {
         self.flush_pending_values(game);
         if !self.autosave.prepare_scene_change(game) {
-            return;
+            return false;
         }
         game.scenes.load_default_scene();
         self.autosave.new_scene_loaded(game.scenes.current_scene());
         self.clear_history();
         log::info!("Created new scene from default scene");
+        true
     }
 
     /// Writes the authoring scene to `file`, which becomes its file, and
@@ -429,7 +438,7 @@ impl SceneDocument {
                 fingerprint,
             }) => {
                 game.scenes.restore_current_scene_snapshot(snapshot);
-                self.autosave.sync_dirty_to_fingerprint(fingerprint);
+                self.autosave.sync_dirty_to_fingerprint(game, fingerprint);
                 log::info!("{verb} scene edit: {label}");
             }
             Some(SceneHistoryRestore::InspectorValue {
@@ -497,12 +506,14 @@ impl SceneDocument {
     }
 
     fn sync_dirty(&mut self, game: &GameContext) {
-        self.autosave
-            .sync_dirty_to_fingerprint(scene_fingerprint(game.scenes.current_scene()));
+        let fingerprint = scene_fingerprint(game.scenes.current_scene());
+        self.autosave.sync_dirty_to_fingerprint(game, fingerprint);
     }
 
+    /// Starts again for another scene.
     fn clear_history(&mut self) {
         self.revision += 1;
+        self.opened += 1;
         self.history.clear();
         self.inspector_edits.reset(None);
     }

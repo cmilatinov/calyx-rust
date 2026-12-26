@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "077e39f8-1cc3-4062-bba5-b9c03891fc80",
+    "name": "game/hud/boot",
+    "display_name": "boot",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

@@ -27,6 +27,90 @@
       {
         "Key": "Space"
       }
+    ],
+    "ability_1": [
+      {
+        "Key": "Q"
+      },
+      {
+        "PointerButton": "Secondary"
+      }
+    ],
+    "ability_2": [
+      {
+        "Key": "E"
+      }
+    ],
+    "ability_3": [
+      {
+        "Key": "R"
+      }
+    ],
+    "change_ability_1": [
+      {
+        "Key": "Z"
+      }
+    ],
+    "change_ability_2": [
+      {
+        "Key": "X"
+      }
+    ],
+    "change_ability_3": [
+      {
+        "Key": "C"
+      }
+    ],
+    "boost": [
+      {
+        "Modifier": {
+          "alt": false,
+          "ctrl": false,
+          "shift": true,
+          "mac_cmd": false,
+          "command": false
+        }
+      }
+    ],
+    "gun_rifle": [
+      {
+        "Key": "Num1"
+      }
+    ],
+    "gun_machine": [
+      {
+        "Key": "Num2"
+      }
+    ],
+    "gun_rail": [
+      {
+        "Key": "Num3"
+      }
+    ],
+    "gun_rocket": [
+      {
+        "Key": "Num4"
+      }
+    ],
+    "drive_mode": [
+      {
+        "Key": "T"
+      }
+    ],
+    "reset": [
+      {
+        "Key": "Backspace"
+      }
+    ],
+    "respawn_now": [
+      {
+        "Key": "K"
+      }
+    ],
+    "leave_match": [
+      {
+        "Key": "Escape"
+      }
     ]
   },
   "axes": {

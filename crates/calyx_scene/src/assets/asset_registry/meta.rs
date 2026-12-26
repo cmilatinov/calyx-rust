@@ -313,7 +313,8 @@ impl AssetRegistry {
     /// Writes `meta` to `meta_path`, leaving the file untouched when it
     /// already holds the same content in either line-ending style. A changed
     /// file keeps the line endings it had, so a checkout's CRLF files (git's
-    /// `core.autocrlf`) stay CRLF and only the changed lines differ.
+    /// `core.autocrlf`) stay CRLF and only the changed lines differ. It also
+    /// keeps its last line end, or goes on without one.
     ///
     /// A `.meta` naming another asset id is left as it is: another tool
     /// wrote it, and the watcher re-reads it and re-keys the asset.
@@ -327,8 +328,11 @@ impl AssetRegistry {
             );
             return Ok(());
         }
-        let content = serde_json::to_string_pretty(meta).map_err(Box::new)?;
+        let mut content = serde_json::to_string_pretty(meta).map_err(Box::new)?;
         let existing = std::fs::read(meta_path).ok();
+        if existing.as_deref().is_some_and(|it| it.ends_with(b"\n")) {
+            content.push('\n');
+        }
         let crlf = match existing.as_deref() {
             Some(existing) => {
                 if Self::normalize_line_endings(existing) == content.as_bytes() {

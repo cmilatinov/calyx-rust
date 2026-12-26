@@ -612,6 +612,9 @@ pub enum InputEventSpec {
         key: String,
         /// How many frames to hold the key.
         hold_frames: Option<u32>,
+        /// Modifiers held during the press and the release.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        modifiers: Option<ModifiersSpec>,
     },
     /// Emits text input (for text fields).
     Text {

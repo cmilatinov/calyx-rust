@@ -1076,6 +1076,41 @@ fn discarded_load_rolls_back_the_sub_assets_it_created() {
 }
 
 #[test]
+fn a_rewritten_meta_keeps_its_last_line_end() {
+    let root = temp_asset_root("calyx-meta-last-line-end");
+    let asset_path = root.join("plain.cxtestgated");
+    let meta_path = root.join("plain.meta");
+    std::fs::write(&asset_path, "plain").expect("failed to write test asset");
+    let load = || {
+        let registries = test_registries_with_assets(vec![root.clone()]);
+        let registry = registries.assets();
+        registry.register_asset_type::<GatedTestAsset>();
+        registry.build_meta().expect("failed to rebuild metadata");
+        registry
+            .load_by_path::<GatedTestAsset>(&asset_path)
+            .expect("test asset should load");
+    };
+    let read = || std::fs::read_to_string(&meta_path).expect("failed to read test meta");
+    load();
+    let without = read();
+    assert!(without.ends_with('}'));
+
+    for meta in [
+        without.clone(),
+        format!("{without}\n"),
+        format!("{without}\n").replace('\n', "\r\n"),
+    ] {
+        let stale = meta.replace("\"name\": \"plain\"", "\"name\": \"stale\"");
+        for before in [&meta, &stale] {
+            std::fs::write(&meta_path, before).expect("failed to write test meta");
+            load();
+            assert_eq!(read(), meta);
+        }
+    }
+    std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
+}
+
+#[test]
 fn current_meta_files_keep_their_bytes_across_build_and_load() {
     let root = temp_asset_root("calyx-current-meta-bytes");
     let asset_path = root.join("plain.cxtestgated");

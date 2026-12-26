@@ -17,6 +17,7 @@ use eframe::egui;
 
 use self::app_state::EditorAppState;
 use self::dock::layouts::LayoutFile;
+use self::options::{OptionsFile, WindowPlace};
 use self::panel::*;
 use self::project_manager::ProjectManager;
 // The inspector's list-edit tests patch values the way undo does.
@@ -35,6 +36,7 @@ mod dock;
 mod entry;
 mod file_dialog;
 mod headless;
+mod options;
 mod packager;
 mod packaging;
 mod panel;
@@ -73,6 +75,8 @@ pub struct EditorApp {
     frame_counter: FrameCounter,
     gamepads: GamepadReader,
     window: EditorWindow,
+    options: OptionsFile,
+    window_place: WindowPlace,
     layout_file: LayoutFile,
     // Keep the state off the caller's stack while its renderers compile shaders.
     // In debug builds, moving it by value through the app constructor leaves
@@ -100,7 +104,8 @@ impl EditorApp {
             remote,
             false,
         )?;
-        state.session.game.audio.muted = stored_mute(cc.storage);
+        let mut options = OptionsFile::open(eframe::storage_dir(APP_ID));
+        state.session.game.audio.muted = options.read(MUTED_OPTION, cc.storage);
         let content_browser_root = {
             let registry = state.session.game.registries.assets();
             registry
@@ -110,13 +115,15 @@ impl EditorApp {
                 .unwrap_or_else(|| registry.root_path().clone())
         };
         let panels = Panels::new(content_browser_root);
-        let window = EditorWindow::new(cc.storage, &state.session, panels);
+        let window = EditorWindow::new(&mut options, cc.storage, &state.session, panels);
         let (layout_file, layouts) = LayoutFile::open(eframe::storage_dir(APP_ID));
         state.view.layouts = layouts;
         Ok(Self {
             frame_counter: FrameCounter::default(),
             gamepads: GamepadReader::new(),
             window,
+            options,
+            window_place: WindowPlace::new(cc.storage),
             layout_file,
             state,
             _log: log,
@@ -129,6 +136,7 @@ impl eframe::App for EditorApp {
         profiler::new_frame();
         profile_scope!("Editor update");
         profiler::time_ui_pass(ctx);
+        self.window_place.follow(ctx);
         self.state.begin_frame(ctx);
         if std::mem::take(&mut self.state.shutdown_requested) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -165,13 +173,16 @@ impl eframe::App for EditorApp {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        self.window.store_options(storage);
-        store_mute(storage, self.state.session.game.audio.muted);
+        self.window_place.store(&mut self.options, storage);
+        self.window.store_options(&mut self.options);
+        self.options
+            .store(MUTED_OPTION, &self.state.session.game.audio.muted);
         self.window
             .store_layouts(&mut self.layout_file, &mut self.state);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.window.save_edits(&self.state);
         self.state.session.shutdown_scene_document();
     }
 }

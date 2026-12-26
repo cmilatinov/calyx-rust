@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "d7499bc7-22ba-4f1e-ad3a-376135e4a8d8",
+    "name": "game/hud/slam",
+    "display_name": "slam",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

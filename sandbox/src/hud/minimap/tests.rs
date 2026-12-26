@@ -155,17 +155,25 @@ fn transformed_cover_and_floor_share_world_geometry() {
 }
 
 #[test]
-fn contour_clipping_handles_crossings_outside_and_tangents() {
-    assert_eq!(
-        clip_line_circle((-20.0, 0.0), (20.0, 0.0), (0.0, 0.0), 10.0),
-        Some(((-10.0, 0.0), (10.0, 0.0)))
-    );
-    assert!(clip_line_circle((-20.0, 11.0), (20.0, 11.0), (0.0, 0.0), 10.0).is_none());
-    assert!(clip_line_circle((-20.0, 10.0), (20.0, 10.0), (0.0, 0.0), 10.0).is_none());
-    assert_eq!(
-        clip_line_circle((0.0, 0.0), (5.0, 0.0), (0.0, 0.0), 10.0),
-        Some(((0.0, 0.0), (5.0, 0.0)))
-    );
+fn the_ground_is_filled_inside_an_edge_that_bends_inwards() {
+    // An L, given either way round.
+    let mut ring: Vec<_> = [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)]
+        .map(|(x, y)| vec2(x as f32, y as f32))
+        .to_vec();
+    for _ in 0..2 {
+        let covered: f32 = triangles(&ring)
+            .chunks(3)
+            .map(|t| {
+                let [a, b, c] = [0, 1, 2].map(|i| ring[t[i] as usize]);
+                assert!(within(&ring, (a + b + c) / 3.0));
+                let (d, e) = (b - a, c - a);
+                (d.x * e.y - d.y * e.x).abs() * 0.5
+            })
+            .sum();
+        assert!((covered - 12.0).abs() < 1e-4);
+        ring.reverse();
+    }
+    assert!(triangles(&[]).is_empty());
 }
 
 #[test]

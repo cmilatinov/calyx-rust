@@ -235,6 +235,36 @@ fn the_cursor_ray_hits_the_ground_under_the_cursor_at_every_framing() {
     }
 }
 
+/// A minimised editor's game view has no size, and aiming in it must not panic.
+#[test]
+fn a_view_without_a_size_has_no_cursor_ray() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let camera = scene.create(None, None);
+    scene.add_component(camera, ComponentCamera::default());
+    let ctx = egui::Context::default();
+    ctx.begin_pass(egui::RawInput {
+        events: vec![egui::Event::PointerMoved(egui::pos2(5.0, 5.0))],
+        ..Default::default()
+    });
+    for (size, seen) in [
+        ((0.0, 720.0), false),
+        ((1280.0, 0.0), false),
+        ((1280.0, 720.0), true),
+    ] {
+        let surface = egui::Area::new(egui::Id::new("surface"))
+            .show(&ctx, |ui| {
+                let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, size.into());
+                ui.allocate_rect(rect, egui::Sense::hover())
+            })
+            .inner;
+        let mut state = calyx_engine::input::InputState::default();
+        let input = Input::from_ctx(&ctx, Some(&surface), &mut state, true);
+        let ray = cursor_ray(&scene, &input, camera, &Transform::default());
+        assert_eq!(ray.is_some(), seen, "{size:?}");
+    }
+    let _ = ctx.end_pass();
+}
+
 /// The arena, running headless with its player's tank, camera and
 /// crosshair.
 struct Arena {

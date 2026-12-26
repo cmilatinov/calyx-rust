@@ -50,6 +50,14 @@ pub struct Agent {
     pub max_slope: f32,
 }
 
+impl Agent {
+    /// The width of a cell of the grid that its mesh is generated on. The
+    /// mesh's edges are about this exact.
+    pub fn cell_size(&self) -> f32 {
+        self.radius / CELLS_PER_RADIUS
+    }
+}
+
 /// The world-space box a mesh is generated in. The mesh ends the agent's
 /// radius before its sides.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -106,7 +114,8 @@ impl NavMesh {
         for shape in shapes {
             grid.add_layers(shape, agent, &mut layers)?;
         }
-        let polygons = grid.polygons(grid.heightfield(layers)?, agent)?;
+        let field = grid.heightfield(layers, grid.climb(agent))?;
+        let polygons = grid.polygons(field, agent)?;
         Ok(polygons.map_or_else(
             || NavMesh::empty(agent),
             |(polygons, field)| NavMesh::from_recast(&polygons, &field, agent),
@@ -114,8 +123,8 @@ impl NavMesh {
     }
 }
 
-/// A solid stretch of one grid column, in cells above the grid's floor. The
-/// order of the fields sorts layers by column and then from the bottom up.
+/// A solid stretch of one grid column, in cells above the grid's floor. It can
+/// end above the grid. The order of the fields sorts layers by column and then from the bottom up.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Layer {
     column: u32,
@@ -147,7 +156,7 @@ impl Grid {
         if !size.iter().copied().all(is_positive) {
             return Err(GenerateError::InvalidBox);
         }
-        let cell_size = agent.radius / CELLS_PER_RADIUS;
+        let cell_size = agent.cell_size();
         let cell_height = cell_size * 0.5;
         let cells = vec3(
             (size.x / cell_size).ceil(),
@@ -263,8 +272,8 @@ impl Grid {
                     layers.push(Layer {
                         column,
                         bottom: bottom.max(0) as u16,
-                        top: top.min(height) as u16,
-                        is_walkable: is_walkable && top <= height,
+                        top: top as u16,
+                        is_walkable,
                     });
                 }
             }
@@ -272,22 +281,55 @@ impl Grid {
         Ok(())
     }
 
+    /// How many cells an agent climbs, at a step or on the steepest slope, from
+    /// one column to the next.
+    fn climb(&self, agent: &Agent) -> u16 {
+        let slope = self.layers(self.slope_rise(agent)).ceil() as u16;
+        self.step(agent).max(slope)
+    }
+
+    fn step(&self, agent: &Agent) -> u16 {
+        // The small addition keeps a step of exactly two cells at two.
+        (self.layers(agent.step_height) + 1e-3).floor() as u16
+    }
+
+    /// How much the steepest slope rises from one column to the next.
+    fn slope_rise(&self, agent: &Agent) -> f32 {
+        self.cell_size * agent.max_slope.tan()
+    }
+
+    /// `length` in cells, going up.
+    fn layers(&self, length: f32) -> f32 {
+        (length / self.cell_height).clamp(0.0, MAX_LAYERS)
+    }
+
     /// Recast's form of `layers`, with those that touch joined into one. The
-    /// joined one is walkable when a walkable one ends at its top.
-    fn heightfield(&self, mut layers: Vec<Layer>) -> Result<Heightfield, GenerateError> {
+    /// joined one is walkable when a walkable one ends at most `climb` below its
+    /// top. A step's edge needs that, where a column can hold the ground and the
+    /// step's steep side but nothing of its top.
+    fn heightfield(
+        &self,
+        mut layers: Vec<Layer>,
+        climb: u16,
+    ) -> Result<Heightfield, GenerateError> {
         layers.sort_unstable();
         let mut joined: Vec<Layer> = Vec::new();
+        // The highest walkable top in the last one of `joined`.
+        let mut ground = None;
         for layer in layers {
+            let walkable_top = layer.is_walkable.then_some(layer.top);
             match joined.last_mut() {
                 Some(last) if last.column == layer.column && layer.bottom <= last.top => {
-                    if layer.top > last.top {
-                        last.top = layer.top;
-                        last.is_walkable = layer.is_walkable;
-                    } else if layer.top == last.top {
-                        last.is_walkable |= layer.is_walkable;
-                    }
+                    last.top = last.top.max(layer.top);
+                    ground = ground.max(walkable_top);
                 }
-                _ => joined.push(layer),
+                _ => {
+                    joined.push(layer);
+                    ground = walkable_top;
+                }
+            }
+            if let Some(last) = joined.last_mut() {
+                last.is_walkable = ground.is_some_and(|ground| last.top - ground <= climb);
             }
         }
 
@@ -304,8 +346,9 @@ impl Grid {
             let next = field.spans[column];
             let key = field.allocated_spans.insert(Span {
                 min: layer.bottom,
-                max: layer.top,
-                area: area(layer.is_walkable),
+                max: layer.top.min(self.height),
+                // Above the grid nothing is known.
+                area: area(layer.is_walkable && layer.top <= self.height),
                 next,
             });
             field.spans[column] = Some(key);
@@ -320,15 +363,11 @@ impl Grid {
         mut field: Heightfield,
         agent: &Agent,
     ) -> Result<Option<(PolygonNavmesh, CompactHeightfield)>, GenerateError> {
-        let layers = |length: f32| (length / self.cell_height).clamp(0.0, MAX_LAYERS);
-        // How much the steepest slope rises from one cell to the next.
-        let slope_rise = self.cell_size * agent.max_slope.tan();
-        let height = layers(agent.height).ceil().max(3.0) as u16;
-        // The small addition keeps a step of exactly two cells at two.
-        let step = (layers(agent.step_height) + 1e-3).floor() as u16;
-        let climb = step.max(layers(slope_rise).ceil() as u16);
+        let height = self.layers(agent.height).ceil().max(3.0) as u16;
+        let climb = self.climb(agent);
         // This filter compares the cells on both sides of one.
-        let ledge = step.max(layers(slope_rise * 2.0).ceil() as u16);
+        let slope = self.layers(self.slope_rise(agent) * 2.0).ceil() as u16;
+        let ledge = self.step(agent).max(slope);
 
         field.filter_low_hanging_walkable_obstacles(climb);
         field.filter_ledge_spans(height, ledge);

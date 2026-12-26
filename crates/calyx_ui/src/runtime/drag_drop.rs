@@ -182,6 +182,10 @@ impl FrameContext<'_> {
         let theme = self.root.theme_of(source, self.theme)?;
         let ui = self.ui.with_theme(theme, self.viewport.size());
         let node = self.layout.find(source)?;
+        let options = element.drag_drop.as_ref();
+        let element = options
+            .and_then(|options| options.picture.as_ref())
+            .unwrap_or(element);
         let node = lay_out_picture(element, node, LARGEST_PICTURE, &ui, self.viewport);
         Some(Picture {
             commands: collect_picture(element, &node),
