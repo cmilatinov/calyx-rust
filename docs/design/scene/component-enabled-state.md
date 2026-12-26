@@ -59,8 +59,8 @@ consumes it skips a disabled instance.
   `ComponentGrassField`, `ComponentPointLight`,
   `ComponentSpotLight`, `ComponentDirectionalLight`, `ComponentAmbientLight`,
   `ComponentSkyLight`, `ComponentParticleSystem`, `ComponentAnimator`,
-  `ComponentThirdPersonCamera`, `ComponentCameraPath`, `ComponentAudioSource`
-  and `ComponentAudioListener` opt in.
+  `ComponentThirdPersonCamera`, `ComponentCameraPath`, `ComponentNavMeshAgent`,
+  `ComponentAudioSource` and `ComponentAudioListener` opt in.
 - The network components do not opt in yet: disabling one would stop
   replicating its object mid-session, which needs its own design.
 - Callers holding only a type UUID ask `ComponentTypeRegistry::can_disable`.

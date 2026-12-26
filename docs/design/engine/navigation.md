@@ -1,12 +1,13 @@
 # Navigation
 
 A navigation surface generates a mesh of the ground an agent can walk on from
-the colliders in a box, and game code finds paths across it.
+the colliders in a box. Agents walk across it, and game code finds paths on it.
 
 Code: `crates/calyx_navigation/` (generating a mesh and finding a path, without
 scenes), `crates/calyx_scene/src/navigation/` (`surface.rs` for
 `ComponentNavMeshSurface`, `build.rs` for the colliders that count,
-`context.rs` for the meshes a scene holds). The demo is
+`context.rs` for the meshes a scene holds, `agent.rs` for
+`ComponentNavMeshAgent`). The demo is
 `demos/assets/navigation/navigation_demo.cxscene`.
 
 ## Surfaces
@@ -65,3 +66,40 @@ count.
 - The path is straight between its points when seen from above. On uneven ground
   the ground is above or below that line.
 - The same mesh and points give the same path on every run.
+
+## Agents
+
+`ComponentNavMeshAgent` walks its object to `target`, an object to follow, or to
+a destination from code. `set_destination` clears the target, and `stop` clears
+both.
+
+- The object's position is where the agent stands on the ground, and it faces
+  along +Z. Put a model whose centre is its origin on a child object.
+- The target is put on the ground below it first, so it can be a character's
+  centre or a floating object.
+- `state()` is `NoDestination`, `Moving`, `Arrived` or `Partial`. `Partial` means
+  the target cannot be reached: the agent goes to the nearest reachable point
+  and stays there. Without a mesh it stays where it is and warns once.
+- It keeps to its path exactly. `acceleration` limits how fast it speeds up and
+  slows down for the end. At a corner it keeps the part of its speed that points
+  the new way. `turn_speed` only turns the object: a slow turn does not slow it
+  down.
+- `speed` is measured from above, so an agent covers more ground per second on a
+  ramp.
+- Its height comes from one ray down per step, which sees only the colliders
+  that count for the surface. Where the ray meets none, it takes the mesh's.
+- It plans again when the target moves, when the surface has a new mesh, and
+  when something else moves the object. Following a moving object costs one path
+  search per frame.
+- It writes the transform in its update hook and does not use physics. A rigid
+  body on it should be kinematic. A collider on it without a body counts as an
+  obstacle in the mesh.
+- With `move_object` off it leaves the object alone. Move the object by
+  `desired_velocity()`, which is along the ground, speeds up and slows down as
+  the settings say, and is zero at the end.
+- Agents do not avoid each other.
+
+The Scene view draws each agent's target in yellow, its remaining path in green,
+its desired velocity in blue and its actual velocity in orange. An arrow is as
+long as the way covered in a second. The target button in the Scene toolbar hides
+them all.

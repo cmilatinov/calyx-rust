@@ -1,4 +1,4 @@
-use super::{has_pointer, GizmoDrag, PanelViewport, FIELD_OF_VIEW, PARTICLES, SHOWN};
+use super::{has_pointer, GizmoDrag, PanelViewport, FIELD_OF_VIEW, NAV_AGENTS, PARTICLES, SHOWN};
 use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
@@ -256,6 +256,11 @@ fn the_toolbar_changes_what_the_view_shows() {
     assert!(!state.view.preview_particles);
     screen.click(&mut panel, &mut state, PARTICLES);
     assert!(state.view.preview_particles);
+
+    screen.click(&mut panel, &mut state, NAV_AGENTS);
+    assert!(!state.view.show_nav_agents);
+    screen.click(&mut panel, &mut state, NAV_AGENTS);
+    assert!(state.view.show_nav_agents);
 
     screen.type_into(&mut panel, &mut state, FIELD_OF_VIEW, "90");
     screen.key(&mut panel, &mut state, UiKey::Enter);

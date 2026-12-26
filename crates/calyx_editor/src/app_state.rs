@@ -188,6 +188,7 @@ impl EditorAppState {
                 gizmo_modes: GizmoMode::all_translate(),
                 gizmo_orientation: GizmoOrientation::Global,
                 preview_particles: true,
+                show_nav_agents: true,
                 audio_preview: None,
                 inspector_rect: None,
                 active_scene: Default::default(),
@@ -439,6 +440,7 @@ impl EditorAppState {
             physics_debug_pipeline,
             game_size,
             gbuffer_view,
+            show_nav_agents,
             camera: EditorCamera {
                 camera, transform, ..
             },
@@ -460,6 +462,7 @@ impl EditorAppState {
             game_view_aspect: Self::has_renderable_size(game_view_size.0, game_view_size.1)
                 .then(|| game_view_size.0 as f32 / game_view_size.1 as f32),
             selected: selection.first(SelectionType::GameObject),
+            nav_agents: *show_nav_agents,
         };
         scene_renderer.set_hovered_game_object(None);
         scene_renderer.set_selected_game_object(None);

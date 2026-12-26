@@ -117,7 +117,7 @@ impl StillCollider {
 }
 
 /// Whether a collider on `object` is on a fixed body or on none.
-fn is_still(scene: &Scene, object: GameObject) -> bool {
+pub(super) fn is_still(scene: &Scene, object: GameObject) -> bool {
     PhysicsContext::collider_body(scene, object).is_none_or(|body| {
         scene.is_component_enabled::<ComponentRigidBody>(body)
             && scene.read_component::<ComponentRigidBody, _, _>(body, |body| body.ty)
