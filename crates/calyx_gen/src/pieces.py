@@ -26,8 +26,8 @@ import numpy as np
 BOARD = 0.1
 BOARD_DEPTH = 0.02
 # Half the width of the lines between panels: at a joint each piece has half.
-LINE = 0.008
-LINE_DEPTH = 0.012
+LINE = 0.012
+LINE_DEPTH = 0.006
 # The frame around an opening, which stands out as far as the boards.
 FRAME = 0.08
 # Half the width of the bars in a window.
@@ -80,13 +80,21 @@ def wall(kit, corner=None):
         if meets:
             continue
         line = (max(x - LINE, -half), min(x + LINE, half))
-        boxes.append((None, line, (BOARD, upper), (-LINE_DEPTH, 0)))
-        boxes.append((None, line, (BOARD, upper), (-thick, -thick + LINE_DEPTH)))
+        # In the trim's color, since only the narrow sides of a line in the
+        # wall's color would show, as dashes from afar.
+        boxes += [
+            ("trim", line, (BOARD, upper), (-thick, 0)),
+            (None, line, (BOARD, upper), (-LINE_DEPTH, 0)),
+            (None, line, (BOARD, upper), (-thick, -thick + LINE_DEPTH)),
+        ]
     boxes += [
         layer("trim", (0, BOARD), 0, BOARD_DEPTH),
         layer("trim", (upper, kit.height), 0, BOARD_DEPTH),
         layer("trim", (kit.bottom, BOARD), -thick - BOARD_DEPTH, -thick),
         layer("trim", (upper, kit.top), -thick - BOARD_DEPTH, -thick),
+        # Over the joint with the ceiling, whose edge has other corners than the
+        # wall. Without it the sun shines through single points of the joint.
+        layer("trim", (kit.top, kit.top + BOARD_DEPTH), -thick - BOARD_DEPTH, BOARD_DEPTH),
     ]
     return boxes
 
@@ -159,10 +167,13 @@ def pieces(kit):
     outer = on_south(kit, wall(kit, "outer"))
     long = (-half - kit.thickness, half)
     full = (kit.bottom, kit.top)
-    lines = [
-        (None, x, (kit.height, kit.height + LINE_DEPTH), cell)
-        for x in [(-half, -half + LINE), (half - LINE, half)]
-    ]
+
+    def ceiling_lines(surface, depth):
+        y = (kit.height, kit.height + depth)
+        sides = [(-half, -half + LINE), (half - LINE, half)]
+        lines = [(surface, x, y, cell) for x in sides]
+        return lines + turned(lines)
+
     return [
         ("wall", on_north(kit, wall(kit)), solids(kit)),
         (
@@ -205,8 +216,8 @@ def pieces(kit):
             [
                 ("ceiling", cell, (kit.height, kit.height + SLAB / 2), cell),
                 ("outside", cell, (kit.height + SLAB / 2, kit.top), cell),
-                *lines,
-                *turned(lines),
+                *ceiling_lines("trim", SLAB / 2),
+                *ceiling_lines(None, LINE_DEPTH),
             ],
             [(cell, (kit.height, kit.top), cell)],
         ),
