@@ -565,6 +565,10 @@ impl Settings {
         }
     }
 
+    pub(super) fn is_open(&self) -> bool {
+        self.form.is_some()
+    }
+
     /// Does what a button of the dialog asks for. `picked` is the file of the open scene
     /// if it has none yet.
     pub(super) fn answer(

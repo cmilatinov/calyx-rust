@@ -1,5 +1,6 @@
 use super::shortcuts::COMMAND;
 use super::*;
+use crate::actions::{SettingsAnswer, SettingsPage};
 
 fn answer(prompt: &str, answer: EditorAction) -> String {
     answer_id(prompt, &answer)
@@ -190,4 +191,37 @@ fn the_recovery_prompt_opens_or_deletes_the_newer_save() {
     test.pass(vec![]);
     test.pass(vec![]);
     assert!(!test.window.host.is_covered());
+}
+
+#[test]
+fn a_scene_is_saved_to_the_chosen_file_also_after_its_prompt_or_the_settings_closed() {
+    let cancel_scene = EditorAction::AnswerScenePrompt(SceneSwitchAnswer::Cancel);
+    let cancel_settings = EditorAction::AnswerSettings(SettingsAnswer::Cancel);
+    for (open, save, cancel) in [
+        (
+            EditorAction::NewScene,
+            EditorAction::AnswerScenePrompt(SceneSwitchAnswer::Save),
+            cancel_scene,
+        ),
+        (
+            EditorAction::OpenSettings(SettingsPage::Package),
+            EditorAction::AnswerSettings(SettingsAnswer::Package),
+            cancel_settings,
+        ),
+    ] {
+        let mut test = Test::new();
+        test.state.pick_file = pick_later;
+        test.press(COMMAND, Key::N);
+        test.edit();
+        for action in [open, save, cancel] {
+            test.state.request(action);
+            test.pass(vec![]);
+        }
+        let file = test.root.file("chosen.cxscene");
+        PICKED.set(Some(file.clone()));
+        test.pass(vec![]);
+        assert!(file.exists());
+        assert_eq!(test.scene_file(), Some(file));
+        assert!(!test.state.session.is_scene_dirty());
+    }
 }

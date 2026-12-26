@@ -266,15 +266,18 @@ impl EditorWindow {
             FileDialog::OpenScene => {
                 session.request_scene_open(SceneOpenTarget::File(file));
             }
-            FileDialog::SaveScene => {
-                // A failed save is logged where it fails.
-                let _ = session.save_current_scene(file);
-            }
-            FileDialog::SaveSceneAndOpen => {
+            FileDialog::SaveSceneAndOpen if session.scene_switch.pending().is_some() => {
                 session.answer_scene_prompt(SceneSwitchAnswer::Save, Some(file));
             }
-            FileDialog::SaveSceneAndPackage => {
+            FileDialog::SaveSceneAndPackage if settings.is_open() => {
                 settings.answer(SettingsAnswer::Package, session, Some(file));
+            }
+            // The prompt or the settings can be closed by now. The scene is saved all the same.
+            FileDialog::SaveScene
+            | FileDialog::SaveSceneAndOpen
+            | FileDialog::SaveSceneAndPackage => {
+                // A failed save is logged where it fails.
+                let _ = session.save_current_scene(file);
             }
             FileDialog::SavePrefab(object) => save_as_prefab(session, object, &file),
             FileDialog::SaveMaterial(shader) => {
