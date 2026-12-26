@@ -423,6 +423,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`entry.rs`**: starts the editor for `main.rs` and for a project's own
   editor binary: reads the project directory argument, then builds the window
   and runs `EditorApp`, or with `CALYX_HEADLESS` set runs `headless.rs`.
+- **`presentation.rs`**: how the window presents frames: mailbox where the GPU
+  has it, else vertical sync. The player waits for vertical sync.
 - **`lib.rs`**: `EditorApp`: the window, the panels, the gamepads and the
   window title around the `EditorAppState` it runs.
   Besides `EditorApp`, its one public item is `test_support`, what the
