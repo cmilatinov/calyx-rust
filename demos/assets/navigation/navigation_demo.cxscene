@@ -212,6 +212,38 @@
         }
       }
     },
+    "3cce277e-9aa0-5740-aa76-847dddac31f2": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "3cce277e-9aa0-5740-aa76-847dddac31f2",
+        "name": "Yard Agent Body",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "98aa8056-f967-5c73-b644-9727ce17a6db",
+        "mesh": "e26dd487-ca0d-fac5-b703-542d2a97d71d"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            0.44999998807907104,
+            1.0,
+            0.44999998807907104
+          ]
+        }
+      }
+    },
     "3e94a2b3-0bf2-524f-a358-cee4831198b2": {
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "3e94a2b3-0bf2-524f-a358-cee4831198b2",
@@ -253,6 +285,96 @@
             4.0,
             0.4000000059604645,
             7.480109691619873
+          ]
+        }
+      }
+    },
+    "4e7beed9-e461-5d9d-94ad-61e1a51b5564": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "4e7beed9-e461-5d9d-94ad-61e1a51b5564",
+        "name": "Dynamic Surface",
+        "visible": true
+      },
+      "4d1f7c0a-93b6-4e8e-a5d2-6c07b1e9f348": {
+        "agent_height": 2.0,
+        "agent_radius": 0.5,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dynamic": true,
+        "groups": 4294967295,
+        "max_slope": 45.0,
+        "size": [
+          34.0,
+          6.0,
+          13.0
+        ],
+        "step_height": 0.4000000059604645
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            2.0,
+            21.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "6ffee3e0-c9da-5af0-91b6-bf7c06c86e9a": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "6ffee3e0-c9da-5af0-91b6-bf7c06c86e9a",
+        "name": "Yard Wall",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.5,
+              1.25,
+              3.0
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "13f8c21b-51d9-5b00-baf6-89ff869be2d1",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            1.25,
+            21.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            2.5,
+            6.0
           ]
         }
       }
@@ -343,6 +465,51 @@
             1.0,
             1.0,
             1.0
+          ]
+        }
+      }
+    },
+    "83c69086-a8b9-5db0-9a8c-36aee0502b6f": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "83c69086-a8b9-5db0-9a8c-36aee0502b6f",
+        "name": "Gate",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.5,
+              1.25,
+              1.5
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "7f89a023-f6ad-5aef-abaa-ac135a1fb207",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            6.5,
+            16.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            2.5,
+            3.0
           ]
         }
       }
@@ -469,6 +636,74 @@
         }
       }
     },
+    "b25ced55-7a56-5261-b44b-7af37da6c4b3": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "b25ced55-7a56-5261-b44b-7af37da6c4b3",
+        "name": "Yard Agent",
+        "visible": true
+      },
+      "9c2b6e17-5d40-4f8a-8b3e-71a0d4c5f296": {
+        "acceleration": 8.0,
+        "move_object": true,
+        "speed": 4.0,
+        "stopping_distance": 1.0,
+        "surface": "4e7beed9-e461-5d9d-94ad-61e1a51b5564",
+        "target": "b7cf60e5-326f-59d4-a997-4fff3c61216a",
+        "turn_speed": 360.0
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -13.0,
+            0.0,
+            17.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "b7cf60e5-326f-59d4-a997-4fff3c61216a": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "b7cf60e5-326f-59d4-a997-4fff3c61216a",
+        "name": "Yard Target",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "2eb72399-67a5-54aa-b3bf-2427335a6475",
+        "mesh": "52c056b4-6dfb-1859-6023-23693f3ff263"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            13.0,
+            0.4000000059604645,
+            17.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645
+          ]
+        }
+      }
+    },
     "bce6bf18-672a-5d5b-870b-7def06dc6581": {
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "bce6bf18-672a-5d5b-870b-7def06dc6581",
@@ -521,8 +756,8 @@
         "transform": {
           "position": [
             0.0,
-            24.0,
-            -22.0
+            30.0,
+            -24.0
           ],
           "rotation": [
             0.4226182699203491,
@@ -534,6 +769,38 @@
             1.0,
             1.0,
             1.0
+          ]
+        }
+      }
+    },
+    "d965778a-912e-5181-a364-796e6149468b": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "d965778a-912e-5181-a364-796e6149468b",
+        "name": "Yard Agent Face",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "2eb72399-67a5-54aa-b3bf-2427335a6475",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            1.600000023841858,
+            0.4000000059604645
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            0.5,
+            0.20000000298023224,
+            0.30000001192092896
           ]
         }
       }
@@ -566,6 +833,51 @@
             0.44999998807907104,
             1.0,
             0.44999998807907104
+          ]
+        }
+      }
+    },
+    "e9782550-9fc0-51b8-9b87-5ac7cbfa1bf1": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "e9782550-9fc0-51b8-9b87-5ac7cbfa1bf1",
+        "name": "Yard Ground",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              16.0,
+              0.5,
+              6.0
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "6812cdba-63ee-53f7-b4c6-65b932a38c0e",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            -0.5,
+            21.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            32.0,
+            1.0,
+            12.0
           ]
         }
       }
@@ -607,6 +919,10 @@
     "30cf5860-81d0-59e9-a85f-08f20a2f8bde": [
       "d9763046-6357-57ca-8dd7-a6d1e6ed53ae",
       "f6d4395c-a781-5a32-9852-b605d44bc175"
+    ],
+    "b25ced55-7a56-5261-b44b-7af37da6c4b3": [
+      "3cce277e-9aa0-5740-aa76-847dddac31f2",
+      "d965778a-912e-5181-a364-796e6149468b"
     ]
   },
   "roots": [
@@ -620,6 +936,12 @@
     "7c800a6d-f25a-59b5-a2e1-da5a39b7488f",
     "931a1003-6524-5bf1-aa7d-1ceb5f14b2dd",
     "30cf5860-81d0-59e9-a85f-08f20a2f8bde",
+    "e9782550-9fc0-51b8-9b87-5ac7cbfa1bf1",
+    "6ffee3e0-c9da-5af0-91b6-bf7c06c86e9a",
+    "83c69086-a8b9-5db0-9a8c-36aee0502b6f",
+    "4e7beed9-e461-5d9d-94ad-61e1a51b5564",
+    "b7cf60e5-326f-59d4-a997-4fff3c61216a",
+    "b25ced55-7a56-5261-b44b-7af37da6c4b3",
     "bf204672-77fb-562e-b6be-8029520f1597",
     "243507ae-a4e0-5b74-b672-20609aa92eb1",
     "bce6bf18-672a-5d5b-870b-7def06dc6581"

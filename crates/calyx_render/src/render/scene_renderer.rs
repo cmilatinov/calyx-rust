@@ -16,7 +16,7 @@ use crate::render::asset_render_state::{AssetRenderState, LockedAssetRenderState
 use crate::render::draw_collection::static_batch::outside_view;
 use crate::render::draw_collection::{DrawCollection, DrawListElement};
 use crate::render::overlay::{
-    OverlayCompositor, OverlayContext, OverlayPass, SelectionOutlineRenderer,
+    OverlayCompositor, OverlayContext, OverlayPass, SelectionOutlineRenderer, SilhouetteDraws,
 };
 use crate::render::postprocess::{
     drawn_outline_styles, BloomPass, CameraPlanes, ChainPlan, ChainTargets, ColorGradingPass,
@@ -373,12 +373,12 @@ impl SceneRenderer {
         &self.options
     }
 
-    /// Sets the hovered game object used for editor highlight overlays.
+    /// Sets the game object the next render outlines as hovered.
     pub fn set_hovered_game_object(&mut self, hovered_game_object: Option<Uuid>) {
         self.hovered_game_object = hovered_game_object;
     }
 
-    /// Sets the selected game object used for editor highlight overlays.
+    /// Sets the game object the next render outlines as selected.
     pub fn set_selected_game_object(&mut self, selected_game_object: Option<Uuid>) {
         self.selected_game_object = selected_game_object;
     }
@@ -782,6 +782,7 @@ impl SceneRenderer {
         }
         if self.options.object_ids {
             crate::profile_scope!("Object id pass");
+            let object_draw_list = [view_draw_list.as_slice(), &blended_draw_list].concat();
             self.mesh_renderer.render_object_ids(
                 device,
                 &mut encoder.scope("Object ids"),
@@ -792,8 +793,26 @@ impl SceneRenderer {
                     depth: &self.targets.scene_object_id_depth_texture,
                 },
                 &self.camera_uniform_buffer,
-                &[view_draw_list.as_slice(), &blended_draw_list].concat(),
+                &object_draw_list,
                 view.gizmos.is_some().then_some(&mut self.gizmo_renderer),
+                &mut self.counts,
+            );
+            let object_id = |object| self.picker.object_id_for_game_object(object);
+            let selected = object_id(self.selected_game_object);
+            let hovered = object_id(self.hovered_game_object);
+            self.selection_outline.set_selected_object_id(selected);
+            self.selection_outline.set_hovered_object_id(hovered);
+            self.selection_outline.render_silhouettes(
+                &render_context,
+                &mut encoder.scope("Outline silhouettes"),
+                self.targets.scene_object_id_texture.descriptor.size,
+                SilhouetteDraws {
+                    assets: &assets,
+                    view_instances: &self.instances,
+                    camera_uniform_buffer: &self.camera_uniform_buffer,
+                    draw_list: &object_draw_list,
+                    gizmos: view.gizmos.is_some().then_some(&self.gizmo_renderer),
+                },
                 &mut self.counts,
             );
         }
@@ -901,8 +920,8 @@ impl SceneRenderer {
     ///
     /// It finishes the view the last [`Self::render_scene_base`] rendered, and
     /// the chain uses the settings that call resolved from its scene. The
-    /// overlays (grid, gizmos, and the outline of the current hovered and
-    /// selected objects) draw after the whole chain, so post-processing never
+    /// overlays (grid, gizmos, and the outline of the objects hovered and
+    /// selected when that call rendered) draw after the whole chain, so post-processing never
     /// changes their colors. Call it once after each
     /// [`Self::render_scene_base`]: above one sample the resolve discards the
     /// multisampled surface.
@@ -1042,14 +1061,6 @@ impl SceneRenderer {
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
     ) {
-        self.selection_outline.set_selected_object_id(
-            self.picker
-                .object_id_for_game_object(self.selected_game_object),
-        );
-        self.selection_outline.set_hovered_object_id(
-            self.picker
-                .object_id_for_game_object(self.hovered_game_object),
-        );
         let context = OverlayContext {
             render_context,
             grid: self.options.grid,

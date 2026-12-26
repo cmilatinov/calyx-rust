@@ -102,8 +102,8 @@ purpose; none sits at the top level.
   its `vs_main` (`fullscreen_pass.wgsl`).
 - `mesh/`: scene geometry: `mesh.wgsl` (the mesh instance and skinning
   module), the PBR scene shader and its G-buffer pass, the grass, ground and
-  water shaders, the shadow pass, the object-id pick pass and the motion of
-  moved meshes.
+  water shaders, the shadow pass, the object-id pick pass, the silhouettes of
+  outlined objects and the motion of moved meshes.
 - `deferred/`: the G-buffer encoding, its debug view and the deferred lighting
   pass.
 - `environment/`: skybox drawing and image-based lighting: the
@@ -116,7 +116,8 @@ purpose; none sits at the top level.
   first. SSAO's shaders and the camera's motion vectors sit here too, though
   `render/ssao.rs` and `render/motion_vectors.rs` run them outside the chain.
 - `editor/`: editor overlays and tooling the game does not draw: gizmos and
-  gizmo icons with their object-id pass, the grid, the selection outline, the
+  gizmo icons with their object-id and silhouette passes, the grid, the
+  selection outline and the objects it is drawn around, the
   overlay composite, and the thumbnail generator's shaders.
 - `utility/`: GPU helpers with no part in a frame's scene: the 2D and cube mip
   generators.

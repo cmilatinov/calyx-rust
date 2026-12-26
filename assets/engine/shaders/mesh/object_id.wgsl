@@ -1,10 +1,4 @@
-//#include "engine/shaders/common/inputs.wgsl"
-//#include "engine/shaders/common/camera.wgsl"
-//#include "engine/shaders/mesh/mesh.wgsl"
-
-// The object id of a static batch's one instance: its vertices carry each
-// merged object's own id in their fourth UV channel instead.
-const BATCHED_OBJECT_ID = 0xffffffffu;
+//#include "engine/shaders/mesh/object_id_vertex.wgsl"
 
 struct VertexOut {
     @builtin(position) position: vec4f,
@@ -15,14 +9,8 @@ struct VertexOut {
 fn vs_main(vertex: VertexIn) -> VertexOut {
     let instance = mesh.instances[vertex.instance];
     var out: VertexOut;
-    let local_position = skinned_local(vertex, instance, vec4f(vertex.position, 1.0));
-    let world_position = instance.transform * local_position;
-    out.position = camera.projection * camera.view * world_position;
-    out.object_id = select(
-        instance.object_id,
-        u32(vertex.uv3.x + 0.5),
-        instance.object_id == BATCHED_OBJECT_ID,
-    );
+    out.position = vertex_clip_position(vertex, instance);
+    out.object_id = vertex_object_id(vertex, instance);
     return out;
 }
 

@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use calyx_remote_protocol::{Command, DiscoveryInfo, RemoteHost};
 
 use crate::client::{discover, Client, CtlError};
+use crate::output::print_message;
 
 /// How `launch` builds and starts a host.
 #[derive(Clone, Copy)]
@@ -268,7 +269,7 @@ fn spawn_workspace_editor(
         if release {
             build.arg("--release");
         }
-        eprintln!("Building editor (cargo build -p calyx_editor)...");
+        print_message("Building editor (cargo build -p calyx_editor)...");
         let status = build.status().map_err(|error| {
             CtlError::Transport(format!("cargo build failed to start: {error}"))
         })?;
@@ -288,10 +289,10 @@ fn spawn_workspace_editor(
     run.arg("--").arg(project);
     run.current_dir(repo_root);
     let child = spawn_detached(run, options)?;
-    eprintln!(
+    print_message(format_args!(
         "Spawned the {host} (cargo pid {}), waiting for remote server...",
         child.id()
-    );
+    ));
     Ok(child)
 }
 
@@ -320,11 +321,11 @@ fn spawn_project_binary(
         build
             .current_dir(&binary.workspace_root)
             .args(project_build_args(binary, release));
-        eprintln!(
+        print_message(format_args!(
             "Building the project's {host} (cargo build -p {}) in {}...",
             binary.package,
             binary.workspace_root.display()
-        );
+        ));
         let status = build.status().map_err(|error| {
             CtlError::Transport(format!("cargo build failed to start: {error}"))
         })?;
@@ -369,11 +370,11 @@ fn spawn_project_binary(
         run.env(variable, paths);
     }
     let child = spawn_detached(run, options)?;
-    eprintln!(
+    print_message(format_args!(
         "Spawned the project's {host} {} (pid {}), waiting for remote server...",
         executable.display(),
         child.id()
-    );
+    ));
     Ok(child)
 }
 

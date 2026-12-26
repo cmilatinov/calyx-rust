@@ -608,31 +608,43 @@ impl MeshRenderer {
         render_pass.set_pipeline(&pipeline);
         render_pass.set_bind_group(0, &camera_bind_group, &[]);
 
-        let mut last_mesh_id = AssetId::default();
-        for &DrawBatch {
-            mesh_id,
-            ref instances,
-            ..
-        } in draw_list
-        {
-            let Some(mesh) = assets.mesh(mesh_id) else {
-                continue;
-            };
-            if mesh_id != last_mesh_id {
-                let Some(mesh_instance_group) = view_instances.bind_group(mesh_id) else {
-                    continue;
-                };
-                render_pass.set_bind_group(1, mesh_instance_group, &[]);
-                mesh.bind(&mut render_pass);
-                last_mesh_id = mesh_id;
-            }
-            mesh.draw_instanced(&mut render_pass, instances.clone(), counts);
-        }
+        draw_meshes(&mut render_pass, assets, view_instances, draw_list, counts);
 
         if let Some(gizmo_renderer) = gizmo_renderer {
             gizmo_renderer
                 .render_icon_object_ids(targets.color.descriptor.format, &mut render_pass);
         }
+    }
+}
+
+/// Draws the meshes of `draw_list` with the pipeline `render_pass` has set and
+/// their instances in group 1, without materials.
+pub(crate) fn draw_meshes(
+    render_pass: &mut wgpu::RenderPass<'_>,
+    assets: &LockedAssetRenderState,
+    view_instances: &ViewInstances,
+    draw_list: &[DrawBatch],
+    counts: &mut Option<RenderCounts>,
+) {
+    let mut last_mesh_id = AssetId::default();
+    for &DrawBatch {
+        mesh_id,
+        ref instances,
+        ..
+    } in draw_list
+    {
+        let Some(mesh) = assets.mesh(mesh_id) else {
+            continue;
+        };
+        if mesh_id != last_mesh_id {
+            let Some(mesh_instance_group) = view_instances.bind_group(mesh_id) else {
+                continue;
+            };
+            render_pass.set_bind_group(1, mesh_instance_group, &[]);
+            mesh.bind(render_pass);
+            last_mesh_id = mesh_id;
+        }
+        mesh.draw_instanced(render_pass, instances.clone(), counts);
     }
 }
 
