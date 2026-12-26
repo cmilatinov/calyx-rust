@@ -10,6 +10,12 @@ in `concepts/` for reference only.
 `paint.rs` the colours. Sizes below are points of a 1920 by 1080 view.
 `pieces::unit` scales them to the view, down to 0.6 of their size.
 
+What this guide says about the arena, its border and creek, and its menu,
+lobby and team deathmatch describes the first arena, which was removed. Their
+code stays, but no scene in the game uses it now. The knockout map starts
+in a match, as [Knockout prototype](../sandbox/gameplay.md#knockout-prototype)
+describes.
+
 ## Visual rules
 
 - A card is paper (`#F5F0E6`) with ink (`#23282C`) on it, corners of radius 8
@@ -78,7 +84,7 @@ to its top. Only walls and boxes (crates and supply crates) block sight;
 low cover such as barriers, sandbags and rocks does not. The arena's border
 blocks sight as one wall, from its two faces the arena carries
 (`ComponentArena::border_inner` and `border_outer`, written by
-`remake_arena` from the outline it builds the wall along): the wall is seen
+`remake_arena`, removed since, from the outline it builds the wall along): the wall is seen
 up to its outer face, nothing outside it ever is, and the creek's gaps in
 it are closed to sight. Sight fades out with
 distance, fully lit to 8 m inside a tank's vision range and fading along an

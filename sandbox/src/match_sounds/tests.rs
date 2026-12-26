@@ -62,13 +62,8 @@ fn request_end(runner: &mut HeadlessSceneRunner, state: GameObject) {
 
 #[test]
 fn the_arena_plays_its_clicks_match_sounds_and_music() {
-    let (copy, assets) = game_assets();
-    let scene = assets
-        .assets()
-        .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
-        .expect("the arena should load")
-        .read()
-        .clone();
+    let (_copy, assets) = game_assets();
+    let scene = crate::match_scene::match_scene(&assets);
     let (state, _) = scene.query::<ComponentGameState>().next().unwrap();
     let mut runner = HeadlessSceneRunner::from_scene(scene);
 

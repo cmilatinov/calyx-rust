@@ -191,6 +191,7 @@ impl EditorAppState {
                 gizmo_modes: GizmoMode::all_translate(),
                 gizmo_orientation: GizmoOrientation::Global,
                 preview_particles: true,
+                show_gizmos: true,
                 show_nav_agents: true,
                 audio_preview: None,
                 inspector_rect: None,
@@ -433,6 +434,7 @@ impl EditorAppState {
             physics_debug_pipeline,
             game_size,
             gbuffer_view,
+            show_gizmos,
             show_nav_agents,
             camera: EditorCamera {
                 camera, transform, ..
@@ -474,7 +476,7 @@ impl EditorAppState {
             draws,
             &SceneView {
                 environment: prefab_mode.scene_view_environment(),
-                gizmos: Some(gizmos),
+                gizmos: show_gizmos.then_some(gizmos),
                 gbuffer_view: *gbuffer_view,
                 ..SceneView::new(camera, transform)
             },

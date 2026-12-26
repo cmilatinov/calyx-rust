@@ -8,8 +8,8 @@ Code: `crates/calyx_scene/src/water.rs` and `crates/calyx_scene/src/water/`
 (`mesh.rs`, `waterline.rs`, `component.rs`),
 `crates/calyx_render/src/render/water_cache.rs`,
 `assets/engine/shaders/mesh/water*.wgsl`.
-`sandbox_authoring/examples/water_test.rs` builds the look-dev creek, carving
-the ground around it as a terrain heightmap from the same curve.
+`sandbox_authoring/examples/knockout.rs` builds the knockout scene's sea and
+river, with the ground's heightmap from the same outlines.
 
 ## Mesh
 

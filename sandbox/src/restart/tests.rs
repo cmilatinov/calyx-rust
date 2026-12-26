@@ -40,12 +40,7 @@ fn the_arenas_match_restarts_with_everything_it_began_with() {
     let copy = TestAssets::game();
     let assets = copy.registries();
     assets.reload_types(|types| crate::plugin_main(types));
-    let scene = assets
-        .assets()
-        .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
-        .expect("the arena should load")
-        .read()
-        .clone();
+    let scene = crate::match_scene::match_scene(&assets);
     let (state, _) = scene.query::<ComponentGameState>().next().unwrap();
     let tank = scene.objects_with::<ComponentTankHud>().next().unwrap();
     let mut runner = HeadlessSceneRunner::from_scene(scene);

@@ -81,15 +81,22 @@ fn top_down_camera_center_ray_intersects_ground() {
     assert!((hit.y - tank_transform.position.y).abs() < 1e-3);
 }
 
+/// The file [`with_match_scene`] adds.
+const MATCH_FILE: &str = "match.cxscene";
+
+/// The sandbox's assets and the tests' match scene.
+fn with_match_scene() -> calyx_engine::test_support::TestAssets {
+    calyx_engine::test_support::TestAssets::sandbox()
+        .with_file(MATCH_FILE, crate::match_scene::MATCH_SCENE)
+}
+
 #[test]
 fn sandbox_scene_deserializes_objects() {
-    let test_assets = calyx_engine::test_support::TestAssets::sandbox();
+    let mut test_assets = with_match_scene();
     let assets = test_assets.registries();
     let scene_ref = assets
         .assets()
-        .reload_by_path::<calyx_engine::scene::Scene>(
-            &test_assets.sandbox_root().join("game/scenes/arena.cxscene"),
-        )
+        .reload_by_path::<calyx_engine::scene::Scene>(&test_assets.added_path(MATCH_FILE))
         .expect("sandbox scene should load");
 
     let scene = scene_ref.read();
@@ -118,13 +125,11 @@ fn sandbox_scene_deserializes_objects() {
 
 #[test]
 fn editor_simulation_start_preserves_sandbox_camera_transform() {
-    let test_assets = calyx_engine::test_support::TestAssets::sandbox();
+    let mut test_assets = with_match_scene();
     let assets = test_assets.registries();
     let scene_ref = assets
         .assets()
-        .reload_by_path::<calyx_engine::scene::Scene>(
-            &test_assets.sandbox_root().join("game/scenes/arena.cxscene"),
-        )
+        .reload_by_path::<calyx_engine::scene::Scene>(&test_assets.added_path(MATCH_FILE))
         .expect("sandbox scene should load");
 
     let mut game = calyx_engine::context::GameContext::new(assets);
@@ -176,13 +181,11 @@ fn editor_simulation_start_preserves_sandbox_camera_transform() {
 
 #[test]
 fn editor_simulation_first_update_preserves_camera_without_input() {
-    let test_assets = calyx_engine::test_support::TestAssets::sandbox();
+    let mut test_assets = with_match_scene();
     let assets = test_assets.registries();
     let scene_ref = assets
         .assets()
-        .reload_by_path::<calyx_engine::scene::Scene>(
-            &test_assets.sandbox_root().join("game/scenes/arena.cxscene"),
-        )
+        .reload_by_path::<calyx_engine::scene::Scene>(&test_assets.added_path(MATCH_FILE))
         .expect("sandbox scene should load");
 
     let mut game = calyx_engine::context::GameContext::new(assets);
@@ -241,13 +244,11 @@ fn editor_simulation_first_update_preserves_camera_without_input() {
 
 #[test]
 fn sandbox_shooting_does_not_move_targets() {
-    let test_assets = calyx_engine::test_support::TestAssets::sandbox();
+    let mut test_assets = with_match_scene();
     let assets = test_assets.registries();
     let scene_ref = assets
         .assets()
-        .reload_by_path::<calyx_engine::scene::Scene>(
-            &test_assets.sandbox_root().join("game/scenes/arena.cxscene"),
-        )
+        .reload_by_path::<calyx_engine::scene::Scene>(&test_assets.added_path(MATCH_FILE))
         .expect("sandbox scene should load");
     let scene = scene_ref.read().clone();
     let target_transforms = ["Target A", "Target B"].map(|name| {

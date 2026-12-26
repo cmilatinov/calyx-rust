@@ -5,6 +5,9 @@
 // enough that proving it `Send`/`Sync` passes the default limit.
 #![recursion_limit = "256"]
 
+mod match_scene;
+
+use match_scene::match_scene;
 use std::sync::Arc;
 
 use calyx_engine::component::GroupMask;
@@ -13,18 +16,12 @@ use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 use nalgebra_glm::vec3;
 use sandbox::collision::HULL_GROUP;
-use sandbox::spawn::ComponentSpawnPoint;
 
-/// The arena before it starts, and its surface.
+/// The match scene before it starts, and its surface.
 fn arena(copy: &TestAssets, dynamic: bool) -> (Scene, GameObject) {
     let registries = copy.registries();
     registries.reload_types(|types| sandbox::plugin_main(types));
-    let mut scene = registries
-        .assets()
-        .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
-        .expect("the arena loads")
-        .read()
-        .clone();
+    let mut scene = match_scene(&registries);
     let surface = scene.create(None, None);
     scene.add_component(
         surface,
@@ -40,24 +37,6 @@ fn arena(copy: &TestAssets, dynamic: bool) -> (Scene, GameObject) {
         },
     );
     (scene, surface)
-}
-
-#[test]
-fn every_spawn_point_of_the_arena_can_be_reached_from_the_first() {
-    let copy = TestAssets::game();
-    let (mut scene, surface) = arena(&copy, false);
-    scene.start();
-
-    let mesh = scene.nav_mesh(surface).expect("the arena has a mesh");
-    let spawns: Vec<_> = scene
-        .objects_with::<ComponentSpawnPoint>()
-        .map(|spawn| scene.world_transform(spawn).position)
-        .collect();
-    assert!(spawns.len() >= 2);
-    for &spawn in &spawns[1..] {
-        let path = mesh.find_path(spawns[0], spawn).unwrap();
-        assert!(!path.is_partial, "{} to {spawn}: {path:?}", spawns[0]);
-    }
 }
 
 #[test]

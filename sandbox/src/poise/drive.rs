@@ -1,34 +1,27 @@
 //! PROTOTYPE (#610): quick driving. A tank with [`ComponentQuickDrive`] moves
 //! the way its keys point on the screen instead of along its hull, and the
-//! hull swings round after it. It also has more than one dodge to spend. One
-//! key switches every tank between this and the old driving.
+//! hull swings round after it. It also has more than one dodge to spend.
 
-use super::is_player;
 use crate::hull::{level_rotation, rotation_yaw, settle_hull, sweep_hull, turn_hull};
 use crate::tank::ComponentTankController;
 use crate::vision::flatten_xz;
-use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
+use calyx_engine::component::component;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
 use nalgebra_glm::{vec3, Vec3};
 use std::f32::consts::{PI, TAU};
 
-/// The input action that switches between quick and old driving.
-pub const DRIVE_ACTION: &str = "drive_mode";
 /// Past this angle off its way, in radians, a tank drives backwards instead
 /// of turning round.
 const BACKWARDS_BEYOND: f32 = 1.9;
 
-/// PROTOTYPE (#610). How a tank drives while quick driving is on.
-#[component(uuid = "6d0f8a52-41c7-4b0e-9a63-2e5b7c1f9d34", hooks(Update))]
+/// PROTOTYPE (#610). How a tank drives.
+#[component(uuid = "6d0f8a52-41c7-4b0e-9a63-2e5b7c1f9d34")]
 #[derive(Clone, Copy)]
 #[reflect_attr(name = "Quick Drive (prototype)")]
 #[serde(default)]
 pub struct ComponentQuickDrive {
-    /// Whether it drives this way, or the old way.
-    pub on: bool,
     /// Top speed in every direction, in metres per second.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub speed: f32,
@@ -56,7 +49,6 @@ pub struct ComponentQuickDrive {
 impl Default for ComponentQuickDrive {
     fn default() -> Self {
         Self {
-            on: true,
             speed: 11.0,
             acceleration: 70.0,
             friction: 32.0,
@@ -67,36 +59,9 @@ impl Default for ComponentQuickDrive {
     }
 }
 
-impl ComponentUpdate for ComponentQuickDrive {
-    fn update(
-        _this: HookTarget<Self>,
-        ComponentEventContext {
-            scene, game_object, ..
-        }: ComponentEventContext,
-        _resources: &mut Resources,
-        input: &Input,
-    ) {
-        if is_player(scene, game_object) && input.action(DRIVE_ACTION).just_pressed() {
-            switch(scene, game_object);
-        }
-    }
-}
-
-/// Switches every tank to the driving `tank` does not use now.
-pub(crate) fn switch(scene: &mut Scene, tank: GameObject) {
-    let on = quick(scene, tank).is_none();
-    let tanks: Vec<_> = scene.objects_with::<ComponentQuickDrive>().collect();
-    for tank in tanks {
-        let _ = scene.write_component::<ComponentQuickDrive, _>(tank, |drive| drive.on = on);
-        stop(scene, tank);
-    }
-}
-
-/// How `tank` drives, while it drives the quick way.
+/// How `tank` drives, when it has quick driving.
 pub(crate) fn quick(scene: &Scene, tank: GameObject) -> Option<ComponentQuickDrive> {
-    scene
-        .read_component::<ComponentQuickDrive, _, _>(tank, |drive| *drive)
-        .filter(|drive| drive.on)
+    scene.read_component::<ComponentQuickDrive, _, _>(tank, |drive| *drive)
 }
 
 /// How many dodges `tank` can save up.
@@ -168,7 +133,7 @@ fn turn_to(yaw: f32, way: Vec3) -> f32 {
 }
 
 /// Drives `tank` along `wanted`, a way over the ground up to 1 long, for a
-/// frame. Returns where it is now, or None when it drives the old way.
+/// frame. Returns where it is now, or None without quick driving.
 pub(crate) fn drive(
     scene: &mut Scene,
     tank: GameObject,

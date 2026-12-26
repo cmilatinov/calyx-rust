@@ -11,7 +11,6 @@ edition = "2021"
 [dev-dependencies]
 calyx_authoring = { path = "../crates/calyx_authoring" }
 calyx_engine = { path = "../crates/calyx_engine", features = ["test-support"] }
-calyx_model_gen = { path = "../crates/calyx_model_gen" }
 sandbox = { path = "../sandbox" }
 image.workspace = true
 nalgebra.workspace = true

@@ -235,46 +235,26 @@ fn invalid_rings_fail_before_blender_runs() {
 }
 
 #[test]
-fn arena_and_player_prefab_use_the_reticle_and_arena_head_reference_resolves() {
-    for path in ["game/scenes/arena.cxscene", "game/prefabs/tank.cxprefab"] {
-        let file = read(sandbox().join(format!("assets/{path}")));
-        let data = file.get("data").unwrap_or(&file);
-        let (crosshair_id, crosshair) = named(data, "Crosshair");
-        assert!(
-            crosshair.get(MESH).is_none(),
-            "the placeholder sphere is gone"
-        );
-        assert_eq!(
-            crosshair[TRANSFORM]["transform"]["scale"],
-            serde_json::json!([1.0, 1.0, 1.0])
-        );
-        assert_eq!(
-            data["hierarchy"][crosshair_id].as_array().unwrap().len(),
-            10
-        );
-        let (_, tank) = named(data, "Tank");
-        assert_eq!(
-            tank["21b467c0-9409-4a7f-b750-418809609eb1"]["crosshair"],
-            crosshair_id
-        );
-        assert_prefab_geometry(data, "Crosshair", "aim_reticle");
-    }
-    let arena = read(sandbox().join("assets/game/scenes/arena.cxscene"));
-    let (_, sentry) = named(&arena, "Sentry");
-    assert!(sentry.get(MESH).is_none());
-    let head = sentry["3e9d6c1a-7b52-4f08-a4c3-95e1d2b7f604"]["head"]
-        .as_str()
-        .unwrap();
-    assert_eq!(arena["components"][head][ID]["name"], "head");
-    assert_prefab_geometry(&arena, "Sentry Model", "sentry");
-    let (instance, _) = named(&arena, "Sentry Model");
-    let prefab = read(sandbox().join("assets/generated/prefabs/sunny/sentry.cxprefab"));
-    let meta = read(sandbox().join("assets/generated/prefabs/sunny/sentry.meta"));
-    let (source_head, _) = named(&prefab["data"], "head");
-    assert_eq!(
-        arena["prefab_links"][instance]["prefab"],
-        meta["main"]["id"]
+fn the_player_prefab_uses_the_reticle() {
+    let file = read(sandbox().join("assets/game/prefabs/tank.cxprefab"));
+    let data = &file["data"];
+    let (crosshair_id, crosshair) = named(data, "Crosshair");
+    assert!(
+        crosshair.get(MESH).is_none(),
+        "the placeholder sphere is gone"
     );
-    assert_eq!(arena["prefab_links"][head]["instance"], instance);
-    assert_eq!(arena["prefab_links"][head]["object"], source_head);
+    assert_eq!(
+        crosshair[TRANSFORM]["transform"]["scale"],
+        serde_json::json!([1.0, 1.0, 1.0])
+    );
+    assert_eq!(
+        data["hierarchy"][crosshair_id].as_array().unwrap().len(),
+        10
+    );
+    let (_, tank) = named(data, "Tank");
+    assert_eq!(
+        tank["21b467c0-9409-4a7f-b750-418809609eb1"]["crosshair"],
+        crosshair_id
+    );
+    assert_prefab_geometry(data, "Crosshair", "aim_reticle");
 }

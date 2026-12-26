@@ -44,6 +44,7 @@ const SHOWN: &str = "scene/shown";
 const SHOWN_LIST: &str = "scene/shown-list";
 const FIELD_OF_VIEW: &str = "scene/field-of-view";
 const PARTICLES: &str = "scene/particles";
+const GIZMOS: &str = "scene/gizmos";
 const NAV_AGENTS: &str = "scene/nav-agents";
 const GIZMO_STATUS: &str = "scene/gizmo-status";
 
@@ -136,6 +137,9 @@ impl Screen for PanelViewport {
         let particles = toggle_tool(theme, "smoke", view.preview_particles)
             .id(PARTICLES)
             .tooltip(text("Simulate particles in edit mode"));
+        let gizmos = toggle_tool(theme, "eye", view.show_gizmos)
+            .id(GIZMOS)
+            .tooltip(text("Show gizmos, such as colliders and icons"));
         let nav_agents = toggle_tool(theme, "target", view.show_nav_agents)
             .id(NAV_AGENTS)
             .tooltip(text("Show where navigation agents are going"));
@@ -159,7 +163,7 @@ impl Screen for PanelViewport {
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .children([
-                toolbar(theme).children([shown, field_of_view, particles, nav_agents]),
+                toolbar(theme).children([shown, field_of_view, particles, gizmos, nav_agents]),
                 view,
             ])
     }
@@ -180,6 +184,9 @@ impl Screen for PanelViewport {
         }
         if frame.clicked(PARTICLES) {
             view.preview_particles = !view.preview_particles;
+        }
+        if frame.clicked(GIZMOS) {
+            view.show_gizmos = !view.show_gizmos;
         }
         if frame.clicked(NAV_AGENTS) {
             view.show_nav_agents = !view.show_nav_agents;

@@ -49,4 +49,7 @@ pub extern "C" fn plugin_main(registry: &mut TypeRegistry) {
 }
 
 #[cfg(test)]
+#[path = "../tests/match_scene/mod.rs"]
+mod match_scene;
+#[cfg(test)]
 mod tests;

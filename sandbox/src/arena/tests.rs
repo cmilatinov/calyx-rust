@@ -64,7 +64,7 @@ fn authored_scene_keeps_its_layout_when_started_and_reloaded() {
     let scene_ref = assets
         .assets()
         .reload_by_path::<calyx_engine::scene::Scene>(
-            &copy.sandbox_root().join("game/scenes/arena.cxscene"),
+            &copy.sandbox_root().join("game/scenes/knockout.cxscene"),
         )
         .expect("arena should load");
     let mut scene = scene_ref.read().clone();
@@ -78,39 +78,7 @@ fn authored_scene_keeps_its_layout_when_started_and_reloaded() {
     );
     let count = scene.objects().count();
     let colliders = scene.descendants_with::<ComponentCollider>(arena).count();
-    assert!(colliders > 50, "the authored pen and cover have collision");
-    // Saved before colliders had groups, every collider keeps the default
-    // groups, stopping hulls, rounds and sight alike, and saves unchanged;
-    // only the farmland creek's blockers, the bridge's rails and the
-    // barn yard's paddock fence stop tanks alone.
-    let mut tank_blockers = 0;
-    // Brush volumes, which stop nothing, have their own.
-    for object in scene.descendants_with::<ComponentCollider>(arena) {
-        if scene
-            .ancestor_with::<crate::brush::ComponentBrush>(object)
-            .is_some()
-        {
-            scene.read_component::<ComponentCollider, _, _>(object, |collider| {
-                assert_eq!(collider.groups, crate::collision::BRUSH);
-            });
-            continue;
-        }
-        let name = scene.name(object);
-        scene.read_component::<ComponentCollider, _, _>(object, |collider| {
-            if name.starts_with("Arena Creek Blocker")
-                || name.starts_with("Arena Bridge Rail")
-                || name.starts_with("Arena Paddock Fence")
-            {
-                assert_eq!(collider.groups, crate::collision::TANK_BLOCKER, "{name}");
-                tank_blockers += 1;
-            } else {
-                assert!(collider.groups.is_all(), "{name}");
-                let saved = serde_json::to_value(collider).unwrap();
-                assert!(saved.get("groups").is_none(), "{saved}");
-            }
-        });
-    }
-    assert!(tank_blockers > 10, "the creek has blockers");
+    assert!(colliders > 50, "the ground and the cover have collision");
     let registries = assets;
     let mut checked = HashSet::new();
     for object in scene.descendants_with::<ComponentMesh>(arena) {
