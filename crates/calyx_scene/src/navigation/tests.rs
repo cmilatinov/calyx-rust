@@ -34,7 +34,7 @@ pub(super) fn spawn_ground(scene: &mut Scene) -> GameObject {
 }
 
 /// A wall between [`START`] and [`TARGET`] that covers the ground's width.
-fn spawn_wall(scene: &mut Scene) -> GameObject {
+pub(super) fn spawn_wall(scene: &mut Scene) -> GameObject {
     spawn(scene, vec3(0.0, 1.5, 0.0), cuboid(vec3(0.5, 1.5, 8.0)))
 }
 
@@ -45,7 +45,7 @@ pub(super) fn spawn_surface(scene: &mut Scene, surface: ComponentNavMeshSurface)
 }
 
 /// Whether the mesh of `surface` has a way from [`START`] to [`TARGET`].
-fn is_open(scene: &Scene, surface: GameObject) -> bool {
+pub(super) fn is_open(scene: &Scene, surface: GameObject) -> bool {
     let mesh = scene.nav_mesh(surface).expect("the surface has a mesh");
     !mesh.find_path(START, TARGET).unwrap().is_partial
 }

@@ -85,6 +85,8 @@ impl Scene {
             let physics_config = &resources.physics_configuration;
             PhysicsContext::update(self, time, physics_config);
         }
+        let game_seconds = resources.time.delta_time * resources.time.time_scale;
+        NavigationContext::update(self, game_seconds, resources.waits_for_background_work);
         crate::profile_scope!("Component updates");
         let component_registry = registries.components();
 
