@@ -4,10 +4,13 @@
 // enough that proving it `Send`/`Sync` passes the default limit.
 #![recursion_limit = "256"]
 
+mod match_scene;
+
 use calyx_engine::runtime::HostCommand;
 use calyx_engine::scene::{GameObject, Scene, SceneHud};
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 use calyx_engine::ui::{PaintCommand, UiFrame, UiInput, UiPoint, UiRect, UiSize};
+use match_scene::match_scene;
 use nalgebra_glm::vec3;
 use sandbox::combat::ComponentCombatStats;
 use sandbox::game_state::{ComponentGameState, GamePhase};
@@ -29,13 +32,8 @@ fn sandbox_assets() -> (TestAssets, calyx_engine::registries::Registries) {
 }
 
 /// The arena as authored, on its main menu.
-fn load_arena(copy: &TestAssets, assets: &calyx_engine::registries::Registries) -> Scene {
-    assets
-        .assets()
-        .reload_by_path::<Scene>(&copy.sandbox_root().join("game/scenes/arena.cxscene"))
-        .expect("the arena should load")
-        .read()
-        .clone()
+fn load_arena(assets: &calyx_engine::registries::Registries) -> Scene {
+    match_scene(assets)
 }
 
 fn object_named(scene: &Scene, name: &str) -> GameObject {
@@ -145,8 +143,8 @@ fn place_on_firing_line(scene: &mut Scene, target: GameObject, distance: f32) {
 
 #[test]
 fn the_arena_plays_menu_lobby_match_end_screen_and_rematch() {
-    let (copy, assets) = sandbox_assets();
-    let mut scene = load_arena(&copy, &assets);
+    let (_copy, assets) = sandbox_assets();
+    let mut scene = load_arena(&assets);
     let rules = object_named(&scene, "Match Rules");
     scene.write_component::<ComponentMatchRules, _>(rules, |rules| rules.kill_limit = 1);
     let target = object_named(&scene, "Target A");
@@ -235,8 +233,8 @@ fn the_arena_plays_menu_lobby_match_end_screen_and_rematch() {
 
 #[test]
 fn quit_asks_the_host_to_leave_play() {
-    let (copy, assets) = sandbox_assets();
-    let mut runner = HeadlessSceneRunner::from_scene(load_arena(&copy, &assets));
+    let (_copy, assets) = sandbox_assets();
+    let mut runner = HeadlessSceneRunner::from_scene(load_arena(&assets));
     assert!(runner.step().is_empty());
     assert!(
         click(&mut runner, MenuAction::Play).is_empty(),
@@ -254,8 +252,8 @@ fn quit_asks_the_host_to_leave_play() {
 
 #[test]
 fn combat_is_frozen_outside_play() {
-    let (copy, assets) = sandbox_assets();
-    let mut scene = load_arena(&copy, &assets);
+    let (_copy, assets) = sandbox_assets();
+    let mut scene = load_arena(&assets);
     let tank = object_named(&scene, "Tank");
     let player = object_named(&scene, "Player");
     let sentry = scene.world_transform(object_named(&scene, "Sentry"));
@@ -326,8 +324,8 @@ fn combat_is_frozen_outside_play() {
 
 #[test]
 fn rounds_in_flight_freeze_at_the_end_and_go_on_rematch() {
-    let (copy, assets) = sandbox_assets();
-    let mut scene = load_arena(&copy, &assets);
+    let (_copy, assets) = sandbox_assets();
+    let mut scene = load_arena(&assets);
     // Nothing in the way of the rounds, which then fly their full range.
     for name in ["Sentry", "Target A", "Target B"] {
         let object = object_named(&scene, name);

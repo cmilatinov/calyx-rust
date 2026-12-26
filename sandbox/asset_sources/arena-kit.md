@@ -1,5 +1,9 @@
 # Concept-sheet arena kit
 
+The first arena, its generator `remake_arena` and the look-dev scenes were
+removed. What this document says about them describes how that map was built;
+the models and prefabs are still in use.
+
 The 28 models below follow [the concept sheet](../../docs/design/art/concept-sheet.png).
 Each has one named-part parameter file in `models/`, shared generated part meshes,
 and one prefab for each map under `assets/generated/prefabs/{sunny,sunbaked,moonlit}/`.

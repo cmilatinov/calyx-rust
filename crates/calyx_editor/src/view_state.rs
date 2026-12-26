@@ -43,6 +43,9 @@ pub(crate) struct EditorViewState {
     /// the viewport's "Simulate particles in edit mode" option. Kept for the
     /// session only, like the viewport's other display options.
     pub(crate) preview_particles: bool,
+    /// Whether the Scene view draws gizmos: colliders, icons and the lines
+    /// components draw. Kept for the session only.
+    pub(crate) show_gizmos: bool,
     /// Whether the Scene view shows where navigation agents are going. Kept
     /// for the session only.
     pub(crate) show_nav_agents: bool,

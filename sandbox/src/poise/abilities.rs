@@ -654,19 +654,10 @@ impl ComponentUpdate for ComponentTankAbilities {
                     mine: pressed(Ability::Mine),
                     well: pressed(Ability::Well),
                     steer: vec3(input.axis("move_right"), 0.0, input.axis("move_forward")),
-                    dodge: match drive::quick(scene, game_object) {
-                        Some(_) if drive::keys(input) != Vec3::zeros() => {
-                            flatten_xz(drive::keys(input))
-                        }
-                        Some(_) => {
-                            flatten_xz(scene.world_transform(game_object).rotation * Vec3::z())
-                        }
-                        None => dodge_direction(
-                            scene.world_transform(game_object).rotation,
-                            input.axis("move_forward"),
-                            input.axis("move_right"),
-                        ),
-                    },
+                    dodge: dodge_direction(
+                        scene.world_transform(game_object).rotation,
+                        drive::keys(input),
+                    ),
                 };
                 abilities.boost_held = boost_held;
                 requests
@@ -778,13 +769,11 @@ fn finished_match(scene: &mut Scene, resources: &mut Resources, input: &Input) {
     }
 }
 
-/// Which way a tank turned `rotation` dodges: the way its movement keys
-/// drive it, sideways for the turning keys, and forward with none held.
-pub(crate) fn dodge_direction(rotation: UnitQuaternion<f32>, forward: f32, right: f32) -> Vec3 {
-    let ahead = flatten_xz(rotation * Vec3::z());
-    let side = vec3(ahead.z, 0.0, -ahead.x);
-    match flatten_xz(ahead * forward + side * right) {
-        none if none == Vec3::zeros() => ahead,
+/// Which way a tank turned `rotation` dodges: the way its movement `keys`
+/// point, or forward with none held.
+pub(crate) fn dodge_direction(rotation: UnitQuaternion<f32>, keys: Vec3) -> Vec3 {
+    match flatten_xz(keys) {
+        none if none == Vec3::zeros() => flatten_xz(rotation * Vec3::z()),
         direction => direction,
     }
 }
@@ -1085,13 +1074,11 @@ fn air_boost(
     if spent {
         return;
     }
-    // A quick tank spends one of its dodges on it.
-    if drive::quick(scene, tank).is_some() {
-        if abilities.dodges_left(drive::dodges(scene, tank)) == 0 {
-            return;
-        }
-        abilities.dodge_cooldown_remaining += abilities.dodge_cooldown;
+    // It spends one of the tank's dodges.
+    if abilities.dodges_left(drive::dodges(scene, tank)) == 0 {
+        return;
     }
+    abilities.dodge_cooldown_remaining += abilities.dodge_cooldown;
     let mut direction = flatten_xz(steer);
     if direction == Vec3::zeros() {
         direction = flatten_xz(aim_point(scene, tank, 1.0) - scene.world_transform(tank).position);

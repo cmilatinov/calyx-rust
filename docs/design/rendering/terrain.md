@@ -55,5 +55,5 @@ from two RGBA masks laid once over the terrain by its UVs. Its uniform,
   other effects darken or tint the ground through, as the sandbox's
   [track marks](../sandbox/gameplay.md#track-marks) do.
 
-The sandbox arena's ground is one such terrain, written by `remake_arena`
-(`sandbox_authoring/examples/remake_arena/ground.rs`).
+The knockout scene's ground is one such terrain, written by
+`sandbox_authoring/examples/knockout.rs`.

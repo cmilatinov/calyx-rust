@@ -473,17 +473,10 @@ fn dash_tile(
     } else {
         a.dodge_cooldown_remaining - a.dodge_cooldown * (all - 1) as f32
     };
-    let quick = drive::quick(scene, player).is_some();
-    let boost_wait = if quick {
-        a.boost_cooldown_remaining.max(next)
-    } else {
-        a.boost_cooldown_remaining
-    };
     let (wait, cooldown) = if tumbling {
         (
-            boost_wait,
-            a.boost_cooldown
-                .max(if quick { a.dodge_cooldown } else { 0.0 }),
+            a.boost_cooldown_remaining.max(next),
+            a.boost_cooldown.max(a.dodge_cooldown),
         )
     } else {
         (next, a.dodge_cooldown)

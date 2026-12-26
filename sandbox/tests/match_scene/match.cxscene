@@ -1,0 +1,3854 @@
+{
+  "components": {
+    "005274ae-6781-4b14-8bb1-049ed380ef53": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "005274ae-6781-4b14-8bb1-049ed380ef53",
+        "name": "base",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "89aba733-dfbf-5d93-9de5-6e68bcc0e9cf",
+        "mesh": "397b9fd6-1ef0-5901-899f-b6ee1c559dc2"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "0135966f-6271-408a-98cd-9a3f7eb67634": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "0135966f-6271-408a-98cd-9a3f7eb67634",
+        "name": "yaw_bearing",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "dec2b437-51d5-587f-8366-ddf524ae7a8b"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.19499999284744263,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "05ee714b-a261-40ab-60e7-8ccb7c6d4b81": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "05ee714b-a261-40ab-60e7-8ccb7c6d4b81",
+        "name": "North Spawn",
+        "visible": true
+      },
+      "876c7327-0d92-4242-b567-fd9a258c6c06": {
+        "active": true,
+        "order": 0,
+        "radius": 1,
+        "team": 1
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -10,
+            0,
+            40.5
+          ],
+          "rotation": [
+            0,
+            1,
+            0,
+            -4.371138828673793e-8
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "05ee714b-a261-40ab-60e7-8ccb7c6d4b82": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "05ee714b-a261-40ab-60e7-8ccb7c6d4b82",
+        "name": "North Spawn 2",
+        "visible": true
+      },
+      "876c7327-0d92-4242-b567-fd9a258c6c06": {
+        "active": true,
+        "order": 1,
+        "radius": 1,
+        "team": 1
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -13,
+            0,
+            44.5
+          ],
+          "rotation": [
+            0,
+            1,
+            0,
+            -4.371138828673793e-8
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "07dbec93-90d7-08b5-c1b1-9997d4f05188": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "07dbec93-90d7-08b5-c1b1-9997d4f05188",
+        "name": "Arena Platform kerb 4",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              1.25,
+              0.25,
+              0.25
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -3.25,
+            1.850000023841858,
+            -3.75
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "0c61c5b4-34ef-54eb-afce-bcaed93b9cc2": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "0c61c5b4-34ef-54eb-afce-bcaed93b9cc2",
+        "name": "Tracks Left",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "48091ce3-5cfa-5fe8-9151-4e32f06976af",
+        "mesh": "cdee48d9-df64-58ac-9cca-fad23de51bd5"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "0dd5639e-a9e9-0dc3-b249-891bfe6647b9": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "0dd5639e-a9e9-0dc3-b249-891bfe6647b9",
+        "name": "kerb_west_south",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "3cc01adb-1794-55d5-8962-c95ee1f136ad"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -4.75,
+            1.600000023841858,
+            -2.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "11163b51-0232-4c61-9c91-77361598d5e3": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "11163b51-0232-4c61-9c91-77361598d5e3",
+        "name": "optic_lens",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cd5c4479-c582-5f83-91e4-15f1b6dbbcbe",
+        "mesh": "bb138b99-adf8-5215-b009-82799ec3c06f"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.42100000381469727,
+            0.30300000309944153
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "1d181f5b-1544-4f00-a19e-6ba14c57288a": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "1d181f5b-1544-4f00-a19e-6ba14c57288a",
+        "name": "Player",
+        "visible": true
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "1d188c34-477b-4239-a1d1-cff3fd5cd762": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "1d188c34-477b-4239-a1d1-cff3fd5cd762",
+        "name": "anchor_pad_l_front",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "be66d906-581e-5c80-a1c2-b42093fceca7"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.3799999952316284,
+            0.09000000357627869,
+            0.2800000011920929
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "216d0681-2e4f-562a-bfd6-23333ef2aff5": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "216d0681-2e4f-562a-bfd6-23333ef2aff5",
+        "name": "tick_north_back",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "eff88f53-94db-5ef0-9b2d-10e142c6e447",
+        "mesh": "2a0e9c17-6d6b-51ad-bedc-b0114d0d2144"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.017999999225139618,
+            0.6399999856948853
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "26a1b4b4-3bc9-006e-a8b9-65062e723a08": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "26a1b4b4-3bc9-006e-a8b9-65062e723a08",
+        "name": "Arena Ramp kerb 1",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.25,
+              1.149999976158142,
+              4.0792155265808105
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            2.25,
+            0.17233216762542725,
+            0.22553354501724243
+          ],
+          "rotation": [
+            -0.0985376164317131,
+            0,
+            0,
+            0.9951333403587341
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "27b9ce07-f502-4481-a0c4-48c24358596d": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "27b9ce07-f502-4481-a0c4-48c24358596d",
+        "name": "Target B",
+        "visible": true
+      },
+      "8f0175f4-1a76-4c43-8932-6462f9005ab4": {
+        "current_health": 70,
+        "dead": false,
+        "destroy_on_death": true,
+        "max_health": 70
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "c35634f8-fdee-c217-bc6b-22ab01eac817",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            28,
+            0.5,
+            23
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1.2000000476837158,
+            1.2000000476837158,
+            1.2000000476837158
+          ]
+        }
+      },
+      "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
+        "hit_count": 0,
+        "hit_height": 0,
+        "hit_radius": 1
+      }
+    },
+    "3017beb7-ddf6-172a-9ddf-028cbafb026d": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "3017beb7-ddf6-172a-9ddf-028cbafb026d",
+        "name": "kerb_south_east",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "9253636e-980e-51a6-9905-8c56a65675f9"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            3.25,
+            1.600000023841858,
+            -3.75
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "30c0e2db-1518-a549-a451-a720bd44b4f3": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "30c0e2db-1518-a549-a451-a720bd44b4f3",
+        "name": "Tracks Right",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "48091ce3-5cfa-5fe8-9151-4e32f06976af",
+        "mesh": "6a778530-16fe-5121-bb00-078816d0de61"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "366ded82-7c89-4298-b3f1-672752eeb11b": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "366ded82-7c89-4298-b3f1-672752eeb11b",
+        "name": "anchor_r_front",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "174627d6-0d49-5edd-b76f-4383b3f925fc"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.3799999952316284,
+            0.20999999344348907,
+            0.2800000011920929
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "36fd779f-b09b-4912-83de-16fce6365981": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "36fd779f-b09b-4912-83de-16fce6365981",
+        "name": "Crosshair",
+        "visible": true
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "3b63e685-1f15-4b73-b220-ce7c07a908c0": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "3b63e685-1f15-4b73-b220-ce7c07a908c0",
+        "name": "vent_left_3",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "e696b9a5-dca9-569b-9f04-4a36fe4d4d49"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.26499998569488525,
+            0.41999998688697815,
+            -0.019999999552965164
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "3c0e0adc-2168-596c-a924-0973a0922cdb": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "3c0e0adc-2168-596c-a924-0973a0922cdb",
+        "name": "tick_west_light",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "bc1bd0eb-9602-5cbe-9035-5d71dbe613ce",
+        "mesh": "6ffc30aa-0ac6-5d31-9283-e81f3ab34f38"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.6399999856948853,
+            0.03200000151991844,
+            0
+          ],
+          "rotation": [
+            0,
+            0.7071067690849304,
+            0,
+            -0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "412a595a-ae7d-4dec-a12a-797ec874b463": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "412a595a-ae7d-4dec-a12a-797ec874b463",
+        "name": "pedestal",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "3f743508-d5d1-5d0a-9dc1-f3fb9d926022"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.15000000596046448,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "42936f56-d26e-bad4-81a2-863103defd34": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "42936f56-d26e-bad4-81a2-863103defd34",
+        "name": "kerb_right",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "fe756c7a-89c6-58de-b3d0-da00a4a87bf4"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            2.25,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "45c6ebaa-f624-4157-a5a6-fd5f63c8ba0e": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "45c6ebaa-f624-4157-a5a6-fd5f63c8ba0e",
+        "name": "recoil_collar",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "51e71ed5-a95a-56e7-8802-7dae4ae69ac8"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.20000000298023224,
+            0.699999988079071
+          ],
+          "rotation": [
+            0.7071067690849304,
+            0,
+            0,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "4881bdbc-d485-fade-619d-8cac282ba1a7": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "4881bdbc-d485-fade-619d-8cac282ba1a7",
+        "name": "Arena Platform",
+        "visible": true
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            20,
+            0,
+            23
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "4cd11c7b-4d12-4d2e-8dcf-acde0d677b26": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "4cd11c7b-4d12-4d2e-8dcf-acde0d677b26",
+        "name": "Body",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "35e0c5c9-c703-563c-9a17-c6ad1b0e9482",
+        "mesh": "9d37ee2c-6027-5091-af9e-7d189b572d64"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "4de34f1d-7cbc-5f73-be21-d1737c1e80ff": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "4de34f1d-7cbc-5f73-be21-d1737c1e80ff",
+        "name": "Wheels Left",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "16f1a254-e951-5b04-801a-d09bdf149b4d",
+        "mesh": "4d796fc9-5fbe-5d29-9b77-0d192eb6d5d3"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "4e76c3d1-83d5-4591-b959-dcb31bee3e02": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "4e76c3d1-83d5-4591-b959-dcb31bee3e02",
+        "name": "recoil_sleeve",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "c5d95d86-48e9-5018-8b03-0867e7456fff"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.20000000298023224,
+            0.4300000071525574
+          ],
+          "rotation": [
+            0.7071067690849304,
+            0,
+            0,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "545afb77-e3f4-6fb8-f532-79fbaaaa6acf": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "545afb77-e3f4-6fb8-f532-79fbaaaa6acf",
+        "name": "Arena Ramp surface",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              2,
+              0.30000001192092896,
+              4.0792155265808105
+            ]
+          }
+        }
+      },
+      "5b0f8c62-3d1e-4a7b-9c55-2e8d4f71a903": {},
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.5058257579803467,
+            0.05883484333753586
+          ],
+          "rotation": [
+            -0.0985376164317131,
+            0,
+            0,
+            0.9951333403587341
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "556239cd-63a9-4ab8-b635-3dd7383b8121": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "556239cd-63a9-4ab8-b635-3dd7383b8121",
+        "name": "anchor_r_rear",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "209f5728-3b04-5255-8891-e27906fe73eb"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.3799999952316284,
+            0.20999999344348907,
+            -0.2800000011920929
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "5651ace6-ca7a-49b6-89cd-2fc7caee4ebf": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "5651ace6-ca7a-49b6-89cd-2fc7caee4ebf",
+        "name": "muzzle_shoulder",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "07ac8562-d18e-59be-a43e-5b315395f65a"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.20000000298023224,
+            1.0299999713897705
+          ],
+          "rotation": [
+            0.7071067690849304,
+            0,
+            0,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "571dcbd1-dc23-47bf-a385-fa0868e7eb1a": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "571dcbd1-dc23-47bf-a385-fa0868e7eb1a",
+        "name": "vent_left_1",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "be166ad3-b7cb-5ab4-bd40-968d2d1992b1"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.26499998569488525,
+            0.41999998688697815,
+            -0.2199999988079071
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "574f7331-2aac-5813-a99c-d97ff5f9fc37": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "574f7331-2aac-5813-a99c-d97ff5f9fc37",
+        "name": "aim_ring",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "bc1bd0eb-9602-5cbe-9035-5d71dbe613ce",
+        "mesh": "f626e330-4ebd-5c2a-93a2-ea261c7304df"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.03200000151991844,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "5e1c0a47-2b6d-4c93-8f1e-7a3d9b0c6e24": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "5e1c0a47-2b6d-4c93-8f1e-7a3d9b0c6e24",
+        "name": "Match Rules",
+        "visible": true
+      },
+      "4d7c2e91-6a3b-4f58-9e0d-8b1f2c7a5e36": {
+        "kill_limit": 20,
+        "mode": 1,
+        "time_limit": 300
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "60dd7506-6172-12b7-4202-cbd49d56c298": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "60dd7506-6172-12b7-4202-cbd49d56c298",
+        "name": "Arena Platform kerb 2",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.25,
+              0.25,
+              0.5
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -4.75,
+            1.850000023841858,
+            3.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "6209c1f1-f8a1-a3e4-370d-f39987d00a7a": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "6209c1f1-f8a1-a3e4-370d-f39987d00a7a",
+        "name": "kerb_west_north",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "6e1b9416-1a78-50da-b37e-7e8f77e51036"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -4.75,
+            1.600000023841858,
+            3.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "64cb8b5a-23a8-4f5e-a7de-065ea5697f12": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "64cb8b5a-23a8-4f5e-a7de-065ea5697f12",
+        "name": "optic_housing",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "0e20a479-493c-5a44-b858-23597782c2b7"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.39500001072883606,
+            0.20000000298023224
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "68d41a05-c313-a3a5-c8ca-3ea6a6092dba": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "68d41a05-c313-a3a5-c8ca-3ea6a6092dba",
+        "name": "kerb_left",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "db217266-e6e8-53e2-97dd-23200f67d31d"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -2.25,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "6d293c74-811a-40c3-960e-b3f38e6f55a9": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "6d293c74-811a-40c3-960e-b3f38e6f55a9",
+        "name": "anchor_pad_r_rear",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "473dfb7a-f391-5499-b6bb-e02bb9313d42"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.3799999952316284,
+            0.09000000357627869,
+            -0.2800000011920929
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "6ff95742-7a43-492a-a43e-fae6c333e41d": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "6ff95742-7a43-492a-a43e-fae6c333e41d",
+        "name": "head",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b0375b2b-ad1a-5979-9543-8d7ef01474a8",
+        "mesh": "ef0c8cb7-4072-5181-8ae0-ff6672750806"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.30000001192092896,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "723eec21-dc8f-51f2-9485-d9997e2b685a": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "723eec21-dc8f-51f2-9485-d9997e2b685a",
+        "name": "tick_east_back",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "eff88f53-94db-5ef0-9b2d-10e142c6e447",
+        "mesh": "7ee53c5f-449c-5a64-9441-233ea1ee47c0"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.6399999856948853,
+            0.017999999225139618,
+            0
+          ],
+          "rotation": [
+            0,
+            0.7071067690849304,
+            0,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "735bb282-5b68-469a-a35b-e7c20812ac05": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "735bb282-5b68-469a-a35b-e7c20812ac05",
+        "name": "muzzle",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "219327bc-00b3-5c8d-a56c-4afa35c1cf46"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.20000000298023224,
+            1.1200000047683716
+          ],
+          "rotation": [
+            0.7071067690849304,
+            0,
+            0,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "7a2249f2-8d24-3746-c334-d4d746ea53f9": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "7a2249f2-8d24-3746-c334-d4d746ea53f9",
+        "name": "Arena Ramp kerb 0",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.25,
+              1.149999976158142,
+              4.0792155265808105
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -2.25,
+            0.17233216762542725,
+            0.22553354501724243
+          ],
+          "rotation": [
+            -0.0985376164317131,
+            0,
+            0,
+            0.9951333403587341
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "7d2c72f4-b544-44b5-91ec-b861073439f2": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "7d2c72f4-b544-44b5-91ec-b861073439f2",
+        "name": "pitch_pivot_right",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "3496da52-c0e0-50a0-b3a5-52006b997f8f"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.5049999952316284,
+            0.20000000298023224,
+            0.11999999731779099
+          ],
+          "rotation": [
+            0,
+            0,
+            -0.7071067690849304,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "7d3455e3-621d-4a7c-5896-d34482da97d5": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "7d3455e3-621d-4a7c-5896-d34482da97d5",
+        "name": "kerb_east",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "4910d1c0-b613-559a-b43e-78ddaa67eb58"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            4.75,
+            1.600000023841858,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "80664d11-0233-6e0a-cb4e-c275e917ea29": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "80664d11-0233-6e0a-cb4e-c275e917ea29",
+        "name": "deck",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "4dfb63e3-33f9-51c3-bc0b-4d6fe83895da",
+        "mesh": "744a86a1-b818-566e-ae1e-99750cee20f2"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "80a89914-5870-4237-bf97-c03f9d531f7e": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "80a89914-5870-4237-bf97-c03f9d531f7e",
+        "name": "anchor_pad_r_front",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "38d67278-6aef-5892-b798-e3b1d92ffb5d"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.3799999952316284,
+            0.09000000357627869,
+            0.2800000011920929
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "822a5fb3-cc12-d609-26cd-6d26ea710484": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "822a5fb3-cc12-d609-26cd-6d26ea710484",
+        "name": "Arena Ramp South",
+        "visible": true
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            20,
+            0,
+            15
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "85c72fd6-29e2-4946-9e45-2a62203007e0": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "85c72fd6-29e2-4946-9e45-2a62203007e0",
+        "name": "armor_left",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "ee8fbec0-3ef9-53e5-a84b-67033537193e"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.06499999761581421,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "86ff3417-83f1-56e2-8a56-02c14e6b91a8": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "86ff3417-83f1-56e2-8a56-02c14e6b91a8",
+        "name": "tick_south_back",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "eff88f53-94db-5ef0-9b2d-10e142c6e447",
+        "mesh": "9ebdf121-5b01-5b0e-b9c0-0ff4972dec2c"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.017999999225139618,
+            -0.6399999856948853
+          ],
+          "rotation": [
+            0,
+            1,
+            0,
+            6.123234262925839e-17
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "8b78c412-34f5-fdcd-9578-e61803bd22a7": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "8b78c412-34f5-fdcd-9578-e61803bd22a7",
+        "name": "kerb_north",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "8c9a904f-5fa1-5e8e-8e85-137cd35979eb"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            1.600000023841858,
+            3.75
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "8cf67013-b8e1-45d9-b32c-fc74a739b964": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "8cf67013-b8e1-45d9-b32c-fc74a739b964",
+        "name": "pitch_pivot_left",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "e6167e2d-c2bf-5f18-aae0-9d5892ff0ded"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.5049999952316284,
+            0.20000000298023224,
+            0.11999999731779099
+          ],
+          "rotation": [
+            0,
+            0,
+            0.7071067690849304,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "8dd51911-1d24-5025-8ab2-c371d0c6fdea": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "8dd51911-1d24-5025-8ab2-c371d0c6fdea",
+        "name": "Turret Pivot",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "35e0c5c9-c703-563c-9a17-c6ad1b0e9482",
+        "mesh": "2ede3d56-dd0f-5aab-ae0d-b83db8f18ede"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.014329131692647934,
+            0.2828521430492401,
+            0.14327430725097656
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "8ee38f3a-3755-d090-336e-b3cc4c149240": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "8ee38f3a-3755-d090-336e-b3cc4c149240",
+        "name": "kerb_left",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "db217266-e6e8-53e2-97dd-23200f67d31d"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -2.25,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "93e89f44-2f34-5d74-b8d3-9932a207d3cb": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "93e89f44-2f34-5d74-b8d3-9932a207d3cb",
+        "name": "tick_south_light",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "bc1bd0eb-9602-5cbe-9035-5d71dbe613ce",
+        "mesh": "56951d58-d3e7-5506-a7dd-22a1282eb825"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.03200000151991844,
+            -0.6399999856948853
+          ],
+          "rotation": [
+            0,
+            1,
+            0,
+            6.123234262925839e-17
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "9985d281-6c72-4fd1-83e2-1abf2a495f77": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "9985d281-6c72-4fd1-83e2-1abf2a495f77",
+        "name": "Camera",
+        "visible": true
+      },
+      "7463cb88-5789-490e-a46d-50e30a6d61d9": {
+        "aim_ahead": 0.25,
+        "aim_ahead_dead_zone": 4,
+        "aim_ahead_max": 6,
+        "aim_ahead_smoothing": 0.3499999940395355,
+        "back": 13.699999809265137,
+        "height": 34,
+        "max_zoom": 1,
+        "min_zoom": 0.6000000238418579,
+        "zoom": 1,
+        "zoom_sensitivity": 0.0020000000949949026,
+        "zoom_smoothing": 0.11999999731779099
+      },
+      "a85867d2-3e68-42b2-b943-ea78c7c6ddb5": {
+        "clear_color": [
+          0,
+          0,
+          0,
+          255
+        ],
+        "far_plane": 100,
+        "fov": 1.1170107126235962,
+        "near_plane": 0.10000000149011612
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            34,
+            -13.699999809265137
+          ],
+          "rotation": [
+            0.5595796704292297,
+            0,
+            0,
+            0.8287765979766846
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "9f97b442-c308-bd7c-b20d-9400548a3925": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "9f97b442-c308-bd7c-b20d-9400548a3925",
+        "name": "Wheels Right",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "16f1a254-e951-5b04-801a-d09bdf149b4d",
+        "mesh": "59a9bb63-279a-58e6-9104-78de7dccf757"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "a0e5ad62-7bb8-4b12-9160-c2bd84f5d4dd": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "a0e5ad62-7bb8-4b12-9160-c2bd84f5d4dd",
+        "name": "Tank",
+        "visible": true
+      },
+      "21b467c0-9409-4a7f-b750-418809609eb1": {
+        "acceleration": 18,
+        "ammo": 6,
+        "barrel": "a4e9c1eb-a8bc-4b3f-b3d6-d588fe769a76",
+        "braking": 28,
+        "camera": "9985d281-6c72-4fd1-83e2-1abf2a495f77",
+        "crosshair": "36fd779f-b09b-4912-83de-16fce6365981",
+        "fire_cooldown": 0.3499999940395355,
+        "friction": 14,
+        "hull_turn_speed": 2.799999952316284,
+        "max_ammo": 6,
+        "move_speed": 7,
+        "muzzle_offset": 1.5750000476837158,
+        "projectile_damage": 35,
+        "projectile_lifetime": 2,
+        "projectile_radius": 0.18000000715255737,
+        "projectile_speed": 28,
+        "reload_duration": 1.399999976158142,
+        "reverse_speed": 4.5,
+        "turret": "fd0e2a37-e81e-4b18-af5d-b71c0b2a6825",
+        "turret_turn_speed": 12,
+        "vision_range": 15
+      },
+      "28ca6ba9-20bd-4077-8f35-1cf8483c6f4e": {
+        "alive": true,
+        "death_requested": false,
+        "invulnerability_duration": 2,
+        "invulnerability_remaining": 0,
+        "respawn_delay": 3,
+        "respawn_remaining": 0,
+        "respawn_requested": false,
+        "team": 4294967295
+      },
+      "867c33b3-9ee1-42d3-bffa-e5fa56b3bc40": {
+        "entry_lifetime": 6,
+        "fade_duration": 1.5,
+        "max_entries": 5
+      },
+      "8f0175f4-1a76-4c43-8932-6462f9005ab4": {
+        "current_health": 100,
+        "dead": false,
+        "destroy_on_death": false,
+        "max_health": 100
+      },
+      "b1e0f8c4-6c7f-4d5b-9a61-0f6f3b9f2c17": {},
+      "b7f3a8d2-5c41-4e8b-9a6f-0d2e7c1b4f93": {
+        "high_damage_ratio": 0.5,
+        "low_damage_ratio": 0.15000000596046448,
+        "timer_duration": 300
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            0.44999998807907104,
+            0.44999998807907104,
+            0.44999998807907104
+          ]
+        }
+      },
+      "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
+        "hit_count": 0,
+        "hit_height": 1.399999976158142,
+        "hit_radius": 1.25
+      },
+      "f651c577-ddb4-40b5-8d7a-ac2b5ad663f0": {
+        "assist_score": 50,
+        "assist_window": 10,
+        "assists": 0,
+        "deaths": 0,
+        "kill_score": 100,
+        "kills": 0,
+        "score": 0,
+        "team": 4294967295
+      }
+    },
+    "a276c331-6056-ad6b-1820-ec3f40f26e83": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "a276c331-6056-ad6b-1820-ec3f40f26e83",
+        "name": "Arena Platform kerb 3",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              4.5,
+              0.25,
+              0.25
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            1.850000023841858,
+            3.75
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "a33bc813-1f8f-475d-967d-d9a309dad8bd": {
+      "01a950bc-d431-4495-8b86-7d51c5f2b4b0": {
+        "bias": 0.02500000037252903,
+        "intensity": 2.200000047683716,
+        "radius": 0.8999999761581421,
+        "sample_count": 16
+      },
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "a33bc813-1f8f-475d-967d-d9a309dad8bd",
+        "name": "Post Process",
+        "visible": true
+      },
+      "0592aa8e-ecd0-4aa4-9509-b4c030e7794c": {
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ],
+        "opacity": 0.20000000298023224
+      },
+      "61efa204-ed0d-4d1f-86a4-b226be940b13": {
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ],
+        "intensity": 0.11999999731779099,
+        "smoothness": 0.44999998807907104
+      },
+      "68ac12ac-fc9a-489e-b305-363eaf593966": {
+        "exposure_ev": 0,
+        "preset": "Aces"
+      },
+      "7e09858d-fd71-4729-bb90-8ed76c0bda9a": {
+        "intensity": 0.15000000596046448,
+        "knee": 0.5,
+        "radius": 6,
+        "threshold": 1.2000000476837158
+      },
+      "bac082cd-d184-4584-8b58-b1a652577c79": {
+        "depth_threshold": 0.009999999776482582,
+        "normal_threshold": 40,
+        "silhouette_threshold": 0.03999999910593033,
+        "styles": [
+          {
+            "color": [
+              18,
+              18,
+              18,
+              255
+            ],
+            "inner_opacity": 0.550000011920929,
+            "inner_width": 1,
+            "opacity": 1,
+            "width": 2
+          },
+          {
+            "color": [
+              18,
+              18,
+              18,
+              255
+            ],
+            "inner_opacity": 0.550000011920929,
+            "inner_width": 1,
+            "opacity": 1,
+            "width": 2
+          },
+          {
+            "color": [
+              18,
+              18,
+              18,
+              255
+            ],
+            "inner_opacity": 0.550000011920929,
+            "inner_width": 1,
+            "opacity": 1,
+            "width": 2
+          }
+        ]
+      },
+      "c19ff2b7-c3ed-4f04-9dfa-e026efdedf82": {
+        "edge_threshold": 0.16599999368190765,
+        "feedback": 0.949999988079071,
+        "method": "Fxaa",
+        "quality": "High",
+        "sharpness": 0.25,
+        "subpixel": 0.75
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "cdbfef3f-81a5-4ccb-a0f6-098bc5a26979": {
+        "priority": 0,
+        "profile": "00000000-0000-0000-0000-000000000000"
+      },
+      "d2694fb5-4815-471e-9537-4ab502c580f0": {
+        "contrast": 1.0499999523162842,
+        "saturation": 1.2000000476837158,
+        "temperature": 0.05999999865889549,
+        "tint": 0
+      }
+    },
+    "a473b426-382b-42c5-8489-87fdc86d42eb": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "a473b426-382b-42c5-8489-87fdc86d42eb",
+        "name": "vent_bank_left",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "8558dd8d-62e2-525f-bde9-9a4e63a1c302"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.26499998569488525,
+            0.38999998569488525,
+            -0.11999999731779099
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "a4ac722a-8c34-413c-ae9e-3e3a860f4063": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "a4ac722a-8c34-413c-ae9e-3e3a860f4063",
+        "name": "armor_right",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "b7746eb0-c17f-5a4f-a87c-4efa98672ad5"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.06499999761581421,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "a4e9c1eb-a8bc-4b3f-b3d6-d588fe769a76": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "a4e9c1eb-a8bc-4b3f-b3d6-d588fe769a76",
+        "name": "Gun",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "48091ce3-5cfa-5fe8-9151-4e32f06976af",
+        "mesh": "f8a12e80-8f16-5965-b549-d1dfa1bddead"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.01264116633683443,
+            1.1204625368118286,
+            1.0884885787963867
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "a7adaef1-413e-4ed0-b53b-abcdb47dbb35": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "a7adaef1-413e-4ed0-b53b-abcdb47dbb35",
+        "name": "anchor_pad_l_rear",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "f4f74f16-4d22-5a0c-b317-78e258df0885"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.3799999952316284,
+            0.09000000357627869,
+            -0.2800000011920929
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "af941129-8a17-44a2-a6bc-95bf1ed21b1c": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "af941129-8a17-44a2-a6bc-95bf1ed21b1c",
+        "name": "hatch_grip",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "3524c162-7617-5db9-91e1-5e1e2eee8703"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.4449999928474426,
+            -0.12999999523162842
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "b483aad9-4880-1abf-e09d-ea971b72803f": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "b483aad9-4880-1abf-e09d-ea971b72803f",
+        "name": "Arena Platform kerb 5",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              1.25,
+              0.25,
+              0.25
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            3.25,
+            1.850000023841858,
+            -3.75
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "b7038c9b-4160-c42a-4d8c-aa018439a195": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "b7038c9b-4160-c42a-4d8c-aa018439a195",
+        "name": "Arena Ramp surface",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              2,
+              0.30000001192092896,
+              4.0792155265808105
+            ]
+          }
+        }
+      },
+      "5b0f8c62-3d1e-4a7b-9c55-2e8d4f71a903": {},
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.5058257579803467,
+            0.05883484333753586
+          ],
+          "rotation": [
+            -0.0985376164317131,
+            0,
+            0,
+            0.9951333403587341
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "b8fafb50-8a7c-5b62-b4c1-5d4f8b9eebd7": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "b8fafb50-8a7c-5b62-b4c1-5d4f8b9eebd7",
+        "name": "tick_west_back",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "eff88f53-94db-5ef0-9b2d-10e142c6e447",
+        "mesh": "803210de-70ce-5c53-95da-387471f3e331"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.6399999856948853,
+            0.017999999225139618,
+            0
+          ],
+          "rotation": [
+            0,
+            0.7071067690849304,
+            0,
+            -0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "baf617cf-3c09-4927-b1a8-b3e67978e8e8": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "baf617cf-3c09-4927-b1a8-b3e67978e8e8",
+        "name": "vent_bank_right",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2",
+        "mesh": "38d528b5-4af7-55ad-ae26-f87be0720b34"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.26499998569488525,
+            0.38999998569488525,
+            -0.11999999731779099
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "bb292176-e85c-573c-b0f2-6f74ee8fef76": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "bb292176-e85c-573c-b0f2-6f74ee8fef76",
+        "name": "tick_north_light",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "bc1bd0eb-9602-5cbe-9035-5d71dbe613ce",
+        "mesh": "806b8e4f-fb14-5083-8436-bae2a7cba58a"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.03200000151991844,
+            0.6399999856948853
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "bc47ecb0-6302-23f4-5284-98dc257d4649": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "bc47ecb0-6302-23f4-5284-98dc257d4649",
+        "name": "body",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "4dfb63e3-33f9-51c3-bc0b-4d6fe83895da",
+        "mesh": "dbcf6c4b-86fd-55e8-b22c-6d903f3506e8"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "be06c610-d853-2eda-0a57-86cf9fc6a64c": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "be06c610-d853-2eda-0a57-86cf9fc6a64c",
+        "name": "Arena Platform kerb 1",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.25,
+              0.25,
+              1.5
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -4.75,
+            1.850000023841858,
+            -2.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "c04944b6-c12c-e0de-8828-b986d4f6782a": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c04944b6-c12c-e0de-8828-b986d4f6782a",
+        "name": "Arena Ramp West",
+        "visible": true
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            11,
+            0,
+            24
+          ],
+          "rotation": [
+            0,
+            0.70710688829422,
+            0,
+            0.7071067690849304
+          ],
+          "scale": [
+            0.9999999403953552,
+            0.9999999403953552,
+            0.9999999403953552
+          ]
+        }
+      }
+    },
+    "c1c7536f-dd28-4b81-b91d-42b3b969f0c7": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c1c7536f-dd28-4b81-b91d-42b3b969f0c7",
+        "name": "vent_left_2",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "ba12c14f-ea22-5099-adef-1119c309b84d"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.26499998569488525,
+            0.41999998688697815,
+            -0.11999999731779099
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "c24501f9-12ee-5ecd-834f-558ed4abbd37": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c24501f9-12ee-5ecd-834f-558ed4abbd37",
+        "name": "Arena Platform kerb 0",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.25,
+              0.25,
+              4
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            4.75,
+            1.850000023841858,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "c5049a9b-dc57-47ed-80f8-02b830934e8d": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c5049a9b-dc57-47ed-80f8-02b830934e8d",
+        "name": "vent_right_1",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "54f27c1d-b620-5a12-9697-8ffb15d0cccb"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.26499998569488525,
+            0.41999998688697815,
+            -0.2199999988079071
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "c58b0b6d-9a52-576b-a577-a0ac5ceb53d5": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c58b0b6d-9a52-576b-a577-a0ac5ceb53d5",
+        "name": "tick_east_light",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "bc1bd0eb-9602-5cbe-9035-5d71dbe613ce",
+        "mesh": "b7b758af-ed64-57d6-bac9-f3a0323bc586"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.6399999856948853,
+            0.03200000151991844,
+            0
+          ],
+          "rotation": [
+            0,
+            0.7071067690849304,
+            0,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "c8c0ad36-7b5f-43d6-ac8a-e09c9296a056": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c8c0ad36-7b5f-43d6-ac8a-e09c9296a056",
+        "name": "anchor_l_rear",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "d087924f-4b34-5403-8b1e-a4fbb246c54c"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.3799999952316284,
+            0.20999999344348907,
+            -0.2800000011920929
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "c8cd2ec1-8e42-4e44-a15b-c1f75b7162da": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c8cd2ec1-8e42-4e44-a15b-c1f75b7162da",
+        "name": "Player Spawn",
+        "visible": true
+      },
+      "876c7327-0d92-4242-b567-fd9a258c6c06": {
+        "active": true,
+        "order": 0,
+        "radius": 1,
+        "team": 4294967295
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "c8cd2ec1-8e42-4e44-a15b-c1f75b7162db": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c8cd2ec1-8e42-4e44-a15b-c1f75b7162db",
+        "name": "Player Spawn 2",
+        "visible": true
+      },
+      "876c7327-0d92-4242-b567-fd9a258c6c06": {
+        "active": true,
+        "order": 1,
+        "radius": 1,
+        "team": 4294967295
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            5,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "c9e0bf98-4791-4881-9e32-0f6450ca848f": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "c9e0bf98-4791-4881-9e32-0f6450ca848f",
+        "name": "anchor_l_front",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "93fcf755-ba03-5073-8b4e-80ff4b8dbbdc"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -0.3799999952316284,
+            0.20999999344348907,
+            0.2800000011920929
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "ca98078e-2c31-18a9-0ac7-e194289e1ce4": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "ca98078e-2c31-18a9-0ac7-e194289e1ce4",
+        "name": "Arena Floor",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              44,
+              0.5,
+              44
+            ]
+          }
+        }
+      },
+      "5b0f8c62-3d1e-4a7b-9c55-2e8d4f71a903": {},
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "cf1b5185-1e54-76f2-1e85-9fe38d156642": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "cf1b5185-1e54-76f2-1e85-9fe38d156642",
+        "name": "kerb_right",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "fe756c7a-89c6-58de-b3d0-da00a4a87bf4"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            2.25,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "d252df98-607c-46b5-99da-e770b79de321": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "d252df98-607c-46b5-99da-e770b79de321",
+        "name": "vent_right_2",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "7a63938d-6867-5c1f-a9b8-643d8764a5b7"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.26499998569488525,
+            0.41999998688697815,
+            -0.11999999731779099
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "d7e28ce4-79e5-803f-1158-db796ec44a97": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "d7e28ce4-79e5-803f-1158-db796ec44a97",
+        "name": "deck",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "4dfb63e3-33f9-51c3-bc0b-4d6fe83895da",
+        "mesh": "744a86a1-b818-566e-ae1e-99750cee20f2"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "da029b89-60c1-4850-8097-1ed6f84cecfd": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "da029b89-60c1-4850-8097-1ed6f84cecfd",
+        "name": "hatch",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "284f8976-4858-5611-9b5a-1b2915c27b8e"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.4000000059604645,
+            -0.12999999523162842
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "da5372cb-4d15-fc68-651f-a3b8ec574a50": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "da5372cb-4d15-fc68-651f-a3b8ec574a50",
+        "name": "Game State",
+        "visible": true
+      },
+      "0b9e6f14-52c7-4d38-a1f3-c46d8e7b2095": {},
+      "3f6b1c0e-7a52-4d1b-9c38-5e2a8f04d7b1": {
+        "colors": [
+          "35e0c5c9-c703-563c-9a17-c6ad1b0e9482",
+          "2673a55e-8bfa-549c-927e-e2567307ff26",
+          "277dbf51-0f7e-5f25-b1a0-1b4aa4681d4a",
+          "ba41e66b-d0d2-597b-9e89-ed69d1e2a689"
+        ],
+        "tank": "3320b997-505d-3203-7529-7e9dca148584"
+      },
+      "4f0f3d0b-6f0e-4c57-9b0d-2a86c1d7e3f5": {
+        "cannon_fire": "6ede6b30-2af1-4229-bd77-dad59e99600a",
+        "cannon_volume": 0.550000011920929,
+        "cover_hit": "ad0c2fbd-fcb5-4007-8aaf-3adc341e3063",
+        "cover_hit_volume": 0.44999998807907104,
+        "destroyed": [
+          "81c4ef90-2854-47e4-83a5-7a5944833b1d",
+          "98a8b87a-0f7f-46c2-8e76-b116d09a8d69",
+          "37de765b-6b1f-4942-9599-55fe35bc5de3"
+        ],
+        "engine_idle": "d290fd4f-b871-4e4f-b797-d8c7aa2a684f",
+        "engine_idle_volume": 0.3499999940395355,
+        "engine_moving": "74d22294-7657-4abd-b6bd-a1eb56177ee9",
+        "engine_moving_volume": 0.8999999761581421,
+        "reload": "05857c5c-b4f8-4040-b055-d653bc555e4f",
+        "reload_volume": 1.25,
+        "target_hit": "0076609a-4e52-4459-9053-3850ecf04ac4"
+      },
+      "58a0bdbb-d356-4192-a473-b84314830748": {
+        "enter_lobby_requested": false,
+        "finish_match_requested": false,
+        "match_duration": 300,
+        "match_time_remaining": 300,
+        "phase": 0,
+        "phase_elapsed": 0,
+        "players_ready": false,
+        "previous_phase": 4294967295,
+        "restart_match_requested": false,
+        "return_to_menu_requested": false,
+        "start_match_requested": false,
+        "winning_team": 4294967295
+      },
+      "a5d1c7e2-3b84-4f69-8c20-7e96f1b0d243": {
+        "click": "6ce1eb59-124b-41d6-a643-74f4e0498b89",
+        "match_end": "928ca6d3-02ab-44c4-9cd8-b90d3dd88163",
+        "match_music": "92fdb4b4-d4a7-42dc-bf08-7dff227e6ee5",
+        "match_start": "e9c1be07-b249-4450-919b-38370ed9a160",
+        "menu_music": "78ad21e0-ded5-4f7b-bc0f-2bff73f781f1"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "de055b1f-12dd-497f-ad03-909c4ed567d1": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "de055b1f-12dd-497f-ad03-909c4ed567d1",
+        "name": "mantlet",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "6e0d38c5-821d-50bb-a7f0-37715b055b2b"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.04500000178813934,
+            0.3199999928474426
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "de2a2612-fa64-4fb4-8801-55a27df12564": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "de2a2612-fa64-4fb4-8801-55a27df12564",
+        "name": "Arena",
+        "visible": true
+      },
+      "7c4e2a91-5d38-4f0b-b6e1-93a8d27c5f14": {
+        "bend": 0.18000000715255737,
+        "droop": 0.3199999928474426,
+        "height": 3.4000000953674316,
+        "sway": 0.05999999865889549,
+        "sway_speed": 1.7000000476837158
+      },
+      "8591392e-d5f6-4543-89eb-93bc865073ea": {
+        "border_inner": [],
+        "border_outer": [],
+        "cell_size": 2,
+        "columns": 44,
+        "generate_on_start": false,
+        "material": "0b90da62-df89-b912-f547-aeb5b1ca08a1",
+        "mesh": "4d2d87eb-60b4-4dcc-b3d4-67bc444396c9",
+        "rows": 44
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0,
+            22
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "de9aa684-a483-4931-b90c-fbb47e4f751b": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "de9aa684-a483-4931-b90c-fbb47e4f751b",
+        "name": "barrel",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "fc1288ba-16ef-5917-be10-033720961487",
+        "mesh": "b4e18526-306c-54be-aede-58064f0dde9d"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.20000000298023224,
+            0.30000001192092896
+          ],
+          "rotation": [
+            0.7071067690849304,
+            0,
+            0,
+            0.7071067690849304
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "dfab6c1f-4f2b-4677-98de-e18f23fd05a8": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "dfab6c1f-4f2b-4677-98de-e18f23fd05a8",
+        "name": "vent_right_3",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "cb8db780-3d84-56bf-a704-43f39aeb77b6",
+        "mesh": "bdcddb50-faff-527e-bdcd-ba55baa5617c"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.26499998569488525,
+            0.41999998688697815,
+            -0.019999999552965164
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "e182d194-5e14-42f5-a9f7-ea133c90aaa7": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "e182d194-5e14-42f5-a9f7-ea133c90aaa7",
+        "name": "Sentry",
+        "visible": true
+      },
+      "3e9d6c1a-7b52-4f08-a4c3-95e1d2b7f604": {
+        "fire_interval": 1.5,
+        "head": "6ff95742-7a43-492a-a43e-fae6c333e41d",
+        "muzzle_offset": 1.2000000476837158,
+        "projectile_damage": 25,
+        "projectile_lifetime": 1.5,
+        "projectile_radius": 0.20000000298023224,
+        "projectile_speed": 16,
+        "range": 16,
+        "target": "a0e5ad62-7bb8-4b12-9160-c2bd84f5d4dd"
+      },
+      "8f0175f4-1a76-4c43-8932-6462f9005ab4": {
+        "current_health": 100,
+        "dead": false,
+        "destroy_on_death": true,
+        "max_health": 100
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            20,
+            0.5,
+            23.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
+        "hit_count": 0,
+        "hit_height": 0,
+        "hit_radius": 1.25
+      },
+      "f651c577-ddb4-40b5-8d7a-ac2b5ad663f0": {
+        "assist_score": 50,
+        "assist_window": 10,
+        "assists": 0,
+        "deaths": 0,
+        "kill_score": 100,
+        "kills": 0,
+        "score": 0,
+        "team": 4294967295
+      }
+    },
+    "e291c799-3462-58cc-a3d9-f6afcbf06d8a": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "e291c799-3462-58cc-a3d9-f6afcbf06d8a",
+        "name": "contrast_ring",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": false,
+        "material": "eff88f53-94db-5ef0-9b2d-10e142c6e447",
+        "mesh": "2a1e480e-ab4b-5c06-aa98-b56a19d42dfa"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.017999999225139618,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "e793eb60-fc03-adc7-45df-d86f45729775": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "e793eb60-fc03-adc7-45df-d86f45729775",
+        "name": "kerb_south_west",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "557831fe-bbcd-51a6-8841-438628adc698",
+        "mesh": "9626df6b-9448-52ef-8670-98ac29899e43"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -3.25,
+            1.600000023841858,
+            -3.75
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "ef8f1b04-6875-5b2c-bf95-73d67962d082": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "ef8f1b04-6875-5b2c-bf95-73d67962d082",
+        "name": "Arena Platform body",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              5,
+              0.6000000238418579,
+              4
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.6000000238418579,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "f0bf9aec-fa06-4801-be1b-d4ba09f71898": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "f0bf9aec-fa06-4801-be1b-d4ba09f71898",
+        "name": "optic_brow",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "b0375b2b-ad1a-5979-9543-8d7ef01474a8",
+        "mesh": "0575faea-373b-5bca-8277-8705bf0eb4ce"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            0.5049999952316284,
+            0.27000001072883606
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "f0c30810-94a5-88eb-90cd-82c5047c370b": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "f0c30810-94a5-88eb-90cd-82c5047c370b",
+        "name": "Arena Platform deck",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              5,
+              0.20000000298023224,
+              4
+            ]
+          }
+        }
+      },
+      "5b0f8c62-3d1e-4a7b-9c55-2e8d4f71a903": {},
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            1.399999976158142,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "f199e087-6fc8-7926-e3d4-d769e47427d3": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "f199e087-6fc8-7926-e3d4-d769e47427d3",
+        "name": "Arena Ramp kerb 0",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.25,
+              1.149999976158142,
+              4.0792155265808105
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -2.25,
+            0.17233216762542725,
+            0.22553354501724243
+          ],
+          "rotation": [
+            -0.0985376164317131,
+            0,
+            0,
+            0.9951333403587341
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "f57c2455-7694-15fd-1b35-084747e6d9fa": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "f57c2455-7694-15fd-1b35-084747e6d9fa",
+        "name": "Arena Ramp kerb 1",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100,
+        "friction": 0.800000011920929,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.25,
+              1.149999976158142,
+              4.0792155265808105
+            ]
+          }
+        }
+      },
+      "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+        "can_sleep": false,
+        "gravity_scale": 0,
+        "mass": 100,
+        "ty": "Fixed"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            2.25,
+            0.17233216762542725,
+            0.22553354501724243
+          ],
+          "rotation": [
+            -0.0985376164317131,
+            0,
+            0,
+            0.9951333403587341
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "f6234aee-e38a-44ef-84b4-718affe12b19": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "f6234aee-e38a-44ef-84b4-718affe12b19",
+        "name": "Sentry Model",
+        "visible": true
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            -0.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "f80c0819-9a7f-5a24-9a56-64f32933b336": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "f80c0819-9a7f-5a24-9a56-64f32933b336",
+        "name": "Turret Head",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "35e0c5c9-c703-563c-9a17-c6ad1b0e9482",
+        "mesh": "a330e477-435e-5208-8040-e1857c4fe324"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            1.8562711477279663,
+            -0.5127557516098022
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "fd0e2a37-e81e-4b18-af5d-b71c0b2a6825": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "fd0e2a37-e81e-4b18-af5d-b71c0b2a6825",
+        "name": "Turret",
+        "visible": true
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            2.449803590774536,
+            0.14193174242973328
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "fe0e372c-45c8-917e-730e-d820f2da34d6": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "fe0e372c-45c8-917e-730e-d820f2da34d6",
+        "name": "deck",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "e7bf5f28-d717-5c1f-8631-63daed3d54bb",
+        "mesh": "e7af0c55-fbf0-5b59-92e5-4b7938fe194e"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0,
+            1.600000023841858,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "ff3e62d5-9f0b-4e43-8f42-81744fdc8a91": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "ff3e62d5-9f0b-4e43-8f42-81744fdc8a91",
+        "name": "Target A",
+        "visible": true
+      },
+      "8f0175f4-1a76-4c43-8932-6462f9005ab4": {
+        "current_health": 70,
+        "dead": false,
+        "destroy_on_death": true,
+        "max_health": 70
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "c35634f8-fdee-c217-bc6b-22ab01eac817",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -8,
+            0.5,
+            34.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1.2000000476837158,
+            1.2000000476837158,
+            1.2000000476837158
+          ]
+        }
+      },
+      "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
+        "hit_count": 0,
+        "hit_height": 0,
+        "hit_radius": 1
+      }
+    }
+  },
+  "hierarchy": {
+    "1d181f5b-1544-4f00-a19e-6ba14c57288a": [
+      "a0e5ad62-7bb8-4b12-9160-c2bd84f5d4dd",
+      "9985d281-6c72-4fd1-83e2-1abf2a495f77",
+      "36fd779f-b09b-4912-83de-16fce6365981"
+    ],
+    "36fd779f-b09b-4912-83de-16fce6365981": [
+      "e291c799-3462-58cc-a3d9-f6afcbf06d8a",
+      "574f7331-2aac-5813-a99c-d97ff5f9fc37",
+      "216d0681-2e4f-562a-bfd6-23333ef2aff5",
+      "bb292176-e85c-573c-b0f2-6f74ee8fef76",
+      "723eec21-dc8f-51f2-9485-d9997e2b685a",
+      "c58b0b6d-9a52-576b-a577-a0ac5ceb53d5",
+      "86ff3417-83f1-56e2-8a56-02c14e6b91a8",
+      "93e89f44-2f34-5d74-b8d3-9932a207d3cb",
+      "b8fafb50-8a7c-5b62-b4c1-5d4f8b9eebd7",
+      "3c0e0adc-2168-596c-a924-0973a0922cdb"
+    ],
+    "4881bdbc-d485-fade-619d-8cac282ba1a7": [
+      "bc47ecb0-6302-23f4-5284-98dc257d4649",
+      "fe0e372c-45c8-917e-730e-d820f2da34d6",
+      "7d3455e3-621d-4a7c-5896-d34482da97d5",
+      "0dd5639e-a9e9-0dc3-b249-891bfe6647b9",
+      "6209c1f1-f8a1-a3e4-370d-f39987d00a7a",
+      "8b78c412-34f5-fdcd-9578-e61803bd22a7",
+      "e793eb60-fc03-adc7-45df-d86f45729775",
+      "3017beb7-ddf6-172a-9ddf-028cbafb026d",
+      "f0c30810-94a5-88eb-90cd-82c5047c370b",
+      "ef8f1b04-6875-5b2c-bf95-73d67962d082",
+      "c24501f9-12ee-5ecd-834f-558ed4abbd37",
+      "be06c610-d853-2eda-0a57-86cf9fc6a64c",
+      "60dd7506-6172-12b7-4202-cbd49d56c298",
+      "a276c331-6056-ad6b-1820-ec3f40f26e83",
+      "07dbec93-90d7-08b5-c1b1-9997d4f05188",
+      "b483aad9-4880-1abf-e09d-ea971b72803f"
+    ],
+    "6ff95742-7a43-492a-a43e-fae6c333e41d": [
+      "de055b1f-12dd-497f-ad03-909c4ed567d1",
+      "de9aa684-a483-4931-b90c-fbb47e4f751b",
+      "735bb282-5b68-469a-a35b-e7c20812ac05",
+      "da029b89-60c1-4850-8097-1ed6f84cecfd",
+      "af941129-8a17-44a2-a6bc-95bf1ed21b1c",
+      "4e76c3d1-83d5-4591-b959-dcb31bee3e02",
+      "45c6ebaa-f624-4157-a5a6-fd5f63c8ba0e",
+      "5651ace6-ca7a-49b6-89cd-2fc7caee4ebf",
+      "85c72fd6-29e2-4946-9e45-2a62203007e0",
+      "a4ac722a-8c34-413c-ae9e-3e3a860f4063",
+      "8cf67013-b8e1-45d9-b32c-fc74a739b964",
+      "7d2c72f4-b544-44b5-91ec-b861073439f2",
+      "64cb8b5a-23a8-4f5e-a7de-065ea5697f12",
+      "11163b51-0232-4c61-9c91-77361598d5e3",
+      "f0bf9aec-fa06-4801-be1b-d4ba09f71898",
+      "a473b426-382b-42c5-8489-87fdc86d42eb",
+      "baf617cf-3c09-4927-b1a8-b3e67978e8e8",
+      "571dcbd1-dc23-47bf-a385-fa0868e7eb1a",
+      "c1c7536f-dd28-4b81-b91d-42b3b969f0c7",
+      "3b63e685-1f15-4b73-b220-ce7c07a908c0",
+      "c5049a9b-dc57-47ed-80f8-02b830934e8d",
+      "d252df98-607c-46b5-99da-e770b79de321",
+      "dfab6c1f-4f2b-4677-98de-e18f23fd05a8"
+    ],
+    "822a5fb3-cc12-d609-26cd-6d26ea710484": [
+      "d7e28ce4-79e5-803f-1158-db796ec44a97",
+      "68d41a05-c313-a3a5-c8ca-3ea6a6092dba",
+      "42936f56-d26e-bad4-81a2-863103defd34",
+      "545afb77-e3f4-6fb8-f532-79fbaaaa6acf",
+      "7a2249f2-8d24-3746-c334-d4d746ea53f9",
+      "f57c2455-7694-15fd-1b35-084747e6d9fa"
+    ],
+    "a0e5ad62-7bb8-4b12-9160-c2bd84f5d4dd": [
+      "4cd11c7b-4d12-4d2e-8dcf-acde0d677b26",
+      "30c0e2db-1518-a549-a451-a720bd44b4f3",
+      "9f97b442-c308-bd7c-b20d-9400548a3925",
+      "0c61c5b4-34ef-54eb-afce-bcaed93b9cc2",
+      "4de34f1d-7cbc-5f73-be21-d1737c1e80ff",
+      "fd0e2a37-e81e-4b18-af5d-b71c0b2a6825"
+    ],
+    "c04944b6-c12c-e0de-8828-b986d4f6782a": [
+      "80664d11-0233-6e0a-cb4e-c275e917ea29",
+      "8ee38f3a-3755-d090-336e-b3cc4c149240",
+      "cf1b5185-1e54-76f2-1e85-9fe38d156642",
+      "b7038c9b-4160-c42a-4d8c-aa018439a195",
+      "f199e087-6fc8-7926-e3d4-d769e47427d3",
+      "26a1b4b4-3bc9-006e-a8b9-65062e723a08"
+    ],
+    "de2a2612-fa64-4fb4-8801-55a27df12564": [
+      "ca98078e-2c31-18a9-0ac7-e194289e1ce4",
+      "4881bdbc-d485-fade-619d-8cac282ba1a7",
+      "822a5fb3-cc12-d609-26cd-6d26ea710484",
+      "c04944b6-c12c-e0de-8828-b986d4f6782a"
+    ],
+    "e182d194-5e14-42f5-a9f7-ea133c90aaa7": [
+      "f6234aee-e38a-44ef-84b4-718affe12b19"
+    ],
+    "f6234aee-e38a-44ef-84b4-718affe12b19": [
+      "005274ae-6781-4b14-8bb1-049ed380ef53",
+      "412a595a-ae7d-4dec-a12a-797ec874b463",
+      "0135966f-6271-408a-98cd-9a3f7eb67634",
+      "6ff95742-7a43-492a-a43e-fae6c333e41d",
+      "a7adaef1-413e-4ed0-b53b-abcdb47dbb35",
+      "c8c0ad36-7b5f-43d6-ac8a-e09c9296a056",
+      "1d188c34-477b-4239-a1d1-cff3fd5cd762",
+      "c9e0bf98-4791-4881-9e32-0f6450ca848f",
+      "6d293c74-811a-40c3-960e-b3f38e6f55a9",
+      "556239cd-63a9-4ab8-b635-3dd7383b8121",
+      "80a89914-5870-4237-bf97-c03f9d531f7e",
+      "366ded82-7c89-4298-b3f1-672752eeb11b"
+    ],
+    "fd0e2a37-e81e-4b18-af5d-b71c0b2a6825": [
+      "8dd51911-1d24-5025-8ab2-c371d0c6fdea",
+      "f80c0819-9a7f-5a24-9a56-64f32933b336",
+      "a4e9c1eb-a8bc-4b3f-b3d6-d588fe769a76"
+    ]
+  },
+  "roots": [
+    "c8cd2ec1-8e42-4e44-a15b-c1f75b7162da",
+    "c8cd2ec1-8e42-4e44-a15b-c1f75b7162db",
+    "1d181f5b-1544-4f00-a19e-6ba14c57288a",
+    "ff3e62d5-9f0b-4e43-8f42-81744fdc8a91",
+    "27b9ce07-f502-4481-a0c4-48c24358596d",
+    "de2a2612-fa64-4fb4-8801-55a27df12564",
+    "e182d194-5e14-42f5-a9f7-ea133c90aaa7",
+    "a33bc813-1f8f-475d-967d-d9a309dad8bd",
+    "5e1c0a47-2b6d-4c93-8f1e-7a3d9b0c6e24",
+    "da5372cb-4d15-fc68-651f-a3b8ec574a50",
+    "05ee714b-a261-40ab-60e7-8ccb7c6d4b81",
+    "05ee714b-a261-40ab-60e7-8ccb7c6d4b82"
+  ]
+}

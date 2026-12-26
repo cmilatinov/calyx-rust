@@ -2,11 +2,10 @@
 
 The style guide for the sandbox tank game's tanks, arena and effects. The HUD
 follows its [visual direction and concepts](../hud-ui/visual-direction.md).
-The look-dev scene
-`sandbox/assets/lookdev/tank_direction.cxscene` shows it: one group per map
-palette, each with its rig (sun, sky, post-process volume), a Far camera, a
-showcase corner (palette swatches, sample materials, the four player tanks)
-and a match scenario.
+The scene
+`sandbox/assets/game/scenes/knockout.cxscene` shows it in Sunny Battlefield.
+What this guide says about the arena's own map describes the first arena, which
+was removed with the look-dev scenes.
 
 The [concept sheet](concept-sheet.png) defines the modular props, trees and cover.
 Palette A Green maps to Sunny Battlefield; Palette B Sand maps to Sunbaked.
@@ -306,9 +305,7 @@ middle, and hard-edged foam along the shores, around rocks and drifting with
 the flow. Never a straight channel: a river bends, and its width changes. The arena's creek is one,
 and it forks: a branch joins it as a second water whose shores open into
 the creek's where they meet, with no bank or foam line across the mouth
-(`sandbox/asset_sources/arena-kit.md`, Farmland front). The
-creek in `sandbox/assets/lookdev/water_test.cxscene` (built by `cargo run -p
-sandbox_authoring --example water_test`) shows it in each palette.
+(`sandbox/asset_sources/arena-kit.md`, Farmland front).
 
 - Colours: the Water rows of the palette table, as the component's
   `deep_color`, `shallow_color` and `foam_color`. Deep is clearly darker than
@@ -346,8 +343,6 @@ sandbox_authoring --example water_test`) shows it in each palette.
   run, then a 0.5 m earth lip, inked on the terrain's outline layer (style
   1). The ink line falls where the bank meets the water on both shores,
   since the bank is the nearer surface there; the water itself uses style 0.
-  The look-dev ground around the creek is inked on the same layer so the lip
-  meets it without a line.
 
 ## Ground
 
@@ -363,7 +358,7 @@ the rest of the scene. It draws no ink outline (style 0).
   the palette's ground role (the farmland roles above; the lanes take the
   road role, mud is the creek bank's colour at 0.6). One set of textures
   serves all three maps.
-- **Masks.** `remake_arena` paints two masks at 4 px a metre: the ground
+- **Masks.** `remake_arena`, removed since, painted two masks at 4 px a metre: the ground
   kinds of the layout, grass broken into darker and lighter patches of mixed
   sizes (a few metres to twenty), worn dirt in the pen, the farmhouse yard,
   gravel under the water tower and around the spawn's paving, and mud
@@ -423,7 +418,7 @@ the arena before and after, in play in all three palettes, under
   sail, is the arena's tallest landmark (`sandbox/asset_sources/arena-kit.md`,
   Orchard).
 - Lay arenas out with open lanes and a central cover line, as in the
-  look-dev scenario.
+  [match scenario's captures](https://github.com/cmilatinov/calyx-rust/tree/pr-assets/et-492/final).
 
 ## Sourcing
 
@@ -466,10 +461,8 @@ the arena before and after, in play in all three palettes, under
   (`Role::outline_style`): 1 for `walls` and `kerbs`, 3 for every prop role;
   ground, road, signals, reticle marks and legacy hull ink use 0. The ramp and
   platform kerbs use `kerbs`, the barriers' colours on the terrain's layer. New parts need no inverted hull.
-- The complete 23-piece concept-sheet kit is shown on all three maps in the
-  look-dev scene: six tileable wall modules, two barriers, two crates, three
-  tree sizes, three rock sizes and seven props. The Scenario camera shows a
-  pen with repeated wall joins, cover clusters and the existing player tanks.
+- The concept-sheet kit has 23 pieces, each in all three maps' materials: six tileable wall modules, two barriers, two crates, three
+  tree sizes, three rock sizes and seven props.
   [Arena kit layout and collider handoff](../../../sandbox/asset_sources/arena-kit.md)
   records the one-metre root placement grid and collider choices.
 - Tall-grass brush (`tall_grass`) is generated like the kit, and reads as a

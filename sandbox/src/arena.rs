@@ -28,8 +28,7 @@ pub struct ComponentArena {
     /// ring of ground points `(x, z)` in the arena's frame, which fog of
     /// war bounds sight by along with [`Self::border_outer`]; empty when
     /// the border's solids bound sight one by one, as a generated arena's
-    /// do. The arena's generator writes both from the outline it builds
-    /// the wall along.
+    /// do.
     pub border_inner: Vec<Vec2>,
     /// The outer face of that wall, round the inner one.
     pub border_outer: Vec<Vec2>,
