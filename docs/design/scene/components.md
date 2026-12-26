@@ -53,8 +53,9 @@ pub struct ComponentTankController { /* ... */ }
 - The component type registry (`ComponentTypeRegistry`) keeps each hook as its
   reflected function (`ReflectComponentUpdate` and the others), not as a hook
   call on the registry's default prototype instance. The `reflect_hook!`
-  macro in `component.rs` generates each reflected hook struct from its
-  trait and signature.
+  macro in `component.rs` generates the hook structs of start, update
+  and reset from their trait and signature. Those of the HUD and gizmos are
+  written out below it.
 
 ## Hooks
 
