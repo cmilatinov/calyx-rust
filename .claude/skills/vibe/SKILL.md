@@ -60,8 +60,11 @@ task. Leave the how to its own instructions.
 4. **Plan.** Choose a short name for the room and write `room.md` with:
    - who was here, and what they left behind, in two sentences;
    - the cells of the floor, with doors and windows. 3 x 4 cells is 6 x 8 m;
-   - 8 to 12 props, each with its size in meters and where it stands. Reuse one
-     for a second copy. Leave out glass, cloth that hangs, and thin wires;
+   - 8 to 12 props, each with its size in meters and where it stands, by axes such
+     as "at the -X wall". Every corner has something. 3 or 4 are small things
+     for shelves and desks that tell who was here, such as books or a kettle.
+     Place one twice if you need more. Leave out glass, cloth that hangs, and
+     thin wires;
    - 3 or 4 surfaces, and a sky when there is a window or an open door;
    - ambience, 2 or 3 sounds that come from a prop, and one piece of music;
    - which prop or window each light comes from.
@@ -108,7 +111,11 @@ part, or to try one other thing that you name.
 ## Feedback
 
 Turn the words into the smallest change, and repeat only what depends on it.
-Stored stages make everything unchanged come back at once.
+Stored stages make everything unchanged come back at once. When a new version is
+worse, put the old description and `seed` back, and the old one returns the same
+way.
+
+Update `room.md` too when the change adds or removes something.
 
 | They say | Change | Then |
 | --- | --- | --- |

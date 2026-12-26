@@ -24,6 +24,8 @@ size given there, run `concept`, and look at the image.
   them all. Use muted words, such as "faded grey-blue paint". A hex value in the
   description does nothing. Reds and oranges get stronger in the 3D stage, so
   keep them for one small prop.
+- Say the proportions of anything long or tall: "three times as long as it is
+  wide". Without them a bed comes out as a footstool.
 - Say what is there. The image model draws whatever you name, also after "no".
 - The 3D generator needs the whole object in view, from slightly above, with
   nothing beside it. It makes glass opaque and thin wires thick, so describe

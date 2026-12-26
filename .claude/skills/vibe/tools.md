@@ -14,7 +14,9 @@ ctl info                                                        # calyx_ctl
 
 `env.sh` is short. Read it for its other functions. `ctl <command> --help` and
 `docs/process/agent-loop.md` explain the editor's commands, and
-`docs/design/tools/asset-gen.md` the asset files.
+`docs/design/tools/asset-gen.md` the asset files. Write a negative number as
+`-0.5`, since `calyx_ctl` refuses `-.5`. `give` and `ctl component set`
+reset every field that you leave out, so send all that differ from the default.
 
 Start what takes minutes in the background and wait for its end: a sound takes
 5 minutes, a prop 2 to 7, and the first build longer.

@@ -31,6 +31,16 @@ give() {
   ctl component set "$1" "$2" "$3" >/dev/null
 }
 
+# Places a prefab, names it and prints its id: put <file.cxprefab> <name> x y z yaw
+put() {
+  local id
+  id=$(ctl prefab instantiate "$1" --position "$3" "$4" "$5" --rotation 0 "$6" 0 |
+    grep -m1 -oE '"id": *"[^"]+"' | cut -d'"' -f4)
+  [ -n "$id" ] || return
+  ctl component set "$id" ComponentID "{\"id\":\"$id\",\"name\":\"$2\",\"visible\":true}" >/dev/null &&
+    echo "$id"
+}
+
 # Moves an object to x y z and turns its +Z towards the point tx ty tz, as a
 # camera, a spot light or a stop of a camera path needs it:
 # aim Eye 0 1.6 0  4 1 5
@@ -44,3 +54,36 @@ aim() {
 
 # Saves what the scene's camera sees: shot <file.png>
 shot() { ctl screenshot --target game --size 1920x1080 --out "$1" >/dev/null; }
+
+# Writes a material that shines and prints its id, for the flame of a lamp, a
+# heater's coil or a dial: glow calyx_gen/<room>/flame 1.0 0.5 0.15 8
+# The color goes from 0 to 1, and the strength comes last.
+glow() {
+  local file=$CALYX_VIBE_PROJECT/assets/$1 id
+  id=$(printf %s "$1" | md5sum | sed -E 's/^(.{8})(.{4})(.{4})(.{4})(.{12}).*/\1-\2-\3-\4-\5/')
+  cat > "$file.cxmat" <<END
+{ "shader": "869cbd32-a789-f19d-3e24-5207f558d1c2", "variables": [
+  { "group": 3, "binding": 2, "name": "emission_strength", "offset": 12, "span": 4, "value": { "Float": $5 } },
+  { "group": 3, "binding": 2, "name": "emission_color", "offset": 16, "span": 16, "value": { "Color": [$2, $3, $4, 1.0] } }
+] }
+END
+  cat > "$file.meta" <<END
+{ "main": { "id": "$id", "name": "$1", "display_name": "${1##*/}",
+  "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae" }, "inner": [] }
+END
+  echo "$id"
+}
+
+# Plays the open scene for one round of the camera's path and saves images at
+# equal distances: flight <seconds of the round> <images> <path without ending>
+flight() {
+  local n frames
+  frames=$(awk -v s="$1" -v n="$2" 'BEGIN { print int(s * 60 / n) }')
+  ctl play >/dev/null || return
+  ctl step --frames 2 >/dev/null
+  for ((n = 1; n <= $2; n++)); do
+    shot "$3-$n.png"
+    ctl step --frames "$frames" >/dev/null
+  done
+  ctl stop >/dev/null
+}
