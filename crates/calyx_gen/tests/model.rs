@@ -415,7 +415,6 @@ fn a_prop_made_again_keeps_every_id() {
 /// The center of a box and half its size.
 type Block = ([f32; 3], [f32; 3]);
 
-/// Writes a GLB of `boxes`.
 #[test]
 fn a_person_stands_and_walks_on_their_bones() {
     let setup = Setup::new("person");
@@ -441,7 +440,9 @@ fn a_person_stands_and_walks_on_their_bones() {
     // The root holds the capsule and the root bone, and that holds the hip.
     let child = |object: &str, index: usize| hierarchy[object][index].as_str().unwrap();
     let capsule = &objects[child(root, 0)][COLLIDER]["shape"]["Capsule"];
-    assert!((capsule["height"].as_f64().unwrap() - 1.2).abs() < 1e-9);
+    // It reaches from the floor to the top of the head.
+    let reach = capsule["height"].as_f64().unwrap() + capsule["radius"].as_f64().unwrap();
+    assert!((reach - 0.9).abs() < 1e-9);
     let hip = &objects[child(child(root, 1), 0)];
     assert_eq!(hip[&ComponentBone::type_uuid().to_string()]["name"], "hip");
     assert_eq!(
@@ -482,6 +483,7 @@ fn a_person_has_no_levels_of_detail() {
     assert!(said.contains("leave out lods"), "{said}");
 }
 
+/// Writes a GLB of `boxes`.
 fn write_boxes(path: &Path, boxes: &[Block]) {
     let mut points: Vec<[f32; 3]> = Vec::new();
     let mut corners: Vec<u32> = Vec::new();

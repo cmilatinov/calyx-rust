@@ -119,7 +119,7 @@ fn standing_collider(height: f64) -> Object {
     let mut object = Object::new("collider", "Collider");
     object.position = [0.0, height / 2.0, 0.0];
     object.collider = Some(json!({ "Capsule": {
-        "orientation": "Y", "height": height - 2.0 * radius, "radius": radius,
+        "orientation": "Y", "height": height / 2.0 - radius, "radius": radius,
     } }));
     object
 }

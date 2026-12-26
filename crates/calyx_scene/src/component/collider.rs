@@ -41,7 +41,7 @@ pub enum ColliderShape {
     Capsule {
         /// Capsule axis orientation.
         orientation: Orientation,
-        /// Cylinder section height.
+        /// Half the height of the cylinder section.
         height: f32,
         /// Capsule radius.
         radius: f32,
@@ -53,7 +53,7 @@ pub enum ColliderShape {
     },
     /// Cone aligned to the Y axis.
     Cone {
-        /// Cone height.
+        /// Half the height of the cone.
         height: f32,
         /// Cone base radius.
         radius: f32,

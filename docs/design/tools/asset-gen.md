@@ -265,7 +265,7 @@ empty object, a flat one, and an open edge or too many triangles at any level.
 ## People
 
 ```toml
-# asset_sources/people/keeper.toml, for `concept`, `model` and `import`
+# asset_sources/arctic_station/people/keeper.toml, for `concept`, `model` and `import`
 description = "man, a station keeper in a short orange work jacket, with a beard"
 person = true
 images = 3
@@ -293,7 +293,10 @@ backpack or something in a hand is not tried.
 
 ### How a person is made
 
-`rig.py` runs in the same Blender run as `prop.py`, on the finished mesh.
+`rig.py` runs in the same Blender run as `prop.py`, on the finished mesh. There are
+no commands of their own for the skeleton and the clips, so a changed body never
+keeps an old skeleton. Blender's Rigify is not used, because its skeleton has to be
+placed by hand and differs from that of the clips.
 
 1. It finds the joints from the shape: the crotch where the gap between the legs
    ends, the wrists where the arms are thinnest, the ankles from the feet. What
@@ -606,8 +609,9 @@ a fake `ImageTool` and `GpuProbe`, `tests/sounds.rs` runs `sfx` and `music` with
 fake tools that make tones, and `tests/doctor.rs` downloads from a web server it
 starts itself.
 `tests/model.rs` does the same for `model` and `import` with a fake `ImageTo3d`
-and `MeshTool`. Its test of `prop.py` needs Blender and is ignored by default.
-Run it with `cargo test -p calyx_gen --test model -- --ignored`.
+and `MeshTool`. Its tests of `prop.py` and `rig.py` need Blender and are ignored by
+default. The one of `rig.py` also needs the clips, which `doctor` installs. Run them
+with `cargo test -p calyx_gen --test model -- --ignored`.
 `tests/pieces.rs` has the same two kinds of test for `pieces`.
 `tests/vibe.rs` tests the style sheets and corrections, and `tests/photo.rs` tests
 `photo` with a fake `calyx_ctl`, which checks whose editor gets closed.

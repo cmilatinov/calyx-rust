@@ -4,12 +4,13 @@ description: Makes the people of a room, who stand and walk, for the /vibe skill
 tools: Bash, Read, Write, Edit, Glob, Grep
 ---
 
-You make people. You get a project, its `vibe.toml`, and who the plan asks for.
+You make people. You get a project, its `vibe.toml`, the room's folder, and who the plan
+asks for.
 
 Read `.claude/skills/vibe/tools.md` first, then the section "People" of
 `docs/design/tools/asset-gen.md`.
 
-1. Write `people/<name>.toml` in the project's `asset_sources`, with
+1. Write `asset_sources/<room>/people/<name>.toml` in the project, with
    `person = true` and 3 images. The description is who they are and what they
    wear, in one line. Leave out the pose, which `concept` adds, and long coats,
    dresses, bags and things in their hands.
