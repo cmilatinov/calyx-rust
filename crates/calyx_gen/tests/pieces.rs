@@ -1,5 +1,6 @@
 //! `pieces` with a fake tool, and `pieces.py` in the real Blender.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -105,6 +106,40 @@ const GREY_PNG: &[u8] = &[
     0x00, 0x03, 0x04, 0x01, 0x81, 0x4b, 0xd3, 0xd2, 0x10, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
     0x44, 0xae, 0x42, 0x60, 0x82,
 ];
+
+#[test]
+fn repeats_left_out_follow_the_vibe() {
+    /// Keeps how often the textures repeat.
+    struct Counting(Cell<f64>);
+    impl MeshTool for Counting {
+        fn version(&self) -> &str {
+            "Mason 1"
+        }
+
+        fn make(&self, job: &PropJob) -> Result<Option<Report>, String> {
+            FakeMason.make(job)
+        }
+
+        fn pieces(&self, job: &PiecesJob) -> Result<PiecesReport, String> {
+            self.0.set(job.asset.repeats_per_meter.unwrap());
+            FakeMason.pieces(job)
+        }
+    }
+    let setup = Setup::new("vibe");
+    let tool = Counting(Cell::new(0.0));
+    let shell = SHELL.replace("repeats_per_meter = 0.5\n", "");
+    let missing = setup.pieces(&tool, &shell).unwrap_err();
+    assert!(missing.contains("vibe.toml"), "{missing}");
+
+    // A texture has 1024 pixels and a cell 2 meters, so 1.6 repeats become 2.
+    let vibe = include_str!("support/vibe.toml");
+    let vibe = vibe.replace("texture_density = 512", "texture_density = 800");
+    std::fs::write(setup.game.join("asset_sources/vibe.toml"), vibe).unwrap();
+    setup.pieces(&tool, &shell).unwrap();
+    assert_eq!(tool.0.get(), 1.0);
+    setup.pieces(&tool, SHELL).unwrap();
+    assert_eq!(tool.0.get(), 0.5);
+}
 
 #[test]
 fn a_piece_becomes_a_prefab_with_a_mesh_per_surface_and_its_boxes() {

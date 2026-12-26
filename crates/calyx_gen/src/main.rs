@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use calyx_gen::catalog::{Catalog, DEFAULT_ROOT};
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
+use calyx_gen::editor::CalyxCtl;
 use calyx_gen::gpu::Gpu;
 use calyx_gen::image::Flux2Klein;
 use calyx_gen::image_to_3d::Trellis2;
@@ -22,6 +23,7 @@ use calyx_gen::mesh::Blender;
 use calyx_gen::model::{model, Workshop};
 use calyx_gen::music::music;
 use calyx_gen::music_tool::AceStep;
+use calyx_gen::photo::photo;
 use calyx_gen::pieces::pieces;
 use calyx_gen::project::Project;
 use calyx_gen::recording::Booth;
@@ -48,12 +50,13 @@ enum Action {
     /// Lists every tool and model, and installs the missing ones once you
     /// approve the downloads.
     Doctor,
-    /// Makes concept images: one whole object on a plain background.
+    /// Makes concept images: one whole object on a plain background. For the
+    /// project's `vibe.toml` it makes four style sheets to choose from.
     Concept {
         /// The game's folder, which has a `project.toml`.
         #[arg(long)]
         project: PathBuf,
-        /// An image the model sees beside every prompt.
+        /// An image whose style to take, in place of the chosen style sheet.
         #[arg(short, long)]
         reference: Option<PathBuf>,
         /// Asset files in the project's `asset_sources` folder.
@@ -134,6 +137,15 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Photographs assets beside the approved ones, in one scene in Calyx.
+    Photo {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files of finished textures and imported props.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
 }
 
 fn run(cli: Cli) -> Result<(), String> {
@@ -205,6 +217,11 @@ fn run(cli: Cli) -> Result<(), String> {
             &mut out,
         ),
         Action::Import { project, assets } => import(&Project::open(&project)?, &assets, &mut out),
+        Action::Photo { project, assets } => {
+            let ctl = CalyxCtl::build(&project, &mut out)?;
+            let project = Project::open(&project)?;
+            photo(&project, &ctl, &Gpu::nvidia(), &assets, &mut out)
+        }
     }
 }
 

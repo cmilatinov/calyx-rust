@@ -1,6 +1,9 @@
 //! Runs a command with a fake image tool that paints a picture, in a project
 //! and a tools folder of its own.
 
+// Not every test file needs all of it.
+#![allow(dead_code)]
+
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -53,6 +56,76 @@ impl GpuProbe for FreeGpu {
     }
 }
 
+/// A project and a tools folder of its own.
+pub struct Game {
+    root: PathBuf,
+}
+
+impl Game {
+    pub fn new(name: &str) -> Self {
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("painted {name}"));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("game/asset_sources")).unwrap();
+        std::fs::write(root.join("game/project.toml"), "").unwrap();
+        Self { root }
+    }
+
+    pub fn sources(&self) -> PathBuf {
+        self.root.join("game/asset_sources")
+    }
+
+    /// Writes the asset file `name`.
+    pub fn asset(&self, name: &str, text: &str) -> PathBuf {
+        let path = self.sources().join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    pub fn output(&self, name: &str) -> PathBuf {
+        self.root.join("game/assets/calyx_gen").join(name)
+    }
+
+    pub fn project(&self) -> Project {
+        Project::open(&self.root.join("game")).unwrap()
+    }
+
+    pub fn gpu(&self) -> Gpu {
+        Gpu {
+            probe: Box::new(FreeGpu),
+            lock_file: self.root.join("gpu.lock"),
+            poll: Duration::from_millis(1),
+        }
+    }
+
+    /// Runs `command` on `assets`. Gives the requests that reached the image
+    /// tool, whose images have the color `paint` at each pixel.
+    pub fn run(
+        &self,
+        command: impl Fn(&Studio, &[PathBuf], &mut dyn std::io::Write) -> Result<(), String>,
+        assets: &[PathBuf],
+        paint: &dyn Fn(u32, u32) -> [u8; 3],
+    ) -> Result<Vec<ImageRequest>, String> {
+        let painter = Painter {
+            info: ToolInfo {
+                model: "painter".into(),
+                license: "MIT".into(),
+                arguments: Vec::new(),
+                parts: Vec::new(),
+            },
+            paint,
+            requests: RefCell::default(),
+        };
+        let studio = Studio {
+            project: &self.project(),
+            tool: &painter,
+            gpu: &self.gpu(),
+            stages: &Stages::new(&self.root.join("tools")),
+        };
+        command(&studio, assets, &mut Vec::new())?;
+        Ok(painter.requests.into_inner())
+    }
+}
+
 type Command = fn(&Studio, &[PathBuf], &mut dyn std::io::Write) -> Result<(), String>;
 
 /// Runs `command` on an asset file with `text`. Gives the asset's output
@@ -63,38 +136,10 @@ pub fn run(
     text: &str,
     paint: &dyn Fn(u32, u32) -> [u8; 3],
 ) -> Result<(PathBuf, Vec<ImageRequest>), String> {
-    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("painted {name}"));
-    let _ = std::fs::remove_dir_all(&root);
-    let game = root.join("game");
-    std::fs::create_dir_all(game.join("asset_sources")).unwrap();
-    std::fs::write(game.join("project.toml"), "").unwrap();
-    let asset = game.join("asset_sources/made.toml");
-    std::fs::write(&asset, text).unwrap();
-    let painter = Painter {
-        info: ToolInfo {
-            model: "painter".into(),
-            license: "MIT".into(),
-            arguments: Vec::new(),
-            parts: Vec::new(),
-        },
-        paint,
-        requests: RefCell::default(),
-    };
-    let studio = Studio {
-        project: &Project::open(&game)?,
-        tool: &painter,
-        gpu: &Gpu {
-            probe: Box::new(FreeGpu),
-            lock_file: root.join("gpu.lock"),
-            poll: Duration::from_millis(1),
-        },
-        stages: &Stages::new(&root.join("tools")),
-    };
-    command(&studio, &[asset], &mut Vec::new())?;
-    Ok((
-        game.join("assets/calyx_gen/made"),
-        painter.requests.into_inner(),
-    ))
+    let game = Game::new(name);
+    let asset = game.asset("made.toml", text);
+    let requests = game.run(command, &[asset], paint)?;
+    Ok((game.output("made"), requests))
 }
 
 pub fn record(folder: &Path) -> serde_json::Value {

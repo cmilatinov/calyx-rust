@@ -13,6 +13,7 @@ use crate::import::{cuboid, part_entry, part_id, write_meta, write_prefab, Objec
 use crate::mesh::MeshTool;
 use crate::model::Work;
 use crate::project::{Project, ASSET_PREFIX};
+use crate::vibe::Vibe;
 
 /// The pieces in a job's folder.
 pub const PIECES: &str = "pieces.glb";
@@ -40,8 +41,9 @@ pub struct PiecesFile {
     /// From the floor to the window opening.
     pub sill: f64,
     /// How often a texture repeats in a meter. A cell has to hold whole
-    /// repeats, so that they run on in the next one.
-    pub repeats_per_meter: f64,
+    /// repeats, so that they run on in the next one. When left out, it is what
+    /// comes nearest to the vibe's texture density.
+    pub repeats_per_meter: Option<f64>,
     pub surfaces: Surfaces,
 }
 
@@ -109,6 +111,16 @@ fn twenty_centimeters() -> f64 {
 }
 
 impl PiecesFile {
+    /// Sets `repeats_per_meter` from `vibe` when it is left out.
+    fn follow(&mut self, vibe: Option<&Vibe>) -> Result<(), String> {
+        if self.repeats_per_meter.is_none() {
+            let vibe = vibe.ok_or("it needs repeats_per_meter, or a vibe.toml in the project")?;
+            let repeats = (self.grid / f64::from(vibe.tile_meters())).round().max(1.0);
+            self.repeats_per_meter = Some(repeats / self.grid);
+        }
+        Ok(())
+    }
+
     fn check(&self) -> Result<(), String> {
         let [door_width, door_height] = self.door;
         let [window_width, window_height] = self.window;
@@ -144,7 +156,7 @@ impl PiecesFile {
         if self.thickness >= self.grid / 2.0 {
             return Err("thickness has to be less than half of grid".into());
         }
-        let repeats = self.grid * self.repeats_per_meter;
+        let repeats = self.grid * self.repeats_per_meter.unwrap_or_default();
         let whole = repeats.round() >= 1.0 && (repeats - repeats.round()).abs() < 1e-3;
         if !whole {
             return Err(format!(
@@ -176,13 +188,15 @@ pub fn pieces(
     assets: &[PathBuf],
     out: &mut dyn Write,
 ) -> Result<(), String> {
+    let vibe = Vibe::of(project)?;
     // A mistake in any file shows before the first one is made.
     let assets = assets
         .iter()
         .map(|path| {
-            let (name, asset) = project.asset::<PiecesFile>(path)?;
+            let (name, mut asset) = project.asset::<PiecesFile>(path)?;
             asset
-                .check()
+                .follow(vibe.as_ref())
+                .and_then(|()| asset.check())
                 .and_then(|()| textures(project, &asset.surfaces))
                 .map_err(|err| format!("{}: {err}", path.display()))?;
             Ok((name, asset))

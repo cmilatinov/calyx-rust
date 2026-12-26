@@ -38,6 +38,18 @@ pub struct Plane {
 }
 
 impl Plane {
+    /// The `value` of each pixel at x and y, counted from the top left.
+    pub fn from_fn(width: u32, height: u32, value: impl Fn(u32, u32) -> f32) -> Self {
+        Self {
+            width: width as usize,
+            height: height as usize,
+            values: (0..height)
+                .flat_map(|y| (0..width).map(move |x| (x, y)))
+                .map(|(x, y)| value(x, y))
+                .collect(),
+        }
+    }
+
     pub fn from_image(image: &RgbImage, value: impl Fn(Rgb<u8>) -> f32) -> Self {
         Self {
             width: image.width() as usize,

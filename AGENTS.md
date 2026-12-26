@@ -38,7 +38,7 @@ Use these files for Calyx-specific context:
 - [docs/design/project/standalone-player.md](docs/design/project/standalone-player.md) - running a project in the standalone player, adding one, connecting it to Steam, and packaging a game into a folder that runs on another PC.
 - [docs/design/tools/unity-import.md](docs/design/tools/unity-import.md) - importing a Unity Asset Store pack.
 - [docs/design/tools/model-gen.md](docs/design/tools/model-gen.md) - generating the sandbox's clay models in Blender.
-- [docs/design/tools/asset-gen.md](docs/design/tools/asset-gen.md) - generating assets from words with `calyx_gen`: its tools and licenses, asset files, stored stages and sharing the GPU.
+- [docs/design/tools/asset-gen.md](docs/design/tools/asset-gen.md) - generating assets from words with `calyx_gen`: its tools and licenses, asset files, the vibe that keeps them in one style, stored stages and sharing the GPU.
 - [docs/design/sandbox/gameplay.md](docs/design/sandbox/gameplay.md) - the tank game's cross-module rules: input, combat, collision groups, brush, track marks, vision and HUD.
 - [docs/process/toolchain.md](docs/process/toolchain.md) - the pinned nightly, moving it, and the sccache os error 206 workaround on Windows.
 - [docs/process/agent-loop.md](docs/process/agent-loop.md) - remote-controlling the editor with `calyx_ctl`, without a window by default, to verify changes end to end.

@@ -64,7 +64,7 @@ fn a_groove_shows_in_every_map() {
 /// The maps of `image` made of `material`.
 fn made_of(material: &str, relief: f32, image: &RgbImage) -> calyx_gen::texture::Maps {
     let text = format!("description = \"x\"\nmaterial = \"{material}\"\nrelief = {relief:?}");
-    maps(image, &toml::from_str::<TextureFile>(&text).unwrap())
+    maps(image, &toml::from_str::<TextureFile>(&text).unwrap(), None)
 }
 
 #[test]

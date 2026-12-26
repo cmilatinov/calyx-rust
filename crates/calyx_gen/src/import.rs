@@ -19,7 +19,7 @@ use crate::model::{Files, Made};
 use crate::project::{AssetFile, Collider, Project, ASSET_PREFIX};
 
 /// The namespace of the ids of generated assets and their objects.
-const NAMESPACE: Uuid = Uuid::from_u128(0x5b0d8a52_3f0e_4a57_9d0f_27c1be64a390);
+pub(crate) const NAMESPACE: Uuid = Uuid::from_u128(0x5b0d8a52_3f0e_4a57_9d0f_27c1be64a390);
 
 /// Writes a prefab with a collider for the prop of every asset file.
 pub fn import(project: &Project, assets: &[PathBuf], out: &mut dyn Write) -> Result<(), String> {
@@ -167,12 +167,26 @@ pub(crate) fn write_meta(
     parts: Vec<Json>,
 ) -> std::io::Result<()> {
     let leaf = name.rsplit('/').next().unwrap_or(name);
-    let id = ids::uuid_v5(&NAMESPACE, name.as_bytes());
-    let meta = Json::object([
-        ("main", meta_entry(id, name, leaf, type_uuid)),
-        ("inner", Json::Array(parts)),
-    ]);
+    let main = meta_entry(asset_id(name), name, leaf, type_uuid);
+    write_main_meta(folder, leaf, main, parts)
+}
+
+/// Writes the `.meta` of an image that repeats, as a tiling texture has to.
+pub(crate) fn write_repeating_meta(folder: &Path, name: &str) -> std::io::Result<()> {
+    let leaf = name.rsplit('/').next().unwrap_or(name);
+    let mut main = meta_entry(asset_id(name), name, leaf, TYPE_TEXTURE);
+    main.insert("repeat", Json::Bool(true));
+    write_main_meta(folder, leaf, main, Vec::new())
+}
+
+fn write_main_meta(folder: &Path, leaf: &str, main: Json, parts: Vec<Json>) -> std::io::Result<()> {
+    let meta = Json::object([("main", main), ("inner", Json::Array(parts))]);
     std::fs::write(folder.join(format!("{leaf}.meta")), meta.pretty())
+}
+
+/// The id of the generated asset called `name`.
+pub(crate) fn asset_id(name: &str) -> Uuid {
+    ids::uuid_v5(&NAMESPACE, name.as_bytes())
 }
 
 /// The id the importer gives the part called `part` of the model `model`.

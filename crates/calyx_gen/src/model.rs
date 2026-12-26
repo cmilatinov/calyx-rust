@@ -1,20 +1,24 @@
 //! The `model` command: turns a concept image into a prop of real size, with
 //! few triangles and baked textures.
 
-use std::io::Write;
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
+use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::concept::{copy_unchanged, prompt};
+use crate::correct::{correct, Correction};
+use crate::glb::Glb;
 use crate::gpu::Gpu;
 use crate::hash;
 use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
-use crate::mesh::{MeshTool, PropJob, Report, PROP, REVIEW};
+use crate::mesh::{MeshTool, PropJob, Report, PROP, REVIEW, TEXTURES};
 use crate::project::{AssetFile, ModelSettings, Project};
 use crate::stage::Stages;
+use crate::vibe::{Style, Vibe};
 
 /// How many seeds to try before giving up on a prop.
 const SEEDS: u32 = 3;
@@ -41,6 +45,8 @@ struct Record<'a> {
     /// The seeds before it, whose props were broken.
     rejected: &'a [Rejected],
     report: &'a Report,
+    /// How its textures were moved toward the vibe.
+    correction: Option<Correction>,
     concept: &'a Concept,
 }
 
@@ -93,19 +99,21 @@ impl Files {
 /// broken prop is made again with the next seed, and one that stays broken
 /// does not stop the others.
 pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result<(), String> {
+    let style = Style::of(shop.project)?;
     // A mistake in any file shows before the first prop takes its time.
     let assets = assets
         .iter()
         .map(|path| {
             let (name, asset) = shop.project.asset::<AssetFile>(path)?;
             let settings = asset.model_settings(path)?.clone();
-            let concept = concept_of(shop.project, &name, &asset, &settings)?;
+            let concept = concept_of(shop.project, &name, &asset, &settings, style.as_ref())?;
             Ok((name, settings, concept))
         })
         .collect::<Result<Vec<_>, String>>()?;
     let mut broken = Vec::new();
     for (name, settings, concept) in &assets {
-        if !prop(shop, name, settings, concept, out)? {
+        let vibe = style.as_ref().map(|style| &style.vibe);
+        if !prop(shop, name, settings, vibe, concept, out)? {
             broken.push(name.as_str());
         }
     }
@@ -120,12 +128,13 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
 }
 
 /// The chosen concept image of an asset, unless it was made from another
-/// description or seed than the asset file has now.
+/// description, seed or look than the asset file and the vibe have now.
 fn concept_of(
     project: &Project,
     name: &str,
     asset: &AssetFile,
     settings: &ModelSettings,
+    style: Option<&Style>,
 ) -> Result<Concept, String> {
     let folder = project.output(name)?;
     let file = format!("concept-{}.png", settings.concept);
@@ -139,8 +148,9 @@ fn concept_of(
     let index = settings.concept.get() - 1;
     let made = &record["images"][index as usize];
     let seed = u64::from(asset.seed) + u64::from(index);
-    if made["prompt"] != prompt(asset) || made["seed"] != seed {
-        return Err(again("is not what the asset file describes"));
+    let prompt = prompt(asset, style, !made["reference"].is_null());
+    if made["prompt"] != prompt || made["seed"] != seed {
+        return Err(again("is not what the asset file and the vibe describe"));
     }
     Ok(Concept {
         file,
@@ -157,6 +167,7 @@ fn prop(
     shop: &Workshop,
     name: &str,
     settings: &ModelSettings,
+    vibe: Option<&Vibe>,
     concept: &Concept,
     out: &mut dyn Write,
 ) -> Result<bool, String> {
@@ -174,6 +185,7 @@ fn prop(
             size: settings.size,
             triangles: settings.triangles,
             texture: settings.texture,
+            texture_density: vibe.map(|vibe| vibe.texture_density),
             lods: settings.lods.get(),
         };
         let _ = writeln!(
@@ -191,6 +203,9 @@ fn prop(
             rejected.push(Rejected { seed, faults });
             continue;
         };
+        let correction = vibe
+            .map(|vibe| corrected(vibe, &work.0.join(PROP), &files.leaf))
+            .transpose()?;
         let record = Record {
             asset: name,
             tool: shop.tool.info(),
@@ -198,6 +213,7 @@ fn prop(
             seed,
             rejected: &rejected,
             report: &report,
+            correction,
             concept,
         };
         let record = serde_json::to_string_pretty(&record).expect("records serialize");
@@ -215,6 +231,34 @@ fn prop(
         return Ok(true);
     }
     Ok(false)
+}
+
+/// Moves the textures of the prop in the file `prop` toward `vibe`.
+fn corrected(vibe: &Vibe, prop: &Path, name: &str) -> Result<Correction, String> {
+    let failed = |err: String| format!("cannot correct the textures of {name}: {err}");
+    let file = std::fs::read(prop).map_err(|err| failed(err.to_string()))?;
+    let mut glb = Glb::read(&file).map_err(failed)?;
+    let [color_name, orm_name, _] = TEXTURES.map(|texture| format!("{name}_{texture}"));
+    let image = |name: &str| {
+        let image = image::load_from_memory(glb.image(name)?).map_err(|err| err.to_string())?;
+        Ok(image.to_rgb8())
+    };
+    let mut color = image(&color_name).map_err(failed)?;
+    let mut orm = image(&orm_name).map_err(failed)?;
+    // The bake leaves red empty where the prop has no surface.
+    let shown = orm.clone();
+    let correction = correct(vibe, &mut color, &mut orm, |x, y| {
+        shown.get_pixel(x, y)[0] > 127
+    });
+    for (name, image) in [(color_name, color), (orm_name, orm)] {
+        let mut png = Cursor::new(Vec::new());
+        image
+            .write_to(&mut png, ImageFormat::Png)
+            .map_err(|err| failed(err.to_string()))?;
+        glb.set_image(&name, png.get_ref()).map_err(failed)?;
+    }
+    std::fs::write(prop, glb.write()).map_err(|err| failed(err.to_string()))?;
+    Ok(correction)
 }
 
 /// The 3D object the tool makes of `image`, made now unless an earlier run
