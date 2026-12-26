@@ -22,6 +22,7 @@ use calyx_gen::mesh::Blender;
 use calyx_gen::model::{model, Workshop};
 use calyx_gen::music::music;
 use calyx_gen::music_tool::AceStep;
+use calyx_gen::pieces::pieces;
 use calyx_gen::project::Project;
 use calyx_gen::recording::Booth;
 use calyx_gen::sfx::sfx;
@@ -110,6 +111,20 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Makes walls, corners, openings, a floor and a ceiling that fit together,
+    /// as prefabs with colliders.
+    Pieces {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which makes the pieces; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files in the project's `asset_sources` folder.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
     /// Adds the props `model` made to the project, as prefabs with a collider.
     Import {
         /// The game's folder, which has a `project.toml`.
@@ -179,6 +194,16 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             model(&shop, &assets, &mut out)
         }
+        Action::Pieces {
+            project,
+            blender,
+            assets,
+        } => pieces(
+            &Project::open(&project)?,
+            &Blender::find(blender)?,
+            &assets,
+            &mut out,
+        ),
         Action::Import { project, assets } => import(&Project::open(&project)?, &assets, &mut out),
     }
 }

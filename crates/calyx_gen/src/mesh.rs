@@ -1,11 +1,14 @@
 //! Turning a generated 3D object into a prop: one closed low-poly mesh of the
 //! right size with baked textures.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use calyx_authoring::blender::{self, Script};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+
+use crate::pieces::{PiecesJob, PiecesReport};
 
 /// What to make of a generated object.
 #[derive(Clone, Debug, Serialize)]
@@ -62,6 +65,9 @@ pub trait MeshTool {
 
     /// Makes the prop of `job`, or `None` when the generated object is empty.
     fn make(&self, job: &PropJob) -> Result<Option<Report>, String>;
+
+    /// Makes the modular pieces of `job`.
+    fn pieces(&self, job: &PiecesJob) -> Result<PiecesReport, String>;
 }
 
 impl Report {
@@ -109,17 +115,22 @@ impl Report {
     }
 }
 
-/// `prop.py` in Blender, on the CPU.
+/// `prop.py` and `pieces.py` in Blender, on the CPU.
 pub struct Blender {
     path: PathBuf,
     version: String,
 }
 
 impl Blender {
-    const SCRIPT: Script = Script {
+    const PROP: Script = Script {
         file_name: "prop.py",
         source: include_str!("prop.py"),
         done: "finished prop",
+    };
+    const PIECES: Script = Script {
+        file_name: "pieces.py",
+        source: include_str!("pieces.py"),
+        done: "finished pieces",
     };
 
     /// `chosen`, or the newest Blender installed.
@@ -135,6 +146,21 @@ impl Blender {
             path,
         })
     }
+
+    /// Runs `script` on `job` in `folder` and reads the report it writes there.
+    fn run<R: DeserializeOwned>(
+        &self,
+        script: &Script,
+        folder: &Path,
+        job: &impl Serialize,
+    ) -> Result<R, String> {
+        let text = serde_json::to_string(job).expect("jobs serialize");
+        blender::run(&self.path, folder, script, &text, 1)?;
+        let path = folder.join("report.json");
+        let report =
+            std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+        serde_json::from_slice(&report).map_err(|err| format!("{}: {err}", path.display()))
+    }
 }
 
 impl MeshTool for Blender {
@@ -143,11 +169,10 @@ impl MeshTool for Blender {
     }
 
     fn make(&self, job: &PropJob) -> Result<Option<Report>, String> {
-        let text = serde_json::to_string(job).expect("jobs serialize");
-        blender::run(&self.path, &job.folder, &Self::SCRIPT, &text, 1)?;
-        let path = job.folder.join("report.json");
-        let report =
-            std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-        serde_json::from_slice(&report).map_err(|err| format!("{}: {err}", path.display()))
+        self.run(&Self::PROP, &job.folder, job)
+    }
+
+    fn pieces(&self, job: &PiecesJob) -> Result<PiecesReport, String> {
+        self.run(&Self::PIECES, &job.folder, job)
     }
 }

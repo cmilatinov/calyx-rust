@@ -3,7 +3,8 @@
 //! [`catalog`], [`concept`] makes concept images from asset files, [`texture`]
 //! tiling textures and [`sky`] skies. [`model`] turns a concept image into a
 //! prop, and [`import`] adds that to the project as a prefab. [`sfx`] makes
-//! sound effects and [`music`] music tracks, both ready to play.
+//! sound effects and [`music`] music tracks, both ready to play. [`pieces`]
+//! makes walls, floors and ceilings that fit together.
 //!
 //! Each kind of generator is a trait, so that a model can be swapped and the
 //! tests can run without a GPU. Images are [`image::ImageTool`],
@@ -24,6 +25,7 @@ pub mod mesh;
 pub mod model;
 pub mod music;
 pub mod music_tool;
+pub mod pieces;
 pub mod plane;
 pub mod project;
 pub mod recording;
