@@ -278,7 +278,7 @@ def casing(hole, reveal, door):
     return parts
 
 
-def sash(kit, hole):
+def sash(hole):
     """What fills a window, with Z from the middle of the wall: a frame, bars
     and the glass."""
     (left, right), (low, high) = hole
@@ -332,15 +332,15 @@ def straight_parts(kit, hole=None, door=False):
         outside += casing(hole, 0.004, door)
     parts = moved(inside, -half) + moved(outside, -half - kit.thickness, -1)
     if hole and not door:
-        parts += moved(sash(kit, hole), -half - kit.thickness / 2)
+        parts += moved(sash(hole), -half - kit.thickness / 2)
     return parts
 
 
-def corner_post(kit, face, way, y, size, depth, surface="trim"):
+def corner_post(face, way, y, size, depth):
     """A post around the edge of a corner. It runs from `size` behind the walls'
     faces to `depth` before them. `way` is where the room or the air is."""
     side = tuple(sorted((face - way * size, face + way * depth)))
-    return part(surface, side, y, side)
+    return part("trim", side, y, side)
 
 
 def corner_parts(kit, outer):
@@ -355,8 +355,8 @@ def corner_parts(kit, outer):
         outside = outer_parts(kit, (-half, half - thick - 0.02))
         arm = moved(inside, half) + moved(outside, half - thick, -1)
         posts = [
-            corner_post(kit, half, 1, (0, kit.height), CORNER, far),
-            corner_post(kit, half - thick, -1, full, RECESS, FASCIA_DEPTH + 0.01),
+            corner_post(half, 1, (0, kit.height), CORNER, far),
+            corner_post(half - thick, -1, full, RECESS, FASCIA_DEPTH + 0.01),
         ]
     else:
         post = [(half - POST[0], half - GAP / 2)]
@@ -364,8 +364,8 @@ def corner_parts(kit, outer):
         outside = outer_parts(kit, (-half - thick + 0.02, half))
         arm = moved(inside, -half) + moved(outside, -half - thick, -1)
         posts = [
-            corner_post(kit, -half, 1, (0, kit.height), RECESS, far),
-            corner_post(kit, -half - thick, -1, full, CORNER, FASCIA_DEPTH + 0.01),
+            corner_post(-half, 1, (0, kit.height), RECESS, far),
+            corner_post(-half - thick, -1, full, CORNER, FASCIA_DEPTH + 0.01),
         ]
     return arm + turned_parts(arm) + posts
 
