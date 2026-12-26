@@ -1130,9 +1130,11 @@ dependencies = [
 name = "calyx_navigation"
 version = "0.1.0"
 dependencies = [
+ "bincode",
  "glam 0.33.12",
  "nalgebra-glm",
  "rerecast",
+ "serde",
  "thiserror 2.0.18",
 ]
 

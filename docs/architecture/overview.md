@@ -317,9 +317,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   exports those of `calyx_scene`.
 - **`resource`**: `Resources`, the runtime resources a frame updates the
   scene with. The built-ins are plain fields (`time`, `audio`, `network`, `input`,
-  `physics_configuration`, `host_commands`, `steam`); the resources a project or the
-  host adds go in `extensions`, a `ResourceMap`. The trait and the map come
-  from `core`.
+  `physics_configuration`, `host_commands`, `steam`, and
+  `waits_for_background_work`, which hosts without a window set so that runs
+  repeat exactly); the resources a project or the host adds go in `extensions`, a
+  `ResourceMap`. The trait and the map come from `core`.
 - **`runtime`**: runtime setup shared by the player and the editor: the GPU
   device both open, window icons, per-frame bookkeeping, `HostCommand`, and
   `run_player`. `profile_view.rs` has `ProfileView`, the graph, times, counters,

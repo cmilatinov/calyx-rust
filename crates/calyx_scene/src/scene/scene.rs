@@ -17,7 +17,7 @@ use crate::assets::{Asset, LoadedAsset};
 use crate::component::{Component, ComponentTransform};
 use crate::component::{ComponentCamera, ComponentID};
 use crate::math::{mul_mat4, Transform};
-use crate::navigation::NavigationContext;
+use crate::navigation::{BakedMeshes, NavigationContext};
 use crate::physics::PhysicsContext;
 use crate::registries::Registries;
 use crate::scene::change_set::ChangeSet;
@@ -100,6 +100,8 @@ impl SceneData {
 #[serde(transparent)]
 pub struct SceneSnapshot {
     data: SceneData,
+    #[serde(skip)]
+    baked_nav_meshes: BakedMeshes,
 }
 
 /// A scene's Legion world, readable by the scene's submodules through `Deref`.
@@ -265,7 +267,9 @@ impl Asset for Scene {
     where
         Self: Sized,
     {
-        LoadedAsset::<Self>::from_json_file_ctx(assets, path)
+        let mut loaded = LoadedAsset::<Self>::from_json_file_ctx(assets, path)?;
+        loaded.asset.read_baked_nav_meshes(path);
+        Ok(loaded)
     }
 }
 
@@ -303,7 +307,9 @@ impl SceneSnapshot {
     /// Restores this snapshot into a new [`Scene`] using `registries` to
     /// deserialize components.
     pub fn into_scene(self, registries: &Registries) -> Scene {
-        (registries, self.data).into()
+        let mut scene = Scene::from((registries, self.data));
+        scene.navigation.baked = self.baked_nav_meshes;
+        scene
     }
 }
 
@@ -470,7 +476,10 @@ impl From<(&Scene, GameObject)> for SceneData {
 impl Scene {
     /// Captures a serializable clone of the current scene state.
     pub fn snapshot(&self) -> SceneSnapshot {
-        SceneSnapshot { data: self.into() }
+        SceneSnapshot {
+            data: self.into(),
+            baked_nav_meshes: self.navigation.baked.clone(),
+        }
     }
 
     /// Returns this scene's identity, which no other scene this process

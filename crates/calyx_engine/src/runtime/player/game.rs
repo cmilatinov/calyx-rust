@@ -42,8 +42,9 @@ pub(super) struct PlayerGame {
 impl PlayerGame {
     /// Runs the current scene of `game`, controlled through `remote` when it
     /// is given.
-    pub fn new(game: GameContext, remote: Option<PlayerRemote>) -> Self {
+    pub fn new(mut game: GameContext, remote: Option<PlayerRemote>) -> Self {
         let headless = remote.as_ref().is_some_and(PlayerRemote::is_headless);
+        game.resources.waits_for_background_work = headless;
         Self {
             game,
             assets: SceneAssets::default(),

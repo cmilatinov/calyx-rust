@@ -166,6 +166,7 @@ impl EditorAppState {
         let mut session =
             EditorSession::new(game, scene_document, project_path, background, project);
         session.headless = headless;
+        session.game.resources.waits_for_background_work = headless;
         Ok(Box::new(Self {
             remote,
             shutdown_requested: false,

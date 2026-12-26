@@ -28,6 +28,9 @@ pub struct Resources {
     pub host_commands: HostCommands,
     /// The connection to Steam, which only the standalone player starts.
     pub steam: Steam,
+    /// Whether a frame waits for the work it hands to other threads, so that
+    /// every run gives the same result. Hosts without a window set it.
+    pub waits_for_background_work: bool,
     /// Resources added by project code or the host, by type.
     pub extensions: ResourceMap,
 }

@@ -18,8 +18,10 @@ use crate::assets::skybox::Skybox;
 use crate::assets::texture::image_reader;
 use crate::assets::{import, packed_sky, saved_ids, Asset, AssetFiles};
 use crate::error::BoxedError;
+use crate::navigation::{baked_path, label, NavigationContext};
 use crate::registries::Registries;
 use crate::render::{AssetShaderLoader, RenderContext};
+use crate::scene::{Scene, SceneData};
 
 /// Which assets a package holds. Those that engine code loads by name are
 /// always in it, and so is every asset and file that a packed one uses.
@@ -54,6 +56,9 @@ type AssetsOnDisk = IndexMap<PathBuf, (usize, AssetMetaData)>;
 ///
 /// A sky wider than `max_sky_width` pixels is packed scaled down to that width,
 /// and its file is left as it is.
+///
+/// The navigation mesh of each static surface in a packed scene is generated and
+/// packed with it. One that cannot be generated is an error.
 ///
 /// Like opening the folders in the editor, this writes the `.meta` of an asset
 /// that has none, and rewrites a model's `.meta` whose sub-assets are out of
@@ -100,22 +105,65 @@ impl AssetRegistry {
                 0 => ArchiveRoot::Project,
                 _ => ArchiveRoot::Engine,
             };
-            let is_sky = file
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .is_some_and(|extension| Skybox::file_extensions().contains(&extension));
-            let forms = if is_sky {
+            let name = name.into_string();
+            for (surface, mesh) in self.bake_nav_meshes(&file, &bytes)? {
+                let path = baked_path(Path::new(&name), surface);
+                let path = path.to_string_lossy().replace('\\', "/");
+                writer.add(root, path, None, &[mesh])?;
+            }
+            let forms = if has_extension(&file, Skybox::file_extensions()) {
                 sky_forms(&file, bytes, max_sky_width)
             } else {
                 vec![bytes]
             };
-            writer.add(root, name.into_string(), meta, &forms)?;
+            writer.add(root, name, meta, &forms)?;
         }
         let mut names: Vec<_> = left_out.iter().map(|meta| meta.main.name.clone()).collect();
         names.sort();
         let left_out = left_out.iter().flat_map(ids_and_names).collect();
         writer.finish(path, left_out)?;
         Ok(names)
+    }
+
+    /// The meshes of the static surfaces in the file `path` with the content
+    /// `bytes`, when it is a scene, with the ids of the surfaces' objects.
+    fn bake_nav_meshes(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+    ) -> Result<Vec<(Uuid, Vec<u8>)>, BoxedError> {
+        if !has_extension(path, Scene::file_extensions()) {
+            return Ok(Vec::new());
+        }
+        let data: SceneData = match serde_json::from_slice(bytes) {
+            Ok(data) => data,
+            Err(err) => {
+                log::warn!("Packing {} as it is: {err}", path.display());
+                return Ok(Vec::new());
+            }
+        };
+        // The game's own components are not registered here, and no mesh
+        // depends on them.
+        let (mut scene, _) = Scene::load(&self.registries(), data);
+        let meshes: Vec<_> = NavigationContext::bake(&mut scene).collect();
+        let mut baked = Vec::with_capacity(meshes.len());
+        for (object, mesh) in meshes {
+            let surface = label(&scene, object);
+            let mesh = mesh.map_err(|err| {
+                format!(
+                    "Failed to generate the navigation mesh of {surface} in {}: {err}",
+                    path.display()
+                )
+            })?;
+            if mesh.is_empty() {
+                log::warn!(
+                    "The navigation mesh of {surface} in {} has no ground to walk on",
+                    path.display()
+                );
+            }
+            baked.push((scene.uuid(object), mesh.to_bytes()));
+        }
+        Ok(baked)
     }
 
     /// The files of `selection`: its assets in the order of
@@ -286,6 +334,12 @@ fn ids_and_names(meta: &AssetMetaData) -> Vec<LeftOutAsset> {
     std::iter::once((main.id, main.name.clone()))
         .chain(inner)
         .collect()
+}
+
+fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extensions.contains(&extension))
 }
 
 /// The contents that can be packed for the sky file `path` with the content

@@ -14,5 +14,5 @@ mod path;
 mod test_shapes;
 
 pub use generate::{Agent, GenerateError, Shape, WalkBox};
-pub use mesh::NavMesh;
+pub use mesh::{DecodeError, NavMesh};
 pub use path::Path;
