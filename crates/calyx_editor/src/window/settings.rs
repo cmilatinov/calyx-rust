@@ -15,7 +15,7 @@ use calyx_project::Project;
 
 use self::package::package_status;
 use crate::actions::{EditorAction, SettingsAnswer, SettingsPage};
-use crate::options::OptionsFile;
+use crate::options::{OptionsFile, VSYNC_OFF_OPTION};
 use crate::packaging::{default_output_in_project, PackageOptions, Packaging, Run};
 use crate::session::EditorSession;
 use crate::ui::theme::{
@@ -47,6 +47,7 @@ const SKY: &str = "settings/sky";
 const ADD_EXTRA: &str = "settings/add-extra";
 const UNUSED: &str = "settings/unused";
 const ZIP: &str = "settings/zip";
+const VSYNC: &str = "settings/vsync";
 const REBUILD: &str = "settings/rebuild";
 const PACKAGE: &str = "settings/package";
 const CANCEL: &str = "settings/cancel";
@@ -74,6 +75,8 @@ pub(super) struct Settings {
     /// The size of the editor's window.
     pub(super) window: UiSize,
     packaging: Packaging,
+    /// Whether the editor's next start opens its window without vertical sync.
+    vsync_off: bool,
     /// The fields, while the dialog is open.
     form: Option<Form>,
     focus: Option<FocusRequest>,
@@ -85,6 +88,7 @@ struct Form {
     project: Project,
     options: PackageOptions,
     create_zip: bool,
+    vsync_off: bool,
     scenes: Vec<SceneChoice>,
     /// The combobox whose list is open.
     open_list: Option<&'static str>,
@@ -437,6 +441,7 @@ impl Form {
         }
         *self.project.leave_out_unused_assets_mut() ^= frame.clicked(UNUSED);
         self.create_zip ^= frame.clicked(ZIP);
+        self.vsync_off ^= frame.clicked(VSYNC);
         let extras = self.project.extra_assets_mut();
         for (index, name) in extras.iter_mut().enumerate() {
             if let Some(text) = frame.text(extra_id(index)) {
@@ -506,6 +511,7 @@ impl Settings {
         Self {
             window: SETTINGS_SIZE,
             packaging: Packaging::new(options, storage, session.project.current_project()),
+            vsync_off: options.read(VSYNC_OFF_OPTION, storage),
             form: None,
             focus: None,
         }
@@ -513,6 +519,7 @@ impl Settings {
 
     pub(super) fn store_options(&self, options: &mut OptionsFile) {
         self.packaging.store_options(options);
+        options.store(VSYNC_OFF_OPTION, &self.vsync_off);
     }
 
     /// Opens `page`. A dialog that was closed shows what the project's file holds now,
@@ -539,6 +546,7 @@ impl Settings {
             project,
             options: self.packaging.options.clone(),
             create_zip: self.packaging.create_zip,
+            vsync_off: self.vsync_off,
             open_list: None,
             error: None,
         });
@@ -589,6 +597,7 @@ impl Settings {
                     Ok(()) => {
                         self.packaging.options = form.options.clone();
                         self.packaging.create_zip = form.create_zip;
+                        self.vsync_off = form.vsync_off;
                         self.close();
                     }
                     Err(error) => {
@@ -601,6 +610,7 @@ impl Settings {
                 form.error = None;
                 self.packaging.options = form.options.clone();
                 self.packaging.create_zip = form.create_zip;
+                self.vsync_off = form.vsync_off;
                 self.packaging.package(&form.project, session, picked);
             }
         }
@@ -649,12 +659,18 @@ impl Settings {
                 ("Package", form.package_page(ui, is_running))
             }
             SettingsPage::Editor => {
+                let vsync = check_box("Wait for the display", !form.vsync_off);
+                let vsync = option(theme, VSYNC, vsync);
+                let vsync_note = "Without it the editor draws as many frames as it can, which \
+                                  takes more GPU power and can tear. A change counts from the \
+                                  next start of the editor.";
                 let rebuild = press(theme, REBUILD, "Rebuild thumbnails");
-                let note = "Renders every asset thumbnail again.";
-                (
-                    "Editor",
-                    vec![line(theme, "Thumbnail cache", [rebuild], note)],
-                )
+                let rebuild_note = "Renders every asset thumbnail again.";
+                let lines = vec![
+                    line(theme, "Vertical sync", [vsync], vsync_note),
+                    line(theme, "Thumbnail cache", [rebuild], rebuild_note),
+                ];
+                ("Editor", lines)
             }
         };
         let heading = text(name)

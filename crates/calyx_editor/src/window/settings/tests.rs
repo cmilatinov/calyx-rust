@@ -241,3 +241,30 @@ fn the_editor_page_rebuilds_the_thumbnails() {
     assert_eq!(revision(&test), before + 1, "the cache was cleared once");
     assert!(test.shows(ID), "the dialog stays open");
 }
+
+#[test]
+fn vertical_sync_is_on_until_the_user_saves_it_off() {
+    let mut test = opened(SettingsPage::Editor);
+    let folder = test.root.file("options");
+    let mut file = OptionsFile::open(Some(folder.clone()));
+    let stored = |test: &mut Test, file: &mut OptionsFile| {
+        settings(test).store_options(file);
+        OptionsFile::open(Some(folder.clone())).read::<bool>(VSYNC_OFF_OPTION, None)
+    };
+    test.click(VSYNC);
+    test.click(CANCEL);
+    test.pass(vec![]);
+    assert!(!stored(&mut test, &mut file));
+
+    open(&mut test, SettingsPage::Editor);
+    test.click(VSYNC);
+    test.click(SAVE);
+    test.pass(vec![]);
+    assert!(stored(&mut test, &mut file));
+
+    open(&mut test, SettingsPage::Editor);
+    test.click(VSYNC);
+    test.click(SAVE);
+    test.pass(vec![]);
+    assert!(!stored(&mut test, &mut file));
+}

@@ -14,6 +14,10 @@ pub(crate) use self::window_place::WindowPlace;
 
 const FILE_NAME: &str = "options.json";
 
+/// Whether the user turned vertical sync off for the editor's window. The window is
+/// opened with it, so a change counts from the next start.
+pub(crate) const VSYNC_OFF_OPTION: &str = "vertical sync off";
+
 /// The file with the options.
 ///
 /// Several editors can be open on it. An editor writes only the options that it changed
