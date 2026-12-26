@@ -114,7 +114,7 @@ fn an_outline_is_the_whole_texts_coverage_dilated_by_a_disc() {
                 let near = |middle: i32, side: i32| {
                     (middle - radius as i32).max(0)..(middle + radius as i32 + 1).min(side)
                 };
-                assert!(masks.coverage.iter().any(|&value| value == 1.0), "{case}");
+                assert!(masks.coverage.contains(&1.0), "{case}");
                 for y in 0..height {
                     for x in 0..width {
                         let mut greatest = 0.0f32;
