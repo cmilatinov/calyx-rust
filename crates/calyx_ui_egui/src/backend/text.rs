@@ -329,8 +329,9 @@ pub(super) fn paint_text(painter: &egui::Painter, text: &PaintText, transforms: 
             .cloned()
     });
     let (_, texture, offset, size) = cached.unwrap_or_else(|| {
-        let atlas = ctx.fonts(|fonts| fonts.image());
-        let (image, offset) = outlined_image(&galley, &atlas, ppp, width, fill, edge);
+        // Read in place: copying the whole atlas would take longer than all of the rest.
+        let atlas = ctx.fonts(|fonts| fonts.texture_atlas());
+        let (image, offset) = outlined_image(&galley, atlas.lock().image(), ppp, width, fill, edge);
         let size = egui::vec2(image.size[0] as f32 / ppp, image.size[1] as f32 / ppp);
         let texture = ctx.load_texture("outlined HUD text", image, egui::TextureOptions::LINEAR);
         let entry = (key, texture, offset, size);
@@ -348,8 +349,9 @@ pub(super) fn paint_text(painter: &egui::Painter, text: &PaintText, transforms: 
     painter.add(transforms.image(rect, texture.id(), tint));
 }
 
-/// Rasterize the *laid-out atlas glyphs*, then dilate their shared coverage mask.
-/// Each outlined string becomes one image; no repeated text draws or guessed metrics.
+/// The image of an outlined text: its fill over its outline, and the image's offset from the
+/// text in points. Each outlined string becomes one image; no repeated text draws or guessed
+/// metrics.
 fn outlined_image(
     galley: &egui::Galley,
     atlas: &egui::FontImage,
@@ -358,58 +360,14 @@ fn outlined_image(
     fill: UiColor,
     edge: UiColor,
 ) -> (egui::ColorImage, egui::Vec2) {
-    let radius = (width * ppp).ceil().clamp(1.0, 16.0) as i32;
-    let padding = radius + 2;
-    let bounds = galley.mesh_bounds;
-    let left = (bounds.min.x * ppp).floor() as i32 - padding;
-    let top = (bounds.min.y * ppp).floor() as i32 - padding;
-    let w = ((bounds.max.x * ppp).ceil() as i32 - left + padding).max(1) as usize;
-    let h = ((bounds.max.y * ppp).ceil() as i32 - top + padding).max(1) as usize;
-    let mut coverage = vec![0.0f32; w * h];
-    for row in &galley.rows {
-        for glyph in &row.glyphs {
-            let uv = glyph.uv_rect;
-            let start = glyph.pos + uv.offset;
-            let dx = (start.x * ppp).round() as i32 - left;
-            let dy = (start.y * ppp).round() as i32 - top;
-            for y in uv.min[1]..uv.max[1] {
-                for x in uv.min[0]..uv.max[0] {
-                    let px = dx + i32::from(x - uv.min[0]);
-                    let py = dy + i32::from(y - uv.min[1]);
-                    if px >= 0 && py >= 0 && (px as usize) < w && (py as usize) < h {
-                        let value = atlas.pixels[usize::from(y) * atlas.size[0] + usize::from(x)];
-                        let index = py as usize * w + px as usize;
-                        coverage[index] = coverage[index].max(value);
-                    }
-                }
-            }
-        }
-    }
-    let mut dilated = vec![0.0f32; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            let value = coverage[y * w + x];
-            if value <= 0.0 {
-                continue;
-            }
-            for oy in -radius..=radius {
-                for ox in -radius..=radius {
-                    if ox * ox + oy * oy > radius * radius {
-                        continue;
-                    }
-                    let px = x as i32 + ox;
-                    let py = y as i32 + oy;
-                    if px >= 0 && py >= 0 && (px as usize) < w && (py as usize) < h {
-                        let index = py as usize * w + px as usize;
-                        dilated[index] = dilated[index].max(value);
-                    }
-                }
-            }
-        }
-    }
-    let pixels = coverage
+    let radius = (width * ppp).ceil().clamp(1.0, 16.0) as usize;
+    let masks = OutlineMasks::new(galley, atlas, ppp, radius);
+    // Not `f32::round`, a function call that takes most of the time in here.
+    let round = |value: f32| (value + 0.5) as u8;
+    let pixels = masks
+        .coverage
         .iter()
-        .zip(dilated)
+        .zip(masks.dilated)
         .map(|(&inside, outside)| {
             let a = inside * fill.a as f32 / 255.0;
             let b = outside * edge.a as f32 / 255.0 * (1.0 - a);
@@ -417,22 +375,125 @@ fn outlined_image(
             if alpha <= 0.0 {
                 return egui::Color32::TRANSPARENT;
             }
-            let channel = |f: u8, e: u8| ((f as f32 * a + e as f32 * b) / alpha).round() as u8;
+            let channel = |f: u8, e: u8| round((f as f32 * a + e as f32 * b) / alpha);
             to_egui_color(UiColor {
                 r: channel(fill.r, edge.r),
                 g: channel(fill.g, edge.g),
                 b: channel(fill.b, edge.b),
-                a: (alpha * 255.0).round() as u8,
+                a: round(alpha * 255.0),
             })
         })
         .collect();
     (
         egui::ColorImage {
-            size: [w, h],
+            size: masks.size,
             pixels,
         },
-        egui::vec2(left as f32 / ppp, top as f32 / ppp),
+        egui::vec2(masks.start[0] as f32, masks.start[1] as f32) / ppp,
     )
+}
+
+/// How much of each pixel the glyphs of a text cover, and how much their outline does.
+struct OutlineMasks {
+    size: [usize; 2],
+    /// Where the first pixel is, in pixels from the text.
+    start: [i32; 2],
+    /// The greatest coverage any glyph has in the pixel.
+    coverage: Vec<f32>,
+    /// The greatest `coverage` in the disc around the pixel.
+    dilated: Vec<f32>,
+}
+
+impl OutlineMasks {
+    /// Copies the *laid-out glyphs* of `galley` out of `atlas`, and dilates each one by `radius`
+    /// pixels on its way.
+    fn new(galley: &egui::Galley, atlas: &egui::FontImage, ppp: f32, radius: usize) -> Self {
+        // Room around every glyph for the disc, and an empty edge for the texture's filter.
+        let padding = radius as i32 + 2;
+        let bounds = galley.mesh_bounds;
+        let left = (bounds.min.x * ppp).floor() as i32 - padding;
+        let top = (bounds.min.y * ppp).floor() as i32 - padding;
+        let width = ((bounds.max.x * ppp).ceil() as i32 - left + padding).max(1) as usize;
+        let height = ((bounds.max.y * ppp).ceil() as i32 - top + padding).max(1) as usize;
+        let mut coverage = vec![0.0f32; width * height];
+        let mut dilated = vec![0.0f32; width * height];
+        let mut disc = Disc::new(radius);
+        for glyph in galley.rows.iter().flat_map(|row| &row.glyphs) {
+            let uv = glyph.uv_rect;
+            let start = glyph.pos + uv.offset;
+            let x = ((start.x * ppp).round() as i32 - left) as usize;
+            let y = ((start.y * ppp).round() as i32 - top) as usize;
+            let columns = usize::from(uv.min[0])..usize::from(uv.max[0]);
+            for (line, atlas_line) in (uv.min[1]..uv.max[1]).enumerate() {
+                let atlas_line = &atlas.pixels[usize::from(atlas_line) * atlas.size[0]..];
+                let glyph_line = &atlas_line[columns.clone()];
+                let index = (y + line) * width + x;
+                keep_greatest(&mut coverage[index..], glyph_line);
+                disc.dilate_line(&mut dilated, width, index, glyph_line);
+            }
+        }
+        Self {
+            size: [width, height],
+            start: [left, top],
+            coverage,
+            dilated,
+        }
+    }
+}
+
+/// Raises each value of `into` to the one beside it in `from`.
+fn keep_greatest(into: &mut [f32], from: &[f32]) {
+    for (into, from) in into.iter_mut().zip(from) {
+        *into = into.max(*from);
+    }
+}
+
+/// A disc of pixels that dilates coverage a line at a time. The disc is a stack of lines, so a
+/// line of a glyph goes into each line above and below it, spread sideways as far as the disc is
+/// wide there.
+struct Disc {
+    /// How far the disc reaches to each side, by the distance from its middle line.
+    reach: Vec<usize>,
+    /// The line spread as far as it is so far, and room for the next step.
+    spread: Vec<f32>,
+    wider: Vec<f32>,
+}
+
+impl Disc {
+    fn new(radius: usize) -> Self {
+        let reach = |distance: usize| (radius * radius - distance * distance).isqrt();
+        Self {
+            reach: (0..=radius).map(reach).collect(),
+            spread: Vec::new(),
+            wider: Vec::new(),
+        }
+    }
+
+    /// Dilates `line`, which starts at `index` of a mask, into `mask`, whose lines are `width`
+    /// wide.
+    fn dilate_line(&mut self, mask: &mut [f32], width: usize, index: usize, line: &[f32]) {
+        // The radius and one more, which stays empty.
+        let margin = self.reach.len();
+        for buffer in [&mut self.spread, &mut self.wider] {
+            buffer.clear();
+            buffer.resize(line.len() + 2 * margin, 0.0);
+        }
+        self.spread[margin..][..line.len()].copy_from_slice(line);
+        let start = index - margin;
+        let mut spread_by = 0;
+        for (distance, &reach) in self.reach.iter().enumerate().rev() {
+            while spread_by < reach {
+                let neighbours = self.spread.windows(3);
+                for (wider, near) in self.wider[1..].iter_mut().zip(neighbours) {
+                    *wider = near[0].max(near[1]).max(near[2]);
+                }
+                std::mem::swap(&mut self.spread, &mut self.wider);
+                spread_by += 1;
+            }
+            keep_greatest(&mut mask[start - distance * width..], &self.spread);
+            keep_greatest(&mut mask[start + distance * width..], &self.spread);
+        }
+    }
 }
 
 /// A text field's text laid out on one line, with positions in points from

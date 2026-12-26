@@ -119,6 +119,33 @@ fn a_spawn_takes_the_lowest_free_slot() {
 }
 
 #[test]
+fn the_used_slots_end_with_the_last_live_one() {
+    let system = system(
+        ParticleEmission {
+            rate: ScalarValue::Constant(10.0),
+            burst_count: 0,
+            max_particles: 64,
+            duration: 1.0,
+            looping: true,
+        },
+        0.45,
+    );
+    let mut state = emitter(&system);
+    assert_eq!(state.used_slots(), 0);
+    let transform = Transform::default();
+    for step in 0..100 {
+        state.step(&system, 0.1, &transform);
+        let used = state.used_slots();
+        assert!(used <= 5, "step {step}: {used} slots");
+        let (used, rest) = state.slots().split_at(used as usize);
+        assert!(used.last().is_none_or(LedgerSlot::is_alive));
+        assert!(!rest.iter().any(LedgerSlot::is_alive));
+        state.finish_frame();
+    }
+    assert!(state.live_count() >= 4, "some particles are alive");
+}
+
+#[test]
 fn a_slot_refilled_within_a_frame_keeps_only_its_latest_particle() {
     let system = system(
         ParticleEmission {

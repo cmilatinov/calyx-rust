@@ -1083,7 +1083,8 @@ With vertical sync a program can prepare several frames right after each other a
 - A time of more than 0.1 seconds is a pause. It passes at once and does not count for the mean, so the steps after it are the usual ones. `HudCapture` uses this to put every animation at its end.
 - After a change of the frame rate the steps take 30 frames to follow.
 - `UiHost::step` gives the step of the last frame, for an owner that animates something itself. A component that builds a HUD cannot read it.
-- This was measured in the playground at 100 Hz, where the times were about 30, 2, 2 and 7 ms. It was not measured in a game.
+- This was measured in the playground at 100 Hz, where the times were about 30, 2, 2 and 7 ms.
+- The game's clock has even steps of its own, in `Time::update_time` of `calyx_core`, so what a script moves by `delta_time` looks even too. These steps add up to the real time: the clock is never more than one frame behind it. A frame more than 1.5 times as long as the longest of the last 30 counts in full at once. In a player at 100 Hz whose times were 2 to 30 ms, the steps were 10 ms with a standard deviation of 0.4 ms.
 
 ### Elements that leave
 
@@ -1242,9 +1243,13 @@ the size the backend paints the text at, at the display's pixel density. A
 `PaintText` whose `max_width` is the measured width is neither cut nor wrapped
 again.
 
-An outline dilates the laid-out glyph coverage mask and paints one image. A
-bounded 128-entry texture cache reuses those masks; fade and pop apply as image
-tint and scale instead of rerasterizing each frame.
+An outlined text is one image, so that its fill and its outline fade together.
+For a new text the backend reads the laid-out glyphs from egui's font atlas in
+place and dilates each one on its own, line by line. That takes about 0.03 ms
+for a number of five characters, so a game can show several new ones in a frame.
+It costs more with the size of the text and the width of its outline. A bounded
+128-entry texture cache keeps the images; fade and pop apply as image tint and
+scale instead of rerasterizing each frame.
 
 ## Gradients
 
