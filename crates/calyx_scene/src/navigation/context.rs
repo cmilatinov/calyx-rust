@@ -23,7 +23,8 @@ pub(crate) struct NavigationContext {
     /// started.
     preview: Option<(Entity, SurfaceMesh)>,
     shapes: MeshShapes,
-    /// Used in place of generating a static surface's mesh.
+    /// The static surfaces' meshes in a scene that has not started. Starting it
+    /// takes them, since they do not fit what play changes.
     pub(crate) baked: BakedMeshes,
 }
 
@@ -141,6 +142,7 @@ impl NavigationContext {
         if !scene.started {
             return;
         }
+        let baked = std::mem::take(&mut scene.navigation_mut().baked);
         let objects: Vec<_> = scene.objects_with::<ComponentNavMeshSurface>().collect();
         let surfaces = &mut scene.navigation_mut().surfaces;
         surfaces.retain(|entity, _| objects.iter().any(|object| object.entity() == *entity));
@@ -156,7 +158,7 @@ impl NavigationContext {
         for object in missing {
             let mut surface = SurfaceMesh::default();
             let is_dynamic = is_dynamic(scene, object);
-            let baked = scene.navigation().baked.get(&scene.uuid(object));
+            let baked = baked.get(&scene.uuid(object));
             if let Some(mesh) = baked.filter(|_| !is_dynamic) {
                 surface.mesh = Some(mesh.clone());
                 log::info!(

@@ -738,6 +738,20 @@ fn a_packed_scene_uses_the_baked_meshes_of_its_static_surfaces() {
     assert_eq!(packed[0], mesh);
     assert!(Arc::ptr_eq(&packed[0], &packed[1]));
 
+    // One that is added again in play holds the colliders of that moment.
+    let mut scene = started(&archive, "levels/fixed");
+    let object = scene.find(SURFACE).unwrap();
+    scene.remove_component::<ComponentNavMeshSurface>(object);
+    scene.prepare();
+    let smaller = ComponentNavMeshSurface {
+        size: vec3(4.0, 4.0, 4.0),
+        ..Default::default()
+    };
+    scene.add_component(object, smaller);
+    scene.prepare();
+    let added = surface_mesh(&scene);
+    assert!(!added.is_empty() && added != mesh);
+
     // A folder in place of the project's part has none, so they are generated.
     let replaced = game.open(Some(&game.project), None);
     let generated = [(); 2].map(|()| surface_mesh(&started(&replaced, "levels/fixed")));
