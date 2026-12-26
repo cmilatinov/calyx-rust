@@ -191,7 +191,11 @@ A light with a `light_size` above 0 is filtered by `soft_shadow` of
   cascades are the smallest, so a wide sun reaches the limit there first.
 - **Receiver plane.** Every tap compares against the depth of the plane
   through the point at that tap, not the point's own depth, so a tilted
-  surface does not shadow itself under a wide kernel.
+  surface does not shadow itself under a wide kernel. The plane of a surface
+  nearly edge on to the light would rise past every caster and light it, so it
+  rises at most halfway to the nearest caster, and in the search no higher than the
+  light's cone at that tap. What lies beyond is light from below the surface's
+  horizon.
 - **Dither.** The spirals turn by interleaved gradient noise at the pixel
   the point shows in, so few taps leave a fine grain instead of bands.
 
