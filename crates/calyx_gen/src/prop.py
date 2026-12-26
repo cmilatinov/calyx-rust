@@ -45,6 +45,11 @@ def positions(mesh):
     return co.reshape(-1, 3)
 
 
+def set_positions(mesh, co):
+    mesh.vertices.foreach_set("co", co.ravel())
+    mesh.update()
+
+
 def triangles(mesh):
     mesh.calc_loop_triangles()
     index = np.empty(len(mesh.loop_triangles) * 3, np.int32)
@@ -67,18 +72,18 @@ def import_generated(path, size):
     bpy.ops.object.transform_apply()
     if not high.data.polygons:
         return None
-    place(high.data, size)
+    place([high.data], size)
     return high
 
 
-def place(mesh, size):
-    """Scales `mesh` to `size` and centers its base on the origin."""
-    co = positions(mesh)
+def place(meshes, size):
+    """Scales the first mesh to `size` and centers its base on the origin. The
+    others move with it."""
+    co = positions(meshes[0])
     low, top = co.min(0), co.max(0)
     base = [(low[0] + top[0]) / 2, (low[1] + top[1]) / 2, low[2]]
-    co = (co - base) * (size / (top - low).max())
-    mesh.vertices.foreach_set("co", co.ravel())
-    mesh.update()
+    for mesh in meshes:
+        set_positions(mesh, (positions(mesh) - base) * (size / (top - low).max()))
 
 
 def surface_points(corners, step):
@@ -207,11 +212,17 @@ def move_onto(obj, target):
     bpy.ops.object.modifier_apply(modifier=modifier.name)
 
 
+def smooth(obj):
+    """Smooths the normals, but not across a crease, where they would point
+    away from the viewer."""
+    activate(obj)
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(45))
+
+
 def unwrap(obj, texture):
     obj.data.uv_layers.new(name="UVMap")
     activate(obj)
-    # Normals smoothed across a crease point away from the viewer.
-    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(45))
+    smooth(obj)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=6 / texture)
@@ -423,23 +434,23 @@ def make_prop(job):
     missing = far_share(seen, low.data, FAR * size)
     made_up = far_share(surface_points(made, voxel), high.data, FAR * size)
 
-    # Loose parts of the generated object counted for its size.
-    place(low.data, size)
     levels = [low]
     for level in range(1, job["lods"]):
         simpler = low.copy()
         simpler.data = low.data.copy()
         simpler.name = simpler.data.name = f"{name}_LOD{level}"
         scene.collection.objects.link(simpler)
-        # Two corners on one spot of the generated surface stop the
-        # simplification early.
-        activate(simpler)
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.mesh.remove_doubles(threshold=voxel / 100)
-        bpy.ops.object.mode_set(mode="OBJECT")
+        # Triangles without an area stop the simplification early, so shake
+        # the corners a little.
+        co = positions(simpler.data)
+        shake = np.random.default_rng(level).normal(0, voxel / 10, co.shape)
+        set_positions(simpler.data, (co + shake).astype(np.float32))
         simplify(simpler, job["triangles"] // 2**level)
+        move_onto(simpler, high)
+        smooth(simpler)
         levels.append(simpler)
+    # Loose parts of the generated object counted for its size.
+    place([level.data for level in levels], size)
     activate(*reversed(levels))
     bpy.ops.export_scene.gltf(
         filepath=str(folder / "prop.glb"),
@@ -453,7 +464,7 @@ def make_prop(job):
     return {
         "size": [width, height, depth],
         "triangles": [len(triangles(level.data)) for level in levels],
-        "open_edges": open_edges(low.data),
+        "open_edges": sum(open_edges(level.data) for level in levels),
         "loose": loose,
         "missing": missing,
         "made_up": made_up,

@@ -42,7 +42,7 @@ pub struct Report {
     pub size: [f64; 3],
     /// The triangles of every level, the detailed one first.
     pub triangles: Vec<u32>,
-    /// Edges that do not join exactly two triangles.
+    /// Edges that do not join exactly two triangles, on all levels together.
     pub open_edges: u32,
     /// Share of the generated surface in parts apart from the largest one,
     /// which the prop leaves out.
