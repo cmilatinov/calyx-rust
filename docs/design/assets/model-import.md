@@ -6,7 +6,7 @@ scene (meshes, node tree, baked animations), using ufbx for FBX and OBJ and
 the gltf crate for glTF and GLB. Collada (`.dae`) is not supported.
 
 Code: `crates/calyx_scene/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
-`tangents.rs`, and `prefab.rs`, the prefab importer),
+`tangents.rs`, `lods.rs`, and `prefab.rs`, the prefab importer),
 `Material::from_imported` and `Texture::from_imported`.
 
 ## What a model becomes
@@ -20,6 +20,54 @@ Code: `crates/calyx_scene/src/assets/import/` (`gltf.rs`, `ufbx.rs`,
   while the file's names do.
 - Imported meshes without tangents get them from `assets/import/tangents.rs`;
   see [PBR materials](../rendering/pbr-materials.md#tangents).
+
+## Levels of detail
+
+Nodes with meshes whose names differ only in the number of an `_LOD<n>` suffix,
+such as `Rock_LOD0`, `Rock_LOD1` and `Rock_LOD2`, import as the levels of one
+mesh. In Blender the object's name counts and not its mesh data's. How a view
+picks a level is in
+[Draw Collection](../rendering/draw-collection.md#levels-of-detail).
+
+- The lowest number is the most detailed level. Its mesh keeps its name and so
+  its sub-asset id, usually `<model>/Rock_LOD0`. A mesh is named after the first
+  node that shows it, which can be another one. `Mesh::lods` holds the other
+  levels, in the order of their numbers, which may have gaps. They are no
+  sub-assets, and their nodes make no objects unless they have children.
+- Nodes can share mesh data. Every node that shows the detailed mesh draws its
+  levels, so a copy of a level beside a copy of the detailed mesh is dropped
+  too. A node that shows a level's mesh anywhere else, such as a cheap rock in
+  the background, keeps it as a mesh of its own.
+- Several nodes can have one name, such as `Rock_LOD0` under different parents. A
+  simpler level belongs to the detailed node under its own parent or above it.
+  When there are several, or none, it belongs to the one in exactly its place.
+- When the file is unclear, all meshes of the name stay apart, as they would
+  without the suffix, with a warning. That is so when the rule above does not
+  leave one detailed node, when another copy of the detailed mesh or another
+  detailed node of the name is nearer to the level, when two nodes are the same
+  level of one node, or when only some of the nodes have a mesh. Nodes that
+  share a detailed mesh but not its levels stay apart too.
+- Blender names copies `Rock_LOD0.001`, which is no `_LOD<n>` name. A linked
+  copy (Alt+D) still gets its levels, since it shares the detailed mesh. A full
+  copy (Shift+D) imports without levels and without a warning, so rename its
+  objects, for example to `Rock2_LOD0` and `Rock2_LOD1`.
+- An FBX mesh that several nodes share, with a geometry transform such as a
+  3ds Max pivot offset gives, imports without levels. It sits on an unnamed
+  helper node under each of them, so no node with an `_LOD<n>` name has it.
+- Everything except the scene renderer, such as thumbnail framing, reads only
+  the most detailed level.
+- A mesh with several materials is one mesh per material. Each takes the parts
+  of the simpler levels with its material. It draws nothing at a level that has
+  none, so a level can drop a small part. FBX materials are not imported, so
+  the parts of an FBX match by their order: a level of an FBX can drop only its
+  last materials, or the parts after the dropped one pair wrongly.
+- A level draws with the materials of the most detailed one. A level that uses
+  another material is left out with a warning.
+- A level stays where the file places it relative to the most detailed one, so
+  export the levels in one place and not side by side. Under another parent, a
+  level has to be in the detailed one's place.
+- A name without a second level, a skinned mesh, and an OBJ, whose objects all
+  merge into one mesh, import without levels.
 
 ## glTF materials
 

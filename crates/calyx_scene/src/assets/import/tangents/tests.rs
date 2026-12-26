@@ -20,6 +20,7 @@ fn quad(uvs: [Vec2; 4]) -> ImportedMesh {
         indices: vec![0, 2, 1, 0, 3, 2],
         bones: Vec::new(),
         material: None,
+        lods: None,
     }
 }
 
@@ -98,6 +99,7 @@ fn a_vertex_shared_by_both_handednesses_is_split_with_its_skin_weights() {
             weights: vec![(1, 0.5), (2, 1.0)],
         }],
         material: None,
+        lods: None,
     };
 
     generate(&mut mesh);
