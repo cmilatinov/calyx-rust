@@ -1,6 +1,7 @@
 //! The `doctor` command: lists the tools and models, and installs what is
 //! missing once the developer approves the downloads.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::process::Command;
@@ -21,23 +22,24 @@ pub fn doctor(
 ) -> Result<(), String> {
     let mut say = |text: String| writeln!(out, "{text}").map_err(|err| err.to_string());
     say(format!("Checking the files in {}", root.display()))?;
-    let mut downloads: Vec<&RemoteFile> = Vec::new();
+    // Two tools may take files from the same download.
+    let mut downloads: BTreeMap<&str, &RemoteFile> = BTreeMap::new();
+    let mut sizes: BTreeMap<&str, u64> = BTreeMap::new();
     for tool in &catalog.tools {
         let mut damaged = false;
-        let before = downloads.len();
+        let mut missing = false;
         for file in &tool.files {
+            sizes.insert(&file.path, file.bytes);
             match file.state(root, Check::Hash)? {
-                FileState::Intact => {}
-                FileState::Missing => downloads.push(file),
-                FileState::Damaged => {
-                    damaged = true;
-                    downloads.push(file);
-                }
+                FileState::Intact => continue,
+                FileState::Missing => missing = true,
+                FileState::Damaged => damaged = true,
             }
+            downloads.insert(&file.path, file);
         }
         let state = if damaged {
             "DAMAGED"
-        } else if downloads.len() > before {
+        } else if missing {
             "NOT INSTALLED"
         } else if !tool.is_unpacked(root) {
             "NOT UNPACKED"
@@ -53,20 +55,22 @@ pub fn doctor(
             size(tool.disk_bytes()),
         ))?;
     }
+    let downloaded: u64 = sizes.values().sum();
+    let unpacked: u64 = catalog.tools.iter().map(|tool| tool.unpacked_bytes).sum();
     say(format!(
         "\nTogether: {} of downloads, {} of disk space",
-        size(catalog.tools.iter().map(|tool| tool.download_bytes()).sum()),
-        size(catalog.tools.iter().map(|tool| tool.disk_bytes()).sum()),
+        size(downloaded),
+        size(downloaded + unpacked),
     ))?;
 
     if !downloads.is_empty() {
         say("\nTo download:".to_string())?;
-        for file in &downloads {
+        for file in downloads.values() {
             say(format!("  {} from {}", size(file.bytes), file.url))?;
         }
         say(format!(
             "Type `yes` to accept the licenses above and download {}:",
-            size(downloads.iter().map(|file| file.bytes).sum()),
+            size(downloads.values().map(|file| file.bytes).sum()),
         ))?;
         let mut answer = String::new();
         input
@@ -75,7 +79,7 @@ pub fn doctor(
         if answer.trim() != "yes" {
             return Err("nothing was downloaded, because the answer was not `yes`".to_string());
         }
-        for file in downloads {
+        for file in downloads.into_values() {
             say(format!("Downloading {}", file.path))?;
             download(file, root)?;
         }
