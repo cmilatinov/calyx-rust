@@ -1,0 +1,182 @@
+//! `doctor` with a small catalog and a web server on this PC.
+
+use std::io::{BufRead, BufReader, Cursor, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+
+use calyx_gen::catalog::Catalog;
+use calyx_gen::doctor::doctor;
+use calyx_gen::hash;
+use zip::write::SimpleFileOptions;
+
+const MODEL: &[u8] = b"the weights of a model";
+
+fn tools_folder(name: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("doctor {name}"));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+/// A zip holding `sd-cli.exe`.
+fn tool_zip() -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file("sd-cli.exe", SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"a program").unwrap();
+    zip.finish().unwrap().into_inner()
+}
+
+/// Serves `/model` and `/tool` with these contents, and returns the address.
+fn serve(model: &'static [u8], tool: Vec<u8>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let request = lines.next().unwrap().unwrap();
+            while lines.next().is_some_and(|line| !line.unwrap().is_empty()) {}
+            let body = if request.contains("/model") {
+                model
+            } else {
+                &tool
+            };
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
+            stream.write_all(body).unwrap();
+        }
+    });
+    address
+}
+
+fn catalog(address: &str) -> Catalog {
+    let zip = tool_zip();
+    Catalog::parse(&format!(
+        r#"
+        [[tool]]
+        name = "painter"
+        version = "v1.2"
+        license = "MIT"
+        unpack = "tools/painter"
+        unpacked_bytes = 9
+        [[tool.file]]
+        path = "downloads/painter.zip"
+        bytes = {}
+        sha256 = "{}"
+        url = "{address}/tool"
+
+        [[tool]]
+        name = "weights"
+        version = "Q4"
+        license = "Apache-2.0"
+        [[tool.file]]
+        path = "models/weights.gguf"
+        bytes = {}
+        sha256 = "{}"
+        url = "{address}/model"
+        "#,
+        zip.len(),
+        hash::of_bytes(&zip),
+        MODEL.len(),
+        hash::of_bytes(MODEL),
+    ))
+    .unwrap()
+}
+
+/// Runs `doctor`, answering `answer`, and returns its result and what it said.
+fn run(catalog: &Catalog, root: &Path, answer: &str) -> (Result<(), String>, String) {
+    let mut out = Vec::new();
+    let result = doctor(catalog, root, &mut answer.as_bytes(), &mut out);
+    (result, String::from_utf8(out).unwrap())
+}
+
+fn files_in(folder: &Path) -> usize {
+    std::fs::read_dir(folder).unwrap().count()
+}
+
+#[test]
+fn nothing_is_downloaded_without_a_yes() {
+    let root = tools_folder("no approval");
+    // Nobody listens here, so a download would fail with another error.
+    let catalog = catalog("http://127.0.0.1:9");
+    for answer in ["", "\n", "no\n", "y\n"] {
+        let (result, said) = run(&catalog, &root, answer);
+        assert!(result.unwrap_err().contains("nothing was downloaded"));
+        for text in ["painter (v1.2)", "MIT", "weights (Q4)", "Apache-2.0"] {
+            assert!(said.contains(text), "{text} is not in:\n{said}");
+        }
+        assert_eq!(said.matches("NOT INSTALLED").count(), 2, "{said}");
+    }
+    assert_eq!(files_in(&root), 0);
+}
+
+#[test]
+fn approved_downloads_are_installed_once() {
+    let root = tools_folder("approved");
+    let catalog = catalog(&serve(MODEL, tool_zip()));
+    assert!(catalog.installed(&root, "painter").is_err());
+    let (result, said) = run(&catalog, &root, "yes\n");
+    result.unwrap();
+    assert!(said.contains("Everything is installed"), "{said}");
+    assert_eq!(
+        std::fs::read(root.join("models/weights.gguf")).unwrap(),
+        MODEL
+    );
+    assert_eq!(
+        std::fs::read(root.join("tools/painter/sd-cli.exe")).unwrap(),
+        b"a program"
+    );
+    assert!(catalog.installed(&root, "painter").is_ok());
+
+    // The second run finds everything and asks nothing.
+    let (result, said) = run(&catalog, &root, "");
+    result.unwrap();
+    assert_eq!(said.matches("state:      installed").count(), 2, "{said}");
+}
+
+#[test]
+fn a_download_with_another_hash_is_refused() {
+    let root = tools_folder("changed");
+    let catalog = catalog(&serve(b"the weights of a MODEL", tool_zip()));
+    let (result, _) = run(&catalog, &root, "yes\n");
+    let err = result.unwrap_err();
+    assert!(err.contains("refused") && err.contains("/model"), "{err}");
+    assert_eq!(files_in(&root.join("models")), 0);
+}
+
+#[test]
+fn a_damaged_file_is_replaced_and_an_intact_one_is_kept() {
+    let root = tools_folder("damaged");
+    let address = serve(MODEL, tool_zip());
+    let catalog = catalog(&address);
+    run(&catalog, &root, "yes\n").0.unwrap();
+    // The same length, so only the hash tells.
+    std::fs::write(root.join("models/weights.gguf"), b"THE weights of a model").unwrap();
+    std::fs::remove_file(root.join("tools/painter/sd-cli.exe")).unwrap();
+    let (result, said) = run(&catalog, &root, "yes\n");
+    result.unwrap();
+    assert!(said.contains("DAMAGED"), "{said}");
+    assert!(said.contains("NOT UNPACKED"), "{said}");
+    assert!(!said.contains(&format!("{address}/tool")), "{said}");
+    assert_eq!(
+        std::fs::read(root.join("models/weights.gguf")).unwrap(),
+        MODEL
+    );
+    assert!(root.join("tools/painter/sd-cli.exe").is_file());
+}
+
+#[test]
+fn the_built_in_catalog_pins_every_file() {
+    for tool in Catalog::built_in().tools {
+        assert!(!tool.license.is_empty() && !tool.files.is_empty());
+        for file in tool.files {
+            assert!(file.url.starts_with("https://"), "{}", file.url);
+            assert_eq!(file.sha256.len(), 64, "{}", file.path);
+        }
+    }
+}

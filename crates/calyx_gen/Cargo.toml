@@ -1,0 +1,17 @@
+[package]
+name = "calyx_gen"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Shares every dependency with the `sha1` the engine uses and enables no more
+# of their features, so it does not change the engine build (see
+# crates/calyx_engine_feature_pins).
+sha2 = "0.10.9"
+# Gives `zip` its decompressor, which the engine uses with the same features.
+flate2 = "1.1"
+toml.workspace = true
+zip.workspace = true

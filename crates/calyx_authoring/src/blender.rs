@@ -3,11 +3,39 @@
 //! Each tool embeds its own script, which has to be Python to drive
 //! Blender's API, and writes it next to the job before the run.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Where Blender 4.0 installs on Windows; the tools' default `--blender`.
-pub const DEFAULT_BLENDER: &str = r"C:\Program Files\Blender Foundation\Blender 4.0\blender.exe";
+/// Where Blender installs on Windows, in a folder per version.
+const INSTALL_DIR: &str = r"C:\Program Files\Blender Foundation";
+
+/// The Blender a tool runs: `chosen`, its `--blender`, or the newest one
+/// installed.
+pub fn find(chosen: Option<PathBuf>) -> Result<PathBuf, String> {
+    match chosen {
+        Some(path) if path.is_file() => Ok(path),
+        Some(path) => Err(format!("Blender not found at {}", path.display())),
+        None => newest_in(Path::new(INSTALL_DIR))
+            .ok_or_else(|| format!("no Blender found in {INSTALL_DIR}; pass --blender")),
+    }
+}
+
+/// The `blender.exe` in the `Blender <major>.<minor>` folder of `dir` with
+/// the highest version.
+fn newest_in(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let (major, minor) = name.to_str()?.strip_prefix("Blender ")?.split_once('.')?;
+            let version: (u32, u32) = (major.parse().ok()?, minor.parse().ok()?);
+            Some((version, entry.path().join("blender.exe")))
+        })
+        .filter(|(_, path)| path.is_file())
+        .max()
+        .map(|(_, path)| path)
+}
 
 /// A script Blender runs, and the prefix of the line it prints for each
 /// item of the job it finishes.

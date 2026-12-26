@@ -9,6 +9,22 @@ fn tail_cuts_at_a_character_boundary() {
 }
 
 #[test]
+fn the_newest_installed_blender_is_found() {
+    let dir = std::env::temp_dir().join(format!("calyx_authoring_blender_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(newest_in(&dir), None);
+    for version in ["Blender 4.0", "Blender 5.3", "Blender 10.1"] {
+        std::fs::create_dir_all(dir.join(version)).unwrap();
+        std::fs::write(dir.join(version).join("blender.exe"), "").unwrap();
+    }
+    // An uninstalled version can leave its folder behind.
+    std::fs::create_dir_all(dir.join("Blender 11.0")).unwrap();
+    let expected = dir.join("Blender 10.1").join("blender.exe");
+    assert_eq!(newest_in(&dir), Some(expected));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn a_missing_blender_is_an_error() {
     let work = std::env::temp_dir().join("calyx_authoring_missing_blender");
     let script = Script {
