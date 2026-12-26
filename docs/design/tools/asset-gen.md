@@ -114,7 +114,8 @@ after "no".
 2. Write the number of the best one as `sheet`. Until then no concept or
    texture is made.
 3. From then on `concept`, `texture`, `model` and `pieces` follow the vibe. When
-   a changed field makes the chosen sheet outdated, they ask for new sheets.
+   a changed field makes the chosen sheet outdated, the first three ask for new
+   sheets. `pieces` needs no sheet, since it only takes the texture density.
 
 ### What carries the style
 
@@ -163,7 +164,7 @@ vibe.
 cargo run --release -p calyx_gen -- photo --project sandbox sandbox/asset_sources/props/lantern.toml
 ```
 
-`photo` puts the named props and textures in front of those that `approved` lists,
+`photo` puts the named props and textures beside those that `approved` lists,
 in one scene under one light, and photographs them in Calyx. Props have to be
 imported first. It writes `assets/calyx_gen/photo/photo.png` with all of them,
 `new.png` with the new ones up close, and the scene. Add the name of a good one to
@@ -195,7 +196,8 @@ cargo run --release -p calyx_gen -- import --project sandbox sandbox/asset_sourc
 ```
 
 `model` needs a `[model]` table and the concept image, and refuses an image made
-from another description or seed than the asset file has now. TRELLIS.2 in
+from another description, seed or [vibe](#one-style) than there is now, so run
+`concept` again after a change to the vibe's words or palette. TRELLIS.2 in
 trellis.cpp makes a dense object from the image, and `prop.py` turns that into
 the prop in Blender, on the CPU. It writes three files to the asset's folder:
 

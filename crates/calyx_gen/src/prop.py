@@ -248,7 +248,9 @@ def texture_density(mesh, texture):
 
 
 def unwrap(obj, texture):
-    obj.data.uv_layers.new(name="UVMap")
+    """Unwraps `obj` with room between the parts for a `texture` pixels wide."""
+    if not obj.data.uv_layers:
+        obj.data.uv_layers.new(name="UVMap")
     activate(obj)
     smooth(obj)
     bpy.ops.object.mode_set(mode="EDIT")
@@ -459,6 +461,7 @@ def make_prop(job):
     unwrap(low, texture)
     if density and not job["texture"]:
         texture = texture_size(low.data, density)
+        unwrap(low, texture)
     unpainted = bake_textures(high, low, name, texture, size)
 
     seen = visible_points(corners, voxel_grid)

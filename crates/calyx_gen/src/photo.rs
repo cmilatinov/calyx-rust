@@ -31,7 +31,7 @@ const SCENE: &str = "lookdev";
 /// The width of a texture whose record has none, in meters.
 const TILE: f64 = 2.0;
 
-/// The most props side by side. More make another row behind.
+/// The most approved props side by side. More make another row behind.
 const ROW: usize = 6;
 
 /// The horizontal angle the camera sees, in radians.
@@ -166,17 +166,32 @@ impl Shown {
     }
 }
 
-/// Puts the props in rows with the new ones in front and then the lowest, and
-/// the textures on boards behind them.
+/// Puts the new ones in one row, where nothing hides them, and the approved ones
+/// beside them.
 fn arrange(shown: &mut [Shown]) {
     shown.sort_by(|a, b| {
-        let key = |one: &Shown| (one.is_board, !one.is_new);
+        let key = |one: &Shown| (!one.is_new, one.is_board);
         key(a).cmp(&key(b)).then(a.size[1].total_cmp(&b.size[1]))
     });
+    let new = shown.partition_point(|one| one.is_new);
+    let (new, approved) = shown.split_at_mut(new);
+    side_by_side(new, widest(new, 0) * 0.25, 0.0);
+    in_rows(approved);
+    if !approved.is_empty() {
+        let right = bounds(new.iter())[1][0];
+        let left = bounds(approved.iter())[0][0];
+        let gap = (widest(new, 0) + widest(approved, 0)) * 0.1;
+        for one in approved {
+            one.place[0] += right + gap - left;
+        }
+    }
+}
+
+/// Puts the props in rows, the lowest in front, and the textures on boards behind
+/// them.
+fn in_rows(shown: &mut [Shown]) {
     let props = shown.partition_point(|one| !one.is_board);
     let (props, boards) = shown.split_at_mut(props);
-    let widest =
-        |row: &[Shown], axis: usize| row.iter().map(|one| one.size[axis]).fold(0.0, f64::max);
     let mut back = 0.0;
     for row in props.chunks_mut(ROW) {
         let depth = widest(row, 2);
@@ -186,6 +201,10 @@ fn arrange(shown: &mut [Shown]) {
     }
     let gap = widest(boards, 0) * 0.05;
     side_by_side(boards, gap, back);
+}
+
+fn widest(row: &[Shown], axis: usize) -> f64 {
+    row.iter().map(|one| one.size[axis]).fold(0.0, f64::max)
 }
 
 fn side_by_side(row: &mut [Shown], gap: f64, z: f64) {

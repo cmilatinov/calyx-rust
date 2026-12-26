@@ -150,7 +150,8 @@ fn a_new_asset_stands_beside_the_approved_ones() {
         serde_json::from_value(transform.unwrap()["transform"]["position"].clone()).unwrap()
     };
     let [mug, crate_, wall] = ["Asset mug", "Asset crate", "Asset wall"].map(place);
-    assert!(mug[0] < -0.5 && crate_[0] > 0.0, "side by side");
+    assert!(mug[0] + 0.05 < wall[0] - 1.0, "beside the approved ones");
+    assert!((crate_[0] - wall[0]).abs() < 1e-6);
     assert_eq!(wall[1], 1.0, "a board of 2 m stands on the floor");
     assert!(wall[2] < -1.0, "behind the crate");
     assert!(place("Camera")[2] > 2.0);
