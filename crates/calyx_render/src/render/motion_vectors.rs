@@ -14,6 +14,7 @@ use crate::registries::Registries;
 use crate::render::buffer::ResizableBuffer;
 use crate::render::draw_collection::{DrawCollection, DrawListElement};
 use crate::render::postprocess::DepthResolve;
+use crate::render::scene_renderer::LeveledDraw;
 use crate::render::{
     AssetRenderState, CachedBindGroup, Camera, DrawBatch, PipelineOptions, RenderContext,
     RenderTarget, RenderUtils, SceneRendererError, Shader, ViewInstances,
@@ -97,12 +98,12 @@ struct MovedMeshes {
     instances: Vec<MovedInstance>,
     /// The last frame's palettes of the skinned ones.
     palettes: Vec<BoneTransform>,
-    /// Runs of `instances` that draw one mesh.
-    batches: Vec<(AssetId, Range<u32>)>,
+    /// Runs of `instances` that draw one level of detail of one mesh.
+    batches: Vec<(AssetId, usize, Range<u32>)>,
 }
 
 impl MovedMeshes {
-    fn push(&mut self, mesh_id: AssetId, instance: u32, previous: &DrawnMesh) {
+    fn push(&mut self, mesh_id: AssetId, level: usize, instance: u32, previous: &DrawnMesh) {
         let index = self.instances.len() as u32;
         self.instances.push(MovedInstance {
             instance,
@@ -116,8 +117,12 @@ impl MovedMeshes {
         });
         self.palettes.extend_from_slice(&previous.palette);
         match self.batches.last_mut() {
-            Some((last, range)) if *last == mesh_id => range.end += 1,
-            _ => self.batches.push((mesh_id, index..index + 1)),
+            Some((last_mesh, last_level, range))
+                if (*last_mesh, *last_level) == (mesh_id, level) =>
+            {
+                range.end += 1
+            }
+            _ => self.batches.push((mesh_id, level, index..index + 1)),
         }
     }
 }
@@ -201,15 +206,16 @@ impl MotionVectorRenderer {
     }
 
     /// Writes the vectors from the view's last frame to this one, which drew
-    /// `draws` as `draw_list` into `inputs.scene_depth`. They are all zero
-    /// when the last frame wrote none, showed another scene or had another
-    /// size.
+    /// `draws` as `draw_list`, the batches of `leveled_draws`, into
+    /// `inputs.scene_depth`. They are all zero when the last frame wrote none,
+    /// showed another scene or had another size.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
         render_context: &Arc<RenderContext>,
         encoder: &mut wgpu::CommandEncoder,
         draws: &DrawCollection,
+        leveled_draws: &[LeveledDraw],
         draw_list: &[DrawBatch],
         view_instances: &ViewInstances,
         inputs: MotionVectorInputs,
@@ -225,7 +231,7 @@ impl MotionVectorRenderer {
             .filter(|last| last.scene == draws.scene() && last.size == size);
         let meshes = drawn_meshes(draws);
         let moved = match &last_frame {
-            Some(last) => moved_meshes(draws, draw_list, &meshes, &last.meshes),
+            Some(last) => moved_meshes(draws, leveled_draws, draw_list, &meshes, &last.meshes),
             None => Default::default(),
         };
         let previous_clip_from_world = last_frame
@@ -395,7 +401,7 @@ impl MotionVectorRenderer {
         pass.set_pipeline(&pipeline);
         pass.set_bind_group(0, view_group, &[]);
         pass.set_bind_group(2, moved_group, &[]);
-        for (mesh_id, instances) in moved.batches {
+        for (mesh_id, level, instances) in moved.batches {
             let (Some(mesh), Some(instance_group)) =
                 (assets.mesh(mesh_id), view_instances.bind_group(mesh_id))
             else {
@@ -403,7 +409,7 @@ impl MotionVectorRenderer {
             };
             pass.set_bind_group(1, instance_group, &[]);
             mesh.bind(&mut pass);
-            mesh.draw_instanced(&mut pass, instances, counts);
+            mesh.draw_instanced(&mut pass, level, instances, counts);
         }
     }
 }
@@ -436,11 +442,12 @@ fn drawn_meshes(draws: &DrawCollection) -> HashMap<DrawKey, Option<DrawnMesh>> {
     meshes
 }
 
-/// The draws of `draws`, batched as `draw_list`, that `last` drew with
+/// The `leveled_draws` of `draws`, batched as `draw_list`, that `last` drew with
 /// another transform or bone palette than `now` does. A draw `last` does not
 /// hold has just appeared, and does not count as moved.
 fn moved_meshes(
     draws: &DrawCollection,
+    leveled_draws: &[LeveledDraw],
     draw_list: &[DrawBatch],
     now: &HashMap<DrawKey, Option<DrawnMesh>>,
     last: &HashMap<DrawKey, Option<DrawnMesh>>,
@@ -448,7 +455,7 @@ fn moved_meshes(
     let mut moved = MovedMeshes::default();
     // The batches list the draws' instances in the draws' own order.
     let instances = draw_list.iter().flat_map(|batch| batch.instances.clone());
-    for (draw, instance) in draws.draw_list.iter().zip(instances) {
+    for (&(draw, level), instance) in leveled_draws.iter().zip(instances) {
         let Some(key) = draw_key(draws, draw) else {
             continue;
         };
@@ -480,7 +487,7 @@ fn moved_meshes(
             && bytemuck::cast_slice::<_, u8>(&previous.palette)
                 == bytemuck::cast_slice::<_, u8>(&drawn.palette);
         if !still {
-            moved.push(draw.mesh_id, instance, previous);
+            moved.push(draw.mesh_id, level, instance, previous);
         }
     }
     moved

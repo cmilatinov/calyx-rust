@@ -4,7 +4,7 @@ The 28 models below follow [the concept sheet](../../docs/design/art/concept-she
 Each has one named-part parameter file in `models/`, shared generated part meshes,
 and one prefab for each map under `assets/generated/prefabs/{sunny,sunbaked,moonlit}/`.
 Regenerate meshes, materials and prefabs from the repository root with
-`cargo run -p calyx_model_gen --` (Blender 4.0 at its default path).
+`cargo run -p calyx_model_gen --` (it finds the newest installed Blender).
 
 The look-dev `Showcase` lays out the original 23 kit models on all three maps. The `Scenario`
 contains a U-shaped wall pen, repeated straight joins, cover clusters, trees,

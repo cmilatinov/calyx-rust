@@ -533,7 +533,7 @@ impl GBufferRenderer {
                     pass.set_bind_group(2, material_group, &[]);
                     bound_material = Some(batch.mat_id);
                 }
-                mesh.draw_instanced(&mut pass, batch.instances.clone(), counts);
+                mesh.draw_instanced(&mut pass, batch.level, batch.instances.clone(), counts);
                 self.drawn_instances += batch.instances.len() as u32;
             }
             timed.end(&mut pass);

@@ -168,8 +168,8 @@ pub(crate) struct BatchContext<'a> {
 /// ones that cannot batch.
 ///
 /// An object batches when it is visible and its mesh is enabled, its
-/// material uses the PBR shader and is not alpha blended, its mesh has no bones and no fourth UV
-/// channel, which batches carry object ids in, and neither it nor an
+/// material uses the PBR shader and is not alpha blended, its mesh has no bones, one level of
+/// detail and no fourth UV channel, which batches carry object ids in, and neither it nor an
 /// ancestor has a rigid body other than a fixed one. Moving objects, such as
 /// tanks, therefore draw on their own from the start. An object that leaves
 /// a batch never joins one again until the batches are made again, which
@@ -304,7 +304,8 @@ impl StaticBatches {
 
     /// After the registry changed: checks that every member's mesh and every
     /// batch's material still resolve to what was merged. A member whose
-    /// asset no longer resolves draws on its own; a batch whose member's
+    /// asset no longer resolves, or whose reloaded mesh has several levels of
+    /// detail, draws on its own; a batch whose member's
     /// geometry was reloaded merges again.
     fn revalidate(&mut self, context: &mut BatchContext) {
         let registries = context.registries;
@@ -324,7 +325,7 @@ impl StaticBatches {
                 lost.push(*entity);
                 continue;
             };
-            if material.ptr_id() != batch.material.ptr_id() {
+            if material.ptr_id() != batch.material.ptr_id() || mesh.read().lods.is_some() {
                 lost.push(*entity);
                 continue;
             }
@@ -539,6 +540,7 @@ fn batchable(
     {
         let mesh = mesh.read();
         if !mesh.bones.is_empty()
+            || mesh.lods.is_some()
             || mesh.indices.is_empty()
             || mesh.uvs[3].iter().any(|uv| *uv != Vec2::zeros())
         {

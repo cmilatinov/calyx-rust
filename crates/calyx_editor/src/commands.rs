@@ -102,7 +102,8 @@ pub(crate) fn flush_deletes(session: &mut EditorSession) {
         return;
     };
     // Objects queued in a scene that has since been replaced, such as the
-    // play copy after Stop or the scene an undo restored, went with it.
+    // play copy after Stop or one an undo rebuilt, went with it. An undo that
+    // only wrote values back keeps the scene, and the delete comes after it.
     if session.game.scenes.simulation_scene().id() != scene_id {
         return;
     }

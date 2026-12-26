@@ -83,8 +83,8 @@ define. The editor calls `DrawCollection::clear_post_process_volumes` with
   collection's object ids through an `Arc` and numbers the objects only its
   gizmos draw after them.
 - Each view keeps only its own additions: its sky, its gizmos, its
-  post-process settings and the batching of the draws into its instance
-  lists.
+  post-process settings, the level of detail of each draw and the batching of
+  the draws into its instance lists.
 - A view's instance lists are its `ViewInstances`
   (`render/view_instances.rs`): one list per mesh, with the instance and
   bone storage buffers and the group 1 bind group the passes draw it with.
@@ -112,6 +112,37 @@ The `Mesh` asset holds CPU geometry only. Vertex and index buffers are
   its wire circle and wire cube. Its line, point and icon meshes are recorded
   on the CPU every frame and uploaded again only when they changed.
 
+## Levels of detail
+
+A mesh can have simpler levels (`Mesh::lods`, which
+[model import](../assets/model-import.md#levels-of-detail) fills). The
+collection only marks the draws that have them. Each view picks the level of
+each one before it batches its draws (`render/lod.rs`), so the Scene and Game
+views can draw one object at different levels.
+
+- **Size.** The level follows the share of the view's height that a sphere
+  around the object covers, from its distance, its scale and the projection. The
+  most detailed level draws from a quarter of the height up, the next from an
+  eighth, and each further one from half the share of the one before. The last
+  level draws at any smaller size. The parts of one mesh, one per material, share a sphere
+  and change level together.
+- **Every pass draws one level.** The level is part of the view's `DrawBatch`,
+  which the shadow maps, G-buffer, forward, blended, object id, silhouette and
+  motion vector passes all draw from. A shadow, a pick and the selection outline
+  therefore match what the view shows. The size does not depend on where the
+  camera looks, so a shadow keeps its level when its caster leaves the view.
+- **Buffers.** The levels lie one after another in the mesh's vertex and index
+  buffers, and a batch draws one level's range. Objects of one mesh at one level
+  make one batch.
+- **The switch is hard.** Nothing fades between two levels.
+- **What keeps one level.** Foliage and skinned meshes always draw the most
+  detailed level, and terrain, water and static batches have one.
+- **What it costs.** A mesh with levels does not merge into static batches,
+  so its objects are collected, measured and uploaded one by one every frame,
+  and the view frustum does not cull them. Where the simpler levels save few
+  triangles, as for a small mesh or a scene seen from close up, the same mesh
+  without levels draws faster.
+
 ## Static batches
 
 The collection keeps the scene's static mesh objects merged into one
@@ -121,8 +152,8 @@ instances.
 
 - **Who batches.** A mesh object batches when it is visible, its mesh is
   enabled, its material uses `engine/shaders/mesh/pbr` and is not alpha blended,
-  its mesh has no bones and no fourth UV channel, and neither it nor an ancestor
-  has a non-fixed rigid body. The rest draw as instances.
+  its mesh has one level of detail, no bones and no fourth UV channel, and
+  neither it nor an ancestor has a non-fixed rigid body. The rest draw as instances.
 - **Following the scene.** The collection follows the scene's
   `ChangeJournal` (every component write, reparent and departure in order,
   read from a cursor) instead of walking every object each frame. An object

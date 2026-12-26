@@ -123,7 +123,7 @@ fn an_outline_follows_the_edge_of_the_view_where_its_object_goes_on_past_it() {
         let pixels = outlined_pixels(&mut renderer, &view, &scene, large, outline);
         let on_edge: Vec<_> = (0..SIZE.1)
             .flat_map(|y| (0..SIZE.0).map(move |x| (x, y)))
-            .filter(|(x, y)| (*x).min(*y).min(SIZE.0 - 1 - x).min(SIZE.1 - 1 - y) < 4)
+            .filter(|(x, y)| (*x).min(*y).min(SIZE.0 - 1 - x).min(SIZE.1 - 1 - y) < 2)
             .collect();
         let expected: Vec<_> = on_edge
             .iter()
@@ -145,8 +145,8 @@ fn an_object_that_ends_just_inside_the_view_keeps_its_plain_outline() {
     let cube = context.assets().cube().unwrap();
     let material = pbr_material(&context, "test/outlines_near_edge");
     let mut builder = SceneBuilder::new(context.clone());
-    // Ends between two and three pixels from each edge of the view.
-    let scale = vec3(8.2, 8.2, 1.0);
+    // Ends one pixel from each edge of the view.
+    let scale = vec3(8.56, 8.56, 1.0);
     let object = spawn_box(&mut builder, "box", &cube, &material, Vec3::zeros(), scale);
     let scene = builder.finish();
     let (camera, transform) = front_camera(1.0, 8.0);
@@ -156,8 +156,8 @@ fn an_object_that_ends_just_inside_the_view_keeps_its_plain_outline() {
         let pixels = outlined_pixels(&mut renderer, &view, &scene, object, outline);
         assert!(!pixels.is_empty(), "{outline:?}");
         assert!(
-            renderer.pick_game_object(3, SIZE.1 / 2) == Some(scene.uuid(object)),
-            "the box reaches to within four pixels of the edge"
+            renderer.pick_game_object(1, SIZE.1 / 2) == Some(scene.uuid(object)),
+            "the box reaches to within two pixels of the edge"
         );
         for (x, y) in pixels {
             assert_eq!(

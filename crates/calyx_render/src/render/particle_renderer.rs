@@ -161,15 +161,14 @@ type EvaluateBindGroup = CachedBindGroup<(
 /// them.
 struct ViewSystem {
     slot_count: u32,
-    /// Keys sorted, a power of two at least `slot_count`.
-    sort_count: u32,
     params: wgpu::Buffer,
     keys: wgpu::Buffer,
+    /// The instances in the order of their slots.
     evaluated: wgpu::Buffer,
-    /// The sorted instances the draw reads.
+    /// The instances in sorted order.
     instances: wgpu::Buffer,
     evaluate_group: EvaluateBindGroup,
-    /// One bind group per sort pass.
+    /// One bind group per sort pass recorded so far.
     sort_groups: Vec<ViewBindGroup>,
     gather_group: CachedBindGroup<wgpu::BindGroupLayout>,
 }
@@ -188,7 +187,6 @@ impl ViewSystem {
         let slots = slot_count.max(1) as usize;
         Self {
             slot_count,
-            sort_count,
             params: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("particle_render_params"),
                 size: size_of::<RenderParams>() as u64,
@@ -203,7 +201,7 @@ impl ViewSystem {
             evaluated: storage(
                 "particle_evaluated",
                 slots * size_of::<ParticleRenderInstance>(),
-                wgpu::BufferUsages::empty(),
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC,
             ),
             instances: storage(
                 "particle_instances",
@@ -216,16 +214,27 @@ impl ViewSystem {
         }
     }
 
-    /// Records evaluate, every sort pass, then gather.
+    /// The instances to draw for `draw`: its live ones in sorted order, or its used slots as they
+    /// are, of which the dead ones draw nothing.
+    fn drawn(&self, draw: &ParticleDraw) -> (&wgpu::Buffer, u32) {
+        if draw.is_sorted() {
+            (&self.instances, draw.live_count)
+        } else {
+            (&self.evaluated, draw.used_slots)
+        }
+    }
+
+    /// Records evaluate and, for a system that draws in order, every sort pass and gather.
     fn record(
         &mut self,
         device: &wgpu::Device,
         kernels: &ViewKernels,
         sort_params: &SortPassParams,
         particles: &wgpu::Buffer,
-        keys: &SystemKeys,
+        draw: &ParticleDraw,
         pass: &mut wgpu::ComputePass,
     ) {
+        let keys = &draw.keys;
         let layout = &kernels.evaluate.bind_group_layouts[0];
         let group = self.evaluate_group.get_or_create(
             (
@@ -249,16 +258,21 @@ impl ViewSystem {
                 })
             },
         );
-        let (x, y) = workgroups(self.sort_count);
+        let (x, y) = workgroups(draw.sort_count());
         pass.set_pipeline(&kernels.evaluate.pipeline);
         pass.set_bind_group(0, group, &[]);
         pass.dispatch_workgroups(x, y, 1);
+        if !draw.is_sorted() {
+            return;
+        }
 
-        let passes = sort_passes(self.sort_count).len();
-        self.sort_groups.resize_with(passes, Default::default);
+        let passes = sort_passes(draw.sort_count()).len();
+        if self.sort_groups.len() < passes {
+            self.sort_groups.resize_with(passes, Default::default);
+        }
         let layout = &kernels.sort.bind_group_layouts[0];
         pass.set_pipeline(&kernels.sort.pipeline);
-        for (index, group) in self.sort_groups.iter_mut().enumerate() {
+        for (index, group) in self.sort_groups[..passes].iter_mut().enumerate() {
             let group = group.get_or_create((layout.clone(), sort_params.buffer.clone()), || {
                 device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("particle_sort_bind_group"),
@@ -294,7 +308,7 @@ impl ViewSystem {
                 ],
             })
         });
-        let (x, y) = workgroups(self.slot_count);
+        let (x, y) = workgroups(draw.used_slots);
         pass.set_pipeline(&kernels.gather.pipeline);
         pass.set_bind_group(0, group, &[]);
         pass.dispatch_workgroups(x, y, 1);
@@ -334,16 +348,38 @@ struct ParticleDraw {
     texture: AssetHandle<Texture>,
     blend_mode: ParticleBlendMode,
     live_count: u32,
+    /// How many slots from the first one on hold every live particle. The kernels leave the
+    /// others alone.
+    used_slots: u32,
+}
+
+impl ParticleDraw {
+    /// Whether the particles draw back to front. Additive ones add up to the same picture in any
+    /// order.
+    fn is_sorted(&self) -> bool {
+        self.blend_mode == ParticleBlendMode::Alpha
+    }
+
+    /// The keys that evaluate writes. The sort needs a power of two of them.
+    fn sort_count(&self) -> u32 {
+        if self.is_sorted() {
+            self.used_slots.next_power_of_two()
+        } else {
+            self.used_slots
+        }
+    }
 }
 
 /// Draws the particles of a [`ParticleSimulation`] for one view.
 ///
 /// It keeps only per-view state: for each simulated system the buffers its
 /// particles are evaluated, sorted back to front and gathered through, kept
-/// until the system leaves the simulation.
+/// until the system leaves the simulation. Additive systems skip the sort and
+/// the gathering.
 ///
 /// Every particle's colour draws without writing depth, so particles blend
-/// against each other in their sorted order. After them, depth-only passes
+/// against each other in their sorted order. All systems draw in one pass, in
+/// the order of the scene. After them, depth-only passes
 /// write the depth of the particles that cover their pixel, as
 /// `docs/design/post-processing/architecture.md` decides:
 ///
@@ -543,6 +579,20 @@ impl ParticleRenderer {
                     length_scale,
                 } => (2, direction.into(), length_scale),
             };
+            let texture = emitter
+                .rendering
+                .texture
+                .get_ref(asset_context)
+                .unwrap_or_else(|| self.default_texture.clone());
+            let draw = ParticleDraw {
+                game_object,
+                keys,
+                texture,
+                blend_mode: emitter.rendering.blend_mode,
+                live_count,
+                used_slots: simulated.used_slots(),
+            };
+            let keys = &draw.keys;
             queue.write_buffer(
                 &view.params,
                 0,
@@ -550,8 +600,8 @@ impl ParticleRenderer {
                     emitter: emitter.transform.into(),
                     camera_position: (*camera_position).into(),
                     local_space: emitter.local_space as u32,
-                    slot_count,
-                    sort_count: view.sort_count,
+                    slot_count: draw.used_slots,
+                    sort_count: draw.sort_count(),
                     _padding: [0; 2],
                     size_curve: keys.size_curve,
                     color_gradient: keys.color_gradient,
@@ -563,18 +613,7 @@ impl ParticleRenderer {
                     _render_padding: 0.0,
                 }),
             );
-            let texture = emitter
-                .rendering
-                .texture
-                .get_ref(asset_context)
-                .unwrap_or_else(|| self.default_texture.clone());
-            draws.push(ParticleDraw {
-                game_object,
-                keys,
-                texture,
-                blend_mode: emitter.rendering.blend_mode,
-                live_count,
-            });
+            draws.push(draw);
         }
         if draws.is_empty() {
             return;
@@ -582,7 +621,8 @@ impl ParticleRenderer {
 
         let sort_count = draws
             .iter()
-            .map(|draw| self.particle_systems[&draw.game_object].sort_count)
+            .filter(|draw| draw.is_sorted())
+            .map(ParticleDraw::sort_count)
             .max()
             .unwrap_or(1);
         if self
@@ -610,7 +650,7 @@ impl ParticleRenderer {
                         &kernels,
                         sort_params,
                         simulated.particles(),
-                        &draw.keys,
+                        draw,
                         &mut pass,
                     );
             }
@@ -621,31 +661,34 @@ impl ParticleRenderer {
         let color_format = color_target.descriptor.format;
         let depth_format = depth_target.descriptor.format;
         let mut drawn_textures = HashSet::new();
-        for draw in &draws {
-            drawn_textures.insert(draw.texture.id());
-            let texture_bind_group =
-                self.texture_bind_group(device, ParticleShader::Color, &draw.texture);
-            let Some(pipeline) =
-                self.pipeline(draw.blend_mode, samples, color_format, depth_format)
-            else {
-                continue;
-            };
-            let instances = &self.particle_systems[&draw.game_object].instances;
-
+        {
+            // One pass for every system, in their order: a pass each would load and store the
+            // targets once per system.
             let mut render_pass = RenderUtils::overlay_pass(
                 encoder,
                 &color_target.view,
                 Some(&depth_target.view),
                 "Particle Pass",
             );
-            render_pass.set_pipeline(&pipeline);
             render_pass.set_bind_group(0, &camera_bind_group, &[]);
-            render_pass.set_bind_group(1, &texture_bind_group, &[]);
             render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            render_pass.set_vertex_buffer(1, instances.slice(..));
             render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
-            render_pass.draw_indexed(0..6, 0, 0..draw.live_count);
-            RenderUtils::count_draw(counts, 6, draw.live_count);
+            for draw in &draws {
+                drawn_textures.insert(draw.texture.id());
+                let texture_bind_group =
+                    self.texture_bind_group(device, ParticleShader::Color, &draw.texture);
+                let Some(pipeline) =
+                    self.pipeline(draw.blend_mode, samples, color_format, depth_format)
+                else {
+                    continue;
+                };
+                let (instances, count) = self.particle_systems[&draw.game_object].drawn(draw);
+                render_pass.set_pipeline(&pipeline);
+                render_pass.set_bind_group(1, &texture_bind_group, &[]);
+                render_pass.set_vertex_buffer(1, instances.slice(..));
+                render_pass.draw_indexed(0..6, 0, 0..count);
+                RenderUtils::count_draw(counts, 6, count);
+            }
         }
 
         // Depth only after every colour draw, so it never hides a particle
@@ -721,11 +764,10 @@ impl ParticleRenderer {
         let bound: Vec<_> = draws
             .iter()
             .map(|draw| {
-                (
-                    self.texture_bind_group(device, ParticleShader::Depth, &draw.texture),
-                    self.particle_systems[&draw.game_object].instances.clone(),
-                    draw.live_count,
-                )
+                let texture_bind_group =
+                    self.texture_bind_group(device, ParticleShader::Depth, &draw.texture);
+                let (instances, count) = self.particle_systems[&draw.game_object].drawn(draw);
+                (texture_bind_group, instances.clone(), count)
             })
             .collect();
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -747,11 +789,11 @@ impl ParticleRenderer {
         render_pass.set_bind_group(2, &depth_bind_group, &[]);
         render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
-        for (texture_bind_group, instances, live_count) in &bound {
+        for (texture_bind_group, instances, count) in &bound {
             render_pass.set_bind_group(1, texture_bind_group, &[]);
             render_pass.set_vertex_buffer(1, instances.slice(..));
-            render_pass.draw_indexed(0..6, 0, 0..*live_count);
-            RenderUtils::count_draw(counts, 6, *live_count);
+            render_pass.draw_indexed(0..6, 0, 0..*count);
+            RenderUtils::count_draw(counts, 6, *count);
         }
     }
 
@@ -844,17 +886,22 @@ impl ParticleRenderer {
         self.particle_systems.keys().copied().collect()
     }
 
-    /// Reads back the instances drawn for `game_object` last frame, in draw
-    /// order.
+    /// Reads back the instances drawn for `game_object`, a system of `blend_mode`, last frame,
+    /// in draw order.
     #[cfg(test)]
     pub(crate) fn read_instances(
         &self,
         render_context: &RenderContext,
         game_object: GameObject,
+        blend_mode: ParticleBlendMode,
     ) -> Vec<ParticleRenderInstance> {
         let view = &self.particle_systems[&game_object];
+        let drawn = match blend_mode {
+            ParticleBlendMode::Alpha => &view.instances,
+            ParticleBlendMode::Additive => &view.evaluated,
+        };
         let mut instances: Vec<ParticleRenderInstance> =
-            crate::render::read_buffer(render_context, &view.instances);
+            crate::render::read_buffer(render_context, drawn);
         instances.truncate(view.slot_count as usize);
         instances
     }

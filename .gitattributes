@@ -10,3 +10,5 @@
 
 # Match the editor's scene writer even when core.autocrlf is enabled.
 *.cxscene text eol=lf
+# Bash reads a carriage return as part of the command.
+.claude/skills/vibe/env.sh text eol=lf

@@ -227,7 +227,9 @@ impl SceneManager {
     /// Restores the current authoring scene from an editor history snapshot.
     pub fn restore_current_scene_snapshot(&mut self, snapshot: SceneSnapshot) {
         self.stop_simulation();
-        self.current_scene = self.current_scene.restore_snapshot(snapshot);
+        if !self.current_scene.restore_values(&snapshot) {
+            self.current_scene = self.current_scene.restore_snapshot(snapshot);
+        }
     }
 
     /// Takes apart every scene this manager reaches, the authoring scene, the

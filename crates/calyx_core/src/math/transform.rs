@@ -11,7 +11,7 @@ use crate::utils::TypeUuid;
 use super::{compose_transform, decompose_transform, mul_mat4};
 
 /// Position, rotation, and scale stored as decomposed transform components.
-#[derive(Copy, Clone, Debug, Serialize, Deserialize, TypeUuid, Reflect)]
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize, TypeUuid, Reflect)]
 pub struct Transform {
     /// Local-space translation.
     pub position: Vec3,

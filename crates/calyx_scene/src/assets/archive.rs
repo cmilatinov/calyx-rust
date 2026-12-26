@@ -19,7 +19,7 @@ use crate::error::BoxedError;
 /// The first bytes of a `.cxassets` file.
 const MAGIC: [u8; 8] = *b"CXASSETS";
 /// The format this build writes, and the only one it opens.
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 /// The magic, the format number and the index's packed size.
 const HEADER_SIZE: u64 = 8 + 4 + 8;
 /// The largest unpacked index a file may hold, so a damaged one cannot fill
@@ -52,8 +52,8 @@ struct IndexEntry {
     root: ArchiveRoot,
     /// The file's path below its root, with `/` between its parts.
     path: String,
-    /// The ids, names and types of the asset and its sub-assets, or `None`
-    /// for a file that is no asset but is used by one.
+    /// What the asset's `.meta` holds, or `None` for a file that is no asset
+    /// but is used by one.
     meta: Option<AssetMetaData>,
     packed_size: u64,
     size: u64,

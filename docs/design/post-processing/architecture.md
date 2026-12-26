@@ -65,7 +65,7 @@ pub trait OverlayPass {
 - `GridRenderer`, `GizmoRenderer` and `SelectionOutlineRenderer` implement it. The renderer hands them to `OverlayCompositor::run` as a plain list in that fixed order, with no stages.
 - Every enabled overlay records into one shared render pass over the overlay target, cleared to transparent, and the scene's still-multisampled depth, both at the scene's sample count. Overlay edges and overlay-against-geometry intersections keep their MSAA anti-aliasing. The same pass resolves the target.
 - The overlay target is `Rgba16Float`, display-linear like `scene_texture`. It exists only while an overlay is enabled: the editor viewport shows the grid and gizmos, and the outline is enabled while an object is hovered or selected. The Game tab, the player and thumbnails show none, so they allocate nothing for it.
-- The selection outline runs along its object's whole silhouette, next to the pixels where the object is visible, so an object in front of it gets no outline. Where the object goes on past the view, the outline runs along the view's edge, 4 pixels wide, so an object larger than the view still shows one. `render_scene_base` draws the silhouettes of the hovered and the selected object after the object id pass, without depth (`engine/shaders/mesh/object_silhouette.wgsl`, and `engine/shaders/editor/gizmo_icon_silhouette.wgsl` for icons), so set both objects before it. The texture exists only while an object is outlined.
+- The selection outline runs along its object's whole silhouette, next to the pixels where the object is visible, so an object in front of it gets no outline. Where the object goes on past the view, the outline runs along the view's edge, 2 pixels wide, so an object larger than the view still shows one. `render_scene_base` draws the silhouettes of the hovered and the selected object after the object id pass, without depth (`engine/shaders/mesh/object_silhouette.wgsl`, and `engine/shaders/editor/gizmo_icon_silhouette.wgsl` for icons), so set both objects before it. The texture exists only while an object is outlined.
 - Overlays alpha blend (`RenderUtils::color_alpha_blending`) into the transparent target, which leaves premultiplied color with coverage alpha. The composite therefore blends the resolved target over `scene_texture` as premultiplied alpha, `rgb + dst * (1 - a)` (`engine/shaders/editor/overlay_composite.wgsl`). Blending it as `rgb * a + dst * (1 - a)` would multiply by alpha twice and darken anti-aliased edges.
 - Particles stay in the scene pass and are tone mapped with it. Alpha-blended particles past half coverage write the scene depth, so they hide overlays behind them (see Particles And Depth).
 
@@ -164,7 +164,7 @@ Tone mapping asks for nothing.
 
 ## Particles And Depth
 
-Particles draw in the scene pass, after the meshes and the skybox, sorted back to front within each system. Their colour draws never write depth, so particles blend against each other in that order. What reaches depth depends on the blend mode (#419):
+Particles draw in the scene pass, after the meshes and the skybox, one system after the other and the alpha-blended ones sorted back to front within their system. Their colour draws never write depth, so particles blend against each other in that order. What reaches depth depends on the blend mode (#419):
 
 | Blend mode | Scene depth | Particle depth | Depth of field | SSAO |
 |---|---|---|---|---|
@@ -522,7 +522,7 @@ A profile is a look saved as an asset, which any number of global and local volu
 - `assets/engine/shaders/postprocess/dof_coc.wgsl` and `dof_blur.wgsl`: the depth of field passes. `dof_common.wgsl` holds their uniform, the depth linearization and the circle of confusion.
 - `assets/engine/shaders/editor/overlay_composite.wgsl`: blends the resolved overlay target over the scene texture.
 - `pbr.wgsl` drops Reinhard, gamma 1.4 and the `* 5.0` on albedo. It adds linear HDR emission, `emission_color * emission_strength`, after the lighting. A material saved before those fields existed reads zero strength and does not emit.
-- `skybox.wgsl` drops its exposure and gamma and scales the sky by the sky light's intensity, the same factor that scales its image-based lighting.
+- `skybox.wgsl` drops its exposure and gamma. The sky light's intensity scales its image-based lighting only, not the sky.
 - Particles already write linear color. `engine/shaders/particles/particle_billboard.wgsl` holds the billboard vertex stage that `particles.wgsl` and the depth-only `particles_depth.wgsl` share.
 
 Post shaders use `//#include` modules, which carry over unchanged to the `calyx_shader` crate.
@@ -535,7 +535,7 @@ The editor viewport, the Game tab, the thumbnail generator and the standalone pl
 
 Removing the per-shader curves and the `* 5.0` changes every scene's brightness. Scenes are recalibrated through data, never a shader constant: a global volume's exposure and the scene's light intensities.
 
-- **Sandbox scene**: lit only by its sky before, with dark materials (the arena floor's albedo is 0.13 with ambient occlusion 0.3) that the old curve lifted to mid grey. Exposure alone cannot bring them back: the sky and the image-based light it casts scale together, so any EV that lifts the floor blows out the sky. The scene gains a `Sun` directional light (intensity 5, pitched 60 degrees down), which lights the floor without brightening the sky, and a `Post Process` global volume at 0 EV, the knob for later tuning.
+- **Sandbox scene**: lit only by its sky before, with dark materials (the arena floor's albedo is 0.13 with ambient occlusion 0.3) that the old curve lifted to mid grey. Exposure alone cannot bring them back: an EV scales the sky and the image-based light it casts together, so any EV that lifts the floor blows out the sky. The scene gains a `Sun` directional light (intensity 5, pitched 60 degrees down), which lights the floor without brightening the sky, and a `Post Process` global volume at 0 EV, the knob for later tuning.
 - **Thumbnails**: the preview lights rise to 6 (directional), 0.8 (ambient) and 0.8 (point) so prefab thumbnails read as before at the default 0 EV. The thumbnail disk cache key gains a render version, so thumbnails cached under the old curve render again.
 
 The grid, gizmos and outline composite after post (#379, see Editor Overlays), so they keep their authored colors. Editor clear colors are still tone mapped.

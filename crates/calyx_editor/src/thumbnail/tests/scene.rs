@@ -414,10 +414,12 @@ fn repeated_saves_collapse_into_one_job_for_the_newest_version() {
         fixture.write("saved.cxscene", &scene);
         let context = fixture.context();
         let registry = context.assets();
+        handle.refresh_asset(scene_id, ThumbnailPriority::High);
+        run_source_checks(&service, registry);
         keys.push(
-            handle
-                .refresh_asset(registry, scene_id, ThumbnailPriority::High)
-                .expect("a scene has a thumbnail"),
+            ThumbnailRequest::from_asset_id(registry, scene_id)
+                .expect("a scene has a thumbnail")
+                .key(),
         );
     }
 

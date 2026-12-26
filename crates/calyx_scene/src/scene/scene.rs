@@ -499,6 +499,54 @@ impl Scene {
         snapshot.into_scene(&self.registries)
     }
 
+    /// Makes this scene as `snapshot` holds it by writing only the components
+    /// that differ, which keeps every object, and so what a renderer built
+    /// from them. Returns `false` when more than component values differ,
+    /// such as an object or a component added since; the scene may then hold
+    /// some of the snapshot's values, and the caller restores it whole.
+    pub(crate) fn restore_values(&mut self, snapshot: &SceneSnapshot) -> bool {
+        let current = SceneData::from(&*self);
+        let target = &snapshot.data;
+        let same_objects = current.hierarchy == target.hierarchy
+            && current.roots == target.roots
+            && current.prefab_links == target.prefab_links
+            && current.disabled_components == target.disabled_components
+            && current.components.len() == target.components.len()
+            && current.components.iter().zip(&target.components).all(
+                |((id, now), (target_id, then))| id == target_id && now.keys().eq(then.keys()),
+            )
+            && self.navigation.baked.len() == snapshot.baked_nav_meshes.len()
+            && self.navigation.baked.iter().all(|(surface, mesh)| {
+                snapshot
+                    .baked_nav_meshes
+                    .get(surface)
+                    .is_some_and(|other| std::ptr::eq(&**mesh, &**other))
+            });
+        if !same_objects {
+            return false;
+        }
+        let registries = self.registries.clone();
+        let registry = registries.components();
+        for ((id, now), then) in current.components.iter().zip(target.components.values()) {
+            for ((type_uuid, value), restored) in now.iter().zip(then.values()) {
+                if value == restored {
+                    continue;
+                }
+                let written = self.find(*id).zip(registry.component(*type_uuid)).and_then(
+                    |(object, component)| {
+                        self.write_component_dyn(object, component, |instance| {
+                            instance.deserialize_in_place(restored)
+                        })
+                    },
+                );
+                if written != Some(true) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     #[doc(hidden)]
     pub fn game_object_from_entity(&self, entity: Entity) -> Option<GameObject> {
         self.store.game_object_from_entity(entity)
@@ -539,10 +587,14 @@ impl Scene {
                 .push(game_object_id);
         }
 
+        let Some(entry) = self.entry(game_object) else {
+            return;
+        };
+        let held = entry.archetype().layout();
         for (component_id, component) in self.registries.components().components() {
-            let Some(entry) = self.entry(game_object) else {
+            if !held.has_component_by_id(component.component_type_id()) {
                 continue;
-            };
+            }
             let Some(instance) = component.get_instance(&entry) else {
                 continue;
             };

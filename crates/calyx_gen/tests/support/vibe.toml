@@ -1,0 +1,14 @@
+feeling = "abandoned arctic station"
+avoid = "monsters"
+palette = ["#8fa3ad", "#b0603a", "#e8eef0"]
+light = "low sun"
+shapes = "chunky shapes"
+materials = "painted steel"
+wear = 0.5
+detail = "few small parts"
+roughness = [0.4, 0.8]
+texture_density = 512
+sound = "wind"
+music = "slow piano"
+props = ["a crate", "a barrel", "a chair", "a lantern", "a mug"]
+looks = ["photo", "hand-painted", "clay", "ink"]

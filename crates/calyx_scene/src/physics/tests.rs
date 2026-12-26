@@ -1678,3 +1678,91 @@ fn slow_motion_slows_physics_by_the_time_scale_once() {
     let x = scene.world_transform(go).position.x;
     assert!((x - 1.0).abs() < 0.1, "{x} m");
 }
+
+/// An object with a body of type `ty`, turned, scaled and below a turned
+/// parent, so that writing its pose back would round it.
+fn turned_body(scene: &mut crate::scene::Scene, ty: RigidBodyType) -> crate::scene::GameObject {
+    let transform = |position, angle: f32, scale| {
+        let rotation = UnitQuaternion::from_euler_angles(angle, angle * 1.7, angle * 0.3);
+        Transform::from_components(position, rotation, scale).matrix()
+    };
+    let parent = scene.create(None, None);
+    let scale = vec3(1.0, 1.0, 1.0);
+    scene.set_transform(parent, &transform(vec3(13.7, 2.3, -31.1), 0.7, scale));
+    let object = scene.create(None, Some(parent));
+    let scale = vec3(1.3, 0.7, 2.1);
+    scene.set_transform(object, &transform(vec3(5.1, -7.7, 3.3), 0.4, scale));
+    let body = ComponentRigidBody {
+        ty,
+        ..Default::default()
+    };
+    scene.add_component(object, body);
+    object
+}
+
+#[test]
+fn a_body_that_physics_does_not_move_keeps_its_exact_transform() {
+    for ty in [
+        RigidBodyType::Fixed,
+        RigidBodyType::KinematicPositionBased,
+        RigidBodyType::KinematicVelocityBased,
+    ] {
+        let mut scene = test_scene();
+        let object = turned_body(&mut scene, ty);
+        let before = scene.world_transform(object);
+        for _ in 0..1000 {
+            scene.prepare();
+            PhysicsContext::update(&mut scene, &time_with_delta(1.0 / 60.0), &no_gravity());
+        }
+        assert_eq!(scene.world_transform(object), before, "{ty:?}");
+    }
+}
+
+#[test]
+fn a_sleeping_body_keeps_its_exact_transform() {
+    let mut scene = test_scene();
+    let object = turned_body(&mut scene, RigidBodyType::Dynamic);
+    let run = |scene: &mut crate::scene::Scene| {
+        for _ in 0..300 {
+            scene.prepare();
+            PhysicsContext::update(scene, &time_with_delta(1.0 / 60.0), &no_gravity());
+        }
+        let physics = scene.physics();
+        let handle = physics.entity_rigid_body[&object.entity()];
+        assert!(physics.bodies[handle].is_sleeping());
+        scene.world_transform(object)
+    };
+    let before = run(&mut scene);
+    assert_eq!(run(&mut scene), before);
+}
+
+#[test]
+fn a_still_body_below_a_moving_one_stays_where_it_is() {
+    let mut scene = test_scene();
+    let carrier = scene.create(None, None);
+    scene.add_component(
+        carrier,
+        ComponentRigidBody {
+            ty: RigidBodyType::KinematicVelocityBased,
+            ..Default::default()
+        },
+    );
+    let still = scene.create(None, Some(carrier));
+    scene.set_transform(still, &nalgebra_glm::translation(&vec3(0.0, 3.0, 0.0)));
+    scene.add_component(
+        still,
+        ComponentRigidBody {
+            ty: RigidBodyType::Fixed,
+            ..Default::default()
+        },
+    );
+    scene.prepare();
+    ComponentRigidBody::set_linear_velocity(&mut scene, carrier, vec3(2.0, 0.0, 0.0));
+    for _ in 0..60 {
+        scene.prepare();
+        PhysicsContext::update(&mut scene, &time_with_delta(1.0 / 60.0), &no_gravity());
+    }
+    assert!(scene.world_transform(carrier).position.x > 1.5);
+    let still = scene.world_transform(still).position;
+    assert!((still - vec3(0.0, 3.0, 0.0)).norm() < 1e-3, "{still}");
+}

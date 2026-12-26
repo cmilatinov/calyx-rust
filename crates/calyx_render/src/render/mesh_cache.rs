@@ -9,12 +9,14 @@ use std::ops::Range;
 
 use egui_wgpu::wgpu;
 use egui_wgpu::wgpu::util::DeviceExt;
+use nalgebra_glm::Vec3;
 use uuid::Uuid;
 
 use crate::assets::mesh::{GeometrySignature, Mesh, Vertex};
 use crate::assets::{AssetHandle, AssetId};
 use crate::profiler::RenderCounts;
 use crate::render::buffer::wgpu_buffer_init_desc;
+use crate::render::lod::LodView;
 use crate::render::RenderUtils;
 
 /// A mesh's vertex and index buffers on the GPU. A clone shares the buffers.
@@ -24,13 +26,46 @@ pub(crate) struct GpuMesh {
     index_buffer: wgpu::Buffer,
     vertex_count: u32,
     index_count: u32,
+    levels: Vec<GpuMeshLevel>,
+    /// The center and radius of the sphere a view picks a level by, for a mesh
+    /// with several.
+    lod_sphere: Option<(Vec3, f32)>,
+}
+
+/// Where a level of detail lies in the buffers of its [`GpuMesh`].
+#[derive(Clone)]
+struct GpuMeshLevel {
+    indices: Range<u32>,
+    base_vertex: i32,
 }
 
 impl GpuMesh {
-    /// Uploads `mesh`'s geometry, its vertices interleaved by
-    /// [`Mesh::interleaved_vertices`].
+    /// Uploads the geometry of `mesh` and of its simpler levels, one after
+    /// another, the vertices interleaved by [`Mesh::interleaved_vertices`].
     pub fn new(device: &wgpu::Device, mesh: &Mesh) -> Self {
-        Self::from_vertices(device, &mesh.interleaved_vertices(), &mesh.indices)
+        let mut vertices = mesh.interleaved_vertices();
+        let Some(lods) = &mesh.lods else {
+            return Self::from_vertices(device, &vertices, &mesh.indices);
+        };
+        let mut indices = mesh.indices.clone();
+        let mut levels = vec![GpuMeshLevel {
+            indices: 0..indices.len() as u32,
+            base_vertex: 0,
+        }];
+        for level in &lods.levels {
+            let first = indices.len() as u32;
+            indices.extend_from_slice(&level.indices);
+            levels.push(GpuMeshLevel {
+                indices: first..indices.len() as u32,
+                base_vertex: vertices.len() as i32,
+            });
+            vertices.extend(level.interleaved_vertices());
+        }
+        Self {
+            levels,
+            lod_sphere: Some((lods.center, lods.radius)),
+            ..Self::from_vertices(device, &vertices, &indices)
+        }
     }
 
     /// Uploads interleaved `vertices` and `indices`.
@@ -42,7 +77,20 @@ impl GpuMesh {
                 .create_buffer_init(&wgpu_buffer_init_desc(wgpu::BufferUsages::INDEX, indices)),
             vertex_count: vertices.len() as u32,
             index_count: indices.len() as u32,
+            levels: vec![GpuMeshLevel {
+                indices: 0..indices.len() as u32,
+                base_vertex: 0,
+            }],
+            lod_sphere: None,
         }
+    }
+
+    /// The level of detail a view draws the mesh with at `transform`, 0 being
+    /// the most detailed.
+    pub fn level_in(&self, view: &LodView, transform: &[[f32; 4]; 4]) -> usize {
+        self.lod_sphere.map_or(0, |sphere| {
+            view.level(transform, sphere, self.levels.len() - 1)
+        })
     }
 
     /// How many vertices the vertex buffer holds.
@@ -64,16 +112,25 @@ impl GpuMesh {
         render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
     }
 
-    /// Draws every index of the mesh, once bound, for `instances`, and adds the
-    /// draw to `counts`.
+    /// Draws the level of detail `level` of the mesh, once bound, for
+    /// `instances`, and adds the draw to `counts`. A level without geometry
+    /// draws nothing.
     pub fn draw_instanced(
         &self,
         render_pass: &mut wgpu::RenderPass<'_>,
+        level: usize,
         instances: Range<u32>,
         counts: &mut Option<RenderCounts>,
     ) {
-        RenderUtils::count_draw(counts, self.index_count, instances.len() as u32);
-        render_pass.draw_indexed(0..self.index_count, 0, instances);
+        let GpuMeshLevel {
+            indices,
+            base_vertex,
+        } = self.levels[level].clone();
+        if indices.is_empty() {
+            return;
+        }
+        RenderUtils::count_draw(counts, indices.len() as u32, instances.len() as u32);
+        render_pass.draw_indexed(indices, base_vertex, instances);
     }
 }
 

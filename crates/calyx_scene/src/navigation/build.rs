@@ -14,11 +14,6 @@ use crate::scene::{GameObject, Scene};
 
 /// How many sides a round shape gets.
 const ROUND_SIDES: u32 = 16;
-/// How far a collider must move, in world units, or turn, in radians, to count
-/// as moved. Physics writes the pose of every body back on each frame, and the
-/// rounding makes even fixed ones creep.
-const MOVED: f32 = 0.01;
-const TURNED: f32 = 0.001;
 
 /// Everything that decides what a surface's mesh looks like. It reads nothing
 /// else, so another thread can generate the mesh.
@@ -47,18 +42,12 @@ impl PartialEq for StillCollider {
         self.groups == other.groups
             && self.source == other.source
             && self.is_mirrored == other.is_mirrored
-            && !self.has_moved(other)
+            && self.position == other.position
             && (PhysicsContext::primitive_shape(&self.source).is_some() || is_same_mesh())
     }
 }
 
 impl StillCollider {
-    fn has_moved(&self, other: &Self) -> bool {
-        let (from, to) = (&self.position, &other.position);
-        (from.translation.vector - to.translation.vector).norm() > MOVED
-            || from.rotation.angle_to(&to.rotation) > TURNED
-    }
-
     /// All of `scene`'s, whatever surface they are for. `shapes` keeps the
     /// shapes of mesh colliders from call to call.
     pub(super) fn collect(scene: &Scene, shapes: &mut MeshShapes) -> Vec<Self> {

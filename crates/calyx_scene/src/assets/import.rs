@@ -2,6 +2,7 @@
 //! mesh, prefab, animation, material and texture assets are built from.
 
 mod gltf;
+mod lods;
 pub(crate) mod prefab;
 mod tangents;
 mod ufbx;
@@ -15,6 +16,7 @@ use nalgebra_glm::{Mat4, Quat, Vec2, Vec3, Vec4};
 use crate::assets::animation::AnimationKeyFrames;
 use crate::assets::error::AssetError;
 use crate::assets::material::MaterialBlendMode;
+use crate::assets::mesh::MeshLods;
 use crate::assets::AssetSource;
 
 /// Number of UV channels an imported mesh carries.
@@ -138,6 +140,8 @@ pub(crate) struct ImportedMesh {
     pub bones: Vec<ImportedBone>,
     /// Index into [`ImportedScene::materials`], or `None` for the default material.
     pub material: Option<usize>,
+    /// Its simpler levels, which [`lods::group`] finds.
+    pub lods: Option<MeshLods>,
 }
 
 impl ImportedMesh {
@@ -201,11 +205,16 @@ pub(crate) struct ImportedBone {
 /// A node of the imported tree.
 pub(crate) struct ImportedNode {
     pub name: String,
+    /// Its name as the file has it, which other nodes can have too. [`lods::group`] reads it.
+    pub name_in_file: String,
     /// Transform relative to the parent node.
     pub transform: Mat4,
     /// Indices into [`ImportedScene::meshes`].
     pub meshes: Vec<usize>,
     pub children: Vec<ImportedNode>,
+    /// Whether the node only placed simpler levels of another node's mesh, so it makes no
+    /// object. It stays in the tree, since the ids of its siblings' objects hash their position.
+    pub only_lods: bool,
 }
 
 /// An animation clip with key times in seconds.
@@ -300,6 +309,7 @@ impl MeshBuilder {
                 indices: Vec::new(),
                 bones: Vec::new(),
                 material: None,
+                lods: None,
             },
             corners: HashMap::new(),
             control_points: Vec::new(),

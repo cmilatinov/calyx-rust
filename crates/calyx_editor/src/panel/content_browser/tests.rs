@@ -1,5 +1,5 @@
 use std::fs;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use calyx_engine::component::ComponentID;
 use calyx_engine::scene::Prefab;

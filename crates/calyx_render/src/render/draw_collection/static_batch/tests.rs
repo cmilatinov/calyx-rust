@@ -1,4 +1,5 @@
 use super::*;
+use crate::assets::mesh::MeshLods;
 use crate::assets::AssetHandle;
 use crate::assets::AssetRef;
 use crate::registries::Registries;
@@ -331,4 +332,50 @@ fn another_scene_or_a_journal_overrun_merges_the_batches_from_scratch() {
     let copied = copy.find(scene.uuid(a)).unwrap();
     assert!(draws.static_batches.is_batched(copied.entity()));
     assert_eq!(draws.static_batches.batches().count(), 1);
+}
+
+#[test]
+fn a_mesh_with_levels_never_batches_and_leaves_its_batch_when_a_reload_adds_them() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let first = material(&context, "test/static_lods", "engine/shaders/mesh/pbr");
+    let cube = |lods| {
+        let cube = context.assets().cube().expect("cube");
+        let cube = cube.read();
+        Mesh {
+            vertices: cube.vertices.clone(),
+            indices: cube.indices.clone(),
+            lods,
+            ..Mesh::new()
+        }
+    };
+    let lods = || {
+        Some(MeshLods {
+            levels: vec![cube(None)],
+            center: Vec3::zeros(),
+            radius: 1.0,
+        })
+    };
+    let create = |name: &str, mesh| {
+        context
+            .assets()
+            .create_or_update(name.into(), mesh)
+            .unwrap()
+    };
+    let leveled = create("test/leveled", cube(lods()));
+    let plain = create("test/plain", cube(None));
+    let mut builder = SceneBuilder::new(context.clone());
+    let with_levels = spawn_mesh(&mut builder, None, &leveled, &first, Vec3::zeros());
+    let reloaded = spawn_mesh(&mut builder, None, &plain, &first, Vec3::zeros());
+    let scene = builder.finish();
+    let mut draws = DrawCollection::new(&context).expect("white texture loads");
+    draws.collect(&scene);
+    assert!(!draws.static_batches.is_batched(with_levels.entity()));
+    assert!(draws.static_batches.is_batched(reloaded.entity()));
+
+    create("test/plain", cube(lods()));
+    draws.collect(&scene);
+    assert!(!draws.static_batches.is_batched(reloaded.entity()));
+    assert_eq!(draws.static_batches.batches().count(), 0);
+    assert_eq!(draws.draw_list.len(), 2);
 }

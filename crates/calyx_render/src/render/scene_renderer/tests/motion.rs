@@ -476,3 +476,59 @@ fn a_chain_that_does_not_read_the_vectors_keeps_none_and_shows_the_same_image() 
         "the vectors are freed once nothing reads them"
     );
 }
+
+/// The far object comes first in the scene and draws after the near one, being on another level.
+#[test]
+fn moved_objects_on_different_levels_of_one_mesh_keep_their_own_vectors() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let cube = context.assets().cube().expect("missing cube mesh");
+    let scaled = |scale: f32| {
+        let cube = cube.read();
+        Mesh {
+            vertices: cube.vertices.iter().map(|vertex| vertex * scale).collect(),
+            normals: cube.normals.clone(),
+            indices: cube.indices.clone(),
+            ..Mesh::new()
+        }
+    };
+    let mut mesh = scaled(1.0);
+    mesh.lods = Some(crate::assets::mesh::MeshLods {
+        levels: vec![scaled(4.0)],
+        center: Vec3::zeros(),
+        radius: 0.8,
+    });
+    let mesh = context
+        .assets()
+        .create_or_update("test/motion_lods".into(), mesh)
+        .unwrap();
+    let material = pbr_material(&context, "test/motion_lods_material");
+    let (far, near) = (vec3(6.0, 0.0, 20.0), vec3(-0.5, 0.0, 0.0));
+    let mut builder = SceneBuilder::new(context.clone());
+    let [far_uuid, near_uuid] = [("far", far), ("near", near)]
+        .map(|(name, position)| spawn_mesh(&mut builder, name, &mesh, &material, position));
+    let mut scene = builder.finish();
+    let camera = camera_at(Vec3::zeros(), 0.0);
+    let (mut renderer, _) = reading_renderer(&context, 1);
+    draw(&mut renderer, &camera, &scene);
+
+    let (far_moved, near_moved) = (vec3(0.5, 0.25, 0.0), vec3(-0.1, 0.05, 0.0));
+    place(&mut scene, far_uuid, far + far_moved);
+    place(&mut scene, near_uuid, near + near_moved);
+    draw(&mut renderer, &camera, &scene);
+
+    // The front faces of the simple level's larger cube and of the detailed one.
+    for (center, moved, front) in [
+        (far + far_moved, far_moved, 18.0),
+        (near + near_moved, near_moved, FRONT),
+    ] {
+        let face = vec3(center.x, center.y, front);
+        let pixel = project(&camera.0, &camera.1, face, SIZE);
+        let point = seen_at(&camera, pixel, front);
+        assert_vector(
+            vector_at(&renderer, &context, pixel),
+            expected(&camera, point, &camera, point - moved),
+            &format!("the object at {center:?}"),
+        );
+    }
+}

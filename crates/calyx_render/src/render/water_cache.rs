@@ -325,10 +325,10 @@ pub(crate) struct WaterDraw {
 /// the owner's path, obstacles or bank profile change; every displacement
 /// happens in the water shader. The material, the renderer's own on the
 /// water shader, takes the component's colours, waves and the water's clock
-/// every frame, so inspector edits show at once.
+/// every frame, so inspector edits show at once. A scene that replaces
+/// another, as undo and play do, keeps the waters they share.
 #[derive(Default)]
 pub(crate) struct WaterCache {
-    scene: Option<SceneId>,
     shader: Option<AssetHandle<Shader>>,
     /// When the last frame was collected, which times the water.
     last_frame: Option<Instant>,
@@ -341,10 +341,6 @@ pub(crate) struct WaterCache {
 
 impl WaterCache {
     pub fn begin_frame(&mut self, context: &Registries, scene: &Scene) {
-        if self.scene != Some(scene.id()) {
-            self.waters.clear();
-            self.scene = Some(scene.id());
-        }
         self.changes
             .begin_frame(context, scene, !self.waters.is_empty());
         let now = Instant::now();

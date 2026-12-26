@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use calyx_authoring::blender::DEFAULT_BLENDER;
+use calyx_authoring::blender::find;
 use calyx_unity_import::package::UnityPackage;
 use calyx_unity_import::packs::{self, Pack};
 use calyx_unity_import::{build_scene, import_assets, Layout};
@@ -28,9 +28,9 @@ struct Cli {
     /// Manager saves the pack.
     #[arg(long)]
     package: Option<PathBuf>,
-    /// Blender 4.x, which converts the FBX models.
-    #[arg(long, default_value = DEFAULT_BLENDER)]
-    blender: PathBuf,
+    /// Blender, which converts the FBX models; defaults to the newest one installed.
+    #[arg(long)]
+    blender: Option<PathBuf>,
     /// Also regenerate the pack's Calyx scene from its demo scene.
     #[arg(long)]
     scene: bool,
@@ -89,13 +89,8 @@ fn run(cli: Cli) -> Result<(), String> {
         work_root,
     };
     if !cli.skip_assets {
-        if !cli.blender.is_file() {
-            return Err(format!(
-                "Blender not found at {}; pass --blender",
-                cli.blender.display()
-            ));
-        }
-        println!("{}", import_assets(&package, &layout, &cli.blender)?);
+        let blender = find(cli.blender)?;
+        println!("{}", import_assets(&package, &layout, &blender)?);
     }
     if cli.scene {
         println!("{}", build_scene(&package, &layout)?);

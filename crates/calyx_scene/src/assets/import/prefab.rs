@@ -36,8 +36,9 @@ pub(crate) fn import_model(
     meta: AssetMeta,
 ) -> Result<LoadedAsset<Prefab>, AssetError> {
     let asset_registry = game.assets();
-    let scene = import::import(asset_registry.source().as_ref(), path)
+    let mut scene = import::import(asset_registry.source().as_ref(), path)
         .map_err(|err| err.with_type(Prefab::asset_name()))?;
+    import::lods::group(&mut scene);
 
     // Every sub-asset of the model shares one namespace, so names are taken in a fixed
     // order, meshes first, and each keeps its id across reimports of the same file.
@@ -116,13 +117,11 @@ pub(crate) fn import_model(
 
     let mut bones = HashSet::new();
     let mut meshes = Vec::new();
-    for (mesh, name) in scene.meshes.iter().zip(&mesh_names) {
-        let mesh_ref = asset_registry.create_or_update_sub_asset(
-            meta.id,
-            &meta.name,
-            name,
-            Mesh::from_imported(mesh),
-        )?;
+    for (mesh, name) in scene.meshes.iter_mut().zip(&mesh_names) {
+        let mut asset = Mesh::from_imported(mesh);
+        asset.lods = mesh.lods.take();
+        let mesh_ref =
+            asset_registry.create_or_update_sub_asset(meta.id, &meta.name, name, asset)?;
         let material_id = match mesh.material.and_then(|index| materials.get(index)) {
             Some(id) => *id,
             None => default_material_id(asset_registry)?,
@@ -384,6 +383,9 @@ impl Prefab {
             );
         }
         for (index, child) in node.children.iter().enumerate() {
+            if child.only_lods {
+                continue;
+            }
             let child_path = format!("{path}/{index}:{}", child.name);
             Self::traverse(bones, meshes, root_id, child, &child_path, parent, data);
         }

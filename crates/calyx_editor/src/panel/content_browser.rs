@@ -8,7 +8,6 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Instant;
 
 use calyx_engine::assets::animation_graph::AnimationGraph;
 use calyx_engine::ui::gamepad::GamepadButton;
@@ -729,7 +728,7 @@ impl Screen for AssetBrowser {
         let registry = state.session.game.registries.assets();
         self.listings.refresh(registry);
         let thumbnails = self.thumbnails.get_mut();
-        thumbnails.begin_frame(registry, &state.thumbnails.handle(), Instant::now());
+        thumbnails.begin_frame(registry, &state.thumbnails.handle());
         self.entries = if self.query.is_empty() {
             self.listings.entries(&self.folder, registry)
         } else {

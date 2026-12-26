@@ -30,49 +30,46 @@ fn reference_step(
     emitter.finish_frame();
 }
 
-/// CPU reference of the evaluate, sort and gather kernels: the live slots'
-/// instances, farthest from `camera` first, ties by slot.
+/// CPU reference of the evaluate kernel: each slot's instance, or `None` for a dead slot.
 fn reference_instances(
     particles: &[Particle],
     system: &ComponentParticleSystem,
     transform: &Transform,
-    camera: Vec3,
-) -> Vec<ParticleRenderInstance> {
+) -> Vec<Option<ParticleRenderInstance>> {
     let space = SimulationSpace {
         emitter: transform,
         local: system.local_space,
     };
-    let mut instances: Vec<(f32, usize, ParticleRenderInstance)> = particles
+    let instance = |particle: &Particle| {
+        let t = particle.normalized_age();
+        let position = space.to_world(Vec3::from(particle.position));
+        ParticleRenderInstance {
+            position_size: [
+                position.x,
+                position.y,
+                position.z,
+                system.size.evaluate(particle, t),
+            ],
+            color: system.color.evaluate(t),
+            direction_min_size: [0.0, 0.0, 0.0, system.rendering.min_screen_size],
+        }
+    };
+    particles
         .iter()
-        .enumerate()
-        .filter(|(_, particle)| particle.is_alive())
-        .map(|(slot, particle)| {
-            let t = particle.normalized_age();
-            let position = space.to_world(Vec3::from(particle.position));
-            let offset = position - camera;
-            let instance = ParticleRenderInstance {
-                position_size: [
-                    position.x,
-                    position.y,
-                    position.z,
-                    system.size.evaluate(particle, t),
-                ],
-                color: system.color.evaluate(t),
-                direction_min_size: [0.0, 0.0, 0.0, system.rendering.min_screen_size],
-            };
-            (offset.dot(&offset), slot, instance)
-        })
-        .collect();
-    instances.sort_by(|left, right| {
-        right
-            .0
-            .total_cmp(&left.0)
-            .then_with(|| left.1.cmp(&right.1))
-    });
-    instances
-        .into_iter()
-        .map(|(_, _, instance)| instance)
+        .map(|particle| particle.is_alive().then(|| instance(particle)))
         .collect()
+}
+
+/// How far `instance` is from `camera`, squared.
+fn distance(instance: &ParticleRenderInstance, camera: Vec3) -> f32 {
+    let position = Vec3::from_row_slice(&instance.position_size[..3]);
+    (position - camera).norm_squared()
+}
+
+fn is_close(a: &ParticleRenderInstance, b: &ParticleRenderInstance) -> bool {
+    (0..4).all(|i| (a.position_size[i] - b.position_size[i]).abs() <= 1e-3)
+        && (0..4).all(|i| (a.color[i] - b.color[i]).abs() <= 1e-4)
+        && (0..4).all(|i| (a.direction_min_size[i] - b.direction_min_size[i]).abs() <= 1e-4)
 }
 
 /// Matches each GPU instance to a reference instance near the same sorted
@@ -85,17 +82,12 @@ fn assert_instances_match(
     camera: Vec3,
 ) {
     assert_eq!(actual.len(), expected.len(), "{label}: instance count");
-    let close = |a: &ParticleRenderInstance, b: &ParticleRenderInstance| {
-        (0..4).all(|i| (a.position_size[i] - b.position_size[i]).abs() <= 1e-3)
-            && (0..4).all(|i| (a.color[i] - b.color[i]).abs() <= 1e-4)
-            && (0..4).all(|i| (a.direction_min_size[i] - b.direction_min_size[i]).abs() <= 1e-4)
-    };
     let mut matched = vec![false; expected.len()];
     for (index, instance) in actual.iter().enumerate() {
         let window = index.saturating_sub(8)..(index + 9).min(expected.len());
         let found = window
             .clone()
-            .find(|&candidate| !matched[candidate] && close(instance, &expected[candidate]));
+            .find(|&candidate| !matched[candidate] && is_close(instance, &expected[candidate]));
         let Some(candidate) = found else {
             panic!(
                 "{label}: GPU instance {index} {instance:?} matches no reference instance near it: {:?}",
@@ -104,13 +96,9 @@ fn assert_instances_match(
         };
         matched[candidate] = true;
     }
-    let distance = |instance: &ParticleRenderInstance| {
-        let position = Vec3::from_row_slice(&instance.position_size[..3]);
-        (position - camera).norm_squared()
-    };
     for (index, pair) in actual.windows(2).enumerate() {
         assert!(
-            distance(&pair[0]) + 1e-3 >= distance(&pair[1]),
+            distance(&pair[0], camera) + 1e-3 >= distance(&pair[1], camera),
             "{label}: instances {index} and {} are not back to front",
             index + 1
         );
@@ -119,8 +107,9 @@ fn assert_instances_match(
 
 /// Over 120 seeded steps of varied length, some queued several to a frame,
 /// with bursts, acceleration, a world-space and a local-space system whose
-/// emitters move, and slots dying and refilling, each view's instance buffer
-/// matches a CPU reference simulation and evaluation.
+/// emitters move, and slots dying and refilling, the instances a view draws
+/// match a CPU reference simulation and evaluation: alpha-blended ones back to
+/// front, additive ones slot by slot.
 #[test]
 fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
     let assets = TestAssets::engine();
@@ -209,21 +198,31 @@ fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
         )
     };
     let mut scene = context.scene();
-    let ids = [Uuid::from_u128(0x5eed_0001), Uuid::from_u128(0x5eed_0002)];
-    let systems: [fn() -> ComponentParticleSystem; 2] = [world, local];
-    let game_objects: Vec<GameObject> = (0..2)
-        .map(|index| {
-            spawn_particle_system(
-                &mut scene,
-                ids[index],
-                &emitter_transform(0, index as f32),
-                systems[index](),
-            )
+    let blended = |mut system: ComponentParticleSystem, blend_mode| {
+        system.rendering.blend_mode = blend_mode;
+        system
+    };
+    let systems = || {
+        [
+            blended(world(), ParticleBlendMode::Alpha),
+            blended(local(), ParticleBlendMode::Additive),
+            blended(local(), ParticleBlendMode::Alpha),
+            blended(world(), ParticleBlendMode::Additive),
+        ]
+    };
+    let ids = [0x5eed_0001, 0x5eed_0002, 0x5eed_0003, 0x5eed_0004].map(Uuid::from_u128);
+    let game_objects: Vec<GameObject> = systems()
+        .into_iter()
+        .enumerate()
+        .map(|(index, system)| {
+            let transform = emitter_transform(0, index as f32);
+            spawn_particle_system(&mut scene, ids[index], &transform, system)
         })
         .collect();
-    let mut references: Vec<(EmitterState, Vec<Particle>)> = (0..2)
+    let systems = systems();
+    let mut references: Vec<(EmitterState, Vec<Particle>)> = (0..systems.len())
         .map(|index| {
-            let capacity = systems[index]().emission.max_particles;
+            let capacity = systems[index].emission.max_particles;
             (
                 EmitterState::new(ids[index], capacity),
                 vec![Particle::DEAD; capacity as usize],
@@ -258,21 +257,41 @@ fn gpu_instances_match_a_cpu_reference_over_120_seeded_steps() {
 
         for (index, game_object) in game_objects.iter().enumerate() {
             let label = format!("system {index}, frame {frame}");
-            let system = systems[index]();
+            let system = &systems[index];
             let transform = scene.world_transform(*game_object);
             let (emitter, particles) = &mut references[index];
             for delta_time in &steps {
-                reference_step(emitter, particles, &system, *delta_time, &transform);
+                reference_step(emitter, particles, system, *delta_time, &transform);
             }
             let live = simulation.live_count(*game_object).unwrap_or_default();
             assert_eq!(live, emitter.live_count(), "{label}: live count");
             if live == 0 {
                 continue;
             }
-            let instances = renderer
-                .particle_renderer()
-                .read_instances(&render_context, *game_object);
-            let expected = reference_instances(particles, &system, &transform, camera_position);
+            let blend_mode = system.rendering.blend_mode;
+            let instances = renderer.particle_renderer().read_instances(
+                &render_context,
+                *game_object,
+                blend_mode,
+            );
+            let slots = reference_instances(particles, system, &transform);
+            if blend_mode == ParticleBlendMode::Additive {
+                for (slot, expected) in slots.iter().enumerate().take(emitter.used_slots() as usize)
+                {
+                    let actual = &instances[slot];
+                    let expected = expected.unwrap_or(bytemuck::Zeroable::zeroed());
+                    assert!(
+                        is_close(actual, &expected),
+                        "{label}: slot {slot} is {actual:?} instead of {expected:?}"
+                    );
+                }
+                continue;
+            }
+            let mut expected: Vec<_> = slots.into_iter().flatten().collect();
+            expected.sort_by(|left, right| {
+                let [left, right] = [left, right].map(|it| distance(it, camera_position));
+                right.total_cmp(&left)
+            });
             assert_instances_match(
                 &label,
                 &instances[..live as usize],
@@ -312,6 +331,7 @@ fn a_color_edit_while_paused_shows_after_prepare_scene() {
     update_simulation(&mut game);
     game.scenes.pause_simulation();
     let game_object = game.particles.systems().next().expect("a system runs");
+    let blend_mode = ParticleBlendMode::default();
     let mut red = |game: &GameContext| {
         renderer.render_scene_base(
             &SceneView::new(&camera, &transform),
@@ -321,7 +341,7 @@ fn a_color_edit_while_paused_shows_after_prepare_scene() {
         );
         renderer
             .particle_renderer()
-            .read_instances(&render_context, game_object)
+            .read_instances(&render_context, game_object, blend_mode)
             .iter()
             .map(|instance| instance.color[0])
             .collect::<Vec<f32>>()
@@ -637,6 +657,52 @@ fn two_views_of_one_scene_share_one_simulation_step_per_frame() {
             "each view should draw the particle, got {pixel:?}"
         );
     }
+}
+
+/// All systems draw in one pass, each over the ones before it in the scene, whatever their blend
+/// modes and distances are.
+#[test]
+fn systems_draw_over_each_other_in_the_order_of_the_scene() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let render_context = context.render_context().clone();
+    let (camera, transform) = camera_at(vec3(0.0, 0.0, 5.0));
+    let camera = camera.with_clear_color(Color::BLACK);
+    let center = |systems: &[(ParticleBlendMode, Color, f32)]| {
+        let mut scene = context.scene();
+        for &(blend_mode, color, z) in systems {
+            let mut system = still_particle_burst(1);
+            system.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
+            system.size = ParticleSizeOverLifetime::linear(1.0, 1.0, 0.0);
+            system.color = ParticleColorOverLifetime::linear(color, color);
+            system.rendering.blend_mode = blend_mode;
+            let emitter = Transform::from_xyz(0.0, 0.0, z);
+            spawn_particle_system(&mut scene, Uuid::new_v4(), &emitter, system);
+        }
+        let mut simulation = ParticleSimulation::new();
+        simulation.simulate(&scene, &render_context, 0.0);
+        let mut view = renderer(&context);
+        view.render_scene_base(
+            &SceneView::new(&camera, &transform),
+            &scene,
+            Some(&simulation),
+            None,
+        );
+        view.finalize_scene();
+        read_scene_texture(&view, &render_context)
+            .get_pixel(16, 16)
+            .0
+    };
+    let red = (ParticleBlendMode::Alpha, Color::RED, 1.0);
+    let green = (ParticleBlendMode::Alpha, Color::GREEN, -1.0);
+    let blue = (ParticleBlendMode::Additive, Color::BLUE, 0.0);
+    let [only_red, only_green] = [red, green].map(|system| center(&[system]));
+    assert_ne!(only_red, only_green);
+    assert_eq!(center(&[red, blue, green]), only_green);
+    assert_eq!(center(&[blue, green, red]), only_red);
+    let blue_over_red = center(&[green, red, blue]);
+    assert_eq!(blue_over_red, center(&[red, blue]));
+    assert!(blue_over_red[2] > only_red[2] + 100, "{blue_over_red:?}");
 }
 
 #[test]

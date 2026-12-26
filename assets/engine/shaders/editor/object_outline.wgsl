@@ -19,9 +19,8 @@ var<uniform> outline: OutlineUniform;
 @group(0) @binding(2)
 var silhouettes: texture_2d<f32>;
 
-// The width in pixels of an outline along the edge of the view. It is wider than the others, as a
-// thin line there is lost against the panel's border.
-const VIEW_EDGE_WIDTH = 4;
+// The width in pixels of an outline along the edge of the view, for both objects.
+const VIEW_EDGE_WIDTH = 2;
 
 fn load_object_id(pixel: vec2i, size: vec2i) -> u32 {
     let clamped = clamp(pixel, vec2i(0, 0), size - vec2i(1, 1));

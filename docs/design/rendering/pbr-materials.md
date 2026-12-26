@@ -22,7 +22,9 @@ and bind groups for a material), `crates/calyx_scene/src/assets/texture.rs`,
 | 7 | Emissive texture, multiplied by `emission_color * emission_strength` |
 | 9 | Occlusion texture, whose R applies to the ambient light by `occlusion_strength`, on top of `ambient_occlusion` |
 
-Each texture's sampler is bound right after it. Point the occlusion and
+Each texture's sampler is bound right after it. An image file clamps outside the
+texture coordinates 0 to 1 unless it is
+[set to repeat](../assets/asset-files.md#repeating-textures). Point the occlusion and
 metallic-roughness slots at the same image for glTF's packed
 occlusion-roughness-metallic texture.
 

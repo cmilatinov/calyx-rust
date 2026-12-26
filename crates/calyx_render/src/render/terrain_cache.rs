@@ -1,7 +1,6 @@
 use crate::assets::mesh::Mesh;
 use crate::render::mesh_cache::BuiltMesh;
 use crate::render::RenderContext;
-use crate::scene::SceneId;
 use crate::terrain::{ComponentTerrain, Heightfield, HeightfieldExtent};
 
 use std::collections::HashMap;
@@ -35,19 +34,15 @@ struct CachedMesh {
 }
 
 /// The terrain meshes a scene renderer draws, one per terrain owner, rebuilt
-/// only when the owner's heightfield, size or height scale changes.
+/// only when the owner's heightfield, size or height scale changes. A scene
+/// that replaces another, as undo and play do, keeps the meshes they share.
 #[derive(Default)]
 pub(crate) struct TerrainCache {
-    scene: Option<SceneId>,
     meshes: HashMap<Uuid, CachedMesh>,
 }
 
 impl TerrainCache {
-    pub fn begin_frame(&mut self, scene: SceneId) {
-        if self.scene != Some(scene) {
-            self.meshes.clear();
-            self.scene = Some(scene);
-        }
+    pub fn begin_frame(&mut self) {
         for mesh in self.meshes.values_mut() {
             mesh.seen = false;
         }

@@ -129,9 +129,6 @@ fn what_does_not_count_causes_no_rebuild() {
         move_to(scene, pushed, vec3(-3.0, 1.0, step as f32 * 0.05));
         runner.step();
     }
-    // Rounding moves the ground a little, as it does with a fixed body.
-    let nudged = vec3(0.0, -0.5 + 1e-5, 0.0);
-    move_to(runner.scene_mut(), ground, nudged);
     // Another component puts the object elsewhere in the scene's storage.
     runner
         .scene_mut()

@@ -17,6 +17,7 @@ fn render_particle(
     let context = assets.registries();
     let render_context = context.render_context().clone();
     let mut scene = context.scene();
+    let blend_mode = system.rendering.blend_mode;
     let object = spawn_particle_system(&mut scene, Uuid::new_v4(), &emitter, system);
     let mut simulation = ParticleSimulation::new();
     simulation.simulate(&scene, &render_context, 0.0);
@@ -42,7 +43,7 @@ fn render_particle(
     renderer.finalize_scene();
     let instance = renderer
         .particle_renderer()
-        .read_instances(&render_context, object)[0];
+        .read_instances(&render_context, object, blend_mode)[0];
     (read_scene_texture(&renderer, &render_context), instance)
 }
 
