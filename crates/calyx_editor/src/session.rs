@@ -163,23 +163,26 @@ impl EditorSession {
     }
 
     /// Saves what is open, as the Save command does: the prefab in prefab mode,
-    /// else the scene, to the file `pick_save_file` chooses when it has none.
-    /// Returns whether it was saved, which it is not without a chosen file.
-    pub(crate) fn save_open(
-        &mut self,
-        pick_save_file: impl FnOnce() -> Option<PathBuf>,
-    ) -> Result<bool, String> {
+    /// else the scene, to `picked` when it has no file. Returns whether it was
+    /// saved, which it is not without either.
+    pub(crate) fn save_open(&mut self, picked: Option<PathBuf>) -> Result<bool, String> {
         if self.prefab_mode.is_open() {
             self.save_prefab()
                 .inspect_err(|error| log::error!("{error}"))?;
             return Ok(true);
         }
         let file = self.game.scenes.current_scene_meta().file.clone();
-        let Some(file) = file.or_else(pick_save_file) else {
+        let Some(file) = file.or(picked) else {
             return Ok(false);
         };
         self.save_current_scene(file)?;
         Ok(true)
+    }
+
+    /// Whether a save of what is open has to ask for a file.
+    pub(crate) fn needs_file(&self) -> bool {
+        let scene = self.game.scenes.current_scene_meta();
+        !self.prefab_mode.is_open() && scene.file.is_none()
     }
 
     pub(crate) fn update_scene_document(&mut self) {

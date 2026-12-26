@@ -85,12 +85,12 @@ impl EditorSession {
     }
 
     /// Takes the user's answer to the unsaved-scene prompt. Save writes the
-    /// open scene to its file, or to the file `pick_save_file` chooses when
-    /// it has none, and opens the other scene only once that worked.
+    /// open scene to its file, or to `picked` when it has none, and opens the
+    /// other scene only once that worked.
     pub(crate) fn answer_scene_prompt(
         &mut self,
         answer: SceneSwitchAnswer,
-        pick_save_file: impl FnOnce() -> Option<PathBuf>,
+        picked: Option<PathBuf>,
     ) -> AssetOpenOutcome {
         let Some(target) = self.scene_switch.pending.take() else {
             return AssetOpenOutcome::Refused("no scene open is waiting on an answer".into());
@@ -110,7 +110,7 @@ impl EditorSession {
                     .current_scene_meta()
                     .file
                     .clone()
-                    .or_else(pick_save_file);
+                    .or(picked);
                 let Some(file) = file else {
                     log::info!("Kept the open scene: it was not saved");
                     return AssetOpenOutcome::Refused("the open scene was not saved".into());

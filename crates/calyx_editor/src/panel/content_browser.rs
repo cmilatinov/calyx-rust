@@ -23,12 +23,12 @@ use uuid::Uuid;
 
 pub(crate) use self::listing::FolderListings;
 use self::listing::{file_name_str, ListedEntry};
+use crate::file_dialog::FileDialog;
 use crate::panel::Panel;
 use crate::reflect_ui::asset_inspector::{AssetInspectorAction, AssetMenuItem};
 use crate::reflect_ui::assets::free_path;
 use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
 use crate::reflect_ui::assets::prefab_inspector::PrefabInspector;
-use crate::reflect_ui::assets::shader_inspector::ShaderInspector;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
 use crate::thumbnail::{
@@ -699,7 +699,7 @@ fn run(state: &mut EditorAppState, action: AssetInspectorAction) {
             }
         }
         AssetInspectorAction::CreateMaterial(asset_id) => {
-            ShaderInspector::create_material(&mut state.session, asset_id, state.pick_file);
+            state.ask_for_file(FileDialog::SaveMaterial(asset_id));
         }
     }
 }

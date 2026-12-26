@@ -1,6 +1,8 @@
 //! The editor's window: the frame around the panels, what lies over it, and the actions
 //! they ask for.
 
+use std::path::PathBuf;
+
 use calyx_engine::ui::{
     column, stack, Element, FocusRequest, Theme, UiContext, UiFrame, UiImage, UiInput, UiLength,
     UiSize,
@@ -10,14 +12,15 @@ use egui::Event;
 use self::prompts::Prompts;
 use self::settings::Settings;
 use self::top_bar::TopBar;
-use crate::actions::EditorAction;
-use crate::asset_open::SceneOpenTarget;
+use crate::actions::{EditorAction, SettingsAnswer};
+use crate::asset_open::{SceneOpenTarget, SceneSwitchAnswer};
 use crate::dock::layouts::LayoutFile;
 use crate::dock::{self, view::Mark};
 use crate::file_dialog::FileDialog;
 use crate::options::OptionsFile;
-use crate::panel::Panels;
+use crate::panel::{create_profile, save_as_prefab, Panels};
 use crate::prefab_mode::{self, PrefabPromptOutcome};
+use crate::reflect_ui::assets::shader_inspector::ShaderInspector;
 use crate::session::EditorSession;
 use crate::ui::theme::{hairline, theme};
 use crate::ui::{to_egui_rect, Held, Screen, WindowHost};
@@ -151,6 +154,9 @@ impl EditorWindow {
         for action in std::mem::take(&mut state.requested_actions) {
             self.run(ctx, state, action);
         }
+        if let Some((dialog, file)) = state.picked_file() {
+            self.use_file(state, dialog, file);
+        }
         if self.host.is_covered() || is_typing(state) {
             return;
         }
@@ -171,27 +177,19 @@ impl EditorWindow {
             self.screens.top_bar.notice(reason);
             return;
         }
-        let pick_file = state.pick_file;
-        let pick_save_file = || pick_file(FileDialog::SaveScene);
         let session = &mut state.session;
+        let needs_file = session.needs_file();
         match action {
             EditorAction::NewScene => {
                 session.request_scene_open(SceneOpenTarget::New);
             }
-            EditorAction::OpenScene => {
-                if let Some(file) = pick_file(FileDialog::OpenScene) {
-                    session.request_scene_open(SceneOpenTarget::File(file));
-                }
-            }
+            EditorAction::OpenScene => state.ask_for_file(FileDialog::OpenScene),
+            EditorAction::Save if needs_file => state.ask_for_file(FileDialog::SaveScene),
             EditorAction::Save => {
                 // A failed save is logged where it fails.
-                let _ = session.save_open(pick_save_file);
+                let _ = session.save_open(None);
             }
-            EditorAction::SaveSceneAs => {
-                if let Some(file) = pick_save_file() {
-                    let _ = session.save_current_scene(file);
-                }
-            }
+            EditorAction::SaveSceneAs => state.ask_for_file(FileDialog::SaveScene),
             EditorAction::UpdatePrefabInstances => {
                 if let Err(error) = session.update_prefab_instances(None) {
                     log::error!("{error}");
@@ -225,13 +223,21 @@ impl EditorWindow {
                     log::error!("Failed to open the settings: {error}");
                 }
             }
-            EditorAction::AnswerSettings(answer) => {
-                self.screens.settings.answer(answer, session, pick_file);
+            EditorAction::AnswerSettings(SettingsAnswer::Package) if needs_file => {
+                state.ask_for_file(FileDialog::SaveSceneAndPackage);
             }
+            EditorAction::AnswerSettings(answer) => {
+                self.screens.settings.answer(answer, session, None);
+            }
+            EditorAction::BrowseIcon => state.ask_for_file(FileDialog::Icon),
+            EditorAction::BrowseOutput => state.ask_for_file(FileDialog::PackageFolder),
             EditorAction::SearchCommands => self.screens.top_bar.search_commands(),
             EditorAction::ShowPanel(panel) => session.focus_panel(panel),
+            EditorAction::AnswerScenePrompt(SceneSwitchAnswer::Save) if needs_file => {
+                state.ask_for_file(FileDialog::SaveSceneAndOpen);
+            }
             EditorAction::AnswerScenePrompt(answer) => {
-                session.answer_scene_prompt(answer, pick_save_file);
+                session.answer_scene_prompt(answer, None);
             }
             EditorAction::AnswerPrefabPrompt(answer) => {
                 if session.answer_prefab_prompt(answer) == PrefabPromptOutcome::Quit {
@@ -249,6 +255,34 @@ impl EditorWindow {
                 }
             }
             EditorAction::CopyText(text) => ctx.copy_text(text),
+        }
+    }
+
+    /// Uses the `file` that the user chose in `dialog`.
+    fn use_file(&mut self, state: &mut EditorAppState, dialog: FileDialog, file: PathBuf) {
+        let settings = &mut self.screens.settings;
+        let session = &mut state.session;
+        match dialog {
+            FileDialog::OpenScene => {
+                session.request_scene_open(SceneOpenTarget::File(file));
+            }
+            FileDialog::SaveScene => {
+                // A failed save is logged where it fails.
+                let _ = session.save_current_scene(file);
+            }
+            FileDialog::SaveSceneAndOpen => {
+                session.answer_scene_prompt(SceneSwitchAnswer::Save, Some(file));
+            }
+            FileDialog::SaveSceneAndPackage => {
+                settings.answer(SettingsAnswer::Package, session, Some(file));
+            }
+            FileDialog::SavePrefab(object) => save_as_prefab(session, object, &file),
+            FileDialog::SaveMaterial(shader) => {
+                ShaderInspector::create_material(session, shader, &file);
+            }
+            FileDialog::SaveProfile(volume) => create_profile(session, volume, &file),
+            FileDialog::Icon => settings.set_icon(&file),
+            FileDialog::PackageFolder => settings.set_output(file),
         }
     }
 }

@@ -70,8 +70,8 @@ impl Editor {
     }
 
     fn save(&mut self) -> Result<Option<Request>, String> {
-        let no_pick = || panic!("asked for a file");
-        self.packaging.save(&self.draft, &mut self.session, no_pick)
+        assert!(!self.session.needs_file());
+        self.packaging.save(&self.draft, &mut self.session, None)
     }
 
     fn text(&self, path: &str) -> String {
@@ -209,7 +209,7 @@ fn a_scene_without_a_file_is_saved_where_the_user_picks() {
 
     let request = editor
         .packaging
-        .save(&editor.draft, &mut editor.session, || Some(picked.clone()));
+        .save(&editor.draft, &mut editor.session, Some(picked.clone()));
 
     assert!(request.unwrap().is_some());
     assert!(picked.is_file());
@@ -222,7 +222,7 @@ fn cancelling_save_as_cancels_the_package() {
 
     editor
         .packaging
-        .package(&editor.draft, &mut editor.session, || None);
+        .package(&editor.draft, &mut editor.session, None);
 
     assert!(matches!(editor.packaging.run, Run::None));
     assert!(!editor.session.background.read().is_running(TaskId::Package));
@@ -236,7 +236,7 @@ fn a_failed_save_is_shown_and_packages_nothing() {
 
     editor
         .packaging
-        .package(&editor.draft, &mut editor.session, || Some(outside.clone()));
+        .package(&editor.draft, &mut editor.session, Some(outside.clone()));
 
     let Run::Failed(error) = &editor.packaging.run else {
         panic!("the save should fail");

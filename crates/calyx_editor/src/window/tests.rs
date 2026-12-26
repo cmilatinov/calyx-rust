@@ -1,5 +1,7 @@
 use std::cell::{Cell, RefCell};
+use std::future::{poll_fn, ready};
 use std::path::{Path, PathBuf};
+use std::task::Poll;
 
 use calyx_engine::component::ComponentID;
 use calyx_engine::ui::{PaintCommand, UiFrame};
@@ -13,7 +15,7 @@ use crate::actions::{EditorAction, RecoveryAnswer, COMMANDS};
 use crate::app_state::tests::test_state;
 use crate::asset_open::tests::AssetRoot;
 use crate::asset_open::{SceneSwitchAnswer, OPEN_DURING_PLAY};
-use crate::file_dialog::FileDialog;
+use crate::file_dialog::{FileAnswer, FileDialog, FILE_DIALOG_OPEN};
 use crate::options::OptionsFile;
 use crate::panel::PanelId;
 use crate::panel::Panels;
@@ -21,6 +23,7 @@ use crate::prefab_mode::{PrefabPromptAnswer, CLOSE_PREFAB_FIRST, PLAY_IN_PREFAB_
 use crate::scene_edit::SceneEdit;
 use crate::scene_file::SceneAutosave;
 use crate::selection::{Selection, SelectionType};
+use crate::session::EditorSession;
 use crate::ui::element_rect;
 use crate::EditorAppState;
 
@@ -48,8 +51,16 @@ fn key_event(modifiers: Modifiers, key: Key, pressed: bool) -> Event {
     }
 }
 
-fn pick(_dialog: FileDialog) -> Option<PathBuf> {
-    PICKED.with_borrow_mut(Option::take)
+fn pick(_dialog: &FileDialog, _session: &EditorSession) -> FileAnswer {
+    Box::pin(ready(PICKED.with_borrow_mut(Option::take)))
+}
+
+/// A file dialog that stays open until [`PICKED`] has a file.
+pub(super) fn pick_later(_dialog: &FileDialog, _session: &EditorSession) -> FileAnswer {
+    Box::pin(poll_fn(|_| {
+        let file = PICKED.with_borrow_mut(Option::take);
+        file.map_or(Poll::Pending, |file| Poll::Ready(Some(file)))
+    }))
 }
 
 /// The editor's window without a real one, on `first.cxscene` of a project of its own.

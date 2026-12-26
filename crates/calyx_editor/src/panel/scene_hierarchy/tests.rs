@@ -499,8 +499,14 @@ fn an_object_is_saved_as_a_prefab() {
         std::env::temp_dir().join(format!("calyx-house-{}.cxprefab", std::process::id()))
     }
     let mut it = Fixture::new();
-    it.state.pick_file = |dialog| (dialog == FileDialog::SavePrefab).then(file);
+    it.state.pick_file = |_, _| Box::pin(std::future::ready(Some(file())));
     it.pick("House", SAVE_AS_PREFAB);
+    let house = it.id("House");
+    assert_eq!(
+        it.state.picked_file(),
+        Some((FileDialog::SavePrefab(house), file()))
+    );
+    save_as_prefab(&it.state.session, house, &file());
     let saved = std::fs::read_to_string(file()).unwrap();
     std::fs::remove_file(file()).unwrap();
     for name in ["House", "Roof", "Chimney", "Door"] {

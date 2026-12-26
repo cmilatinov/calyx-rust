@@ -22,6 +22,7 @@ use self::rows::{collect_rows, Row};
 use crate::commands;
 use crate::file_dialog::FileDialog;
 use crate::panel::Panel;
+use crate::session::EditorSession;
 use crate::ui::theme::{
     icon, option_look, quiet, quiet_look, search_field, searched, tool, CONTROL_HEIGHT,
     POPUP_MOTION, ROW_ARROW, ROW_BUTTON, ROW_BUTTON_MARGIN, ROW_GAP, ROW_ICON, TREE_INDENT,
@@ -402,9 +403,7 @@ impl ObjectTree {
             return;
         };
         if frame.clicked(SAVE_AS_PREFAB) {
-            if let Some(file) = (state.pick_file)(FileDialog::SavePrefab) {
-                save_as_prefab(scene(state), game_object, &file);
-            }
+            state.ask_for_file(FileDialog::SavePrefab(object));
         }
         if frame.clicked(DELETE) {
             let objects = self.objects_with(state, object);
@@ -570,8 +569,14 @@ fn drop_line(theme: &Theme) -> Element {
         .background(theme.colors.primary.color)
 }
 
-fn save_as_prefab(scene: &Scene, object: GameObject, file: &Path) {
-    let label = format!("{} ({})", scene.name(object), scene.uuid(object));
+/// Writes the object `id` with its children as a prefab to `file`.
+pub(crate) fn save_as_prefab(session: &EditorSession, id: Uuid, file: &Path) {
+    let scene = session.game.scenes.simulation_scene();
+    let Some(object) = scene.find(id) else {
+        log::warn!("Saved no prefab: the object was removed meanwhile");
+        return;
+    };
+    let label = format!("{} ({id})", scene.name(object));
     let prefab = scene.create_prefab(object);
     let written = std::fs::File::create(file)
         .map_err(|error| error.to_string())

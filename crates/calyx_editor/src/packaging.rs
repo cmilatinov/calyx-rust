@@ -155,9 +155,9 @@ impl Packaging {
         &mut self,
         draft: &Project,
         session: &mut EditorSession,
-        pick_save_file: impl FnOnce() -> Option<PathBuf>,
+        picked: Option<PathBuf>,
     ) {
-        let request = match self.save(draft, session, pick_save_file) {
+        let request = match self.save(draft, session, picked) {
             Ok(Some(request)) => request,
             Ok(None) => return,
             Err(error) => {
@@ -197,19 +197,19 @@ impl Packaging {
 
     /// Saves the settings that `draft` holds, then the open scene or prefab, which the
     /// packager reads from disk. Returns the package to make, or `None` when the open
-    /// scene needed a file and `pick_save_file` chose none.
+    /// scene needs a file and there is no `picked` one.
     fn save(
         &self,
         draft: &Project,
         session: &mut EditorSession,
-        pick_save_file: impl FnOnce() -> Option<PathBuf>,
+        picked: Option<PathBuf>,
     ) -> Result<Option<Request>, String> {
         let project = session.project.current_project().clone();
         project
             .write()
             .save_settings(draft)
             .map_err(|error| error.to_string())?;
-        if !session.save_open(pick_save_file)? {
+        if !session.save_open(picked)? {
             log::info!("Packaging cancelled: the open scene was not saved");
             return Ok(None);
         }

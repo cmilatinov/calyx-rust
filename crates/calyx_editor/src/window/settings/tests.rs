@@ -7,7 +7,7 @@ use egui::{Event, Key, Modifiers};
 use super::*;
 use crate::packager::Package;
 use crate::packaging::{Packaged, Progress};
-use crate::window::tests::{Test, OPENED, PICKED};
+use crate::window::tests::{pick_later, Test, OPENED, PICKED};
 
 /// The editor on a project file with settings that the dialog does not show, with
 /// the settings open at `page`.
@@ -198,6 +198,26 @@ fn an_error_can_be_copied() {
         _ => None,
     });
     assert_eq!(copied.next(), Some("error[E0425]"));
+}
+
+#[test]
+fn packaging_a_scene_without_a_file_asks_for_one_and_the_editor_goes_on() {
+    let mut test = opened(SettingsPage::Package);
+    test.state.request(EditorAction::NewScene);
+    test.pass(vec![]);
+    assert!(test.state.session.needs_file());
+    test.state.pick_file = pick_later;
+    let request = EditorAction::AnswerSettings(SettingsAnswer::Package);
+    test.state.request(request);
+    test.pass(vec![]);
+    test.pass(vec![]);
+    let run = |test: &mut Test| std::mem::replace(&mut settings(test).packaging.run, Run::None);
+    assert!(matches!(run(&mut test), Run::None));
+
+    // Nothing is packaged from a scene that fails to save.
+    PICKED.set(Some(std::env::temp_dir().join("calyx-outside.cxscene")));
+    test.pass(vec![]);
+    assert!(matches!(run(&mut test), Run::Failed(_)));
 }
 
 #[test]

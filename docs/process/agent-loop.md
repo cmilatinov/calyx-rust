@@ -642,10 +642,10 @@ has been delivered.
 
 ## Pitfalls
 
-- **Modal dialogs freeze the loop.** `rfd` file dialogs block the update loop;
-  queued commands only run after a human closes the dialog. Always use the
-  path-based `scene load`/`scene save` instead of driving the Open scene and
-  Save commands via clicks.
+- **Only a human can answer a file dialog.** The editor goes on while one is
+  open, and so do commands, but it stays on the desktop and no other opens until
+  it is closed. Use the path-based `scene load`/`scene save` instead of driving
+  the Open scene and Save commands via clicks.
 - **Wait for `assemblies_loaded`** (`info`) before loading a scene that uses
   project components; loading earlier silently drops those components.
 - **Scene paths**: `scene load` canonicalizes, but prefer paths relative to

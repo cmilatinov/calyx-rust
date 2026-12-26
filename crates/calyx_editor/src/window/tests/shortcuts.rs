@@ -82,6 +82,38 @@ fn shortcuts_run_their_commands() {
 }
 
 #[test]
+fn the_editor_goes_on_while_a_file_dialog_is_open() {
+    let mut test = Test::new();
+    test.state.pick_file = pick_later;
+    test.press(COMMAND | SHIFT, Key::S);
+    test.edit();
+    test.press(COMMAND, Key::Z);
+    assert_eq!(test.objects(), 1);
+    assert_eq!(test.reason(EditorAction::OpenScene), Some(FILE_DIALOG_OPEN));
+
+    let copy = test.root.file("copy.cxscene");
+    PICKED.set(Some(copy.clone()));
+    test.pass(vec![]);
+    assert!(copy.exists());
+    assert_eq!(test.scene_file(), Some(copy));
+    assert_eq!(test.reason(EditorAction::OpenScene), None);
+}
+
+#[test]
+fn a_scene_opened_while_the_file_dialog_is_open_is_not_saved_to_the_file() {
+    let mut test = Test::new();
+    test.state.pick_file = pick_later;
+    test.press(COMMAND | SHIFT, Key::S);
+    let second = test.root.file("second.cxscene");
+    assert!(test.state.session.open_scene_file(second.clone()));
+    let copy = test.root.file("copy.cxscene");
+    PICKED.set(Some(copy.clone()));
+    test.pass(vec![]);
+    assert!(!copy.exists());
+    assert_eq!(test.scene_file(), Some(second));
+}
+
+#[test]
 fn a_shortcut_builds_the_assemblies() {
     let mut test = Test::new();
     test.press(COMMAND, Key::B);
