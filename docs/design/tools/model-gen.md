@@ -33,6 +33,11 @@ Shapes:
 
 ## Output
 
+- The generator runs the newest Blender installed in
+  `C:\Program Files\Blender Foundation`, or the one `--blender` names. The
+  committed models came from Blender 4.0. Blender 5.3 writes the same shapes
+  with their triangles in another order. Voxel-remeshed blobs and trunks keep
+  their triangle count, and their bounds move by at most 2 mm.
 - The embedded Blender script (`blender.rs`, `blender_models.py`) builds each
   model and writes it in Calyx's left-handed Y-up space, with an inverted ink
   hull when asked.

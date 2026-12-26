@@ -1,0 +1,188 @@
+//! One GPU job at a time on this PC, started once enough GPU memory is free.
+
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+/// Reads how much GPU memory is free and who uses the GPU.
+pub trait GpuProbe {
+    fn free_mib(&self) -> Result<u64, String>;
+
+    /// The names of the programs using the GPU. Windows does not report how
+    /// much memory each one uses.
+    fn programs(&self) -> Result<Vec<String>, String>;
+}
+
+/// The GPU as every `calyx_gen` process shares it.
+pub struct Gpu {
+    pub probe: Box<dyn GpuProbe>,
+    /// The file whose lock allows a GPU job.
+    pub lock_file: PathBuf,
+    /// How long to wait before looking again.
+    pub poll: Duration,
+}
+
+impl Gpu {
+    /// This PC's NVIDIA GPU. Its lock file does not depend on the Calyx
+    /// Tools folder, so processes that use different folders still take turns.
+    pub fn nvidia() -> Self {
+        let folder = if cfg!(windows) {
+            PathBuf::from(r"C:\ProgramData\calyx_gen")
+        } else {
+            std::env::temp_dir()
+        };
+        Self {
+            probe: Box::new(NvidiaSmi),
+            lock_file: folder.join("calyx_gen-gpu.lock"),
+            poll: Duration::from_secs(2),
+        }
+    }
+
+    /// Waits until no other `calyx_gen` runs a GPU job, and then until
+    /// `needs_mib` of GPU memory is free. Says on `out` what it waits for.
+    pub fn reserve(&self, needs_mib: u64, out: &mut dyn Write) -> Result<GpuLock, String> {
+        let lock = self.lock(out)?;
+        let mut waited = false;
+        loop {
+            let free = self.probe.free_mib()?;
+            if free >= needs_mib {
+                if waited {
+                    let _ = writeln!(out, "{free} MiB of GPU memory is free, going on");
+                }
+                return Ok(lock);
+            }
+            if !waited {
+                let _ = writeln!(
+                    out,
+                    "Waiting for GPU memory: {needs_mib} MiB is needed and {free} MiB is free. \
+                     Programs using the GPU: {}",
+                    self.probe.programs()?.join(", ")
+                );
+                waited = true;
+            }
+            std::thread::sleep(self.poll);
+        }
+    }
+
+    fn lock(&self, out: &mut dyn Write) -> Result<GpuLock, String> {
+        let failed = |err| format!("cannot lock {}: {err}", self.lock_file.display());
+        if let Some(folder) = self.lock_file.parent() {
+            std::fs::create_dir_all(folder).map_err(failed)?;
+        }
+        let mut waited = false;
+        loop {
+            if let Some(file) = try_lock(&self.lock_file).map_err(failed)? {
+                return Ok(GpuLock(file));
+            }
+            if !waited {
+                let _ = writeln!(out, "Waiting for another calyx_gen to finish its GPU job");
+                waited = true;
+            }
+            std::thread::sleep(self.poll);
+        }
+    }
+}
+
+/// The right to run a GPU job. The operating system ends it when the last
+/// process holding it ends.
+pub struct GpuLock(File);
+
+impl GpuLock {
+    /// Makes the program `command` starts hold the lock too, as its standard
+    /// input. If `calyx_gen` is killed, the program it started keeps running,
+    /// and no other GPU job starts until it ends.
+    pub fn share_with(&self, command: &mut Command) -> Result<(), String> {
+        let file = self
+            .0
+            .try_clone()
+            .map_err(|err| format!("cannot share the GPU lock: {err}"))?;
+        command.stdin(Stdio::from(file));
+        Ok(())
+    }
+}
+
+/// Opens `path` so that nobody else can, or `None` while somebody else has
+/// it open. A lock from `File::try_lock` would not do on Windows: it ends
+/// with the process that took it, though a program it started has the file too.
+#[cfg(windows)]
+fn try_lock(path: &Path) -> std::io::Result<Option<File>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    let opened = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(0)
+        .open(path);
+    match opened {
+        Ok(file) => Ok(Some(file)),
+        Err(err) if err.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+#[cfg(not(windows))]
+fn try_lock(path: &Path) -> std::io::Result<Option<File>> {
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(err)) => Err(err),
+    }
+}
+
+/// Asks the NVIDIA driver's `nvidia-smi`.
+struct NvidiaSmi;
+
+impl GpuProbe for NvidiaSmi {
+    fn free_mib(&self) -> Result<u64, String> {
+        let text = nvidia_smi("--query-gpu=memory.free")?;
+        // One line per GPU. The tools run on the first.
+        let first = text.lines().next().unwrap_or_default().trim();
+        first
+            .parse()
+            .map_err(|_| format!("nvidia-smi gave {first:?} as the free memory"))
+    }
+
+    fn programs(&self) -> Result<Vec<String>, String> {
+        Ok(program_names(&nvidia_smi(
+            "--query-compute-apps=process_name",
+        )?))
+    }
+}
+
+fn nvidia_smi(query: &str) -> Result<String, String> {
+    let output = Command::new("nvidia-smi")
+        .args([query, "--format=csv,noheader,nounits"])
+        .output()
+        .map_err(|err| format!("cannot run nvidia-smi: {err}"))?;
+    if !output.status.success() {
+        return Err(format!("nvidia-smi failed with {}", output.status));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The names in `nvidia-smi`'s list of program paths, each once. It gives a
+/// text in brackets for a program it may not look at.
+fn program_names(paths: &str) -> Vec<String> {
+    let mut names: Vec<String> = paths
+        .lines()
+        .map(str::trim)
+        .filter(|path| !path.is_empty() && !path.starts_with('['))
+        .map(|path| path.rsplit(['\\', '/']).next().unwrap_or(path).to_string())
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup();
+    names
+}
+
+#[cfg(test)]
+mod tests;

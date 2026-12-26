@@ -1,0 +1,138 @@
+# Every tool and model `calyx_gen` uses, pinned to the exact files that were
+# tested. `doctor` lists and installs them. Paths are inside the Calyx Tools
+# folder, sizes are in bytes, and `unpack` names the folder a zip goes to.
+
+[[tool]]
+name = "stable-diffusion.cpp"
+version = "master-1307-0a45f1e"
+license = "MIT"
+unpack = "tools/sd"
+unpacked_bytes = 617563788
+
+[[tool.file]]
+path = "downloads/sd-cuda.zip"
+bytes = 450331959
+sha256 = "b5af0f0f6ef5e758646ff217bada1ac2a922890c9ffab1871120efcd1a9f51c7"
+url = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1307-0a45f1e/sd-master-0a45f1e-bin-win-cuda12-x64.zip"
+
+[[tool]]
+name = "CUDA runtime for stable-diffusion.cpp"
+version = "CUDA 12, from master-1307-0a45f1e"
+license = "NVIDIA CUDA Toolkit EULA (not open source)"
+unpack = "tools/sd"
+unpacked_bytes = 788957696
+
+[[tool.file]]
+path = "downloads/cudart.zip"
+bytes = 563452046
+sha256 = "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d"
+url = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1307-0a45f1e/cudart-sd-bin-win-cu12-x64.zip"
+
+[[tool]]
+name = "trellis.cpp"
+version = "v0.8.1"
+license = "MIT, with CUDA 13 files under the NVIDIA CUDA Toolkit EULA (not open source)"
+unpack = "tools/trellis"
+unpacked_bytes = 866002256
+
+[[tool.file]]
+path = "downloads/trellis-cuda.zip"
+bytes = 715040905
+sha256 = "d2ea7b57174d3bff438064faf0b5fbcc55c29c31e6bba5f41030936fa366ed48"
+url = "https://github.com/pwilkin/trellis.cpp/releases/download/v0.8.1/trellis-cuda-windows-x64.zip"
+
+[[tool]]
+name = "FLUX.2 klein 4B"
+version = "Q4_0, revision 3b1f5a9d"
+license = "Apache-2.0"
+
+[[tool.file]]
+path = "models/flux2-klein/flux-2-klein-4b-Q4_0.gguf"
+bytes = 2460378560
+sha256 = "d1023499ef3f2f82ff7c50e6778495195c1b6cc34835741778868428111f9ff4"
+url = "https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q4_0.gguf"
+
+[[tool]]
+name = "Qwen3 4B text encoder"
+version = "Q4_K_M, revision 22c9fc8a"
+license = "Apache-2.0"
+
+[[tool.file]]
+path = "models/flux2-klein/Qwen3-4B-Q4_K_M.gguf"
+bytes = 2497281312
+sha256 = "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a"
+url = "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf"
+
+[[tool]]
+name = "FLUX.2 VAE"
+version = "revision 5b3abca5"
+license = "Apache-2.0"
+
+[[tool.file]]
+path = "models/flux2-klein/flux2-vae.safetensors"
+bytes = 336211292
+sha256 = "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
+url = "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors"
+
+[[tool]]
+name = "TRELLIS.2 for 512"
+version = "q8, revision b351a711"
+license = "MIT"
+
+[[tool.file]]
+path = "models/trellis2-q8/shape_dec.gguf"
+bytes = 881361568
+sha256 = "0de7c7a675022dd8696d526a9279e5a50b2a35c8a79452f434a72dc53d40f169"
+url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/shape_dec.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/shape_flow_512.gguf"
+bytes = 1376125952
+sha256 = "29b639f4ff22ded8f91b619376a835f64b9874b0ebcadb9ac6c305195bf5d1f9"
+url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/shape_flow_512.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/ss_dec.gguf"
+bytes = 147379392
+sha256 = "2790b5eecb261cc877d9bf175ce2bd6dd48cd65be8c042c5f5bc023dfca01cf7"
+url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/ss_dec.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/ss_flow.gguf"
+bytes = 1376059040
+sha256 = "ea6d8a42b20661a5c6a52e5ffbdc1df7aca9b212792193873b418c69f871422c"
+url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/ss_flow.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/tex_dec.gguf"
+bytes = 881344576
+sha256 = "88b4fced46455e02f316664d5c43584a311921dd9a1cdc1b7b7d981cca9214d4"
+url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/tex_dec.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/tex_flow_512.gguf"
+bytes = 1376178176
+sha256 = "389a2cbdda59d53b21e5989650d9d36b7ac603266eaef06712cd07a9fc377210"
+url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/tex_flow_512.gguf"
+
+[[tool]]
+name = "BiRefNet"
+version = "q8 folder, revision b351a711"
+license = "MIT"
+
+[[tool.file]]
+path = "models/trellis2-q8/birefnet.gguf"
+bytes = 882749024
+sha256 = "10c5dd4dcac904cf81c9a16180eb66f167dd52ab55867f54a44567b0b2babbc1"
+url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/birefnet.gguf"
+
+[[tool]]
+name = "DINOv3"
+version = "q8, revision b351a711"
+license = "Meta DINOv3 License (not open source)"
+
+[[tool.file]]
+path = "models/trellis2-q8/dinov3.gguf"
+bytes = 323657920
+sha256 = "0dd4ffd4b46a248f5b7d49c35275d68461fbf73f57ddb4c1fa8afb4f7bb45a0d"
+url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/dinov3.gguf"

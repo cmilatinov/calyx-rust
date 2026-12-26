@@ -40,7 +40,7 @@ themselves and imports it locally.
    cargo run --release -p calyx_unity_import
    ```
 
-   It needs Blender 4.x, which converts the models (`--blender <blender.exe>`
+   It needs Blender, which converts the models (`--blender <blender.exe>`
    if Blender is not in its default place, `--package <path>` for another
    copy of the pack, `--help` for the rest). It writes the converted models, textures and materials to
    `assets/rpg_poly/vendor/`, which `.gitignore` keeps out of git.

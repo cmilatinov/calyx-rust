@@ -110,8 +110,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
   in headless Blender; see [Model Generator](../design/tools/model-gen.md).
   It takes the map palettes from the `sandbox` crate.
-- **`calyx_authoring`** (library): what the two asset tools share: version 5
-  ids, the headless Blender runner, the ordered JSON writer, and the asset
+- **`calyx_gen`** (binary): generates assets from words with models that run
+  on the developer's PC, for any project; see
+  [Asset Generator](../design/tools/asset-gen.md). It does not depend on the
+  engine.
+- **`calyx_authoring`** (library): what `calyx_unity_import` and
+  `calyx_model_gen` share: version 5 ids, the headless Blender runner, which
+  finds the newest installed Blender, the ordered JSON writer, and the asset
   type UUIDs, re-exported from the engine's `constants`. It adds no features
   to the engine's dependencies.
 - **`calyx_icon_atlas`** (binary): packs SVG or PNG icons into one PNG atlas
