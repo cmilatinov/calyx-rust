@@ -418,12 +418,12 @@ fn outlined_image(
                 return egui::Color32::TRANSPARENT;
             }
             let channel = |f: u8, e: u8| ((f as f32 * a + e as f32 * b) / alpha).round() as u8;
-            super::to_egui_color(UiColor::rgba(
-                channel(fill.r, edge.r),
-                channel(fill.g, edge.g),
-                channel(fill.b, edge.b),
-                (alpha * 255.0).round() as u8,
-            ))
+            to_egui_color(UiColor {
+                r: channel(fill.r, edge.r),
+                g: channel(fill.g, edge.g),
+                b: channel(fill.b, edge.b),
+                a: (alpha * 255.0).round() as u8,
+            })
         })
         .collect();
     (
@@ -522,7 +522,7 @@ pub(super) fn paint_text_field(
     }
     paint_galley(
         &painter,
-        origin,
+        origin + egui::vec2(field.indent, 0.0),
         line.galley.clone(),
         field.color,
         transforms,

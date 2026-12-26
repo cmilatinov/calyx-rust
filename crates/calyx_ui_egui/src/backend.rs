@@ -286,12 +286,11 @@ fn to_egui_rect(rect: UiRect) -> egui::Rect {
     )
 }
 
-/// Egui blends colors as they are encoded, but `from_rgba_unmultiplied` applies
-/// the opacity to linear light. That makes light, see-through colors too bright,
-/// so this applies it to the encoded color.
-fn to_egui_color(color: UiColor) -> egui::Color32 {
-    let faded = |channel: u8| ((channel as u32 * color.a as u32 + 127) / 255) as u8;
-    egui::Color32::from_rgba_premultiplied(faded(color.r), faded(color.g), faded(color.b), color.a)
+/// `color` for what egui paints. egui blends the stored values, so the alpha is a share
+/// of those. `Color32::from_rgba_unmultiplied` takes a share of the light, which makes
+/// translucent colors too bright.
+pub fn to_egui_color(color: UiColor) -> egui::Color32 {
+    egui::Color32::from_rgb(color.r, color.g, color.b).gamma_multiply_u8(color.a)
 }
 
 fn to_egui_radius(radius: CornerRadius) -> egui::CornerRadius {

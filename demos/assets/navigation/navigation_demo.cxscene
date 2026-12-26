@@ -1,0 +1,626 @@
+{
+  "components": {
+    "01a09e54-ab8f-5fac-8ff1-4af51e8e2239": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "01a09e54-ab8f-5fac-8ff1-4af51e8e2239",
+        "name": "Wall 1",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.5,
+              1.25,
+              8.0
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "13f8c21b-51d9-5b00-baf6-89ff869be2d1",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -6.0,
+            1.25,
+            -4.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            2.5,
+            16.0
+          ]
+        }
+      }
+    },
+    "0f670ca5-9247-5006-bc29-05882e9cd26b": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "0f670ca5-9247-5006-bc29-05882e9cd26b",
+        "name": "Ground",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              16.0,
+              0.5,
+              12.0
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "6812cdba-63ee-53f7-b4c6-65b932a38c0e",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            -0.5,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            32.0,
+            1.0,
+            24.0
+          ]
+        }
+      }
+    },
+    "243507ae-a4e0-5b74-b672-20609aa92eb1": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "243507ae-a4e0-5b74-b672-20609aa92eb1",
+        "name": "Directional Light",
+        "visible": true
+      },
+      "72b2568a-2ea0-4f58-ae76-e3f655006f0f": {
+        "cast_shadows": true,
+        "color": [
+          249,
+          246,
+          211,
+          255
+        ],
+        "depth_bias": 1.0,
+        "intensity": 1.600000023841858,
+        "light_size": 0.0,
+        "normal_bias": 1.0,
+        "shadow_distance": 80.0
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            3.0,
+            0.0
+          ],
+          "rotation": [
+            0.4082178771495819,
+            -0.23456968367099762,
+            0.10938163101673126,
+            0.8754261136054993
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "30cf5860-81d0-59e9-a85f-08f20a2f8bde": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "30cf5860-81d0-59e9-a85f-08f20a2f8bde",
+        "name": "Agent",
+        "visible": true
+      },
+      "9c2b6e17-5d40-4f8a-8b3e-71a0d4c5f296": {
+        "acceleration": 8.0,
+        "move_object": true,
+        "speed": 4.0,
+        "stopping_distance": 1.0,
+        "surface": "7c800a6d-f25a-59b5-a2e1-da5a39b7488f",
+        "target": "931a1003-6524-5bf1-aa7d-1ceb5f14b2dd",
+        "turn_speed": 360.0
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -13.0,
+            0.0,
+            -9.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "370722dd-a80f-53aa-903d-223f28b572ba": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "370722dd-a80f-53aa-903d-223f28b572ba",
+        "name": "Crate 2",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.75,
+              0.75,
+              0.75
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "13f8c21b-51d9-5b00-baf6-89ff869be2d1",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -9.300000190734863,
+            0.75,
+            1.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.5,
+            1.5,
+            1.5
+          ]
+        }
+      }
+    },
+    "3e94a2b3-0bf2-524f-a358-cee4831198b2": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "3e94a2b3-0bf2-524f-a358-cee4831198b2",
+        "name": "Ramp",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              2.0,
+              0.20000000298023224,
+              3.7400548458099365
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "7f89a023-f6ad-5aef-abaa-ac135a1fb207",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            11.0,
+            0.807695209980011,
+            0.4450557827949524
+          ],
+          "rotation": [
+            0.13870121538639069,
+            0.0,
+            0.0,
+            0.9903342723846436
+          ],
+          "scale": [
+            4.0,
+            0.4000000059604645,
+            7.480109691619873
+          ]
+        }
+      }
+    },
+    "7ae7477f-5ab5-53fb-a886-1feaaaf47312": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "7ae7477f-5ab5-53fb-a886-1feaaaf47312",
+        "name": "Wall 2",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.5,
+              1.25,
+              8.0
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "13f8c21b-51d9-5b00-baf6-89ff869be2d1",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            1.0,
+            1.25,
+            4.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            2.5,
+            16.0
+          ]
+        }
+      }
+    },
+    "7c800a6d-f25a-59b5-a2e1-da5a39b7488f": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "7c800a6d-f25a-59b5-a2e1-da5a39b7488f",
+        "name": "Navigation Surface",
+        "visible": true
+      },
+      "4d1f7c0a-93b6-4e8e-a5d2-6c07b1e9f348": {
+        "agent_height": 2.0,
+        "agent_radius": 0.5,
+        "center": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "groups": 4294967295,
+        "max_slope": 45.0,
+        "size": [
+          34.0,
+          6.0,
+          26.0
+        ],
+        "step_height": 0.4000000059604645
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            2.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "84df8bf6-6821-5691-b1af-14e14169bd93": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "84df8bf6-6821-5691-b1af-14e14169bd93",
+        "name": "Crate 1",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              0.75,
+              0.75,
+              0.75
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "13f8c21b-51d9-5b00-baf6-89ff869be2d1",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            -11.5,
+            0.75,
+            1.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.5,
+            1.5,
+            1.5
+          ]
+        }
+      }
+    },
+    "8e42896d-8264-5f44-ba7d-6cbf55a68836": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "8e42896d-8264-5f44-ba7d-6cbf55a68836",
+        "name": "Platform",
+        "visible": true
+      },
+      "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+        "density": 100.0,
+        "friction": 0.5,
+        "shape": {
+          "Cuboid": {
+            "half_extents": [
+              3.0,
+              1.0,
+              4.0
+            ]
+          }
+        }
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "7f89a023-f6ad-5aef-abaa-ac135a1fb207",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            11.0,
+            1.0,
+            -7.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            6.0,
+            2.0,
+            8.0
+          ]
+        }
+      }
+    },
+    "931a1003-6524-5bf1-aa7d-1ceb5f14b2dd": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "931a1003-6524-5bf1-aa7d-1ceb5f14b2dd",
+        "name": "Target",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "2eb72399-67a5-54aa-b3bf-2427335a6475",
+        "mesh": "52c056b4-6dfb-1859-6023-23693f3ff263"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            11.0,
+            2.4000000953674316,
+            -8.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            0.4000000059604645,
+            0.4000000059604645,
+            0.4000000059604645
+          ]
+        }
+      }
+    },
+    "bce6bf18-672a-5d5b-870b-7def06dc6581": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "bce6bf18-672a-5d5b-870b-7def06dc6581",
+        "name": "Sky Light",
+        "visible": true
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "eb42f81f-45ab-428c-9d07-961696edc5fa": {
+        "intensity": 0.5,
+        "skybox": "b54b855c-1db7-5cdc-9293-e19639776142"
+      }
+    },
+    "bf204672-77fb-562e-b6be-8029520f1597": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "bf204672-77fb-562e-b6be-8029520f1597",
+        "name": "Camera",
+        "visible": true
+      },
+      "a85867d2-3e68-42b2-b943-ea78c7c6ddb5": {
+        "clear_color": [
+          135,
+          190,
+          230,
+          255
+        ],
+        "far_plane": 300.0,
+        "fov": 0.8999999761581421,
+        "near_plane": 0.30000001192092896
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            24.0,
+            -22.0
+          ],
+          "rotation": [
+            0.4226182699203491,
+            0.0,
+            0.0,
+            0.9063078165054321
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    "d9763046-6357-57ca-8dd7-a6d1e6ed53ae": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "d9763046-6357-57ca-8dd7-a6d1e6ed53ae",
+        "name": "Agent Body",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "98aa8056-f967-5c73-b644-9727ce17a6db",
+        "mesh": "e26dd487-ca0d-fac5-b703-542d2a97d71d"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            0.44999998807907104,
+            1.0,
+            0.44999998807907104
+          ]
+        }
+      }
+    },
+    "f6d4395c-a781-5a32-9852-b605d44bc175": {
+      "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+        "id": "f6d4395c-a781-5a32-9852-b605d44bc175",
+        "name": "Agent Face",
+        "visible": true
+      },
+      "93fd32b1-7127-4c88-8e89-893512af58de": {
+        "cast_shadows": true,
+        "material": "2eb72399-67a5-54aa-b3bf-2427335a6475",
+        "mesh": "5eb2b615-df76-5b34-d74d-742136c9ed32"
+      },
+      "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+        "transform": {
+          "position": [
+            0.0,
+            1.600000023841858,
+            0.4000000059604645
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "scale": [
+            0.5,
+            0.20000000298023224,
+            0.30000001192092896
+          ]
+        }
+      }
+    }
+  },
+  "hierarchy": {
+    "30cf5860-81d0-59e9-a85f-08f20a2f8bde": [
+      "d9763046-6357-57ca-8dd7-a6d1e6ed53ae",
+      "f6d4395c-a781-5a32-9852-b605d44bc175"
+    ]
+  },
+  "roots": [
+    "0f670ca5-9247-5006-bc29-05882e9cd26b",
+    "01a09e54-ab8f-5fac-8ff1-4af51e8e2239",
+    "7ae7477f-5ab5-53fb-a886-1feaaaf47312",
+    "84df8bf6-6821-5691-b1af-14e14169bd93",
+    "370722dd-a80f-53aa-903d-223f28b572ba",
+    "8e42896d-8264-5f44-ba7d-6cbf55a68836",
+    "3e94a2b3-0bf2-524f-a358-cee4831198b2",
+    "7c800a6d-f25a-59b5-a2e1-da5a39b7488f",
+    "931a1003-6524-5bf1-aa7d-1ceb5f14b2dd",
+    "30cf5860-81d0-59e9-a85f-08f20a2f8bde",
+    "bf204672-77fb-562e-b6be-8029520f1597",
+    "243507ae-a4e0-5b74-b672-20609aa92eb1",
+    "bce6bf18-672a-5d5b-870b-7def06dc6581"
+  ]
+}

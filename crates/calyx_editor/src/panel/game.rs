@@ -7,7 +7,7 @@
 
 use super::Panel;
 use crate::ui::theme::{name_list, picker, toggle_tool, toolbar};
-use crate::ui::{element_rect, to_egui_rect, Screen};
+use crate::ui::{to_egui_rect, Screen};
 use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::math::fit_aspect;
@@ -19,17 +19,8 @@ use calyx_engine::ui::{
 use egui::emath::GuiRounding;
 use egui::{EventFilter, Key, Modifiers, Painter, PointerButton, Rect, Response, Sense, Ui};
 
-/// Where the editor's storage keeps whether the game is muted.
-const MUTED_KEY: &str = "game muted";
-
-/// Whether the game was muted when the editor last closed.
-pub(crate) fn stored_mute(storage: Option<&dyn eframe::Storage>) -> bool {
-    storage.and_then(|storage| storage.get_string(MUTED_KEY)) == Some(true.to_string())
-}
-
-pub(crate) fn store_mute(storage: &mut dyn eframe::Storage, muted: bool) {
-    storage.set_string(MUTED_KEY, muted.to_string());
-}
+/// The editor's option of whether the game is muted.
+pub(crate) const MUTED_OPTION: &str = "game muted";
 
 const VIEW: &str = "game/view";
 const IMAGE: &str = "game/image";
@@ -51,19 +42,19 @@ pub struct PanelGame {
 }
 
 impl Panel for PanelGame {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(self)
+    fn screen(&self) -> &dyn Screen {
+        self
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(self)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        self
     }
 
-    fn egui_place(&self, frame: &UiFrame) -> Option<Rect> {
-        element_rect(frame, VIEW)
+    fn view(&self) -> Option<&'static str> {
+        Some(VIEW)
     }
 
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
+    fn show_view(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         let response = self.viewport(ui, state);
         self.viewport_input(ui, state, response);
     }

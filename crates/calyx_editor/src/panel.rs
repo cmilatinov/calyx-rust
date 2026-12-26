@@ -14,8 +14,9 @@ pub use self::scene_hierarchy::*;
 pub use self::terminal::*;
 pub use self::viewport::*;
 use crate::dock::view::{body_rect, PanelElements};
-use crate::ui::theme::{self, egui_color};
-use crate::ui::{Held, Screen};
+#[cfg(doc)]
+use crate::ui::theme;
+use crate::ui::{element_rect, Held, Screen};
 use crate::EditorAppState;
 
 mod animator;
@@ -27,19 +28,13 @@ mod scene_hierarchy;
 mod terminal;
 mod viewport;
 
-/// A panel of the dock. It is either a [`Screen`] of the editor's UI library or drawn
-/// with egui. A screen can leave a place in it to egui. A panel without a screen gets no
-/// call of [`Self::tools`].
+/// A panel of the dock.
 pub trait Panel {
     /// The panel as a part of the dock's own elements.
-    fn screen(&self) -> Option<&dyn Screen> {
-        None
-    }
+    fn screen(&self) -> &dyn Screen;
 
     /// The same screen, to let it act.
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        None
-    }
+    fn screen_mut(&mut self) -> &mut dyn Screen;
 
     /// The buttons at the right end of the tab strip while the panel's tab is active, such
     /// as [`theme::tool`]. The screen's `update` gets their clicks.
@@ -47,14 +42,14 @@ pub trait Panel {
         Vec::new()
     }
 
-    /// Where in `frame` egui draws a part of the panel that has a screen, if it does.
-    fn egui_place(&self, _frame: &UiFrame) -> Option<Rect> {
+    /// The element that shows the image of the scene or of the game, in a panel that has one.
+    fn view(&self) -> Option<&'static str> {
         None
     }
 
-    /// Draws the panel in the space `ui` has: all of a panel without a screen, and
-    /// [`Self::egui_place`] of one that has a screen.
-    fn ui(&mut self, _ui: &mut Ui, _state: &mut EditorAppState) {}
+    /// Takes egui's input over [`Self::view`], which `ui` fills, and paints the gizmo or the
+    /// game's HUD on the image.
+    fn show_view(&mut self, _ui: &mut Ui, _state: &mut EditorAppState) {}
 }
 
 /// One of the editor's panels, which a tab of the dock shows. Saved layouts have the
@@ -159,55 +154,56 @@ impl Panels {
     /// Gets the screens of the panels in front ready for the frame.
     pub(crate) fn prepare(&mut self, input: &mut UiInput, held: Held, state: &mut EditorAppState) {
         for id in state.view.layouts.dock().shown() {
-            if let Some(screen) = self.get_mut(id).screen_mut() {
-                calyx_engine::profile_scope!("Panel", id.name());
-                screen.prepare(input, held, state);
-            }
+            calyx_engine::profile_scope!("Panel", id.name());
+            self.get_mut(id).screen_mut().prepare(input, held, state);
         }
     }
 
-    /// The elements of the panel `id`, or `None` when egui draws it.
+    /// The elements of the panel `id`.
     pub(crate) fn build(
         &self,
         id: PanelId,
         ui: &UiContext,
         theme: &Theme,
         state: &EditorAppState,
-    ) -> Option<PanelElements> {
+    ) -> PanelElements {
         let panel = self.get(id);
-        let screen = panel.screen()?;
         calyx_engine::profile_scope!("Panel", id.name());
-        Some(PanelElements {
-            content: screen.build(ui, theme, state),
+        PanelElements {
+            content: panel.screen().build(ui, theme, state),
             tools: panel.tools(theme, state),
-        })
+        }
     }
 
     /// Lets the open screens act on what the user did.
     pub(crate) fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
         for (id, _) in shown(frame) {
-            if let Some(screen) = self.get_mut(id).screen_mut() {
-                calyx_engine::profile_scope!("Panel", id.name());
-                screen.update(frame, state);
-            }
+            calyx_engine::profile_scope!("Panel", id.name());
+            self.get_mut(id).screen_mut().update(frame, state);
         }
+        self.inspector.save_edits(state);
+    }
+
+    /// Writes the edits that the panels would write a little later, before the editor closes.
+    pub(crate) fn save_edits(&mut self, state: &EditorAppState) {
+        self.inspector.save_edits_now(state);
     }
 
     /// The texture of the image `key` of a panel's screen.
     pub(crate) fn image(&mut self, key: &str, state: &mut EditorAppState) -> Option<UiImage> {
         let mut panels = PanelId::ALL.into_iter();
-        panels.find_map(|id| self.get_mut(id).screen_mut()?.image(key, state))
+        panels.find_map(|id| self.get_mut(id).screen_mut().image(key, state))
     }
 
     /// Where a panel's screen wants keyboard focus to go.
     pub(crate) fn take_focus_request(&mut self) -> Option<FocusRequest> {
         let mut panels = PanelId::ALL.into_iter();
-        panels.find_map(|id| self.get_mut(id).screen_mut()?.take_focus_request())
+        panels.find_map(|id| self.get_mut(id).screen_mut().take_focus_request())
     }
 
-    /// Draws what egui draws of the panels where `frame` has room for them, and returns their
-    /// places.
-    pub(crate) fn show_egui(
+    /// Lets the views of the scene and the game that `frame` shows take their input and paint
+    /// over their images. Returns where they are.
+    pub(crate) fn show_views(
         &mut self,
         ctx: &egui::Context,
         frame: &UiFrame,
@@ -216,24 +212,21 @@ impl Panels {
         let mut places = Vec::new();
         for (id, rect) in shown(frame) {
             let panel = self.get_mut(id);
-            let rect = match panel.screen() {
-                Some(_) => panel.egui_place(frame).map(|place| place.intersect(rect)),
-                None => Some(rect),
-            };
+            let place = panel.view().and_then(|view| element_rect(frame, view));
+            let rect = place.map(|place| place.intersect(rect));
             let Some(rect) = rect.filter(|rect| rect.is_positive()) else {
                 continue;
             };
             calyx_engine::profile_scope!("Panel", id.name());
             places.push(rect);
-            // The id does not depend on the place, so that a panel keeps its state when
-            // it moves.
+            // The id does not depend on the place, so that a view keeps its focus and drags
+            // when it moves.
             let place = UiBuilder::new()
                 .layer_id(LayerId::background())
                 .max_rect(rect);
             let mut ui = Ui::new(ctx.clone(), Id::new(("panel", id.name())), place);
             ui.set_clip_rect(rect);
-            ui.visuals_mut().panel_fill = egui_color(theme::theme().colors.surface.color);
-            panel.ui(&mut ui, state);
+            panel.show_view(&mut ui, state);
         }
         places
     }

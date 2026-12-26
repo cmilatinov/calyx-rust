@@ -20,8 +20,8 @@ use calyx_engine::assets::AssetHandle;
 use calyx_engine::component::ComponentAnimator;
 use calyx_engine::scene::GameObject;
 use calyx_engine::ui::{
-    center, stack, Element, Menu, MenuItem, Split, Theme, UiContext, UiFrame, UiInput, UiLength,
-    UiPoint, UiRect,
+    center, stack, Element, Menu, MenuItem, Split, Theme, UiContext, UiFrame, UiInput, UiKey,
+    UiKeyboardEvent, UiLength, UiPoint, UiRect,
 };
 use petgraph::prelude::NodeIndex;
 use uuid::Uuid;
@@ -35,7 +35,7 @@ const MENU: &str = "animator/menu";
 const NEW_ANIMATION: &str = "animator/new-animation";
 const NEW_BLEND_TREE: &str = "animator/new-blend-tree";
 const NEW_TRANSITION: &str = "animator/new-transition";
-const REMOVE_STATE: &str = "animator/remove-state";
+const REMOVE: &str = "animator/remove";
 
 pub struct PanelAnimator {
     graph: Option<AssetHandle<AnimationGraph>>,
@@ -59,12 +59,22 @@ pub struct PanelAnimator {
     /// Where the pointer is while it is on the graph and nothing lies over that.
     pointer: Option<UiPoint>,
     hovered_transition: Option<Uuid>,
+    /// Whether the last press was on the graph, which then takes Delete.
+    is_active: bool,
+    pressed_delete: bool,
 }
 
-/// The menu of a state, or of the graph.
 struct OpenMenu {
     at: UiPoint,
-    state: Option<Uuid>,
+    of: MenuOf,
+}
+
+/// What a menu is for.
+#[derive(Clone, Copy, PartialEq)]
+enum MenuOf {
+    Graph,
+    State(Uuid),
+    Transition(Uuid),
 }
 
 /// A press that turns into a drag once the pointer has moved far enough.
@@ -109,17 +119,19 @@ impl Default for PanelAnimator {
             other_drag_ended: false,
             pointer: None,
             hovered_transition: None,
+            is_active: false,
+            pressed_delete: false,
         }
     }
 }
 
 impl Panel for PanelAnimator {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(self)
+    fn screen(&self) -> &dyn Screen {
+        self
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(self)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        self
     }
 }
 
@@ -129,6 +141,13 @@ impl Screen for PanelAnimator {
         let is_held = input.secondary_down || held.middle_down;
         let ended = self.other_press.take_if(|_| !is_held);
         self.other_drag_ended = ended.is_some_and(|press| press.is_drag);
+        self.pressed_delete = input
+            .keyboard
+            .contains(&UiKeyboardEvent::Key(UiKey::Delete));
+        if input.pointer_down {
+            let is_here = |point| self.area.contains(point);
+            self.is_active = input.pointer_position.is_some_and(is_here);
+        }
         let is_on_graph = self.pointer.is_some();
         let Some(pointer) = input.pointer_position else {
             self.other_press = None;
@@ -210,6 +229,15 @@ impl Screen for PanelAnimator {
             .and_then(|place| transition_at(&graph, place));
 
         self.update_menu(frame, &mut graph, &mut state.session.selection, handle.id());
+        if self.pressed_delete && self.is_active && !frame.captured_keyboard {
+            let selection = &mut state.session.selection;
+            let selected = selection
+                .first(SelectionType::AnimationNode(handle.id()))
+                .or(selection.first(SelectionType::AnimationTransition(handle.id())));
+            if let Some(id) = selected {
+                self.remove(id, &mut graph, selection, handle.id());
+            }
+        }
         self.update_press(frame, &mut graph);
         if !self.press.as_ref().is_some_and(|press| press.is_drag) {
             let selection = &mut state.session.selection;
@@ -306,19 +334,14 @@ impl PanelAnimator {
                 let motion = AnimationMotion::BlendTree1D(Default::default());
                 graph.add_node(new_state("Blend Tree", motion, place));
             }
-            if frame.clicked(NEW_TRANSITION) {
-                self.new_transition = menu.state;
-            }
-            let removed = menu.state.filter(|_| frame.clicked(REMOVE_STATE));
-            if let Some(node) = removed.and_then(|id| node_of(graph, id)) {
-                graph.remove_node(node);
-                self.new_transition = self
-                    .new_transition
-                    .filter(|_| self.new_transition != removed);
-                // The transitions of a state go with it.
-                if !has_selected(graph, selection, asset) {
-                    *selection = Selection::from_id(SelectionType::Asset, asset);
+            match menu.of {
+                MenuOf::State(id) if frame.clicked(NEW_TRANSITION) => {
+                    self.new_transition = Some(id);
                 }
+                MenuOf::State(id) | MenuOf::Transition(id) if frame.clicked(REMOVE) => {
+                    self.remove(id, graph, selection, asset);
+                }
+                _ => {}
             }
         }
         if frame.close_requested(MENU) {
@@ -327,11 +350,35 @@ impl PanelAnimator {
 
         let on_state = graph.node_weights().find_map(|node| {
             let at = frame.right_clicked(state_id(node.id))?;
-            Some((at, Some(node.id)))
+            Some((at, MenuOf::State(node.id)))
         });
-        let clicked = on_state.or_else(|| Some((frame.right_clicked(GRAPH)?, None)));
-        if let Some((at, state)) = clicked.filter(|_| !self.other_drag_ended) {
-            self.menu = Some(OpenMenu { at, state });
+        let clicked = on_state.or_else(|| {
+            let at = frame.right_clicked(GRAPH)?;
+            let place = self.view?.to_graph(self.area, at);
+            let transition = transition_at(graph, place);
+            Some((at, transition.map_or(MenuOf::Graph, MenuOf::Transition)))
+        });
+        if let Some((at, of)) = clicked.filter(|_| !self.other_drag_ended) {
+            self.menu = Some(OpenMenu { at, of });
+        }
+    }
+
+    /// Removes the state or the transition `id`.
+    fn remove(
+        &mut self,
+        id: Uuid,
+        graph: &mut AnimationGraph,
+        selection: &mut Selection,
+        asset: Uuid,
+    ) {
+        if let Some(node) = node_of(graph, id) {
+            graph.remove_node(node);
+            self.new_transition = self.new_transition.filter(|source| *source != id);
+        }
+        graph.retain_edges(|graph, edge| graph[edge].id != id);
+        // The transitions of a state go with it.
+        if !has_selected(graph, selection, asset) {
+            *selection = Selection::from_id(SelectionType::Asset, asset);
         }
     }
 
@@ -420,12 +467,11 @@ fn has_selected(graph: &AnimationGraph, selection: &Selection, asset: Uuid) -> b
 }
 
 fn menu(open: &OpenMenu) -> Element {
-    let items = match open.state {
-        Some(_) => [
-            MenuItem::new(NEW_TRANSITION, "Make transition"),
-            MenuItem::new(REMOVE_STATE, "Remove"),
-        ],
-        None => [
+    let remove = || MenuItem::new(REMOVE, "Remove");
+    let items = match open.of {
+        MenuOf::State(_) => vec![MenuItem::new(NEW_TRANSITION, "Make transition"), remove()],
+        MenuOf::Transition(_) => vec![remove()],
+        MenuOf::Graph => vec![
             MenuItem::new(NEW_ANIMATION, "New animation state"),
             MenuItem::new(NEW_BLEND_TREE, "New blend tree state"),
         ],

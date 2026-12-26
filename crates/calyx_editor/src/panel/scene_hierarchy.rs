@@ -22,6 +22,7 @@ use self::rows::{collect_rows, Row};
 use crate::commands;
 use crate::file_dialog::FileDialog;
 use crate::panel::Panel;
+use crate::session::EditorSession;
 use crate::ui::theme::{
     icon, option_look, quiet, quiet_look, search_field, searched, tool, CONTROL_HEIGHT,
     POPUP_MOTION, ROW_ARROW, ROW_BUTTON, ROW_BUTTON_MARGIN, ROW_GAP, ROW_ICON, TREE_INDENT,
@@ -53,12 +54,12 @@ pub struct PanelSceneHierarchy {
 }
 
 impl Panel for PanelSceneHierarchy {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(&self.tree)
+    fn screen(&self) -> &dyn Screen {
+        &self.tree
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(&mut self.tree)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        &mut self.tree
     }
 
     fn tools(&self, theme: &Theme, _state: &EditorAppState) -> Vec<Element> {
@@ -287,13 +288,6 @@ impl ObjectTree {
         } else {
             muted
         };
-        let arrow = row.is_open.map_or_else(container, |is_open| {
-            icon_button(if is_open { "down" } else { "right" })
-                .id(format!("{ARROW}{}", row.id))
-                .look(quiet_look(theme))
-                .padding(EdgeInsets::ZERO)
-                .tab_stop(false)
-        });
         let shows_eye = is_hidden || is_near || self.focused == Some(row.id);
         let eye = shows_eye.then(|| {
             let hint = match (hidden_by_parent, is_visible) {
@@ -311,40 +305,52 @@ impl ObjectTree {
                 .disabled(hidden_by_parent)
                 .tooltip(text(hint))
         });
-        let element = calyx_engine::ui::row()
-            .id(row_id(row.id))
-            .cursor(UiCursor::Hand)
-            .look(option_look(
-                theme,
-                is_selected || takes_dragged,
-                is_near || takes_dragged,
-            ))
-            .width(UiLength::Fill)
-            .height(UiLength::Fill)
-            .padding(EdgeInsets {
-                left: theme.spacing.md + TREE_INDENT * row.depth as f32,
-                right: theme.spacing.xs,
-                ..EdgeInsets::ZERO
-            })
-            .gap(theme.spacing.sm)
-            .align_items(AlignItems::Center)
-            .radius(CornerRadius::all(theme.corners.sm))
-            .children([
-                arrow
-                    .width(UiLength::Px(ROW_ARROW))
-                    .height(UiLength::Px(ROW_ARROW))
-                    .flex_shrink(0.0),
-                icon(icon_of(scene, row.object), ROW_ICON, mark).flex_shrink(0.0),
-                text(scene.name(row.object))
-                    .text_color(color)
-                    .width(UiLength::Fill),
-            ])
-            .children(eye);
+        let build = |eye: Option<Element>| {
+            let arrow = row.is_open.map_or_else(container, |is_open| {
+                icon_button(if is_open { "down" } else { "right" })
+                    .id(format!("{ARROW}{}", row.id))
+                    .look(quiet_look(theme))
+                    .padding(EdgeInsets::ZERO)
+                    .tab_stop(false)
+            });
+            calyx_engine::ui::row()
+                .id(row_id(row.id))
+                .cursor(UiCursor::Hand)
+                .look(option_look(
+                    theme,
+                    is_selected || takes_dragged,
+                    is_near || takes_dragged,
+                ))
+                .width(UiLength::Fill)
+                .height(UiLength::Fill)
+                .padding(EdgeInsets {
+                    left: theme.spacing.md + TREE_INDENT * row.depth as f32,
+                    right: theme.spacing.xs,
+                    ..EdgeInsets::ZERO
+                })
+                .gap(theme.spacing.sm)
+                .align_items(AlignItems::Center)
+                .radius(CornerRadius::all(theme.corners.sm))
+                .children([
+                    arrow
+                        .width(UiLength::Px(ROW_ARROW))
+                        .height(UiLength::Px(ROW_ARROW))
+                        .flex_shrink(0.0),
+                    icon(icon_of(scene, row.object), ROW_ICON, mark).flex_shrink(0.0),
+                    text(scene.name(row.object))
+                        .text_color(color)
+                        .width(UiLength::Fill),
+                ])
+                .children(eye)
+        };
         if !self.query.is_empty() {
             // A place among the objects found says nothing about the place in the scene.
-            return element;
+            return build(eye);
         }
-        let element = element.draggable(OBJECT, row.id.to_string());
+        let mut element = build(eye).draggable(OBJECT, row.id.to_string());
+        if shows_eye {
+            element = element.drag_picture(build(None));
+        }
         // Nothing goes into itself.
         if is_dragged {
             element
@@ -397,9 +403,7 @@ impl ObjectTree {
             return;
         };
         if frame.clicked(SAVE_AS_PREFAB) {
-            if let Some(file) = (state.pick_file)(FileDialog::SavePrefab) {
-                save_as_prefab(scene(state), game_object, &file);
-            }
+            state.ask_for_file(FileDialog::SavePrefab(object));
         }
         if frame.clicked(DELETE) {
             let objects = self.objects_with(state, object);
@@ -565,8 +569,14 @@ fn drop_line(theme: &Theme) -> Element {
         .background(theme.colors.primary.color)
 }
 
-fn save_as_prefab(scene: &Scene, object: GameObject, file: &Path) {
-    let label = format!("{} ({})", scene.name(object), scene.uuid(object));
+/// Writes the object `id` with its children as a prefab to `file`.
+pub(crate) fn save_as_prefab(session: &EditorSession, id: Uuid, file: &Path) {
+    let scene = session.game.scenes.simulation_scene();
+    let Some(object) = scene.find(id) else {
+        log::warn!("Saved no prefab: the object was removed meanwhile");
+        return;
+    };
+    let label = format!("{} ({id})", scene.name(object));
     let prefab = scene.create_prefab(object);
     let written = std::fs::File::create(file)
         .map_err(|error| error.to_string())

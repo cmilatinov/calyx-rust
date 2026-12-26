@@ -1,9 +1,16 @@
 //! The Inspector as a part of the window.
 
+use std::path::PathBuf;
+
+use calyx_engine::assets::animation_graph::{AnimationGraph, AnimationNode};
+use calyx_engine::assets::material::{
+    Material, MaterialTexture, ShaderVariable, ShaderVariableValue,
+};
 use calyx_engine::component::{
     Component, ComponentBloom, ComponentCamera, ComponentCameraPath,
     ComponentGlobalPostProcessVolume, ComponentID, ComponentTransform,
 };
+use calyx_engine::render::Shader;
 use calyx_engine::ui::PaintCommand;
 use calyx_engine::utils::TypeUuid;
 use egui::{pos2, vec2, Event, Modifiers, PointerButton, Pos2};
@@ -11,6 +18,7 @@ use uuid::Uuid;
 
 use super::{Test, PICKED};
 use crate::commands;
+use crate::panel::PanelId;
 use crate::selection::{Selection, SelectionType};
 use crate::ui::element_rect;
 
@@ -258,6 +266,8 @@ fn create_profile_moves_the_effects_of_a_volume_into_the_chosen_file() {
     test.add::<ComponentBloom>(object);
     let file = test.root.file("look.cxpostfx");
     PICKED.set(Some(file.clone()));
+    // Closed, so that the button is in view.
+    test.click(&head::<ComponentTransform>(object));
     test.click("inspector/create-profile");
     assert!(file.exists());
     assert_eq!(test.has::<ComponentBloom>(object), None);
@@ -291,15 +301,99 @@ fn a_drag_of_a_number_is_one_undo_step() {
     );
 }
 
-/// Egui draws the inspector of an asset in a place that the screen leaves to it.
 #[test]
-fn an_asset_leaves_the_inspector_to_egui() {
+fn an_asset_shows_its_fields_or_only_its_name() {
     let mut test = Test::new();
-    test.select_added();
-    assert!(!test.shows("inspector/egui"));
+    let graph = test.asset(&test.root.file("walk.cxanim"));
+    test.select(SelectionType::Asset, graph);
+    assert!(test.shows(&format!("inspector/{graph}/Start Node")));
     let prefab = test.asset(&test.root.file("crate.cxprefab"));
     test.select(SelectionType::Asset, prefab);
-    assert!(test.shows("inspector/egui"));
+    assert!(!test.shows(&format!("inspector/{graph}/Start Node")));
+    assert!(test.reads("crate"));
+}
+
+#[test]
+fn an_edited_asset_is_saved_from_its_menu() {
+    let mut test = Test::new();
+    let file = test.root.file("walk.cxanim");
+    let graph = test.asset(&file);
+    let saved = || std::fs::read_to_string(&file).unwrap();
+    test.select(SelectionType::Asset, graph);
+    test.click(&format!("inspector/{graph}/parameters:add"));
+    assert!(!saved().contains("Untitled Parameter"));
+    test.click("inspector/more");
+    test.click("inspector/save");
+    assert!(saved().contains("Untitled Parameter"));
+}
+
+#[test]
+fn a_selected_state_of_an_animation_graph_shows_its_fields() {
+    let mut test = Test::new();
+    let id = test.asset(&test.root.file("walk.cxanim"));
+    let node = AnimationNode {
+        id: Uuid::new_v4(),
+        name: "Idle".into(),
+        motion: Default::default(),
+        position: Default::default(),
+    };
+    let node_id = node.id;
+    let assets = test.state.session.game.registries.assets();
+    let graph = assets.load_by_id::<AnimationGraph>(id).unwrap();
+    graph.write().add_node(node);
+    test.select(SelectionType::AnimationNode(id), node_id);
+    assert!(test.shows(&format!("inspector/{node_id}/Name")));
+}
+
+/// The editor with an edit of a material that is not written yet, its file and the text of
+/// the file.
+fn edited_material() -> (Test, PathBuf, String) {
+    let mut test = Test::new();
+    let file = test.root.file("paint.cxmat");
+    let registries = test.state.session.game.registries.clone();
+    let assets = registries.assets();
+    let shader = assets.load::<Shader>("engine/shaders/mesh/pbr").unwrap();
+    let mut material = Material::from_shader(&registries, shader);
+    let texture = |it: &&mut ShaderVariable| matches!(&it.value, ShaderVariableValue::Texture2D(it) if matches!(it, MaterialTexture::Color(_)));
+    let texture = material.variables.iter_mut().find(texture).unwrap();
+    let (group, binding) = (texture.group, texture.binding);
+    let offset = texture.offset.unwrap_or_default();
+    let material = serde_json::to_string_pretty(&material).unwrap();
+    std::fs::write(&file, material).unwrap();
+    let id = assets.register_file(&file).unwrap();
+    let before = std::fs::read_to_string(&file).unwrap();
+
+    test.select(SelectionType::Asset, id);
+    let source = format!("inspector/{id}/{group}.{binding}.{offset}/source");
+    test.click(&source);
+    test.click(&format!("{source}:list-option-1"));
+    test.pass(vec![]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    (test, file, before)
+}
+
+/// A material is written without Save: when the user selects something else, if not
+/// before.
+#[test]
+fn an_edited_material_saves_itself_also_while_the_inspector_is_closed() {
+    for closed in [false, true] {
+        let (mut test, file, before) = edited_material();
+        if closed {
+            test.state.view.layouts.close(PanelId::Inspector);
+            test.pass(vec![]);
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+        }
+        let other = test.asset(&test.root.file("walk.cxanim"));
+        test.select(SelectionType::Asset, other);
+        assert_ne!(std::fs::read_to_string(&file).unwrap(), before);
+    }
+}
+
+#[test]
+fn an_edited_material_is_saved_when_the_editor_closes() {
+    let (mut test, file, before) = edited_material();
+    test.window.save_edits(&test.state);
+    assert_ne!(std::fs::read_to_string(&file).unwrap(), before);
 }
 
 #[test]

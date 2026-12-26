@@ -1,9 +1,9 @@
-use super::{has_pointer, GizmoDrag, PanelViewport, FIELD_OF_VIEW, PARTICLES, SHOWN};
+use super::{has_pointer, GizmoDrag, PanelViewport, FIELD_OF_VIEW, NAV_AGENTS, PARTICLES, SHOWN};
 use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
 use crate::selection::SelectionType;
-use crate::ui::test_screen::{empty_project, TestScreen};
+use crate::ui::test_screen::{empty_project, texts, TestScreen};
 use crate::EditorAppState;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::ComponentMesh;
@@ -257,6 +257,11 @@ fn the_toolbar_changes_what_the_view_shows() {
     screen.click(&mut panel, &mut state, PARTICLES);
     assert!(state.view.preview_particles);
 
+    screen.click(&mut panel, &mut state, NAV_AGENTS);
+    assert!(!state.view.show_nav_agents);
+    screen.click(&mut panel, &mut state, NAV_AGENTS);
+    assert!(state.view.show_nav_agents);
+
     screen.type_into(&mut panel, &mut state, FIELD_OF_VIEW, "90");
     screen.key(&mut panel, &mut state, UiKey::Enter);
     let degrees = state.view.camera.camera.fov_x.to_degrees();
@@ -376,7 +381,7 @@ impl ViewTest {
             state.begin_frame(ctx);
             let builder = egui::UiBuilder::new().max_rect(window);
             let mut ui = egui::Ui::new(ctx.clone(), "panel".into(), builder);
-            panel.ui(&mut ui, state);
+            panel.show_view(&mut ui, state);
             let simulated = state.update_game(ctx);
             state.end_frame(simulated);
         });
@@ -414,6 +419,13 @@ impl ViewTest {
         }]);
     }
 
+    /// Whether the view says how far the gizmo has moved the object.
+    fn shows_gizmo_status(&mut self) -> bool {
+        let mut screen = TestScreen::new(400.0, 300.0);
+        let frame = screen.show(&mut self.panel, &mut self.state);
+        texts(&frame).iter().any(|text| text.starts_with("dX: "))
+    }
+
     fn is_selected(&self) -> bool {
         let selection = &self.state.session.selection;
         selection.contains(SelectionType::GameObject, self.cube)
@@ -448,7 +460,9 @@ fn a_drag_of_the_gizmo_moves_the_selected_object_in_one_undo_step() {
     }
     let moved = local_matrix(&test.state.session.game, test.cube);
     assert!((moved - before).norm() > 0.1, "{moved}");
+    assert!(test.shows_gizmo_status());
     test.button(MIDDLE + vec2(40.0, 0.0), primary, false);
+    assert!(!test.shows_gizmo_status());
     let session = &mut test.state.session;
     assert!(session.document.can_undo(&session.game));
     assert!(test.is_selected());

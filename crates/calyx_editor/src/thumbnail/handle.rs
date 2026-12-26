@@ -1,14 +1,12 @@
 //! UI-facing access to the thumbnail service.
 //!
 //! [`ThumbnailHandle`] is a cheap clone of the service's shared state. The
-//! editor installs it into the egui context every frame, so any widget with a
-//! `Ui` (asset selectors in inspectors, the content browser) can request a
-//! thumbnail and read its texture without reaching `EditorAppState`.
+//! content browser, the inspector and the scene document request thumbnails
+//! through it.
 
 use super::pipeline::{ThumbnailPriority, ThumbnailStatus};
 use super::service::{request_thumbnail, thumbnail_texture_id, ThumbnailShared};
 use super::*;
-use egui::{Color32, Ui};
 use std::time::Duration;
 
 /// How long a memoized [`ThumbnailRequest`] is reused at most before its
@@ -32,27 +30,11 @@ pub enum ThumbnailView {
     Unsupported,
 }
 
-/// The indicator drawn over a fallback icon.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThumbnailBadge {
-    None,
-    Loading,
-    Failed,
-}
-
 impl ThumbnailView {
     pub fn texture_id(&self) -> Option<egui::TextureId> {
         match self {
             Self::Ready(id) => Some(*id),
             _ => None,
-        }
-    }
-
-    pub fn badge(&self) -> ThumbnailBadge {
-        match self {
-            Self::Loading => ThumbnailBadge::Loading,
-            Self::Failed(_) => ThumbnailBadge::Failed,
-            Self::Ready(_) | Self::Unsupported => ThumbnailBadge::None,
         }
     }
 
@@ -62,56 +44,6 @@ impl ThumbnailView {
             Self::Loading => Some("Generating thumbnail…".into()),
             Self::Failed(message) => Some(format!("Thumbnail failed: {message}")),
             Self::Ready(_) | Self::Unsupported => None,
-        }
-    }
-
-    /// Draws this thumbnail into `rect`: the texture when ready, otherwise
-    /// `fallback` with the badge for this state.
-    pub fn paint(&self, ui: &Ui, rect: egui::Rect, fallback: egui::ImageSource<'_>) {
-        match self.texture_id() {
-            Some(id) => {
-                ui.painter().image(
-                    id,
-                    rect,
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            }
-            None => {
-                egui::Image::new(fallback).paint_at(ui, rect);
-                paint_thumbnail_badge(ui, rect, self.badge());
-            }
-        }
-    }
-}
-
-/// Draws `badge` over a fallback icon occupying `rect`.
-fn paint_thumbnail_badge(ui: &Ui, rect: egui::Rect, badge: ThumbnailBadge) {
-    match badge {
-        ThumbnailBadge::None => {}
-        ThumbnailBadge::Loading => {
-            // A dark disc keeps the spinner readable over light fallback icons.
-            let size = (rect.width().min(rect.height()) * 0.5).clamp(10.0, 40.0);
-            ui.painter()
-                .circle_filled(rect.center(), size * 0.7, Color32::from_black_alpha(190));
-            let spinner_rect = egui::Rect::from_center_size(rect.center(), egui::vec2(size, size));
-            egui::Spinner::new()
-                .size(size)
-                .color(ui.visuals().selection.stroke.color)
-                .paint_at(ui, spinner_rect);
-        }
-        ThumbnailBadge::Failed => {
-            let radius = (rect.width().min(rect.height()) * 0.16).clamp(3.0, 12.0);
-            let center = rect.right_bottom() - egui::vec2(radius, radius);
-            let painter = ui.painter();
-            painter.circle_filled(center, radius, ui.visuals().error_fg_color);
-            painter.text(
-                center,
-                egui::Align2::CENTER_CENTER,
-                "!",
-                egui::FontId::proportional(radius * 1.6),
-                Color32::WHITE,
-            );
         }
     }
 }
@@ -269,19 +201,6 @@ impl ThumbnailHandle {
         let key = request.key();
         request_thumbnail(&self.shared, request, priority);
         Some(key)
-    }
-
-    /// Requests the thumbnail of the asset at `path` and returns what to draw.
-    pub fn view_for_path(
-        &self,
-        registry: &AssetRegistry,
-        path: &Path,
-        priority: ThumbnailPriority,
-    ) -> ThumbnailView {
-        match registry.asset_id_from_path(path) {
-            Some(asset_id) => self.view_for_asset(registry, asset_id, priority),
-            None => ThumbnailView::Unsupported,
-        }
     }
 
     /// Requests the thumbnail of the asset `asset_id` and returns what to draw.

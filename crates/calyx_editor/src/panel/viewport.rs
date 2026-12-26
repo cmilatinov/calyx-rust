@@ -10,9 +10,10 @@ use crate::scene_document::SceneDocument;
 use crate::scene_edit::{write_untracked, SceneEdit, UntrackedScene};
 use crate::selection::SelectionType;
 use crate::ui::theme::{
-    icon, name_list, picker, toggle_tool, toolbar, CONTROL_HEIGHT, FIELD_ICON, FIELD_OF_VIEW_WIDTH,
+    icon, name_list, picker, strong, toggle_tool, toolbar, CONTROL_HEIGHT, FIELD_ICON,
+    FIELD_OF_VIEW_WIDTH,
 };
-use crate::ui::{element_rect, has_focus, Screen};
+use crate::ui::{has_focus, Screen};
 use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
@@ -20,14 +21,12 @@ use calyx_engine::math::Transform;
 use calyx_engine::render::GBufferView;
 use calyx_engine::scene::GameObject;
 use calyx_engine::ui::{
-    column, image, text, Element, NumberField, Theme, UiContext, UiFrame, UiImage, UiLength,
+    column, image, stack, text, Anchor, EdgeInsets, Element, NumberField, Theme, UiContext,
+    UiFrame, UiImage, UiLength,
 };
 use egui::epaint::Vertex;
 use egui::Ui;
-use egui::{
-    Align2, Color32, Key, Mesh, Modifiers, PointerButton, Pos2, Rect, Response, Rgba, Sense,
-    TextStyle,
-};
+use egui::{Color32, Key, Mesh, Modifiers, PointerButton, Pos2, Response, Rgba, Sense};
 use mint::ColumnMatrix4;
 use nalgebra::{Quaternion, UnitQuaternion};
 use nalgebra_glm::{DMat4, DQuat, DVec3, Mat4, Quat, Vec3};
@@ -45,6 +44,8 @@ const SHOWN: &str = "scene/shown";
 const SHOWN_LIST: &str = "scene/shown-list";
 const FIELD_OF_VIEW: &str = "scene/field-of-view";
 const PARTICLES: &str = "scene/particles";
+const NAV_AGENTS: &str = "scene/nav-agents";
+const GIZMO_STATUS: &str = "scene/gizmo-status";
 
 pub struct PanelViewport {
     /// Whether the list of what the view can show is open.
@@ -57,6 +58,8 @@ pub struct PanelViewport {
     /// when the selection changed mid-drag: the gizmo's results are ignored
     /// until the release, since they are relative to the abandoned drag.
     drag_suspended: bool,
+    /// How far the gizmo has moved the object in the drag in progress.
+    gizmo_status: Option<String>,
     last_viewport_pass: Option<u64>,
 }
 
@@ -67,6 +70,7 @@ impl Default for PanelViewport {
             gizmo: Gizmo::new(GizmoConfig::default()),
             transform_edit: None,
             drag_suspended: false,
+            gizmo_status: None,
             last_viewport_pass: None,
         }
     }
@@ -85,19 +89,19 @@ const GIZMO_VISUALS: GizmoVisuals = GizmoVisuals {
 };
 
 impl Panel for PanelViewport {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(self)
+    fn screen(&self) -> &dyn Screen {
+        self
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(self)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        self
     }
 
-    fn egui_place(&self, frame: &UiFrame) -> Option<Rect> {
-        element_rect(frame, VIEW)
+    fn view(&self) -> Option<&'static str> {
+        Some(VIEW)
     }
 
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
+    fn show_view(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         let response = self.viewport(ui, state);
         self.gizmo(ui, state, &response);
     }
@@ -131,17 +135,31 @@ impl Screen for PanelViewport {
         let particles = toggle_tool(theme, "smoke", view.preview_particles)
             .id(PARTICLES)
             .tooltip(text("Simulate particles in edit mode"));
+        let nav_agents = toggle_tool(theme, "target", view.show_nav_agents)
+            .id(NAV_AGENTS)
+            .tooltip(text("Show where navigation agents are going"));
         let image = image(IMAGE)
             .id(VIEW)
             .tab_stop(false)
             .width(UiLength::Fill)
             .height(UiLength::Fill);
+        let status = self.gizmo_status.as_deref().map(|status| {
+            strong(theme, status)
+                .id(GIZMO_STATUS)
+                .anchor(Anchor::BottomLeft)
+                .margin(EdgeInsets::all(theme.spacing.sm))
+        });
+        let view = stack()
+            .width(UiLength::Fill)
+            .height(UiLength::Fill)
+            .child(image)
+            .children(status);
         column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .children([
-                toolbar(theme).children([shown, field_of_view, particles]),
-                image,
+                toolbar(theme).children([shown, field_of_view, particles, nav_agents]),
+                view,
             ])
     }
 
@@ -161,6 +179,9 @@ impl Screen for PanelViewport {
         }
         if frame.clicked(PARTICLES) {
             view.preview_particles = !view.preview_particles;
+        }
+        if frame.clicked(NAV_AGENTS) {
+            view.show_nav_agents = !view.show_nav_agents;
         }
     }
 
@@ -212,6 +233,7 @@ impl PanelViewport {
             DEFAULT_SNAP_ANGLE / 2.0
         };
 
+        self.gizmo_status = None;
         let mut gizmo_focused = false;
         let mut selected_game_object = false;
         let pointer_in_viewport = has_pointer(viewport_response);
@@ -284,7 +306,7 @@ impl PanelViewport {
                     self.transform_edit
                         .get_or_insert_with(|| GizmoDrag::begin(document, game, game_object))
                         .move_to(game, res.matrix());
-                    self.gizmo_status(ui, &result);
+                    self.gizmo_status = gizmo_status(&result);
                 }
             }
             gizmo_focused = self.gizmo.is_focused();
@@ -428,33 +450,6 @@ impl PanelViewport {
         gizmo_result
     }
 
-    fn gizmo_status(&self, ui: &Ui, response: &GizmoResult) {
-        let text = match response {
-            GizmoResult::Rotation { total, .. } => {
-                format!("{:.1} deg, {:.2} rad", total.to_degrees(), total)
-            }
-            GizmoResult::Translation { total, .. } => {
-                format!("dX: {:.2}, dY: {:.2}, dZ: {:.2}", total.x, total.y, total.z)
-            }
-            GizmoResult::Scale { total } => {
-                format!("dX: {:.2}, dY: {:.2}, dZ: {:.2}", total.x, total.y, total.z)
-            }
-            _ => String::from(""),
-        };
-        let rect = ui.clip_rect();
-        ui.painter().text(
-            Pos2::new(rect.left() + 5.0, rect.bottom()),
-            Align2::LEFT_BOTTOM,
-            text,
-            ui.style()
-                .text_styles
-                .get(&TextStyle::Body)
-                .unwrap()
-                .clone(),
-            Color32::WHITE,
-        );
-    }
-
     /// Abandons the pending drag when `selected`, the selected object, is no
     /// longer the object it drags, and ignores the gizmo until the pointer's
     /// release.
@@ -482,6 +477,20 @@ impl PanelViewport {
 
     fn transform_shortcuts_enabled(viewport_has_focus: bool, camera_dragging: bool) -> bool {
         viewport_has_focus && !camera_dragging
+    }
+}
+
+/// How far the gizmo has moved the object since the drag began.
+fn gizmo_status(result: &GizmoResult) -> Option<String> {
+    match result {
+        GizmoResult::Rotation { total, .. } => {
+            Some(format!("{:.1} deg, {:.2} rad", total.to_degrees(), total))
+        }
+        GizmoResult::Translation { total, .. } | GizmoResult::Scale { total } => Some(format!(
+            "dX: {:.2}, dY: {:.2}, dZ: {:.2}",
+            total.x, total.y, total.z
+        )),
+        GizmoResult::Arcball { .. } => None,
     }
 }
 

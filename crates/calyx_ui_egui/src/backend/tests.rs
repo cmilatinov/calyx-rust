@@ -40,6 +40,19 @@ fn assert_near(rect: egui::Rect, expected: egui::Rect) {
 }
 
 #[test]
+fn a_translucent_color_covers_its_share_of_what_lies_under_it() {
+    let shapes = shapes(|backend| {
+        backend.fill_rect(BOX, UiColor::rgba(100, 200, 40, 51), CornerRadius::all(0.0));
+    });
+    let egui::Shape::Rect(rect) = &shapes[0].shape else {
+        panic!("{shapes:?}");
+    };
+    // egui adds these to what is there, times the rest of the alpha. A fifth of the
+    // color goes into it.
+    assert_eq!(rect.fill.to_array(), [20, 40, 8, 51]);
+}
+
+#[test]
 fn a_scaled_box_keeps_its_rounded_corners() {
     let shapes = shapes(|backend| {
         backend.push_transform(BOX, scale(0.5));
@@ -117,6 +130,7 @@ fn a_scaled_text_field_and_line_scale_everything_they_paint() {
             font: UiFont::Regular,
             font_size: 20.0,
             color: UiColor::WHITE,
+            indent: 0.0,
             scroll: 0.0,
             selection: 0..3,
             selection_color: UiColor::WHITE,

@@ -851,7 +851,8 @@ if let Some((value, at)) = input.hud_dropped_on(&row_id) {
   everything else, so that the target stays readable. It is as wide as the content of the
   element, up to 240 units, and shows the element at rest as it was when the drag began.
   The element may leave the HUD meanwhile. A list row without a fill gets the panel of the
-  theme's `popover` behind it.
+  theme's `popover` behind it. `drag_picture(element)` shows another element instead, such
+  as the row without its buttons.
 - The mouse cursor is `Grabbing` while the element is dragged. Before that it is the one
   the element has.
 - Near the top or bottom edge of a scroll area or a list the drag scrolls it.
@@ -910,7 +911,8 @@ shows if it showed there. A `focus_hud` in the same update wins.
 
 The player made the keys and the presses of the frame in which a dialog opens or
 closes before they saw the change. The HUD drops them, so the Escape that opens a
-pause dialog does not close it.
+pause dialog does not close it. An [option list](#comboboxes) that opens takes the keys,
+as players type at once.
 
 ### Popovers
 

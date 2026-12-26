@@ -10,6 +10,7 @@ use super::*;
 use crate::app_state::tests::test_state;
 use crate::file_dialog::FileDialog;
 use crate::panel::PanelId;
+use crate::reflect_ui::assets::shader_inspector::ShaderInspector;
 use crate::scene_file::write_prefab_file;
 use crate::ui::test_screen::{rect, texts_in, TestScreen, WithTools};
 
@@ -293,6 +294,20 @@ fn the_menus_create_and_open_assets() {
 }
 
 #[test]
+fn a_new_animation_graph_replaces_no_other_one() {
+    let mut it = Fixture::new();
+    let file = |it: &Fixture, name: &str| it.browser.root.join(name);
+    it.create();
+    it.click(NEW_ANIMATION_GRAPH);
+    fs::write(file(&it, "untitled.cxanim"), "mine").unwrap();
+    it.create();
+    it.click(NEW_ANIMATION_GRAPH);
+    let first = fs::read_to_string(file(&it, "untitled.cxanim")).unwrap();
+    assert_eq!(first, "mine");
+    assert!(file(&it, "untitled_1.cxanim").is_file());
+}
+
+#[test]
 fn the_menu_of_a_prefab_imports_it_and_updates_its_instances() {
     // A prefab before and after it got a "Lid".
     let mut authoring = test_game_context();
@@ -332,8 +347,12 @@ fn the_menu_of_a_shader_creates_a_material() {
         let shader = engine.engine_root().join("engine/shaders/mesh/pbr.wgsl");
         fs::copy(shader, root.join("clay.wgsl")).unwrap();
     });
-    it.state.pick_file = |dialog| (dialog == FileDialog::SaveMaterial).then(material);
+    it.state.pick_file = |_, _| Box::pin(std::future::ready(Some(material())));
     it.pick("clay.wgsl", "assets/menu/extra/0");
+    let Some((FileDialog::SaveMaterial(shader), file)) = it.state.picked_file() else {
+        panic!("the menu asks for a file");
+    };
+    ShaderInspector::create_material(&mut it.state.session, shader, &file);
     let deadline = Instant::now() + Duration::from_secs(30);
     let written = || fs::read_to_string(material()).is_ok_and(|text| text.ends_with('}'));
     while !written() {

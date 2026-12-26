@@ -93,7 +93,8 @@ Animator, Bone, ParticleSystem ([Particles](../rendering/particles.md)),
 Terrain ([Terrain](../rendering/terrain.md)), Water
 ([Water](../rendering/water.md)), Foliage ([Foliage](../rendering/foliage.md)),
 GrassField ([Grass](../rendering/grass.md)), AudioSource, AudioListener
-([Audio](../engine/audio.md)), GlobalPostProcessVolume,
+([Audio](../engine/audio.md)), NavMeshSurface, NavMeshAgent
+([Navigation](../engine/navigation.md)), GlobalPostProcessVolume,
 LocalPostProcessVolume and the post-process effect components
 ([Post-Processing Architecture](../post-processing/architecture.md)), and the
 network components in `net/component/` ([Networking](../net/networking.md)).

@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 /// texture limit is lower.
 const MAX_CAPTURE_DIMENSION: u32 = 8192;
 
-/// How long a capture waits for the HUD's images to load.
+/// How long a capture waits for the HUD's images, from when it first finds one
+/// still loading. Time a pass spends waiting for the GPU before that does not count.
 const HUD_IMAGE_DEADLINE: Duration = Duration::from_secs(10);
 
 /// The size a capture of `target` asks for, if any. Only a capture of the
@@ -84,8 +85,25 @@ impl HudCapture {
         &mut self,
         render_context: &RenderContext,
         scene: &Scene,
+        size: (u32, u32),
+        pixels_per_point: f32,
+    ) -> Result<Option<image::RgbaImage>, String> {
+        self.paint_within(
+            render_context,
+            scene,
+            size,
+            pixels_per_point,
+            HUD_IMAGE_DEADLINE,
+        )
+    }
+
+    fn paint_within(
+        &mut self,
+        render_context: &RenderContext,
+        scene: &Scene,
         (width, height): (u32, u32),
         pixels_per_point: f32,
+        image_deadline: Duration,
     ) -> Result<Option<image::RgbaImage>, String> {
         let Self { ctx, hud, renderer } = self;
         let device = render_context.device();
@@ -114,14 +132,15 @@ impl HudCapture {
 
         // The HUD's fonts are added during a pass and only take effect on the
         // next one, so no pass before the second is the one painted.
-        let deadline = Instant::now() + HUD_IMAGE_DEADLINE;
+        let mut loading_since = None;
         let mut output = None;
         let mut passes = 0;
         while passes < 2 || hud.images_loading() {
-            if Instant::now() > deadline {
-                return Err("the HUD's images did not load in time".to_string());
-            }
             if passes >= 2 {
+                let since = *loading_since.get_or_insert_with(Instant::now);
+                if since.elapsed() > image_deadline {
+                    return Err("the HUD's images did not load in time".to_string());
+                }
                 std::thread::sleep(Duration::from_millis(5));
             }
             passes += 1;

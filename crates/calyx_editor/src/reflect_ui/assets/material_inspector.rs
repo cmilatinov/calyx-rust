@@ -1,49 +1,29 @@
-use crate::reflect_ui::asset_inspector::{
-    AssetInspector, AssetInspectorContext, ReflectAssetInspector,
-};
-use crate::reflect_ui::widgets::{AssetSelectorFilter, Widgets};
-use crate::thumbnail::ThumbnailHandle;
+//! Editing materials: the variables of their shader.
+
 use calyx_engine::assets::material::{
     Material, MaterialTexture, ShaderVariable, ShaderVariableValue,
 };
 use calyx_engine::assets::texture::Texture;
-use calyx_engine::assets::Asset;
-use calyx_engine::assets::AssetHandle;
+use calyx_engine::assets::{AssetAccess, AssetMeta, AssetRegistry};
+use calyx_engine::math::Color;
 use calyx_engine::reflect::{Reflect, ReflectDefault};
-use calyx_engine::registries::Registries;
 use calyx_engine::render::ShaderEnum;
+use calyx_engine::ui::{ListOption, UiColor};
 use calyx_engine::utils::TypeUuid;
-use egui;
-use egui::Ui;
-use serde_json;
-use std::io::BufWriter;
-use std::ops::Deref;
-use std::time::Duration;
+use nalgebra::SVector;
 use uuid::Uuid;
 
-const MATERIAL_AUTOSAVE_DELAY: f64 = 1.0;
+use crate::reflect_ui::asset_inspector::{
+    AssetInspector, AssetInspectorContext, ReflectAssetInspector,
+};
+use crate::reflect_ui::inspector_ui::{InspectorUi, Number, Picker};
+use crate::ui::theme::TEXTURE_WIDTH;
 
-#[derive(Clone, Copy)]
-struct MaterialColorEditState {
-    draft: [f32; 4],
-    dirty: bool,
-}
+/// How much a number changes for each point of a drag.
+const STEP: f64 = 0.1;
 
-impl MaterialColorEditState {
-    fn clean(color: [f32; 4]) -> Self {
-        Self {
-            draft: color,
-            dirty: false,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Default)]
-struct MaterialAutosaveState {
-    dirty: bool,
-    last_changed: f64,
-}
-
+/// Edits the variables of a [`Material`]. An edit applies to the loaded material and is
+/// written to its file soon after.
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[reflect(Default, AssetInspector)]
 pub struct MaterialInspector;
@@ -52,267 +32,166 @@ impl AssetInspector for MaterialInspector {
     fn target_type_uuid(&self) -> Uuid {
         Material::type_uuid()
     }
-    fn show_inspector(&self, ui: &mut Ui, ctx: &AssetInspectorContext) {
-        let asset_id = ctx.asset_id;
+
+    fn show(&self, ui: &mut InspectorUi, ctx: &AssetInspectorContext) {
         let registries = &ctx.game.registries;
-        let Ok(asset) = registries.assets().load_dyn_by_id(asset_id) else {
+        let assets = registries.assets();
+        let Ok(material) = assets.load_by_id::<Material>(ctx.asset_id) else {
             return;
         };
-        let Some(material_ref) = asset.try_downcast::<Material>() else {
-            return;
-        };
-        let mut material = material_ref.write();
-        let mut changed = false;
+        let mut material = material.write();
         let enums = material
             .shader
             .get_ref(registries)
             .map(|shader| shader.read().enums().to_vec())
             .unwrap_or_default();
-        for var in material.variables.iter_mut() {
-            changed |= Self::show_variable_inspector(ui, registries, ctx.thumbnails, &enums, var);
+        for variable in material.variables.iter_mut() {
+            Self::show_variable(ui, assets, &enums, variable);
         }
-        if changed {
-            Self::mark_material_dirty(ui, asset_id);
-        }
-        Self::autosave_material(ui, registries, &asset, asset_id, material.deref());
+    }
+
+    fn saves_edits(&self) -> bool {
+        true
     }
 }
 
 impl MaterialInspector {
-    fn autosave_id(asset_id: Uuid) -> egui::Id {
-        egui::Id::new(("material_autosave", asset_id))
-    }
-
-    fn color_edit_id(var: &ShaderVariable) -> egui::Id {
-        egui::Id::new((
-            "material_texture_color",
-            var.group,
-            var.binding,
-            var.offset,
-            var.name.as_str(),
-        ))
-    }
-
-    fn mark_material_dirty(ui: &mut Ui, asset_id: Uuid) {
-        let now = ui.input(|input| input.time);
-        ui.memory_mut(|mem| {
-            mem.data.insert_temp(
-                Self::autosave_id(asset_id),
-                MaterialAutosaveState {
-                    dirty: true,
-                    last_changed: now,
-                },
-            );
-        });
-        ui.ctx()
-            .request_repaint_after(Duration::from_secs_f64(MATERIAL_AUTOSAVE_DELAY));
-    }
-
-    fn autosave_material(
-        ui: &mut Ui,
-        assets: &Registries,
-        asset: &AssetHandle<dyn Asset>,
-        asset_id: Uuid,
-        material: &Material,
-    ) {
-        let id = Self::autosave_id(asset_id);
-        let Some(mut state) = ui.memory_mut(|mem| mem.data.get_temp::<MaterialAutosaveState>(id))
-        else {
-            return;
-        };
-        if !state.dirty {
-            return;
-        }
-
-        let now = ui.input(|input| input.time);
-        let elapsed = now - state.last_changed;
-        if elapsed < MATERIAL_AUTOSAVE_DELAY {
-            ui.ctx()
-                .request_repaint_after(Duration::from_secs_f64(MATERIAL_AUTOSAVE_DELAY - elapsed));
-            return;
-        }
-
-        Self::write_material_to_disk(assets, asset, material);
-        state.dirty = false;
-        ui.memory_mut(|mem| mem.data.insert_temp(id, state));
-    }
-
-    fn write_material_to_disk(
-        assets: &Registries,
-        asset: &AssetHandle<dyn Asset>,
-        material: &Material,
-    ) {
-        let Some(meta) = assets.assets().asset_meta_from_id(asset.id()) else {
-            return;
-        };
-        let Some(path) = meta.path.as_ref() else {
-            return;
-        };
-        let Ok(file) = std::fs::OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .open(path)
-        else {
-            return;
-        };
-        let writer = BufWriter::new(file);
-        let _ = serde_json::to_writer_pretty(writer, material);
-    }
-
-    /// A drop-down of `shader_enum`'s variants for `value`, which may hold a
-    /// number that is none of them.
-    fn show_enum(
-        ui: &mut Ui,
-        id: impl std::hash::Hash,
-        shader_enum: &ShaderEnum,
-        value: &mut u32,
-    ) -> bool {
-        let before = *value;
-        let selected = shader_enum
-            .variants
-            .get(before as usize)
-            .cloned()
-            .unwrap_or_else(|| before.to_string());
-        egui::ComboBox::from_id_salt(id)
-            .selected_text(selected)
-            .show_ui(ui, |ui| {
-                for (index, variant) in (0..).zip(&shader_enum.variants) {
-                    ui.selectable_value(value, index, variant);
-                }
-            });
-        *value != before
-    }
-
-    fn show_variable_inspector(
-        ui: &mut Ui,
-        game: &Registries,
-        thumbnails: Option<&ThumbnailHandle>,
+    fn show_variable(
+        ui: &mut InspectorUi,
+        assets: &AssetRegistry,
         enums: &[ShaderEnum],
-        var: &mut ShaderVariable,
-    ) -> bool {
-        let show_var = !matches!(&var.value, ShaderVariableValue::Sampler);
-        if !show_var {
-            return false;
+        variable: &mut ShaderVariable,
+    ) {
+        if matches!(variable.value, ShaderVariableValue::Sampler) {
+            return;
         }
-        let color_edit_id = Self::color_edit_id(var);
+        let (group, binding) = (variable.group, variable.binding);
+        let key = format!("{group}.{binding}.{}", variable.offset.unwrap_or_default());
         let shader_enum = enums
             .iter()
-            .find(|declared| var.type_name.as_ref() == Some(&declared.name));
-        let mut changed = false;
-        Widgets::inspector_prop_value(ui, var.name.as_str(), |ui, _| match &mut var.value {
-            ShaderVariableValue::Bool(ref mut bool) => {
-                changed |= ui.checkbox(bool, "").changed();
-            }
-            ShaderVariableValue::Color(ref mut color) => {
-                changed |= ui.color_edit_button_rgba_unmultiplied(color).changed();
-            }
-            ShaderVariableValue::Int(ref mut int) => {
-                changed |= ui.add(egui::DragValue::new(int)).changed();
-            }
-            ShaderVariableValue::Uint(ref mut uint) => {
-                changed |= match shader_enum {
-                    Some(shader_enum) => {
-                        let id = (var.group, var.binding, var.offset, "enum");
-                        Self::show_enum(ui, id, shader_enum, uint)
-                    }
-                    None => ui.add(egui::DragValue::new(uint)).changed(),
-                };
-            }
-            ShaderVariableValue::Float(ref mut float) => {
-                changed |= ui.add(egui::DragValue::new(float).speed(0.1)).changed();
-            }
-            ShaderVariableValue::Vec2(ref mut vec) => {
-                changed |= Widgets::drag_floatn(ui, 0.1, vec);
-            }
-            ShaderVariableValue::Vec3(ref mut vec) => {
-                changed |= Widgets::drag_floatn(ui, 0.1, vec);
-            }
-            ShaderVariableValue::Vec4(ref mut vec) => {
-                changed |= Widgets::drag_floatn(ui, 0.1, vec);
-            }
-            ShaderVariableValue::Texture2D(ref mut texture) => {
-                let id = (var.group, var.binding, var.offset, "texture_source");
-                egui::ComboBox::from_id_salt(id)
-                    .selected_text(match texture {
-                        MaterialTexture::Asset(_) => "Texture",
-                        MaterialTexture::Color(_) => "Color",
-                    })
-                    .show_ui(ui, |ui| {
-                        if ui
-                            .selectable_label(matches!(texture, MaterialTexture::Color(_)), "Color")
-                            .clicked()
-                        {
-                            *texture = MaterialTexture::Color([1.0, 1.0, 1.0, 1.0]);
-                            changed = true;
-                            ui.memory_mut(|mem| {
-                                mem.data.insert_temp(
-                                    color_edit_id,
-                                    MaterialColorEditState::clean([1.0, 1.0, 1.0, 1.0]),
-                                )
-                            });
-                        }
-                        if ui
-                            .selectable_label(
-                                matches!(texture, MaterialTexture::Asset(_)),
-                                "Texture",
-                            )
-                            .clicked()
-                        {
-                            *texture = MaterialTexture::Asset(Default::default());
-                            changed = true;
-                        }
-                    });
-                match texture {
-                    MaterialTexture::Asset(ref mut tex) => {
-                        changed |= Widgets::asset_select_t_filtered(
-                            ui,
-                            game.assets(),
-                            thumbnails,
-                            (var.group, var.binding, var.offset),
-                            Some(Texture::type_uuid()),
-                            &[AssetSelectorFilter::Texture2D],
-                            tex,
-                        )
-                        .changed();
-                    }
-                    MaterialTexture::Color(ref mut color) => {
-                        changed |= Self::show_material_color_editor(ui, color_edit_id, color);
+            .find(|declared| variable.type_name.as_ref() == Some(&declared.name));
+        let value = &mut variable.value;
+        ui.value(&key, &variable.name, |ui| {
+            ui.row(|ui| match value {
+                ShaderVariableValue::Bool(on) => ui.toggle(on),
+                ShaderVariableValue::Color(color) => {
+                    if let Some(picked) = ui.pick_color(to_ui(*color)) {
+                        *color = from_ui(picked);
                     }
                 }
-            }
-            _ => {}
+                ShaderVariableValue::Int(int) => {
+                    let limits = (f64::from(i32::MIN), f64::from(i32::MAX));
+                    if let Some(number) = whole(ui, f64::from(*int), limits) {
+                        *int = number as i32;
+                    }
+                }
+                ShaderVariableValue::Uint(uint) => match shader_enum {
+                    Some(shader_enum) => show_enum(ui, shader_enum, uint),
+                    None => {
+                        let limits = (0.0, f64::from(u32::MAX));
+                        if let Some(number) = whole(ui, f64::from(*uint), limits) {
+                            *uint = number as u32;
+                        }
+                    }
+                },
+                ShaderVariableValue::Float(float) => ui.float(float, Number::step(STEP)),
+                ShaderVariableValue::Vec2(parts) => vector(ui, parts),
+                ShaderVariableValue::Vec3(parts) => vector(ui, parts),
+                ShaderVariableValue::Vec4(parts) => vector(ui, parts),
+                ShaderVariableValue::Texture2D(texture) => show_texture(ui, assets, texture),
+                _ => {}
+            });
         });
-        changed
     }
+}
 
-    fn show_material_color_editor(ui: &mut Ui, id: egui::Id, color: &mut [f32; 4]) -> bool {
-        let pointer_down = ui.input(|input| input.pointer.any_down());
-        let mut state = ui
-            .memory_mut(|mem| mem.data.get_temp::<MaterialColorEditState>(id))
-            .unwrap_or_else(|| MaterialColorEditState::clean(*color));
-        if !state.dirty {
-            state.draft = *color;
-        }
+fn whole(ui: &mut InspectorUi, value: f64, (min, max): (f64, f64)) -> Option<f64> {
+    let whole = Number {
+        whole: true,
+        ..Number::step(1.0).range(min, max)
+    };
+    ui.number(value, whole)
+}
 
-        let response = ui.color_edit_button_rgba_unmultiplied(&mut state.draft);
-        if response.changed() {
-            state.dirty = true;
-        }
+fn vector<const N: usize>(ui: &mut InspectorUi, parts: &mut [f32; N]) {
+    let mut vector = SVector::from(*parts);
+    if ui.vector(&mut vector, Number::step(STEP)) {
+        *parts = vector.into();
+    }
+}
 
-        let mut committed = false;
-        if state.dirty {
-            if !pointer_down {
-                *color = state.draft;
-                state.dirty = false;
-                committed = true;
-            } else {
-                ui.ctx().request_repaint();
+/// A list of the variants of `shader_enum` for `value`, which may hold a
+/// number that is none of them.
+fn show_enum(ui: &mut InspectorUi, shader_enum: &ShaderEnum, value: &mut u32) {
+    let variant = shader_enum.variants.get(*value as usize);
+    let picker = Picker {
+        label: variant.cloned().unwrap_or_else(|| value.to_string()),
+        chosen: vec![value.to_string()],
+        ..Default::default()
+    };
+    let picked = ui.pick(picker, |_| {
+        let variants = shader_enum.variants.iter().enumerate();
+        variants
+            .map(|(index, name)| ListOption::new(index.to_string(), name.as_str()))
+            .collect()
+    });
+    let picked = picked.and_then(|picked| picked.parse().ok());
+    if let Some(picked) = picked.filter(|picked| picked != value) {
+        *value = picked;
+        ui.report_change();
+    }
+}
+
+/// Where a texture comes from, and the asset or the color of it.
+fn show_texture(ui: &mut InspectorUi, assets: &AssetRegistry, texture: &mut MaterialTexture) {
+    ui.needs(TEXTURE_WIDTH);
+    let source = usize::from(matches!(texture, MaterialTexture::Asset(_)));
+    let mut picked = None;
+    ui.kind(|ui| {
+        picked = ui.value("source", "", |ui| ui.choice(source, &["Color", "Texture"]));
+    });
+    match texture {
+        MaterialTexture::Asset(asset) => ui.value("asset", "", |ui| {
+            let is_offered = |meta: &AssetMeta| is_texture_2d(assets, meta);
+            if ui.asset_where(asset.id_mut(), Texture::type_uuid(), assets, is_offered) {
+                asset.clear_cache();
             }
-        }
-
-        ui.memory_mut(|mem| mem.data.insert_temp(id, state));
-        committed
+        }),
+        // Each new color makes a texture.
+        MaterialTexture::Color(color) => ui.value("color", "", |ui| {
+            if let Some(picked) = ui.pick_color_at_end(to_ui(*color)) {
+                *color = from_ui(picked);
+                ui.report_change();
+            }
+        }),
     }
+    if let Some(source) = picked {
+        *texture = match source {
+            0 => MaterialTexture::Color([1.0; 4]),
+            _ => MaterialTexture::Asset(Default::default()),
+        };
+        ui.report_change();
+    }
+}
+
+/// Whether `asset` is a plain 2D texture, without loading it. The importer
+/// makes nothing else of an image file, so a texture with a file is one.
+fn is_texture_2d(assets: &AssetRegistry, asset: &AssetMeta) -> bool {
+    asset.path.is_some()
+        || assets
+            .loaded_by_id::<Texture>(asset.id)
+            .is_some_and(|texture| texture.read().is_2d())
+}
+
+/// The linear `color` of a material as a color of the UI.
+fn to_ui([r, g, b, a]: [f32; 4]) -> UiColor {
+    let [r, g, b, _] = Color::from_linear([r, g, b, 1.0]).to_unmultiplied();
+    UiColor::rgba(r, g, b, (a.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+fn from_ui(UiColor { r, g, b, a }: UiColor) -> [f32; 4] {
+    let [r, g, b, _] = Color::from_rgba_unmultiplied(r, g, b, 255).to_linear();
+    [r, g, b, f32::from(a) / 255.0]
 }
 
 #[cfg(test)]

@@ -7,12 +7,16 @@ use calyx_engine::assets::post_process_profile::PostProcessProfile;
 use calyx_engine::assets::{Asset, AssetRef};
 use calyx_engine::component::{ComponentGlobalPostProcessVolume, ComponentLocalPostProcessVolume};
 use calyx_engine::context::GameContext;
-use calyx_engine::reflect::TypeInfo;
+use calyx_engine::reflect::{Reflect, ReflectDefault, TypeInfo};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::ListOption;
+use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
-use crate::file_dialog::{FileDialog, PickFile};
+use super::free_path;
+use crate::reflect_ui::asset_inspector::{
+    AssetInspector, AssetInspectorContext, ReflectAssetInspector,
+};
 use crate::reflect_ui::component_inspector::ComponentInspector;
 use crate::reflect_ui::inspector_registry::InspectorRegistry;
 use crate::reflect_ui::inspector_ui::InspectorUi;
@@ -22,14 +26,30 @@ use crate::scene_edit::SceneEdit;
 use crate::ui::theme::hairline;
 
 /// The file name a new profile takes, before a number makes it unique.
-const NEW_PROFILE_STEM: &str = "post_process_profile";
+pub(crate) const NEW_PROFILE_STEM: &str = "post_process_profile";
 
 /// Edits a [`PostProcessProfile`]: each entry shows, in the profile's order,
 /// as an effect component does, with its switch and a Remove item in the menu
 /// of its head, and a field adds the registered effects the profile lacks, by
 /// name. Edits apply to the loaded profile, so every volume that uses it
 /// renders them on the next frame; Save in the asset's menu writes the file.
+#[derive(Default, Clone, TypeUuid, Reflect)]
+#[reflect(Default, AssetInspector)]
 pub struct PostProcessProfileInspector;
+
+impl AssetInspector for PostProcessProfileInspector {
+    fn target_type_uuid(&self) -> Uuid {
+        PostProcessProfile::type_uuid()
+    }
+
+    fn show(&self, ui: &mut InspectorUi, ctx: &AssetInspectorContext) {
+        Self::add_field(ui, ctx.game, ctx.asset_id);
+    }
+
+    fn show_sections(&self, ui: &mut InspectorUi, ctx: &AssetInspectorContext) {
+        Self::show_entries(ui, ctx.game, ctx.inspectors, ctx.asset_id);
+    }
+}
 
 impl PostProcessProfileInspector {
     /// Shows the entries of the profile `id` in sections.
@@ -82,16 +102,18 @@ impl PostProcessProfileInspector {
             return;
         };
         let types = assets.types();
-        let mut missing: Vec<_> = PostProcessProfile::effect_types(&types)
-            .into_iter()
-            .filter(|type_uuid| !profile.read().has_entry(*type_uuid))
-            .filter_map(|type_uuid| Some((type_uuid, types.display_name(type_uuid)?)))
-            .collect();
-        missing.sort_by(|(_, a), (_, b)| a.cmp(b));
-        let options = missing
-            .into_iter()
-            .map(|(type_uuid, name)| ListOption::new(type_uuid.to_string(), name));
-        if let Some(type_uuid) = ui.add_field("Add effect", options) {
+        let mut missing = PostProcessProfile::effect_types(&types);
+        missing.retain(|type_uuid| !profile.read().has_entry(*type_uuid));
+        let has_options = !missing.is_empty();
+        let options = || {
+            let named = |type_uuid| Some((type_uuid, types.display_name(type_uuid)?));
+            let mut named: Vec<_> = missing.into_iter().filter_map(named).collect();
+            named.sort_by(|(_, a), (_, b)| a.cmp(b));
+            let option =
+                |(type_uuid, name): (Uuid, String)| ListOption::new(type_uuid.to_string(), name);
+            named.into_iter().map(option).collect()
+        };
+        if let Some(type_uuid) = ui.add_field("Add effect", has_options, options) {
             profile.write().add_entry(&types, type_uuid);
         }
     }
@@ -110,7 +132,7 @@ impl PostProcessProfileInspector {
     /// Writes an empty profile at a free name in `folder`, which the asset
     /// registry picks up as a new asset, and returns its path.
     pub fn create_in_folder(folder: &Path) -> std::io::Result<PathBuf> {
-        let path = free_profile_path(folder);
+        let path = free_path(folder, NEW_PROFILE_STEM, "cxpostfx");
         PostProcessProfile::default().to_file(&path)?;
         Ok(path)
     }
@@ -185,23 +207,15 @@ impl PostProcessProfileInspector {
         Ok(id)
     }
 
-    /// Asks for a file in the open scene's folder, then creates a profile
-    /// there from the volume on `game_object` as one undo step.
-    pub(crate) fn create_from_volume_with_dialog(
+    /// Creates a profile at `path` from the volume on `game_object` as one
+    /// undo step.
+    pub(crate) fn create_as_undo_step(
         game: &mut GameContext,
         game_object: GameObject,
-        pick_file: PickFile,
+        path: &Path,
     ) -> Option<SceneEdit> {
-        let folder = game
-            .scenes
-            .current_scene_meta()
-            .file
-            .as_ref()
-            .and_then(|file| file.parent().map(Path::to_path_buf));
-        let name = format!("{NEW_PROFILE_STEM}.cxpostfx");
-        let path = pick_file(FileDialog::SaveProfile { folder, name })?;
         let mut edit = SceneEdit::begin("Create post-process profile");
-        match Self::create_from_volume(&mut edit, game, game_object, &path) {
+        match Self::create_from_volume(&mut edit, game, game_object, path) {
             Ok(_) => Some(edit),
             Err(error) => {
                 log::error!("Failed to create a post-process profile: {error}");
@@ -210,18 +224,6 @@ impl PostProcessProfileInspector {
             }
         }
     }
-}
-
-/// `folder`'s first `post_process_profile[_N].cxpostfx` that does not exist.
-fn free_profile_path(folder: &Path) -> PathBuf {
-    let name = |n: usize| match n {
-        0 => format!("{NEW_PROFILE_STEM}.cxpostfx"),
-        n => format!("{NEW_PROFILE_STEM}_{n}.cxpostfx"),
-    };
-    (0..)
-        .map(|n| folder.join(name(n)))
-        .find(|path| !path.exists())
-        .expect("some numbered name is free")
 }
 
 #[cfg(test)]

@@ -1,22 +1,26 @@
 //! The editor's window: the frame around the panels, what lies over it, and the actions
 //! they ask for.
 
+use std::path::PathBuf;
+
 use calyx_engine::ui::{
     column, stack, Element, FocusRequest, Theme, UiContext, UiFrame, UiImage, UiInput, UiLength,
     UiSize,
 };
-use egui::{Event, TextEdit};
+use egui::Event;
 
 use self::prompts::Prompts;
 use self::settings::Settings;
 use self::top_bar::TopBar;
-use crate::actions::EditorAction;
-use crate::asset_open::SceneOpenTarget;
+use crate::actions::{EditorAction, SettingsAnswer};
+use crate::asset_open::{SceneOpenTarget, SceneSwitchAnswer};
 use crate::dock::layouts::LayoutFile;
 use crate::dock::{self, view::Mark};
 use crate::file_dialog::FileDialog;
-use crate::panel::Panels;
+use crate::options::OptionsFile;
+use crate::panel::{create_profile, save_as_prefab, Panels};
 use crate::prefab_mode::{self, PrefabPromptOutcome};
+use crate::reflect_ui::assets::shader_inspector::ShaderInspector;
 use crate::session::EditorSession;
 use crate::ui::theme::{hairline, theme};
 use crate::ui::{to_egui_rect, Held, Screen, WindowHost};
@@ -32,8 +36,7 @@ pub(crate) struct EditorWindow {
     screens: Screens,
 }
 
-/// The parts of the window that the UI library draws, and the panels, of which egui
-/// draws some.
+/// The parts of the window.
 struct Screens {
     top_bar: TopBar,
     settings: Settings,
@@ -87,8 +90,10 @@ impl Screen for Screens {
 }
 
 impl EditorWindow {
-    /// The window of `session`, with what `storage` holds of the last time.
+    /// The window of `session`, with the `options` of the last time. See
+    /// [`OptionsFile::read`] for `storage`.
     pub(crate) fn new(
+        options: &mut OptionsFile,
         storage: Option<&dyn eframe::Storage>,
         session: &EditorSession,
         panels: Panels,
@@ -97,7 +102,7 @@ impl EditorWindow {
             host: WindowHost::default(),
             screens: Screens {
                 top_bar: TopBar::default(),
-                settings: Settings::new(storage, session),
+                settings: Settings::new(options, storage, session),
                 prompts: Prompts,
                 panels,
                 mark: None,
@@ -105,15 +110,20 @@ impl EditorWindow {
         }
     }
 
-    /// Writes into `storage` what the editor remembers for the next time.
-    pub(crate) fn store_options(&self, storage: &mut dyn eframe::Storage) {
-        self.screens.settings.store_options(storage);
+    /// Writes into `options` what the editor remembers for the next time.
+    pub(crate) fn store_options(&self, options: &mut OptionsFile) {
+        self.screens.settings.store_options(options);
     }
 
     /// Writes the layouts of `state` into `file`.
     pub(crate) fn store_layouts(&mut self, file: &mut LayoutFile, state: &mut EditorAppState) {
         let renamed = file.store(&mut state.view.layouts);
         self.screens.top_bar.layout.follow(&renamed);
+    }
+
+    /// Writes the edits that are not written yet, before the editor closes.
+    pub(crate) fn save_edits(&mut self, state: &EditorAppState) {
+        self.screens.panels.save_edits(state);
     }
 
     /// Draws the window: its frame, the panels in it and what lies over them.
@@ -129,7 +139,7 @@ impl EditorWindow {
         let grips = {
             let dock = state.view.layouts.dock().clone();
             let frame = self.host.show(ctx, &mut self.screens, state);
-            self.host.panels = self.screens.panels.show_egui(ctx, &frame, state);
+            self.host.views = self.screens.panels.show_views(ctx, &frame, state);
             dock::view::grips(&frame, &dock)
         };
         self.host.grips = grips.into_iter().map(to_egui_rect).collect();
@@ -144,7 +154,10 @@ impl EditorWindow {
         for action in std::mem::take(&mut state.requested_actions) {
             self.run(ctx, state, action);
         }
-        if self.host.is_covered() || is_typing(ctx, state) {
+        if let Some((dialog, file)) = state.picked_file() {
+            self.use_file(state, dialog, file);
+        }
+        if self.host.is_covered() || is_typing(state) {
             return;
         }
         if let Some(action) = take_shortcut(ctx) {
@@ -164,25 +177,19 @@ impl EditorWindow {
             self.screens.top_bar.notice(reason);
             return;
         }
-        let pick_file = state.pick_file;
-        let pick_save_file = || pick_file(FileDialog::SaveScene);
         let session = &mut state.session;
+        let needs_file = session.needs_file();
         match action {
-            EditorAction::NewScene => session.new_scene_from_default(),
-            EditorAction::OpenScene => {
-                if let Some(file) = pick_file(FileDialog::OpenScene) {
-                    session.request_scene_open(SceneOpenTarget::File(file));
-                }
+            EditorAction::NewScene => {
+                session.request_scene_open(SceneOpenTarget::New);
             }
+            EditorAction::OpenScene => state.ask_for_file(FileDialog::OpenScene),
+            EditorAction::Save if needs_file => state.ask_for_file(FileDialog::SaveScene),
             EditorAction::Save => {
                 // A failed save is logged where it fails.
-                let _ = session.save_open(pick_save_file);
+                let _ = session.save_open(None);
             }
-            EditorAction::SaveSceneAs => {
-                if let Some(file) = pick_save_file() {
-                    let _ = session.save_current_scene(file);
-                }
-            }
+            EditorAction::SaveSceneAs => state.ask_for_file(FileDialog::SaveScene),
             EditorAction::UpdatePrefabInstances => {
                 if let Err(error) = session.update_prefab_instances(None) {
                     log::error!("{error}");
@@ -216,13 +223,21 @@ impl EditorWindow {
                     log::error!("Failed to open the settings: {error}");
                 }
             }
-            EditorAction::AnswerSettings(answer) => {
-                self.screens.settings.answer(answer, session, pick_file);
+            EditorAction::AnswerSettings(SettingsAnswer::Package) if needs_file => {
+                state.ask_for_file(FileDialog::SaveSceneAndPackage);
             }
+            EditorAction::AnswerSettings(answer) => {
+                self.screens.settings.answer(answer, session, None);
+            }
+            EditorAction::BrowseIcon => state.ask_for_file(FileDialog::Icon),
+            EditorAction::BrowseOutput => state.ask_for_file(FileDialog::PackageFolder),
             EditorAction::SearchCommands => self.screens.top_bar.search_commands(),
             EditorAction::ShowPanel(panel) => session.focus_panel(panel),
+            EditorAction::AnswerScenePrompt(SceneSwitchAnswer::Save) if needs_file => {
+                state.ask_for_file(FileDialog::SaveSceneAndOpen);
+            }
             EditorAction::AnswerScenePrompt(answer) => {
-                session.answer_scene_prompt(answer, pick_save_file);
+                session.answer_scene_prompt(answer, None);
             }
             EditorAction::AnswerPrefabPrompt(answer) => {
                 if session.answer_prefab_prompt(answer) == PrefabPromptOutcome::Quit {
@@ -242,13 +257,42 @@ impl EditorWindow {
             EditorAction::CopyText(text) => ctx.copy_text(text),
         }
     }
+
+    /// Uses the `file` that the user chose in `dialog`.
+    fn use_file(&mut self, state: &mut EditorAppState, dialog: FileDialog, file: PathBuf) {
+        let settings = &mut self.screens.settings;
+        let session = &mut state.session;
+        match dialog {
+            FileDialog::OpenScene => {
+                session.request_scene_open(SceneOpenTarget::File(file));
+            }
+            FileDialog::SaveSceneAndOpen if session.scene_switch.pending().is_some() => {
+                session.answer_scene_prompt(SceneSwitchAnswer::Save, Some(file));
+            }
+            FileDialog::SaveSceneAndPackage if settings.is_open() => {
+                settings.answer(SettingsAnswer::Package, session, Some(file));
+            }
+            // The prompt or the settings can be closed by now. The scene is saved all the same.
+            FileDialog::SaveScene
+            | FileDialog::SaveSceneAndOpen
+            | FileDialog::SaveSceneAndPackage => {
+                // A failed save is logged where it fails.
+                let _ = session.save_current_scene(file);
+            }
+            FileDialog::SavePrefab(object) => save_as_prefab(session, object, &file),
+            FileDialog::SaveMaterial(shader) => {
+                ShaderInspector::create_material(session, shader, &file);
+            }
+            FileDialog::SaveProfile(volume) => create_profile(session, volume, &file),
+            FileDialog::Icon => settings.set_icon(&file),
+            FileDialog::PackageFolder => settings.set_output(file),
+        }
+    }
 }
 
 /// Whether the keys of the frame go to a text field or the game, and are no shortcuts.
-fn is_typing(ctx: &egui::Context, state: &EditorAppState) -> bool {
-    let focused = ctx.memory(|memory| memory.focused());
-    let in_egui_field = focused.is_some_and(|id| TextEdit::load_state(ctx, id).is_some());
-    in_egui_field || state.view.typing_in_ui || state.session.cursor_grabbed
+fn is_typing(state: &EditorAppState) -> bool {
+    state.view.typing_in_ui || state.session.cursor_grabbed
 }
 
 /// The action of the shortcut pressed in this frame, whose key nothing else gets.

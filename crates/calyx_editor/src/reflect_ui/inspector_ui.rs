@@ -39,6 +39,8 @@ pub struct InspectorView {
     pub(super) key_drag: Option<KeyDrag>,
     /// The list element a dragged one is over, and whether it goes after it.
     drop_mark: Option<(String, bool)>,
+    /// The color dragged in the field with this id, which does not have it yet.
+    color_draft: Option<(String, UiColor)>,
     /// How wide the inspector was in the last frame, if there was one.
     width: Option<f32>,
     /// The color last picked and the id of its field. The stored color has less of it
@@ -204,6 +206,12 @@ impl<'a> InspectorUi<'a> {
 
     pub fn is_disabled(&self) -> bool {
         self.disabled
+    }
+
+    /// Puts the controls at hand below their name where fewer than `width` units are left
+    /// beside it.
+    pub fn needs(&mut self, width: f32) {
+        self.is_wide = self.view().control_width() < width;
     }
 
     /// Adds the element that `make` returns, while the inspector builds.

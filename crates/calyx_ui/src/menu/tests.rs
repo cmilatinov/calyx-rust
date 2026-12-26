@@ -520,3 +520,34 @@ fn a_right_click_elsewhere_closes_a_menu_and_counts_there() {
     let released = hud.frame(&closed, right(50.0, 45.0, false));
     assert!(released.right_clicked("two").is_some());
 }
+
+#[test]
+fn a_quick_right_click_elsewhere_counts_there_too() {
+    let mut hud = hud();
+    let open = row_with_menu(Some(UiPoint::new(120.0, 100.0)));
+    let closed = row_with_menu(None);
+    hud.frame(&open, UiInput::default());
+    let pressed = hud.frame(&open, right(50.0, 45.0, true));
+    assert!(pressed.close_requested("row-menu"));
+    // The button is up again in the frame in which the menu is gone.
+    let up = right(50.0, 45.0, false);
+    let first = hud.frame(&closed, up.clone());
+    let second = hud.frame(&closed, up.clone());
+    let clicks = [&first, &second].map(|frame| frame.right_clicked("two").is_some());
+    assert_eq!(clicks, [false, true]);
+    assert!(hud.frame(&closed, up).right_clicked("two").is_none());
+}
+
+#[test]
+fn a_right_click_beside_a_menu_that_stays_open_is_over_with_its_release() {
+    let mut hud = hud();
+    let open = row_with_menu(Some(UiPoint::new(120.0, 100.0)));
+    let closed = row_with_menu(None);
+    hud.frame(&open, UiInput::default());
+    hud.frame(&open, right(50.0, 45.0, true));
+    hud.frame(&open, right(50.0, 45.0, false));
+    for _ in 0..2 {
+        let frame = hud.frame(&closed, right(50.0, 45.0, false));
+        assert!(frame.right_clicked("two").is_none());
+    }
+}

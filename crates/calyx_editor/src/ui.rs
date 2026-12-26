@@ -165,11 +165,12 @@ fn held(ctx: &egui::Context) -> Held {
 
 /// The part of the input in egui's current pass, and of the `gamepad`, that belongs to
 /// the panel of `response`. Its elements lose focus when something else in egui takes it,
-/// and `focus_request` takes it back.
+/// and `focus_request` takes it back. The pointer is the panel's too while it `holds_press`.
 fn input(
     response: &egui::Response,
     gamepad: GamepadFrame,
     focus_request: Option<FocusRequest>,
+    holds_press: bool,
 ) -> (UiInput, Held) {
     let ctx = &response.ctx;
     let is_asked = matches!(focus_request, Some(FocusRequest::Focus(_)));
@@ -201,7 +202,8 @@ fn input(
         input.focus_request = Some(FocusRequest::Clear);
     }
     // A press that began here goes on outside the panel, and its release still counts.
-    let holds_press = response.is_pointer_button_down_on()
+    let holds_press = holds_press
+        || response.is_pointer_button_down_on()
         || response.clicked()
         || response.secondary_clicked()
         || response.drag_stopped();

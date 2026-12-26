@@ -93,14 +93,15 @@ impl Default for EditorCamera {
 impl CameraLike for EditorCamera {
     fn update(&mut self, time: &Time, input: &Input) {
         const TRANSLATION_SPEED: f32 = 10.0;
-        const ROTATION_SPEED: f32 = 0.5;
+        /// Radians the camera turns by for each point the pointer moves.
+        const ROTATION_PER_POINT: f32 = 0.5 / 60.0;
         const GIGA_SPEED_FACTOR: f32 = 5.0;
 
         let Some(drag) = input.drag_delta(PointerButton::Secondary) else {
             return;
         };
 
-        let delta = Vec2::new(drag.y, drag.x).scale(time.static_delta_time() * ROTATION_SPEED);
+        let delta = Vec2::new(drag.y, drag.x).scale(ROTATION_PER_POINT);
         self.rotation += delta;
         self.rotation.x = nalgebra::clamp(
             self.rotation.x,

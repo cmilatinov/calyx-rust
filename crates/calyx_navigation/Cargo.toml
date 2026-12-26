@@ -1,0 +1,12 @@
+[package]
+name = "calyx_navigation"
+version = "0.1.0"
+edition = "2021"
+description = "Navigation meshes of the Calyx engine: generating one from shapes and finding paths across it, without scenes."
+publish = false
+
+[dependencies]
+glam.workspace = true
+nalgebra-glm.workspace = true
+rerecast.workspace = true
+thiserror.workspace = true

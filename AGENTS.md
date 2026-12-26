@@ -32,6 +32,7 @@ Use these files for Calyx-specific context:
 - [docs/design/net/networking.md](docs/design/net/networking.md) - server relay, network id ranges, spawn checks, join snapshots, and Steam sessions and lobbies.
 - [docs/design/engine/audio.md](docs/design/engine/audio.md) - playing sounds from game code, who owns the audio backend, scenes and pausing, and devices.
 - [docs/design/engine/physics.md](docs/design/engine/physics.md) - physics stepping, determinism across runs, rigid body velocities and impulses, collision events and collision groups.
+- [docs/design/engine/navigation.md](docs/design/engine/navigation.md) - navigation surfaces: which colliders count, when the mesh is generated, finding paths, and agents that walk to a target.
 - [docs/design/engine/reflection.md](docs/design/engine/reflection.md) - runtime reflection, type identity and reflection-driven inspectors.
 - [docs/design/project/project-assembly.md](docs/design/project/project-assembly.md) - the project DLL: one engine build on both sides, duplicated statics, reload and Linux loading.
 - [docs/design/project/standalone-player.md](docs/design/project/standalone-player.md) - running a project in the standalone player, adding one, connecting it to Steam, and packaging a game into a folder that runs on another PC.

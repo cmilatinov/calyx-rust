@@ -8,32 +8,29 @@ use crate::reflect_ui::component_inspector::{component_category, display_name};
 use crate::reflect_ui::inspector_ui::InspectorUi;
 
 /// A field that opens a list of the registered components an object does not have yet.
-/// `present` gives those it has, and runs only while the field is built. Returns the type
+/// `present` gives those it has, and runs only while the list is open. Returns the type
 /// of the component the user picked.
 pub(super) fn field(
     ui: &mut InspectorUi,
     registries: &Registries,
     present: impl FnOnce() -> HashSet<Uuid>,
 ) -> Option<Uuid> {
-    let entries = match ui.frame() {
-        Some(_) => Vec::new(),
-        None => {
-            let present = present();
-            let types = registries.types();
-            let components = registries.components();
-            let missing = components
-                .components()
-                .filter(|(type_uuid, _)| !present.contains(type_uuid));
-            missing
-                .map(|(type_uuid, component)| MenuEntry {
-                    type_uuid: *type_uuid,
-                    name: display_name(&types, component.as_reflect()),
-                    category: component_category(&types, component.as_reflect()),
-                })
-                .collect()
-        }
+    let options = || {
+        let present = present();
+        let types = registries.types();
+        let components = registries.components();
+        let missing = components
+            .components()
+            .filter(|(type_uuid, _)| !present.contains(type_uuid));
+        let entries = missing.map(|(type_uuid, component)| MenuEntry {
+            type_uuid: *type_uuid,
+            name: display_name(&types, component.as_reflect()),
+            category: component_category(&types, component.as_reflect()),
+        });
+        let entries = in_menu_order(entries.collect());
+        entries.iter().map(option).collect()
     };
-    ui.add_field("Add component", in_menu_order(entries).iter().map(option))
+    ui.add_field("Add component", true, options)
 }
 
 /// A component the add-component menu can offer.

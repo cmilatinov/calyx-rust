@@ -20,7 +20,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 `sandbox_authoring`, sit at the repository root.
 
 - **`calyx_core`** (library): the base of the engine: `reflect`, `math`,
-  `utils`, `core`, `error`, `plugin` and `ext` without the egui helpers. It
+  `utils`, `core`, `error`, `plugin` and `ext`. It
   builds and runs its tests without the engine: `cargo test -p calyx_core`.
   Code belongs in it when much of the engine uses it and it needs no other
   Calyx crate but `calyx_engine_derive`, and no egui, wgpu, Legion or physics
@@ -61,6 +61,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   returning a `SourceMap` and naming the file and line of every `ShaderError`.
   Its crate rustdoc documents the directive language; its tests run on the
   in-memory `MemoryLoader`.
+- **`calyx_navigation`** (library, no engine dependency): navigation meshes.
+  `NavMesh::generate` makes one from shapes with `rerecast`, a Rust port of
+  Recast, and `NavMesh::find_path` finds a path with A* and a funnel. It knows
+  nothing of scenes, colliders or assets, and no `glam` or `rerecast` type is
+  in its interface. `calyx_scene`'s `navigation` module exports it.
 - **`calyx_ui`** (library, no engine dependency): the runtime UI the HUD is
   built with: `Element` values (`element.rs`), a module per group of widgets,
   layout, lists that build only the rows in view (`list.rs`), splits (`split.rs`), drag and drop
@@ -77,8 +82,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   registering textures with egui's renderer (`textures.rs`), and `UiHost`
   (`host.rs`), which runs one UI without a scene. Its `ui_playground` and
   `hud_benchmark` examples show and time the library.
-- **`calyx_editor`** (binary `editor`): the egui + eframe editor. Its modules
-  are mapped below.
+- **`calyx_editor`** (binary `editor`): the editor. The UI library draws its
+  window; egui and eframe host it, paint it and draw the scene gizmo. Its
+  modules are mapped below.
 - **`calyx_remote_protocol`** (library): the newline-delimited JSON protocol
   between the remote control server (`calyx_engine::remote`) and its clients:
   request and response envelopes, every `Command`, and in `response` the data
@@ -172,8 +178,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   readers take as an `Arc` snapshot and a writer replaces whole, and the
   `Resource` trait with `ResourceMap`, resources keyed by type.
 - **`error`**: the `BoxedError` and `DynError` aliases.
-- **`ext`**: extension traits for egui types, and for nalgebra types and `lerp`
-  impls from `calyx_core`.
+- **`ext`**: extension traits for nalgebra types, and `lerp` impls.
 - **`input`**: `Input` over egui's input state and the connected gamepads, and
   `ActionMap`, named actions and axes over key, pointer and gamepad bindings.
   An action takes gamepad buttons; an axis sums its two digital bindings with
@@ -216,6 +221,11 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `Network::take_events`. A session runs over UDP or through a Steam lobby:
   `client.rs` and `server.rs` each hold an enum over the two transports, and
   `steam.rs` holds the Steam ones. See [Networking](../design/net/networking.md).
+- **`navigation`**: `ComponentNavMeshSurface`, which generates a navigation
+  mesh from the scene's colliders with `calyx_navigation`, the meshes a scene
+  holds (`Scene::nav_mesh`), and `ComponentNavMeshAgent`, which walks on them.
+  It uses no renderer code but the gizmos. See
+  [Navigation](../design/engine/navigation.md).
 - **`physics`**: Rapier3D at a fixed 1/60 s step, collision groups, ray and
   shape queries, and the frame's collision and contact-force events. The
   scene holds the `PhysicsContext` (`Scene::physics`); each frame the
@@ -465,13 +475,20 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   builds elements from the editor's state and changes the state after they
   are drawn.
   - `WindowHost` draws one screen over the whole window, which can hold
-    others. egui draws its panels between the elements and the dialogs,
-    popovers and tooltips. The lines between the panels take the pointer from
-    the edges of egui's panels. While a dialog or popover is open, egui gets no
-    pointer and no keys.
+    others. The views of the scene and the game take their input from egui and
+    paint the gizmo and the HUD between the panels and the dialogs, popovers
+    and tooltips. The lines between the panels take the pointer from the edges
+    of the views. While a dialog or popover is open, the views get no pointer
+    and no keys.
   - `theme.rs` holds the editor's colors, sizes and text styles. No screen
     sets its own.
-- **`file_dialog.rs`**: the native file dialogs. Tests replace
+- **`options.rs`**: `OptionsFile`, what the editor remembers on this PC, such
+  as whether the game is muted, in `options.json` in the user's data folder.
+  Its `WindowPlace` keeps the window's place and size there too, and gives
+  them to eframe, which opens the window from its own `app.ron`.
+- **`file_dialog.rs`**: the native file dialogs. They run beside the editor,
+  one at a time: `EditorAppState::ask_for_file` opens one, and the window uses
+  the file in the frame after the user chose it. Tests replace
   `EditorAppState::pick_file`.
 - **`packaging.rs`**: `Packaging`, which saves the settings and the open
   scene or prefab, runs the packager on the background executor and keeps its
@@ -485,18 +502,15 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   dock shows, and `Panels`, a struct with one field per panel: Objects,
   Scene, Game, Animator, Inspector, Assets, Console and Profiler (frame, CPU
   and GPU time of recent frames and the scope breakdown over a window). A
-  panel either has a `Screen` of the UI library, whose elements are part of
-  the dock's, or draws itself with egui in the space the dock gives it. One
-  with a screen can put buttons at the right end of its tab strip, and can
-  leave a place in it to egui with `Panel::egui_place`, as the Inspector does
-  for assets.
-  Code brings a panel to the front with `EditorSession::focus_panel`, which
-  the dock applies before the panels draw. A closed panel opens again. The
-  panels that are screens:
-  - `viewport.rs` and `game.rs`: a toolbar and the image of the view. Egui
-    has the place of the image. Its response there takes the input for the
-    camera, picking, the gizmo and the game, so the pointer of a drag from
-    another panel never reaches them.
+  panel has a `Screen` of the UI library, whose elements are part of the
+  dock's, and can put buttons at the right end of its tab strip. Code brings a
+  panel to the front with `EditorSession::focus_panel`, which the dock applies
+  before the panels draw. A closed panel opens again.
+  - `viewport.rs` and `game.rs`: a toolbar and the image of the view.
+    `Panel::view` names the image's element, and `Panel::show_view` runs after
+    the elements are painted. An egui response over the image takes the input
+    for the camera, picking, the gizmo and the game, so the pointer of a drag
+    from another panel never reaches them.
   - `animator.rs`: the graph of an animator beside its parameters.
     `graph_view.rs` draws the states and transitions and finds the transition
     at a place. `parameters.rs` has the column of parameters.
@@ -510,6 +524,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     its own 1,000 lines, and more while the user reads older ones.
   - `profiler.rs`: `Profiler`, the engine's `ProfileView` under the controls that
     switch recording and set how many frames count.
+  - `inspector.rs`: `PanelInspector`, the components of the selected object, or
+    the fields of the selected asset, animation state or transition.
+    `add_component.rs` is the list of components to add.
 - **`dock/`**: how the panels share the window. `dock.rs` has the
   `Dock`, a tree of splits with groups of tabs at its ends, and the rules
   every change keeps: a panel is in it at most once, no group is empty, no
@@ -528,22 +545,21 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   gradient, asset and game object references, collider, rigid body, UUID,
   blend mode, local volume shape, particle spawn shape) and the asset
   inspectors (Material, Shader, Prefab, Scene, AnimationGraph, ActionMap,
-  AudioClip);
+  AudioClip, PostProcessProfile);
   `instantiate_reflected` builds it and the `AssetOpenerRegistry` from the
   type registry. Type inspectors are part of a screen of the UI library: they
   show a value with the fields of `InspectorUi` and get an
   `InspectorContext`; see
   [Reflection](../design/engine/reflection.md#inspectors). Asset inspectors
-  draw with egui and get an `AssetInspectorContext`, which carries the
-  registries, the thumbnail handle and the audio clip to play. Also here:
-  the component inspector, the curve and gradient editors, the edit tracker,
-  the pinned component order and the egui widgets the asset inspectors share.
-  The edit tracker, `InspectorEditTracker`, keeps a serialized baseline of each shown component and records a value
+  use the same fields and get an `AssetInspectorContext`, which carries the
+  game, the inspector registry and the audio clip to play. Also here:
+  the component inspector, the curve and gradient editors, the edit tracker
+  and the pinned component order. The edit tracker, `InspectorEditTracker`,
+  keeps a serialized baseline of each shown component and records a value
   edit as a diff against it, so idle frames serialize nothing.
 - **`thumbnail/`**: the `ThumbnailService`, which renders asset thumbnails
   in the background and caches them on disk, and the `ThumbnailHandle`
-  panels and inspectors request and draw them through.
-- **`widgets/`**: the list widget.
+  panels and inspectors request them through.
 - **`asset_open/`**: the one dispatch every asset open goes through
   (double-click, Enter, the context menu's Open, `calyx_ctl asset open`):
   `AssetOpener`s registered by asset type, each opening into the

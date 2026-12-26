@@ -11,6 +11,7 @@ use calyx_project::package::BuildKind;
 use calyx_project::Project;
 use serde::{Deserialize, Serialize};
 
+use crate::options::OptionsFile;
 use crate::packager::{default_output, package_project, Package, ALREADY_PACKAGING};
 use crate::session::EditorSession;
 use crate::task_id::TaskId;
@@ -20,7 +21,7 @@ mod zip_folder;
 const NO_STARTUP_SCENE: &str = "Set a startup scene first. The packaged game opens on it.";
 
 /// What the editor remembers about packaging a project on this PC, in its
-/// `eframe` storage.
+/// [`OptionsFile`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct PackageOptions {
     /// The folder the user chose, absolute or relative to the project.
@@ -41,8 +42,8 @@ impl Default for PackageOptions {
 /// The options and the package made with them, which goes on while the settings
 /// are closed.
 pub(crate) struct Packaging {
-    /// Where the options are stored.
-    storage_key: String,
+    /// The name of the options in the [`OptionsFile`].
+    option: String,
     /// The options saved last.
     pub(crate) options: PackageOptions,
     pub(crate) create_zip: bool,
@@ -102,24 +103,25 @@ impl Request {
 }
 
 impl Packaging {
-    /// The packaging of `project`, with the options `storage` holds for it.
-    pub(crate) fn new(storage: Option<&dyn eframe::Storage>, project: &Shared<Project>) -> Self {
+    /// The packaging of `project`, with the options that `file` holds for it.
+    pub(crate) fn new(
+        file: &mut OptionsFile,
+        storage: Option<&dyn eframe::Storage>,
+        project: &Shared<Project>,
+    ) -> Self {
         let root = project.read().root_directory().clone();
-        let storage_key = format!("package {}", root.display());
-        let options = storage
-            .and_then(|storage| eframe::get_value(storage, &storage_key))
-            .unwrap_or_default();
+        let option = format!("package {}", root.display());
         Self {
-            storage_key,
-            options,
+            options: file.read(&option, storage),
+            option,
             create_zip: false,
             run: Run::None,
         }
     }
 
-    /// Writes the options saved last into `storage`.
-    pub(crate) fn store_options(&self, storage: &mut dyn eframe::Storage) {
-        eframe::set_value(storage, &self.storage_key, &self.options);
+    /// Writes the options saved last into `file`.
+    pub(crate) fn store_options(&self, file: &mut OptionsFile) {
+        file.store(&self.option, &self.options);
     }
 
     /// Whether a package that this editor started is being made.
@@ -153,9 +155,9 @@ impl Packaging {
         &mut self,
         draft: &Project,
         session: &mut EditorSession,
-        pick_save_file: impl FnOnce() -> Option<PathBuf>,
+        picked: Option<PathBuf>,
     ) {
-        let request = match self.save(draft, session, pick_save_file) {
+        let request = match self.save(draft, session, picked) {
             Ok(Some(request)) => request,
             Ok(None) => return,
             Err(error) => {
@@ -195,19 +197,19 @@ impl Packaging {
 
     /// Saves the settings that `draft` holds, then the open scene or prefab, which the
     /// packager reads from disk. Returns the package to make, or `None` when the open
-    /// scene needed a file and `pick_save_file` chose none.
+    /// scene needs a file and there is no `picked` one.
     fn save(
         &self,
         draft: &Project,
         session: &mut EditorSession,
-        pick_save_file: impl FnOnce() -> Option<PathBuf>,
+        picked: Option<PathBuf>,
     ) -> Result<Option<Request>, String> {
         let project = session.project.current_project().clone();
         project
             .write()
             .save_settings(draft)
             .map_err(|error| error.to_string())?;
-        if !session.save_open(pick_save_file)? {
+        if !session.save_open(picked)? {
             log::info!("Packaging cancelled: the open scene was not saved");
             return Ok(None);
         }

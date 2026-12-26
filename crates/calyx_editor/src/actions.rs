@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use egui::{Key, KeyboardShortcut, ModifierNames, Modifiers};
 
 use crate::asset_open::{SceneSwitchAnswer, OPEN_DURING_PLAY};
+use crate::file_dialog::FILE_DIALOG_OPEN;
 use crate::panel::PanelId;
 use crate::prefab_instances;
 use crate::prefab_mode::{PrefabPromptAnswer, CLOSE_PREFAB_FIRST, PLAY_IN_PREFAB_MODE};
@@ -47,6 +48,10 @@ pub(crate) enum EditorAction {
     AnswerRecoveryPrompt(RecoveryAnswer),
     /// Does what a button of the settings dialog asks for.
     AnswerSettings(SettingsAnswer),
+    /// Asks for the icon of the game in the settings dialog.
+    BrowseIcon,
+    /// Asks for the folder of the packages in the settings dialog.
+    BrowseOutput,
     /// Opens a folder in the file manager of the system.
     OpenFolder(PathBuf),
     /// Puts a text on the clipboard.
@@ -72,8 +77,6 @@ pub(crate) enum SettingsAnswer {
     Save,
     /// Write the edits and what is open, then package the game.
     Package,
-    BrowseIcon,
-    BrowseOutput,
 }
 
 /// The user's answer to the prompt about a newer recovery save of the open scene.
@@ -172,9 +175,7 @@ impl EditorAction {
             Self::AnswerSettings(SettingsAnswer::Cancel) => "Cancel",
             Self::AnswerSettings(SettingsAnswer::Save) => "Save",
             Self::AnswerSettings(SettingsAnswer::Package) => "Save and package",
-            Self::AnswerSettings(SettingsAnswer::BrowseIcon | SettingsAnswer::BrowseOutput) => {
-                "Browse"
-            }
+            Self::BrowseIcon | Self::BrowseOutput => "Browse",
             Self::OpenFolder(_) => "Open folder",
             Self::CopyText(_) => "Copy",
         }
@@ -220,17 +221,30 @@ impl EditorAction {
             reasons.next().map(|(_, reason)| *reason)
         };
         match self {
-            Self::NewScene => first(&[(prefab_open, CLOSE_PREFAB_FIRST)]),
+            Self::NewScene => first(&[
+                (prefab_open, CLOSE_PREFAB_FIRST),
+                (session.in_play_mode(), OPEN_DURING_PLAY),
+            ]),
             Self::OpenScene => first(&[
                 (prefab_open, CLOSE_PREFAB_FIRST),
                 (session.in_play_mode(), OPEN_DURING_PLAY),
                 (!session.assemblies_loaded(), BUILD_FIRST),
+                (state.file_dialog.is_some(), FILE_DIALOG_OPEN),
             ]),
-            Self::Save => first(&[(
-                prefab_open && !session.is_scene_dirty(),
-                "The prefab has no unsaved changes",
-            )]),
-            Self::SaveSceneAs => first(&[(prefab_open, "A prefab saves to its own asset file")]),
+            Self::Save => first(&[
+                (
+                    prefab_open && !session.is_scene_dirty(),
+                    "The prefab has no unsaved changes",
+                ),
+                (
+                    session.needs_file() && state.file_dialog.is_some(),
+                    FILE_DIALOG_OPEN,
+                ),
+            ]),
+            Self::SaveSceneAs => first(&[
+                (prefab_open, "A prefab saves to its own asset file"),
+                (state.file_dialog.is_some(), FILE_DIALOG_OPEN),
+            ]),
             Self::UpdatePrefabInstances => prefab_instances::update_unavailable_reason(session),
             Self::ClosePrefab => first(&[(!prefab_open, "No prefab is open")]),
             Self::Undo => first(&[

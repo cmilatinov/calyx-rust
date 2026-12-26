@@ -22,7 +22,7 @@ fn pass(ctx: &egui::Context, events: Vec<Event>) -> UiInput {
                 if other.is_pointer_button_down_on() {
                     other.request_focus();
                 }
-                seen = super::input(&panel, GamepadFrame::default(), None).0;
+                seen = super::input(&panel, GamepadFrame::default(), None, false).0;
             });
     });
     seen

@@ -1,6 +1,6 @@
-//! The host of the whole window. One UI of the library draws the editor's frame, and
-//! egui draws the panels that are not moved to it yet between that frame and the
-//! dialogs, popovers and tooltips that lie over everything.
+//! The host of the whole window. One UI of the library draws the editor. The views of the
+//! scene and the game take their input from egui, and paint the gizmo and the game's HUD
+//! between the panels and the dialogs, popovers and tooltips that lie over everything.
 
 use calyx_engine::ui::{UiFrame, UiHost, UiInput};
 use egui::{Event, Id, InputState, LayerId, Order, Sense, UiBuilder};
@@ -13,25 +13,29 @@ use crate::EditorAppState;
 #[derive(Default)]
 pub struct WindowHost {
     host: UiHost,
-    /// Where egui draws its panels. The pointer is theirs there, unless a press that
-    /// began on the screen holds it.
-    pub panels: Vec<egui::Rect>,
-    /// The lines between the panels, which take the pointer from the edges of the panels
+    /// Where the views of the scene and the game are. The pointer is theirs there, unless
+    /// a press that began on the screen holds it.
+    pub views: Vec<egui::Rect>,
+    /// The lines between the panels, which take the pointer from the edges of the views
     /// beside them.
     pub grips: Vec<egui::Rect>,
     icons: Option<Icons>,
     /// Whether a dialog or a popover is open. It alone gets input then.
     is_covered: bool,
+    /// Whether the press that closed one may still go on. egui gave it to the
+    /// [cover](cover), so the screen would not get the rest of it, such as the release that
+    /// ends a right click beside a menu.
+    closing_press: bool,
     /// The input kept from egui until the end of the pass.
     held: Option<Box<InputState>>,
 }
 
 impl WindowHost {
-    /// Draws `screen` and lets it act. Call this before egui draws its panels, and
-    /// [`Self::end`] after them, also after anything else that reads egui's input.
+    /// Draws `screen` and lets it act. Call this before the views take their input,
+    /// and [`Self::end`] after them, also after anything else that reads egui's input.
     ///
     /// While a dialog or a popover is open, every key and the pointer go to it, and egui
-    /// has none of them until [`Self::end`]. Otherwise egui's panels and popups lie over the
+    /// has none of them until [`Self::end`]. Otherwise the views lie over the
     /// screen, which gets the pointer where none is, and until the end of a press that
     /// began on it. It gets the keyboard after such a press, until the next one elsewhere.
     pub fn show(
@@ -46,14 +50,19 @@ impl WindowHost {
         let under = background_ui(ctx);
         let everywhere = Sense::click_and_drag();
         let response = under.interact(window, Id::new("window_host_input"), everywhere);
-        for (index, panel) in self.panels.iter().enumerate() {
+        for (index, view) in self.views.iter().enumerate() {
             // egui gives a press on a button also to what senses drags under it, which is
             // this and not the frame.
-            under.interact(*panel, Id::new(("window_host_panel", index)), everywhere);
+            under.interact(*view, Id::new(("window_host_view", index)), everywhere);
         }
         let grips = (0..self.grips.len()).filter_map(|index| ctx.read_response(grip_id(index)));
         let response = grips.fold(response, |all, grip| all | grip);
         let focus_request = screen.take_focus_request();
+        let closing_press = std::mem::take(&mut self.closing_press) && {
+            let pointer = ctx.input(|input| input.pointer.latest_pos());
+            let is_there = |pointer| !self.views.iter().any(|view| view.contains(pointer));
+            pointer.is_some_and(is_there)
+        };
         let (ui_input, held) = if was_covered {
             cover(ctx, floating, window);
             let input = UiInput {
@@ -63,12 +72,14 @@ impl WindowHost {
             (input, Held::default())
         } else {
             let gamepad = state.session.game.resources.input.gamepad();
-            input(&response, gamepad, focus_request)
+            input(&response, gamepad, focus_request, closing_press)
         };
         let takes_keys = was_covered || has_focus(&response);
-        let takes_pointer = was_covered || has_pointer(&response);
+        let takes_pointer = was_covered || closing_press || has_pointer(&response);
         let frame = build_frame(&mut self.host, ctx, window, ui_input, held, screen, state);
         self.is_covered = frame.dialog.is_some();
+        let is_down = ctx.input(|input| input.pointer.any_down());
+        self.closing_press = !self.is_covered && (was_covered || closing_press && is_down);
         if was_covered && !self.is_covered && frame.focused().is_some() {
             // The library gave focus back to where it was, and the keys go with it.
             response.request_focus();
@@ -103,16 +114,15 @@ impl WindowHost {
         if let Some(held) = self.held.take() {
             ctx.input_mut(|input| *input = *held);
         }
-        // Egui gives the pointer to what was added last, so these come after the panels.
-        let over_panels = background_ui(ctx);
+        // Egui gives the pointer to what was added last, so these come after the views.
+        let over_views = background_ui(ctx);
         for (index, grip) in self.grips.iter().enumerate() {
-            over_panels.interact(*grip, grip_id(index), Sense::click_and_drag());
+            over_views.interact(*grip, grip_id(index), Sense::click_and_drag());
         }
     }
 }
 
-/// The rectangle of the element `id` of `frame` in egui's points, for an egui panel that
-/// is drawn there.
+/// The rectangle of the element `id` of `frame` in egui's points.
 pub fn element_rect(frame: &UiFrame, id: &str) -> Option<egui::Rect> {
     let node = frame.layout.find(&id.into())?;
     Some(to_egui_rect(node.rect.scaled(node.scale)))

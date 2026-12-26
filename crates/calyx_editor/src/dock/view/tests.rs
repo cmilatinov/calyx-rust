@@ -8,8 +8,7 @@ const VIEW: UiSize = UiSize::new(1600.0, 900.0);
 const SEARCH: &str = "objects/search";
 const ADD: &str = "objects/add";
 
-/// A dock on its own, in which the objects are drawn by the library, with two tools, and
-/// the other panels by egui.
+/// A dock on its own, in which the objects have two tools.
 #[derive(Default)]
 struct Harness {
     runtime: UiRuntime,
@@ -21,13 +20,17 @@ impl Harness {
     fn frame(&mut self, input: UiInput) -> UiFrame {
         let theme = theme();
         let root = build(&theme, self.layouts.dock(), |panel| {
-            (panel == PanelId::SceneHierarchy).then(|| PanelElements {
-                content: text("The objects"),
-                tools: vec![
+            let tools = match panel {
+                PanelId::SceneHierarchy => vec![
                     tool(&theme, "search").id(SEARCH),
                     tool(&theme, "plus").id(ADD),
                 ],
-            })
+                _ => Vec::new(),
+            };
+            PanelElements {
+                content: text(panel.name()),
+                tools,
+            }
         });
         let view = UiRect::from_min_size(UiPoint::new(0.0, 0.0), VIEW);
         let ui = standalone_ui_context().with_theme(&theme, VIEW);
