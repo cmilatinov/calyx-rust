@@ -105,6 +105,10 @@ impl Asset for Texture {
         let mut texture = Self::from_image(game, texture_name, image)
             .map_err(|err| err.with_path(path).with_type(Self::asset_name()))?;
         texture.source = Some((source.clone(), path.to_path_buf()));
+        let meta = game.assets().asset_meta_from_path(path);
+        if meta.is_some_and(|meta| meta.repeat) {
+            texture.set_repeat(true);
+        }
         log::info!(
             "Loaded texture {} ({}x{}, {:?}, {} mips)",
             path.display(),
@@ -252,6 +256,22 @@ impl Texture {
     /// generated keep the filtering they were made with.
     pub fn set_sampler(&mut self, descriptor: &wgpu::SamplerDescriptor) {
         self.sampler = self.render_context.device().create_sampler(descriptor);
+    }
+
+    /// Makes the texture of an image file repeat outside the coordinates 0 to 1, or clamp to
+    /// its edges as one loads by default.
+    pub(crate) fn set_repeat(&mut self, repeat: bool) {
+        let wrap = if repeat {
+            TextureWrap::Repeat
+        } else {
+            TextureWrap::ClampToEdge
+        };
+        let sampler = ImportedSampler {
+            wrap_u: wrap,
+            wrap_v: wrap,
+            ..Default::default()
+        };
+        self.set_sampler(&Self::sampler_descriptor("image_file_sampler", &sampler));
     }
 
     /// The view a slot sampling in `color_space` binds: the sRGB view for
