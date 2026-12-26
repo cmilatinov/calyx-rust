@@ -14,6 +14,9 @@ use serde::Deserialize;
 /// writes to and cleans `generated`, so it is not that one.
 const OUTPUT: &str = "assets/calyx_gen";
 
+/// What the names of the assets in it start with.
+pub const ASSET_PREFIX: &str = "calyx_gen";
+
 pub struct Project {
     folder: PathBuf,
 }
@@ -31,6 +34,82 @@ pub struct AssetFile {
     /// How many concept images to make.
     #[serde(default = "one_image")]
     pub images: NonZeroU32,
+    /// How `model` makes a prop of it.
+    pub model: Option<ModelSettings>,
+}
+
+/// The `[model]` table of an asset file.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSettings {
+    /// The longest side in meters.
+    pub size: f64,
+    /// The most triangles of the detailed level.
+    #[serde(default = "three_thousand")]
+    pub triangles: u32,
+    /// Width and height of each texture, in pixels.
+    #[serde(default = "one_thousand_twenty_four")]
+    pub texture: u32,
+    /// How many levels of detail to make. Each has half the triangles of the
+    /// one before.
+    #[serde(default = "one_image")]
+    pub lods: NonZeroU32,
+    #[serde(default)]
+    pub collider: Collider,
+    /// The number of the concept image to use.
+    #[serde(default = "one_image")]
+    pub concept: NonZeroU32,
+    /// The seed of the 3D generator. A broken prop is made again with the next.
+    #[serde(default = "one")]
+    pub seed: u32,
+}
+
+/// The collider of a prop's prefab.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Collider {
+    /// The convex hull of the mesh.
+    #[default]
+    Hull,
+    /// A box as large as the mesh.
+    Box,
+}
+
+fn three_thousand() -> u32 {
+    3000
+}
+
+fn one_thousand_twenty_four() -> u32 {
+    1024
+}
+
+impl AssetFile {
+    /// The `[model]` table, once its values make sense. `path` is the asset
+    /// file, for the error.
+    pub fn model_settings(&self, path: &Path) -> Result<&ModelSettings, String> {
+        let settings = self
+            .model
+            .as_ref()
+            .ok_or("it needs a [model] table with the size in meters")
+            .and_then(|settings| settings.check().map(|()| settings));
+        settings.map_err(|err| format!("{}: {err}", path.display()))
+    }
+}
+
+impl ModelSettings {
+    fn check(&self) -> Result<(), &'static str> {
+        if !(self.size.is_finite() && self.size > 0.0) {
+            return Err("size has to be more than 0 meters");
+        }
+        if !self.texture.is_power_of_two() || !(64..=4096).contains(&self.texture) {
+            return Err("texture has to be 64, 128, 256, 512, 1024, 2048 or 4096");
+        }
+        // Fewer cannot follow a shape.
+        if self.triangles.checked_shr(self.lods.get() - 1).unwrap_or(0) < 50 {
+            return Err("the last level has less than 50 triangles");
+        }
+        Ok(())
+    }
 }
 
 fn one() -> u32 {
