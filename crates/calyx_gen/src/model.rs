@@ -97,7 +97,7 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
     let assets = assets
         .iter()
         .map(|path| {
-            let (name, asset) = shop.project.asset(path)?;
+            let (name, asset) = shop.project.asset::<AssetFile>(path)?;
             let settings = asset.model_settings(path)?.clone();
             let concept = concept_of(shop.project, &name, &asset, &settings)?;
             Ok((name, settings, concept))

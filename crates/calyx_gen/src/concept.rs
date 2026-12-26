@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::gpu::Gpu;
 use crate::hash;
-use crate::image::{ImageRequest, ImageTool, Reference, ToolInfo};
+use crate::image::{ImageRequest, ImageTool, Reference, ToolInfo, Wrap};
 use crate::project::{AssetFile, Project};
 use crate::stage::Stages;
 
@@ -53,7 +53,7 @@ pub fn concept(
     // A mistake in any file shows before the first image takes its time.
     let assets = assets
         .iter()
-        .map(|path| studio.project.asset(path))
+        .map(|path| studio.project.asset::<AssetFile>(path))
         .collect::<Result<Vec<_>, _>>()?;
     let reference = reference
         .map(|path| {
@@ -71,10 +71,11 @@ pub fn concept(
                 seed: u64::from(asset.seed) + u64::from(index),
                 width: SIZE,
                 height: SIZE,
+                wrap: Wrap::None,
                 reference: reference.clone(),
             };
             let _ = write!(out, "{name}, image {} of {}: ", index + 1, asset.images);
-            images.push((image(studio, &request, out)?, request));
+            images.push((image(studio, "concept", &request, out)?, request));
         }
         write_output(studio, name, &images)
             .map_err(|err| format!("cannot write the images of {name}: {err}"))?;
@@ -84,22 +85,32 @@ pub fn concept(
 
 /// The words for the image model. The prototype's crate was made with them.
 pub(crate) fn prompt(asset: &AssetFile) -> String {
-    let description: Vec<&str> = asset.description.split_whitespace().collect();
     format!(
         "A single {}, video game prop concept, whole object fully visible and centered, \
          three-quarter view from slightly above, plain light grey background, flat even diffuse \
          lighting, no shadows, no text",
-        description.join(" ").trim_end_matches('.')
+        one_line(&asset.description)
     )
 }
 
-/// The file of the image `request` asks for, made now unless an earlier run
-/// made it.
-fn image(studio: &Studio, request: &ImageRequest, out: &mut dyn Write) -> Result<PathBuf, String> {
+/// A description as part of a sentence.
+pub fn one_line(description: &str) -> String {
+    let words: Vec<&str> = description.split_whitespace().collect();
+    words.join(" ").trim_end_matches('.').to_string()
+}
+
+/// The file of the image `request` asks for in the stage called `stage`, made
+/// now unless an earlier run made it.
+pub fn image(
+    studio: &Studio,
+    stage: &str,
+    request: &ImageRequest,
+    out: &mut dyn Write,
+) -> Result<PathBuf, String> {
     let info = studio.tool.info();
     let stage = studio
         .stages
-        .stage("concept", &(request, &info.arguments, info.versions()));
+        .stage(stage, &(request, &info.arguments, info.versions()));
     if let Some(folder) = stage.finished() {
         let _ = writeln!(out, "made before");
         return Ok(folder.join(IMAGE));
@@ -168,6 +179,11 @@ fn write_output(
             break;
         }
     }
-    let text = serde_json::to_string_pretty(&record).expect("records serialize");
+    write_record(&folder, &record)
+}
+
+/// Writes an asset's `record.json` to its output `folder`.
+pub fn write_record(folder: &Path, record: &impl Serialize) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(record).expect("records serialize");
     std::fs::write(folder.join("record.json"), text).map_err(|err| err.to_string())
 }

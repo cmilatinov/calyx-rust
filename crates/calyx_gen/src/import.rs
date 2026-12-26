@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::mesh::TEXTURES;
 use crate::model::{Files, Made};
-use crate::project::{Collider, Project, ASSET_PREFIX};
+use crate::project::{AssetFile, Collider, Project, ASSET_PREFIX};
 
 /// The namespace of the ids of generated assets and their objects.
 const NAMESPACE: Uuid = Uuid::from_u128(0x5b0d8a52_3f0e_4a57_9d0f_27c1be64a390);
@@ -25,7 +25,7 @@ const NAMESPACE: Uuid = Uuid::from_u128(0x5b0d8a52_3f0e_4a57_9d0f_27c1be64a390);
 pub fn import(project: &Project, assets: &[PathBuf], out: &mut dyn Write) -> Result<(), String> {
     let mut props = Vec::new();
     for path in assets {
-        let (name, asset) = project.asset(path)?;
+        let (name, asset) = project.asset::<AssetFile>(path)?;
         let collider = asset.model_settings(path)?.collider;
         let folder = project.output(&name)?;
         let files = Files::new(&folder, &name);
