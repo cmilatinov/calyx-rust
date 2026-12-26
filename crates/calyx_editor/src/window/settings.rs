@@ -661,9 +661,9 @@ impl Settings {
             SettingsPage::Editor => {
                 let vsync = check_box("Wait for the display", !form.vsync_off);
                 let vsync = option(theme, VSYNC, vsync);
-                let vsync_note = "Without it the editor draws as many frames as it can. They come \
-                                  at more even times, but take more GPU power and can tear. A \
-                                  change counts from the next start of the editor.";
+                let vsync_note = "Without it the editor draws as many frames as it can, which \
+                                  takes more GPU power and can tear. A change counts from the \
+                                  next start of the editor.";
                 let rebuild = press(theme, REBUILD, "Rebuild thumbnails");
                 let rebuild_note = "Renders every asset thumbnail again.";
                 let lines = vec![
