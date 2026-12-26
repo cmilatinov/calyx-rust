@@ -1,6 +1,7 @@
 //! Prints how long one HUD frame takes on the CPU, for HUDs of 50, 500 and
 //! 2000 elements, for lists of 100 and 10,000 rows, and for a combobox with 5000
-//! options. It opens no window and paints nothing.
+//! options, and how long it takes to paint new outlined numbers. It opens no window
+//! and shows nothing.
 //!
 //! ```text
 //! cargo run --release -p calyx_ui_egui --example hud_benchmark
@@ -13,12 +14,12 @@ use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use calyx_ui::{
-    button, collect_paint_commands, column, image, layout_tree, row, stack, text, Border, Combobox,
-    CornerRadius, EdgeInsets, Element, LayoutNode, List, ListOption, ListRow, OptionList,
-    PointerEvents, StylePatch, Theme, UiColor, UiContext, UiInput, UiKeyboardEvent, UiLength,
-    UiPoint, UiRect, UiRuntime, UiSize,
+    button, collect_paint_commands, column, image, layout_tree, row, stack, text, Anchor, Border,
+    Combobox, CornerRadius, EdgeInsets, Element, LayoutNode, List, ListOption, ListRow, OptionList,
+    PaintText, PointerEvents, StylePatch, TextOutline, Theme, UiBackend, UiColor, UiContext,
+    UiFont, UiInput, UiKeyboardEvent, UiLength, UiPoint, UiRect, UiRuntime, UiSize,
 };
-use calyx_ui_egui::standalone_ui_context;
+use calyx_ui_egui::{standalone_ui_context, EguiUiBackend};
 
 const ELEMENT_COUNTS: [usize; 3] = [50, 500, 2000];
 const WARM_UP_FRAMES: usize = 100;
@@ -95,6 +96,7 @@ fn main() {
         ratio(scrolling)
     );
     print_options();
+    print_outlined_numbers();
 }
 
 /// The time of building and running each frame of the two lists, which the wheel
@@ -211,6 +213,94 @@ fn open_and_type(ui: &UiContext) -> [Duration; 3 + TYPED.len()] {
         *step = time;
     }
     steps
+}
+
+/// How many outlined numbers each frame shows.
+const NUMBERS: usize = 10;
+const TIMED_NUMBER_FRAMES: usize = 300;
+/// The side of the largest texture most desktop GPUs give wgpu. It is also how wide egui makes
+/// its font atlas.
+const MAX_TEXTURE_SIDE: usize = 8192;
+/// The font sizes of a HUD, whose letters are in the font atlas too.
+const HUD_FONT_SIZES: [f32; 6] = [12.0, 14.0, 18.0, 24.0, 28.0, 40.0];
+
+/// Times painting outlined numbers, such as those that show damage: in a frame that shows new
+/// ones, and in the next one, which shows them again.
+fn print_outlined_numbers() {
+    let ctx = egui::Context::default();
+    let paint = |texts: &[PaintText]| {
+        let input = egui::RawInput {
+            max_texture_side: Some(MAX_TEXTURE_SIDE),
+            ..Default::default()
+        };
+        let mut taken = Duration::ZERO;
+        let output = ctx.run(input, |ctx| {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            let mut backend = EguiUiBackend::new(&painter);
+            let start = Instant::now();
+            for text in texts {
+                backend.draw_text(text);
+            }
+            taken = start.elapsed();
+        });
+        black_box(output);
+        taken
+    };
+    // The fonts are ready from the second frame on.
+    paint(&[]);
+    paint(&hud_letters());
+    let mut times = [Vec::new(), Vec::new()];
+    for index in 0..WARM_UP_FRAMES + TIMED_NUMBER_FRAMES {
+        let first = index * NUMBERS;
+        let numbers: Vec<_> = (first..first + NUMBERS).map(outlined_number).collect();
+        for times in &mut times {
+            let taken = paint(&numbers);
+            if index >= WARM_UP_FRAMES {
+                times.push(taken);
+            }
+        }
+    }
+    let [width, height] = ctx.fonts(|fonts| fonts.font_image_size());
+    println!();
+    println!("Median CPU time of painting {NUMBERS} outlined numbers, in microseconds, over");
+    println!("{TIMED_NUMBER_FRAMES} frames, without the upload to the GPU. The font atlas has {width} x {height} pixels.");
+    println!();
+    for (name, times) in ["new", "again"].into_iter().zip(times) {
+        println!("{name:>8} {:>9.1}", median_micros(times));
+    }
+}
+
+fn outlined_number(number: usize) -> PaintText {
+    PaintText {
+        outline: TextOutline::solid(UiColor::BLACK, 3.0),
+        ..plain_text(format!("-{}", 1000 + number), UiFont::BoldItalic, 28.0)
+    }
+}
+
+/// Every letter of a HUD in all of its sizes.
+fn hud_letters() -> Vec<PaintText> {
+    let letters: String = (' '..='~').collect();
+    let fonts = [UiFont::Regular, UiFont::Bold];
+    let texts = fonts.into_iter().flat_map(|font| {
+        let letters = &letters;
+        HUD_FONT_SIZES.map(|size| plain_text(letters.clone(), font, size))
+    });
+    texts.collect()
+}
+
+fn plain_text(text: String, font: UiFont, font_size: f32) -> PaintText {
+    PaintText {
+        position: UiPoint::new(960.0, 540.0),
+        text,
+        font,
+        font_size,
+        scale: 1.0,
+        color: UiColor::rgba(255, 214, 90, 255),
+        anchor: Anchor::Center,
+        max_width: None,
+        wrap: false,
+        outline: TextOutline::none(),
+    }
 }
 
 /// One entry per timed frame.

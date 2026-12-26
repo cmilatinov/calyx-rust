@@ -164,7 +164,7 @@ Tone mapping asks for nothing.
 
 ## Particles And Depth
 
-Particles draw in the scene pass, after the meshes and the skybox, sorted back to front within each system. Their colour draws never write depth, so particles blend against each other in that order. What reaches depth depends on the blend mode (#419):
+Particles draw in the scene pass, after the meshes and the skybox, one system after the other and the alpha-blended ones sorted back to front within their system. Their colour draws never write depth, so particles blend against each other in that order. What reaches depth depends on the blend mode (#419):
 
 | Blend mode | Scene depth | Particle depth | Depth of field | SSAO |
 |---|---|---|---|---|

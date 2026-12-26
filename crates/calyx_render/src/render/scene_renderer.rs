@@ -869,22 +869,25 @@ impl SceneRenderer {
                 &mut self.counts,
             );
         }
-        self.particle_renderer.render(
-            &render_context,
-            &mut encoder.scope("Particles"),
-            &self.asset_context,
-            draws.scene(),
-            &draws.particles,
-            particles,
-            &camera_transform.position,
-            &self.scene_camera_buffer,
-            &self.targets.scene_texture_msaa,
-            &self.targets.scene_depth_texture,
-            self.options.samples,
-            self.post_process
-                .reads(&self.post_process_settings, SceneInput::ParticleDepth),
-            &mut self.counts,
-        );
+        {
+            crate::profile_scope!("Particle passes");
+            self.particle_renderer.render(
+                &render_context,
+                &mut encoder.scope("Particles"),
+                &self.asset_context,
+                draws.scene(),
+                &draws.particles,
+                particles,
+                &camera_transform.position,
+                &self.scene_camera_buffer,
+                &self.targets.scene_texture_msaa,
+                &self.targets.scene_depth_texture,
+                self.options.samples,
+                self.post_process
+                    .reads(&self.post_process_settings, SceneInput::ParticleDepth),
+                &mut self.counts,
+            );
+        }
         // Last, so the vectors belong to the surfaces of the finished depth.
         if self
             .post_process
