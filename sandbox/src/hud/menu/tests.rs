@@ -34,6 +34,29 @@ fn buttons_fit_the_view_and_do_not_overlap() {
 }
 
 #[test]
+fn buttons_stay_inside_the_frame_of_their_panel() {
+    for (width, height) in [
+        (1280.0, 720.0),
+        (709.0, 399.0),
+        (500.0, 281.0),
+        (640.0, 480.0),
+        (400.0, 600.0),
+    ] {
+        for (screen, panel) in [
+            (MenuScreen::MainMenu, main_menu_panel(width, height)),
+            (MenuScreen::Lobby, lobby_panel(width, height)),
+        ] {
+            for button in menu_buttons(screen, width, height) {
+                assert!(
+                    button.x > panel.x && button.x + button.w < panel.x + panel.w,
+                    "{screen:?} at {width}x{height}: {button:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn title_plates_hold_their_whole_title() {
     let ui = standalone_ui_context();
     for (width, height) in [(1280.0, 720.0), (1920.0, 1080.0), (640.0, 480.0)] {
