@@ -10,6 +10,12 @@ in `concepts/` for reference only.
 `paint.rs` the colours. Sizes below are points of a 1920 by 1080 view.
 `pieces::unit` scales them to the view, down to 0.6 of their size.
 
+What this guide says about the arena, its border and creek, and its menu,
+lobby and team deathmatch describes the first arena, which was removed. Their
+code stays, but no scene in the game uses it now. The knockout map starts
+in a match, as [Knockout prototype](../sandbox/gameplay.md#knockout-prototype)
+describes.
+
 ## Visual rules
 
 - A card is paper (`#F5F0E6`) with ink (`#23282C`) on it, corners of radius 8
