@@ -1,12 +1,11 @@
 use super::*;
-use crate::reflect_ui::assets::test_harness::AssetInspectorHarness;
+use crate::reflect_ui::test_harness::InspectorHarness;
 use calyx_engine::assets::Asset;
 use calyx_engine::test_support::TestAssets;
-use egui::accesskit::Role;
 
 #[test]
 fn the_editor_finds_the_inspector_of_an_audio_clip() {
-    let harness = AssetInspectorHarness::new();
+    let harness = InspectorHarness::new();
     assert!(harness
         .inspector_registry()
         .asset_inspector_lookup(AudioClip::type_uuid())
@@ -25,24 +24,27 @@ fn a_clip_shows_its_format_and_its_button_plays_and_stops_it() {
 
     let rate = format!("{} Hz", clip.sample_rate());
 
-    let mut harness = AssetInspectorHarness::new();
+    let mut harness = InspectorHarness::new();
     let mut plays = false;
     for (button, then) in [("Play", true), ("Stop", false), ("Play", true)] {
-        let mut draw = |ui: &mut Ui| {
-            plays = AudioClipInspector::show_clip(ui, &clip, plays);
-            false
-        };
-        harness.idle(2, &mut draw);
-        let mut shown: Vec<_> = harness
-            .nodes()
-            .iter()
-            .filter_map(|node| node.value.as_deref())
-            .collect();
-        // egui reports the text of a label twice.
-        shown.dedup();
-        assert_eq!(shown, ["0.25 s", "Mono", rate.as_str()]);
-        let button = harness.labelled(Role::Button, button);
-        harness.click(button, &mut draw);
+        // As the audio manager does, it plays in the frame after the one that asks.
+        let mut asked = plays;
+        harness.idle(2, &mut |ui, _| {
+            asked = AudioClipInspector::show_clip(ui, &clip, plays);
+        });
+        let shown = harness.texts();
+        let row = ["Duration", "0.25 s", "Channels", "Mono", "Sample rate"];
+        assert_eq!(shown, [&row[..], &[rate.as_str(), button]].concat());
+        assert_eq!(asked, plays);
+        let mut playing = plays;
+        harness.click("/play", &mut |ui, _| {
+            let is_read = ui.frame().is_some();
+            asked = AudioClipInspector::show_clip(ui, &clip, playing);
+            if is_read {
+                playing = asked;
+            }
+        });
+        plays = playing;
         assert_eq!(plays, then);
     }
 }

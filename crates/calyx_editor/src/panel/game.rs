@@ -7,7 +7,7 @@
 
 use super::Panel;
 use crate::ui::theme::{name_list, picker, toggle_tool, toolbar};
-use crate::ui::{element_rect, to_egui_rect, Screen};
+use crate::ui::{to_egui_rect, Screen};
 use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::math::fit_aspect;
@@ -51,19 +51,19 @@ pub struct PanelGame {
 }
 
 impl Panel for PanelGame {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(self)
+    fn screen(&self) -> &dyn Screen {
+        self
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(self)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        self
     }
 
-    fn egui_place(&self, frame: &UiFrame) -> Option<Rect> {
-        element_rect(frame, VIEW)
+    fn view(&self) -> Option<&'static str> {
+        Some(VIEW)
     }
 
-    fn ui(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
+    fn show_view(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         let response = self.viewport(ui, state);
         self.viewport_input(ui, state, response);
     }

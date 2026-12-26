@@ -53,12 +53,12 @@ pub struct PanelSceneHierarchy {
 }
 
 impl Panel for PanelSceneHierarchy {
-    fn screen(&self) -> Option<&dyn Screen> {
-        Some(&self.tree)
+    fn screen(&self) -> &dyn Screen {
+        &self.tree
     }
 
-    fn screen_mut(&mut self) -> Option<&mut dyn Screen> {
-        Some(&mut self.tree)
+    fn screen_mut(&mut self) -> &mut dyn Screen {
+        &mut self.tree
     }
 
     fn tools(&self, theme: &Theme, _state: &EditorAppState) -> Vec<Element> {

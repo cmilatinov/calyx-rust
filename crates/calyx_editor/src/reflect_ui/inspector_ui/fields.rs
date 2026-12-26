@@ -1,6 +1,6 @@
 //! The fields of the inspector: numbers, text, colors and lists to choose from.
 
-use calyx_engine::assets::AssetRegistry;
+use calyx_engine::assets::{AssetMeta, AssetRegistry};
 use calyx_engine::math::Color;
 use calyx_engine::reflect::{AttributeValue, NamedField};
 use calyx_engine::scene::{GameObject, GameObjectRef, SceneView};
@@ -16,8 +16,8 @@ use super::InspectorUi;
 use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::thumbnail::ThumbnailRequest;
 use crate::ui::theme::{
-    self, check_box, icon, option_room, quiet, CONTROL_HEIGHT, FIELD_ICON, FIELD_THUMBNAIL,
-    FIELD_THUMBNAIL_CORNER, POPUP_MOTION, VECTOR_PART,
+    self, action, check_box, icon, option_room, quiet, CONTROL_HEIGHT, FIELD_ICON, FIELD_THUMBNAIL,
+    FIELD_THUMBNAIL_CORNER, KIND_WIDTH, POPUP_MOTION, VECTOR_PART,
 };
 use crate::ui::OBJECT;
 
@@ -119,6 +119,30 @@ fn edit(changed: bool, ended: bool) -> InspectorResponse {
 }
 
 impl InspectorUi<'_> {
+    /// A button with `label` over the width of its place. Returns whether it was clicked.
+    pub fn button(&mut self, label: &str) -> bool {
+        let (id, disabled) = (self.id().to_owned(), self.disabled);
+        self.add(|ui, _| {
+            action(ui.theme(), label)
+                .id(&*id)
+                .width(UiLength::Fill)
+                .disabled(disabled)
+        });
+        self.frame().is_some_and(|frame| frame.clicked(&*id))
+    }
+
+    /// The controls that `show` adds, which say what kind of value the control after them
+    /// takes.
+    pub fn kind(&mut self, show: impl FnOnce(&mut Self)) {
+        let controls = self.elements_of(show);
+        self.add(|_, _| {
+            row()
+                .width(UiLength::Px(KIND_WIDTH))
+                .flex_shrink(0.0)
+                .children(controls)
+        });
+    }
+
     pub fn toggle(&mut self, on: &mut bool) {
         let (id, disabled) = (self.id().to_owned(), self.disabled);
         self.add(|ui, _| {
@@ -166,7 +190,7 @@ impl InspectorUi<'_> {
     pub fn vector<const N: usize>(&mut self, value: &mut SVector<f32, N>, number: Number) -> bool {
         let (id, disabled) = (self.id().to_owned(), self.disabled);
         let numbers: [f64; N] = std::array::from_fn(|axis| f64::from(value[axis]));
-        self.is_wide = self.view().control_width() < VECTOR_PART * N as f32;
+        self.needs(VECTOR_PART * N as f32);
         self.add(|ui, _| {
             VectorField::new(&*id, &numbers)
                 .step(number.step)
@@ -258,6 +282,23 @@ impl InspectorUi<'_> {
         changed
     }
 
+    /// [`Self::pick_color`] for a value that is slow to change: the field shows the color
+    /// the user drags, and returns it when they let go.
+    pub fn pick_color_at_end(&mut self, color: UiColor) -> Option<UiColor> {
+        let id = self.id().to_owned();
+        let of_field = |draft: &(String, UiColor)| (draft.0 == id).then_some(draft.1);
+        let draft = self.view().color_draft.as_ref().and_then(of_field);
+        let picked = self.pick_color(draft.unwrap_or(color));
+        let picker = self.part("picker");
+        let frame = self.frame()?;
+        let is_open = self.view().popup(&picker).is_some();
+        let has_ended = frame.edit_ended(&*picker) || !is_open;
+        let latest = picked.or(draft)?;
+        let view = self.view_mut()?;
+        view.color_draft = (!has_ended).then_some((id, latest));
+        has_ended.then_some(latest)
+    }
+
     /// Opens `popup` when the field `id` is clicked, and closes it when the user asks to.
     fn follow_popup(&mut self, id: &str, popup: &str) {
         let Some(frame) = self.frame() else {
@@ -309,22 +350,22 @@ impl InspectorUi<'_> {
     }
 
     /// A field that opens a list of what can be added. Returns the id of the option the
-    /// user picked. It is disabled while there is none.
+    /// user picked. It is disabled unless `has_options`. `options` runs only while the list
+    /// is open.
     pub fn add_field(
         &mut self,
         label: &str,
-        options: impl IntoIterator<Item = ListOption>,
+        has_options: bool,
+        options: impl FnOnce() -> Vec<ListOption>,
     ) -> Option<Uuid> {
-        let options: Vec<_> = options.into_iter().collect();
-        let nothing_to_add = self.frame().is_none() && options.is_empty();
         let picked = self.value("add", label, |ui| {
-            ui.disabled_if(nothing_to_add, |ui| {
+            ui.disabled_if(!has_options, |ui| {
                 let picker = Picker {
                     label: label.to_owned(),
                     leading: Some(Leading::Icon("plus")),
                     ..Default::default()
                 };
-                ui.pick(picker, |_| options)
+                ui.pick(picker, |_| options())
             })
         })?;
         Uuid::parse_str(&picked).ok()
@@ -366,6 +407,17 @@ impl InspectorUi<'_> {
     /// A field for one of the assets of the type `type_uuid`, or none. Returns whether the
     /// user picked another one.
     pub fn asset(&mut self, id: &mut Uuid, type_uuid: Uuid, assets: &AssetRegistry) -> bool {
+        self.asset_where(id, type_uuid, assets, |_| true)
+    }
+
+    /// [`Self::asset`] that offers only the assets that `is_offered` returns true for.
+    pub fn asset_where(
+        &mut self,
+        id: &mut Uuid,
+        type_uuid: Uuid,
+        assets: &AssetRegistry,
+        is_offered: impl Fn(&AssetMeta) -> bool,
+    ) -> bool {
         let has_thumbnail = ThumbnailRequest::is_supported_asset_type(type_uuid);
         let mut picker = Picker {
             chosen: vec![id.to_string()],
@@ -381,7 +433,8 @@ impl InspectorUi<'_> {
             let mut found = Vec::new();
             assets.search_assets("", Some(type_uuid), &mut found);
             let none = ListOption::new(Uuid::nil().to_string(), "None");
-            let options = found.into_iter().map(|asset| {
+            let offered = found.into_iter().filter(&is_offered);
+            let options = offered.map(|asset| {
                 let option = ListOption::new(asset.id.to_string(), asset.display_name);
                 match has_thumbnail {
                     true => option.leading(thumbnail(asset.id)),
@@ -440,7 +493,7 @@ impl InspectorUi<'_> {
     }
 
     /// [`Self::pick`] for options whose ids are UUIDs. Returns whether `id` changed.
-    fn pick_id(
+    pub fn pick_id(
         &mut self,
         id: &mut Uuid,
         picker: Picker,

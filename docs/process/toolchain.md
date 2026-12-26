@@ -23,8 +23,8 @@ Two changes meet here:
 - Since July 2026 ([rust-lang/cargo#17258](https://github.com/rust-lang/cargo/pull/17258)),
   nightly Cargo uses the per-unit build-dir layout by default: each unit's artifacts live in
   `target/<profile>/build/<package>/<hash>/out`, and rustc gets one `-L dependency=...` per
-  dependency instead of one for `target/<profile>/deps`. For `re_ui` in a worktree that is 423
-  `-L` arguments and a 47,603-character command line, over Windows' 32,767-character limit.
+  dependency instead of one for `target/<profile>/deps`. For `re_ui`, which the editor used then,
+  that was 423 `-L` arguments and a 47,603-character command line in a worktree, over Windows' 32,767-character limit.
 - Cargo then passes the arguments in an `@argfile`. sccache 0.17 and later
   ([mozilla/sccache#2782](https://github.com/mozilla/sccache/pull/2782)) expand that file to
   decide whether the crate is cacheable, and spawn rustc with the expanded command line, which
@@ -32,7 +32,7 @@ Two changes meet here:
   proposed in [mozilla/sccache#2789](https://github.com/mozilla/sccache/pull/2789)).
 
 Enabling Windows long paths does not help: it lifts the path limit, not the command-line limit.
-Shortening `CARGO_TARGET_DIR` only buys margin: with a target directory of `C:\t` the same `re_ui` command is still
+Shortening `CARGO_TARGET_DIR` only buys margin: with a target directory of `C:\t` the same `re_ui` command was still
 30,131 characters, and it grows with every dependency the workspace adds.
 
 The repository's `.cargo/config.toml` keeps Cargo's legacy layout with

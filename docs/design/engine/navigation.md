@@ -1,0 +1,67 @@
+# Navigation
+
+A navigation surface generates a mesh of the ground an agent can walk on from
+the colliders in a box, and game code finds paths across it.
+
+Code: `crates/calyx_navigation/` (generating a mesh and finding a path, without
+scenes), `crates/calyx_scene/src/navigation/` (`surface.rs` for
+`ComponentNavMeshSurface`, `build.rs` for the colliders that count,
+`context.rs` for the meshes a scene holds). The demo is
+`demos/assets/navigation/navigation_demo.cxscene`.
+
+## Surfaces
+
+`ComponentNavMeshSurface` has a box, the collision groups that count, and the
+size of the agent: radius, height, step height and steepest slope.
+
+- One surface serves one agent size. For a small and a large character, add two
+  surfaces.
+- The box is in world units around the object's position. It does not turn or
+  scale with the object.
+- The mesh ends the agent's radius before walls, ledges and the sides of the box,
+  so its points are where the agent's centre can stand.
+- The grid that the mesh is generated on has three cells along the agent's
+  radius, so a smaller radius takes longer. The sandbox arena takes about 40 ms
+  for a radius of 1.0 and 230 ms for 0.4 in a release build. A box that needs
+  too many cells gets no mesh, and the log names the surface.
+
+## What counts
+
+A collider counts when all of this holds:
+
+- it is enabled, and so is its rigid body if it has one;
+- it is on a fixed body or on none, so a rolling crate does not change the mesh;
+- it belongs to one of the surface's `groups`. The filter mask of the collider
+  does not matter;
+- its bounds reach into the box.
+
+A primitive has the size its collider component gives it. A mesh collider also
+takes the object's scale. Primitives and convex hulls are solid. A triangle mesh
+is a surface: only triangles that face up can be walked on, and ground inside a
+closed one counts as ground. `ComponentTerrain` has no collider and does not
+count.
+
+## When the mesh is generated
+
+- `Scene::start` generates the meshes before any start hook runs. They hold the
+  colliders the scene was saved with, and none that a hook spawns.
+- `Scene::prepare` does it for a surface that was added since, such as one in a
+  prefab spawned during play. That mesh holds the colliders of that moment.
+- A mesh does not change afterwards.
+- In edit mode the Scene view shows the mesh of the selected surface.
+  `Scene::preview_nav_mesh` generates it on another thread, again after each
+  change to the surface or its colliders. A headless editor waits for it, so a
+  screenshot always has it. The preview is not saved.
+
+## Finding a path
+
+`Scene::nav_mesh(object)` returns the mesh of the surface on `object`, and
+`NavMesh::find_path(start, target)` a `Path` with its corner points.
+
+- Both ends move to the nearest point of the mesh first.
+- `is_partial` says that the path ends short of the target, at the reachable
+  point nearest to it. A target further above the ground than a step counts as
+  not reached, so give the ground below a floating object.
+- The path is straight between its points when seen from above. On uneven ground
+  the ground is above or below that line.
+- The same mesh and points give the same path on every run.

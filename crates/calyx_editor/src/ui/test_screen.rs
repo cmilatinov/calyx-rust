@@ -26,17 +26,17 @@ pub struct WithTools<'a>(pub &'a mut dyn Panel);
 
 impl Screen for WithTools<'_> {
     fn prepare(&mut self, input: &mut UiInput, held: Held, state: &mut EditorAppState) {
-        self.0.screen_mut().unwrap().prepare(input, held, state);
+        self.0.screen_mut().prepare(input, held, state);
     }
 
     fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
         let tools = row().children(self.0.tools(theme, state));
-        let content = self.0.screen().unwrap().build(ui, theme, state);
+        let content = self.0.screen().build(ui, theme, state);
         column().children([tools, content])
     }
 
     fn update(&mut self, frame: &UiFrame, state: &mut EditorAppState) {
-        self.0.screen_mut().unwrap().update(frame, state);
+        self.0.screen_mut().update(frame, state);
     }
 }
 

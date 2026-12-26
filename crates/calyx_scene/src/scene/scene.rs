@@ -17,6 +17,7 @@ use crate::assets::{Asset, LoadedAsset};
 use crate::component::{Component, ComponentTransform};
 use crate::component::{ComponentCamera, ComponentID};
 use crate::math::{mul_mat4, Transform};
+use crate::navigation::NavigationContext;
 use crate::physics::PhysicsContext;
 use crate::registries::Registries;
 use crate::scene::change_set::ChangeSet;
@@ -148,6 +149,8 @@ pub struct Scene {
     pub(super) world: SceneWorld,
     /// Physics state coupled to the scene.
     physics: PhysicsContext,
+    /// The meshes of the scene's navigation surfaces.
+    navigation: NavigationContext,
     pub(super) graph: SceneGraph,
     pub(super) store: GameObjectStore,
     pub(super) transforms: TransformCache,
@@ -163,7 +166,7 @@ pub struct Scene {
     root: GameObject,
     camera: Option<GameObject>,
     pub(super) registries: Registries,
-    pub(super) started: bool,
+    pub(crate) started: bool,
     /// How many times an object moved to another archetype by gaining or
     /// losing a component; see [`Scene::layout_changes`].
     layout_changes: u64,
@@ -226,6 +229,7 @@ impl Scene {
             id: SceneId::next(),
             world: SceneWorld(world),
             physics: Default::default(),
+            navigation: Default::default(),
             graph,
             store,
             transforms: TransformCache::default(),
@@ -1219,6 +1223,14 @@ impl Scene {
     /// step with the scene's rigid bodies and colliders.
     pub(crate) fn physics_mut(&mut self) -> &mut PhysicsContext {
         &mut self.physics
+    }
+
+    pub(crate) fn navigation(&self) -> &NavigationContext {
+        &self.navigation
+    }
+
+    pub(crate) fn navigation_mut(&mut self) -> &mut NavigationContext {
+        &mut self.navigation
     }
 
     /// Removes and returns the entities whose `T` was written since the last

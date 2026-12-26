@@ -5,7 +5,7 @@ use calyx_engine::ui::{
     column, stack, Element, FocusRequest, Theme, UiContext, UiFrame, UiImage, UiInput, UiLength,
     UiSize,
 };
-use egui::{Event, TextEdit};
+use egui::Event;
 
 use self::prompts::Prompts;
 use self::settings::Settings;
@@ -32,8 +32,7 @@ pub(crate) struct EditorWindow {
     screens: Screens,
 }
 
-/// The parts of the window that the UI library draws, and the panels, of which egui
-/// draws some.
+/// The parts of the window.
 struct Screens {
     top_bar: TopBar,
     settings: Settings,
@@ -129,7 +128,7 @@ impl EditorWindow {
         let grips = {
             let dock = state.view.layouts.dock().clone();
             let frame = self.host.show(ctx, &mut self.screens, state);
-            self.host.panels = self.screens.panels.show_egui(ctx, &frame, state);
+            self.host.views = self.screens.panels.show_views(ctx, &frame, state);
             dock::view::grips(&frame, &dock)
         };
         self.host.grips = grips.into_iter().map(to_egui_rect).collect();
@@ -144,7 +143,7 @@ impl EditorWindow {
         for action in std::mem::take(&mut state.requested_actions) {
             self.run(ctx, state, action);
         }
-        if self.host.is_covered() || is_typing(ctx, state) {
+        if self.host.is_covered() || is_typing(state) {
             return;
         }
         if let Some(action) = take_shortcut(ctx) {
@@ -245,10 +244,8 @@ impl EditorWindow {
 }
 
 /// Whether the keys of the frame go to a text field or the game, and are no shortcuts.
-fn is_typing(ctx: &egui::Context, state: &EditorAppState) -> bool {
-    let focused = ctx.memory(|memory| memory.focused());
-    let in_egui_field = focused.is_some_and(|id| TextEdit::load_state(ctx, id).is_some());
-    in_egui_field || state.view.typing_in_ui || state.session.cursor_grabbed
+fn is_typing(state: &EditorAppState) -> bool {
+    state.view.typing_in_ui || state.session.cursor_grabbed
 }
 
 /// The action of the shortcut pressed in this frame, whose key nothing else gets.
