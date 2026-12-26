@@ -1,5 +1,6 @@
 //! `texture` with a fake image tool.
 
+#[path = "support/painted.rs"]
 mod painted;
 
 use calyx_gen::image::Wrap;

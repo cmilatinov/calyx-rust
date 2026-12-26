@@ -20,12 +20,13 @@ const WIDTH: u32 = 2048;
 const HEIGHT: u32 = WIDTH / 2;
 
 /// The radiance of white in the EXR, its highest. Calyx's tone mapping shows it
-/// as nearly white, and the disc of a sun lights a scene little with it.
+/// as nearly white.
 const BRIGHTEST: f32 = 6.0;
 
-/// The sun's light on a surface that faces it, over the light of the sky on
-/// the ground. The image holds neither, so this is a choice: real ones go from
-/// 0 behind clouds to about 9 in a clear summer sky.
+/// The sun's light on a surface that faces it, from the disc in the image and
+/// the directional light together, over the light of the sky on the ground. The
+/// image holds neither, so this is a choice: real ones go from 0 behind clouds
+/// to about 9 in a clear summer sky.
 const SUN_TO_SKY: f32 = 3.0;
 
 /// One asset file for a sky.
@@ -341,8 +342,10 @@ fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
 
     // The disc itself is white, so its color comes from the glow around it.
     let mut glow = [0.0; 3];
-    // The light of the sky on the ground, per pixel's share of the sphere.
+    // The light of the sky on the ground, and of the disc on a surface that
+    // faces the sun.
     let mut on_ground = 0.0;
+    let mut from_disc = 0.0;
     let texel = TAU / width as f32 * PI / height as f32;
     for y in 0..middle {
         for x in 0..width {
@@ -350,11 +353,17 @@ fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
             let light = radiance.get_pixel(x, y).0;
             let across = (1.0 - seen[1] * seen[1]).sqrt();
             let brightness = 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2];
-            on_ground += brightness * seen[1] * across * texel;
+            let light = brightness * across * texel;
+            on_ground += light * seen[1];
 
             let pixel = image.get_pixel(x, y).0;
             let near = seen.iter().zip(&towards).map(|(a, b)| a * b).sum::<f32>();
-            if near > 15.0_f32.to_radians().cos() && pixel.iter().any(|channel| *channel < 250) {
+            if near < 15.0_f32.to_radians().cos() {
+                continue;
+            }
+            if pixel.iter().all(|channel| *channel >= 250) {
+                from_disc += light * near;
+            } else {
                 let shown = pixel.map(from_srgb);
                 let weight = shown.iter().sum::<f32>().powi(4) * across;
                 for channel in 0..3 {
@@ -383,7 +392,9 @@ fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
             0.0,
         ],
         color: [color[0], color[1], color[2], 255],
-        intensity: SUN_TO_SKY * on_ground,
+        // The disc in the sky lights the scene already, so its share is left
+        // out: the sun would count twice.
+        intensity: (SUN_TO_SKY * on_ground - from_disc).max(0.0),
     }
 }
 

@@ -1,5 +1,6 @@
 //! `sky` with a fake image tool.
 
+#[path = "support/painted.rs"]
 mod painted;
 
 use std::f32::consts::{PI, TAU};
@@ -16,18 +17,23 @@ const HEIGHT: f32 = 1024.0;
 const SUN: (f32, f32) = (1500.0, 400.0);
 const HORIZON: u32 = 600;
 
-/// Blue sky with a white sun and an orange glow around it, over dark ground.
-fn sunny(x: u32, y: u32) -> [u8; 3] {
+/// Blue sky with a white sun of `radius` pixels and an orange glow around it,
+/// over dark ground.
+fn sky_with_sun(radius: f32, x: u32, y: u32) -> [u8; 3] {
     let from_sun = (x as f32 - SUN.0).hypot(y as f32 - SUN.1);
     if y >= HORIZON {
         [60, 50, 40]
-    } else if from_sun < 25.0 {
+    } else if from_sun < radius {
         [255; 3]
-    } else if from_sun < 60.0 {
+    } else if from_sun < radius + 35.0 {
         [250, 200, 120]
     } else {
         [70, 120, 190]
     }
+}
+
+fn sunny(x: u32, y: u32) -> [u8; 3] {
+    sky_with_sun(25.0, x, y)
 }
 
 /// The direction that a point of a panorama shows, by
@@ -145,18 +151,32 @@ fn a_sky_lights_from_its_sun() {
     let dark = light_on(level(-sun[0], -sun[2]), &radiance, |_| true);
     assert!(bright[0] > dark[0] * 1.2, "{bright:?} {dark:?}");
 
-    // The disc is brighter than 1, and yet nearly all of the sun's light comes
-    // from the directional light.
+    // The disc is brighter than 1.
     let disc = radiance[(SUN.0 as u32, sun_row as u32)];
     assert!(disc.0.iter().all(|channel| *channel > 3.0), "{disc:?}");
-    let from_disc = light_on(sun, &radiance, |from| {
-        dot(from, sun) > 4.0_f32.to_radians().cos()
-    });
+}
+
+#[test]
+fn the_light_leaves_out_what_the_disc_gives() {
+    // The model often draws a white area this wide around the sun.
+    const RADIUS: f32 = 70.0;
+    let text = "description = \"clear sky\"";
+    let (folder, _) = run(sky, "wide sun", text, &|x, y| sky_with_sun(RADIUS, x, y)).unwrap();
+    let radiance = image::open(folder.join("sky.exr")).unwrap().to_rgb32f();
+    let light = &record(&folder)["directional_light"];
+
+    let is_white = |light: [f32; 3]| light.iter().all(|channel| *channel > 5.0);
+    let mut disc = radiance.clone();
+    for pixel in disc.pixels_mut().filter(|pixel| !is_white(pixel.0)) {
+        pixel.0 = [0.0; 3];
+    }
+    let brightness = |light: [f32; 3]| dot(light, [0.2126, 0.7152, 0.0722]);
+    let from_disc = brightness(light_on(floats(&light["towards"]), &disc, |_| true));
+    let on_ground = brightness(light_on([0.0, 1.0, 0.0], &radiance, |_| true));
     let from_light = light["intensity"].as_f64().unwrap() as f32;
-    assert!(
-        from_disc[0] < from_light * 0.05,
-        "{from_disc:?} {from_light}"
-    );
+    assert!(from_disc > from_light * 0.1, "{from_disc} {from_light}");
+    let sun = from_disc + from_light;
+    assert!((sun / on_ground - 3.0).abs() < 0.05, "{sun} {on_ground}");
 }
 
 #[test]
