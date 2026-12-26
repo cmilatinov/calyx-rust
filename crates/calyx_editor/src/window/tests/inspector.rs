@@ -314,6 +314,26 @@ fn an_asset_shows_its_fields_or_only_its_name() {
 }
 
 #[test]
+fn a_texture_is_set_to_repeat_or_clamp() {
+    let mut test = Test::new();
+    let file = test.root.file("tile.png");
+    image::RgbaImage::new(2, 2).save(&file).unwrap();
+    let registries = test.state.session.game.registries.clone();
+    let id = registries.assets().register_file(&file).unwrap();
+    let saved = || std::fs::read_to_string(file.with_extension("meta")).unwrap();
+    test.select(SelectionType::Asset, id);
+    assert!(test.reads("Wrap") && test.reads("Clamp"));
+    let wrap = format!("inspector/{id}/wrap");
+    for (option, name, repeats) in [(1, "Repeat", true), (0, "Clamp", false)] {
+        test.click(&wrap);
+        test.click(&format!("{wrap}:list-option-{option}"));
+        test.pass(vec![]);
+        assert!(test.reads(name));
+        assert_eq!(saved().contains(r#""repeat": true"#), repeats);
+    }
+}
+
+#[test]
 fn an_edited_asset_is_saved_from_its_menu() {
     let mut test = Test::new();
     let file = test.root.file("walk.cxanim");

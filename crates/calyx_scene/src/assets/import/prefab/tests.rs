@@ -26,6 +26,7 @@ fn imported_sub_asset_names_are_unique() {
         name: format!("models/{}", Uuid::new_v4()),
         display_name: String::new(),
         type_uuid: Prefab::type_uuid(),
+        repeat: false,
         parent: None,
         children: Vec::new(),
         path: None,
