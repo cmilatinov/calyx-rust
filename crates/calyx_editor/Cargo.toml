@@ -51,4 +51,5 @@ log = "0.4.27"
 embed-resource.workspace = true
 
 [dev-dependencies]
+notify.workspace = true
 calyx_engine = { path = "../calyx_engine", features = ["test-support"] }

@@ -1,3 +1,4 @@
+use calyx_engine::profile_scope;
 use calyx_engine::scene::{Scene, SceneSnapshot};
 use serde_json::Value;
 use uuid::Uuid;
@@ -14,9 +15,14 @@ pub struct SceneEditSnapshot {
 
 impl SceneEditSnapshot {
     pub fn capture(scene: &Scene) -> Self {
+        let snapshot = {
+            profile_scope!("Scene snapshot");
+            scene.snapshot()
+        };
+        let fingerprint = scene_fingerprint(&snapshot);
         Self {
-            snapshot: scene.snapshot(),
-            fingerprint: scene_fingerprint(scene),
+            snapshot,
+            fingerprint,
         }
     }
 

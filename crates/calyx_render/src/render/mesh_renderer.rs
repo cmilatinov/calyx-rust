@@ -29,6 +29,8 @@ pub(crate) struct DrawBatch {
     pub shader_id: AssetId,
     pub mat_id: AssetId,
     pub mesh_id: AssetId,
+    /// The level of detail of the mesh its instances draw.
+    pub level: usize,
     pub instances: Range<u32>,
     /// Whether the batch's meshes draw into shadow maps.
     pub cast_shadows: bool,
@@ -326,6 +328,7 @@ impl MeshRenderer {
                     mesh,
                     material_group,
                     instance_group,
+                    batch.level,
                     batch.instances.clone(),
                 ))
             })
@@ -370,11 +373,11 @@ impl MeshRenderer {
             render_pass.set_pipeline(pipeline);
             render_pass.set_bind_group(0, scene_group, &[]);
             render_pass.set_bind_group(2, &lighting.lights, &[]);
-            for (mesh, material_group, instance_group, instances) in &batches {
+            for (mesh, material_group, instance_group, level, instances) in &batches {
                 render_pass.set_bind_group(1, *instance_group, &[]);
                 render_pass.set_bind_group(3, *material_group, &[]);
                 mesh.bind(&mut render_pass);
-                mesh.draw_instanced(&mut render_pass, instances.clone(), counts);
+                mesh.draw_instanced(&mut render_pass, *level, instances.clone(), counts);
             }
         }
     }
@@ -430,6 +433,7 @@ impl MeshRenderer {
             shader_id,
             mat_id,
             mesh_id,
+            level,
             ref instances,
             ..
         } in draw_list
@@ -469,7 +473,7 @@ impl MeshRenderer {
                 render_pass.set_bind_group(1, mesh_instance_group, &[]);
             }
             mesh.bind(&mut render_pass);
-            mesh.draw_instanced(&mut render_pass, instances.clone(), counts);
+            mesh.draw_instanced(&mut render_pass, level, instances.clone(), counts);
             last = (shader_id, mat_id, mesh_id);
         }
         if let Some(timed) = timed {
@@ -629,6 +633,7 @@ pub(crate) fn draw_meshes(
     let mut last_mesh_id = AssetId::default();
     for &DrawBatch {
         mesh_id,
+        level,
         ref instances,
         ..
     } in draw_list
@@ -644,7 +649,7 @@ pub(crate) fn draw_meshes(
             mesh.bind(render_pass);
             last_mesh_id = mesh_id;
         }
-        mesh.draw_instanced(render_pass, instances.clone(), counts);
+        mesh.draw_instanced(render_pass, level, instances.clone(), counts);
     }
 }
 
