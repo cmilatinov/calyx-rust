@@ -84,7 +84,7 @@ pub fn concept(
 }
 
 /// The words for the image model. The prototype's crate was made with them.
-fn prompt(asset: &AssetFile) -> String {
+pub(crate) fn prompt(asset: &AssetFile) -> String {
     format!(
         "A single {}, video game prop concept, whole object fully visible and centered, \
          three-quarter view from slightly above, plain light grey background, flat even diffuse \
@@ -108,10 +108,9 @@ pub fn image(
     out: &mut dyn Write,
 ) -> Result<PathBuf, String> {
     let info = studio.tool.info();
-    let versions: Vec<_> = info.parts.iter().map(|p| (&p.name, &p.sha256)).collect();
     let stage = studio
         .stages
-        .stage(stage, &(request, &info.arguments, versions));
+        .stage(stage, &(request, &info.arguments, info.versions()));
     if let Some(folder) = stage.finished() {
         let _ = writeln!(out, "made before");
         return Ok(folder.join(IMAGE));
@@ -139,7 +138,7 @@ pub fn image(
 
 /// Copies `reference` into `folder`, unless its file changed since the run
 /// started: the image would then be stored under the hash of the old one.
-fn copy_unchanged(reference: &Reference, folder: &Path) -> Result<PathBuf, String> {
+pub(crate) fn copy_unchanged(reference: &Reference, folder: &Path) -> Result<PathBuf, String> {
     let mut copy = folder.join("reference");
     if let Some(extension) = reference.path.extension() {
         copy.set_extension(extension);

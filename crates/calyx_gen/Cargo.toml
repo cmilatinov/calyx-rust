@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+calyx_authoring = { path = "../calyx_authoring" }
+# Names the components of a prefab and derives the ids of a model's parts.
+calyx_engine = { path = "../calyx_engine" }
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -15,4 +18,5 @@ sha2 = "0.10.9"
 flate2 = "1.1"
 image.workspace = true
 toml.workspace = true
+uuid.workspace = true
 zip.workspace = true
