@@ -167,7 +167,7 @@ struct LightStorageHeader {
 
 /// The contents of the light storage buffer: the header, then the lights
 /// grouped by kind in the header's order. The range a light sits in is its
-/// kind, so the shader runs one branch-free loop per kind. Each light carries
+/// kind, so the shader runs one loop per kind. Each light carries
 /// its index into `shadows`.
 #[derive(Debug, Default, PartialEq)]
 struct PackedLights {
