@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "6812cdba-63ee-53f7-b4c6-65b932a38c0e",
+    "name": "navigation/ground",
+    "display_name": "ground",
+    "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+  },
+  "inner": []
+}

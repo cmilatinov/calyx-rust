@@ -7,6 +7,7 @@ mod curve_inspector;
 mod float_inspector;
 mod game_object_ref_inspector;
 mod gradient_inspector;
+mod group_mask_inspector;
 mod integer_inspector;
 mod local_volume_shape_inspector;
 mod particle_billboard_inspector;

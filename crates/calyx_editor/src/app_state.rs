@@ -433,6 +433,7 @@ impl EditorAppState {
             },
             selection,
             prefab_mode,
+            headless,
             ..
         } = session;
         let EditorViewState {
@@ -466,6 +467,10 @@ impl EditorAppState {
         scene_renderer.set_hovered_game_object(None);
         scene_renderer.set_selected_game_object(None);
 
+        // A headless editor renders once per capture, so the mesh must be there.
+        scenes
+            .simulation_scene_mut()
+            .preview_nav_mesh(gizmos.selected, *headless);
         let scene = scenes.simulation_scene();
         let particles = Some(&*particles);
         {

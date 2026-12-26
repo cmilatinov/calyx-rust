@@ -18,8 +18,8 @@ Code: `crates/calyx_scene/src/scene/disabled_components.rs`.
 
 ## What skips a disabled component
 
-Camera selection, physics, post-process volume selection, rendering, light
-gathering, the particle simulation, audio and component hooks.
+Camera selection, physics, navigation meshes, post-process volume selection,
+rendering, light gathering, the particle simulation, audio and component hooks.
 
 - **Meshes.** The scene renderer skips a disabled `ComponentMesh` or
   `ComponentSkinnedMesh`, so it is neither drawn, picked nor outlined, and
@@ -40,6 +40,9 @@ gathering, the particle simulation, audio and component hooks.
 - **Audio.** A disabled `ComponentAudioSource` stops its sound, and enabled
   again it starts over. A disabled `ComponentAudioListener` no longer moves the
   point the scene is heard from ([Audio](../engine/audio.md)).
+- **Navigation.** A navigation mesh leaves out a disabled `ComponentCollider`,
+  and one whose `ComponentRigidBody` is disabled
+  ([Navigation](../engine/navigation.md)).
 
 ## Opting in
 
