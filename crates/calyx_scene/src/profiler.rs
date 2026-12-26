@@ -40,7 +40,7 @@ mod report;
 use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Instant;
 
 use history::History;
@@ -284,14 +284,22 @@ pub fn first_captured_frame() -> u64 {
     current_frame() + u64::from(!is_capturing())
 }
 
-/// Aggregates the last `frames` captured frames.
-pub fn report(frames: usize) -> ProfileReport {
+/// The last `frames` captured frames, oldest first. Getting them is cheap, so a
+/// thread other than the frame loop's can make a report of them with
+/// [`ProfileReport::from_frames`].
+pub fn latest_frames(frames: usize) -> Vec<Arc<FrameSample>> {
     let Ok(profiler) = PROFILER.lock() else {
-        return ProfileReport::default();
+        return Vec::new();
     };
     let latest = profiler.history.latest();
     let skip = latest.len().saturating_sub(frames);
-    let window: Vec<&FrameSample> = latest.iter().skip(skip).collect();
+    latest.iter().skip(skip).cloned().collect()
+}
+
+/// Aggregates the last `frames` captured frames.
+pub fn report(frames: usize) -> ProfileReport {
+    let frames = latest_frames(frames);
+    let window: Vec<&FrameSample> = frames.iter().map(Arc::as_ref).collect();
     ProfileReport::from_frames(&window, gpu::status())
 }
 
@@ -319,6 +327,7 @@ pub fn report_range(first: u64, frames: usize) -> RangeReport {
         .history
         .latest()
         .iter()
+        .map(Arc::as_ref)
         .filter(|sample| (first..end).contains(&sample.index))
         .collect();
     if window.len() == frames {
@@ -337,7 +346,7 @@ pub fn report_range(first: u64, frames: usize) -> RangeReport {
 }
 
 /// Visits the frames in the history, oldest first.
-pub fn with_history<R>(visit: impl FnOnce(&VecDeque<FrameSample>) -> R) -> Option<R> {
+pub fn with_history<R>(visit: impl FnOnce(&VecDeque<Arc<FrameSample>>) -> R) -> Option<R> {
     PROFILER
         .lock()
         .ok()

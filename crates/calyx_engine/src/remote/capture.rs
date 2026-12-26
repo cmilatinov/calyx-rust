@@ -12,14 +12,11 @@ use egui::epaint::mutex::RwLock;
 use egui_wgpu::wgpu;
 use std::path::Path;
 use std::sync::{mpsc, Arc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// The largest width or height a game capture renders at, unless the GPU's
 /// texture limit is lower.
 const MAX_CAPTURE_DIMENSION: u32 = 8192;
-
-/// How long a capture waits for the HUD's images to load.
-const HUD_IMAGE_DEADLINE: Duration = Duration::from_secs(10);
 
 /// The size a capture of `target` asks for, if any. Only a capture of the
 /// game may ask for one, with 2 to 8192 pixels on each side, or up to
@@ -114,13 +111,13 @@ impl HudCapture {
 
         // The HUD's fonts are added during a pass and only take effect on the
         // next one, so no pass before the second is the one painted.
-        let deadline = Instant::now() + HUD_IMAGE_DEADLINE;
+        //
+        // The wait for the images has no deadline, because every load ends, loaded or
+        // failed. Uploads wait for the GPU queue, which a software driver such as CI's
+        // holds for more than 10 seconds while it compiles and draws a first frame.
         let mut output = None;
         let mut passes = 0;
         while passes < 2 || hud.images_loading() {
-            if Instant::now() > deadline {
-                return Err("the HUD's images did not load in time".to_string());
-            }
             if passes >= 2 {
                 std::thread::sleep(Duration::from_millis(5));
             }

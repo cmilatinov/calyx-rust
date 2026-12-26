@@ -34,8 +34,9 @@ click through the editor. The standalone player has the same server and runs
   `launch`, `raw` and `profiler compare`. Prints the response payload as JSON on stdout; exit code
   `0` = ok, `1` = the editor or player answered with an error, `2` = transport/discovery
   failure, a response that does not match the protocol's type for its command,
-  a profile that `--out` could not save, or a file that `profiler compare` cannot
-  read as a profile.
+  a profile that `--out` could not save, a file that `profiler compare` cannot
+  read as a profile, or output that could not be written. A reader that stops early,
+  as in `calyx_ctl objects | head -5`, does not change the exit code.
 
 ## Quick start
 
@@ -518,8 +519,10 @@ environment variables, set for its `launch`, prepare it:
 - `CALYX_PROFILE=<file>`: for a player that no command measures, profile
   every frame and append a `ProfileReport`,
   the JSON `profiler read` prints, to `<file>` every 600 frames, one per
-  line. `CALYX_PROFILE=1` only logs the reports, as `calyx_engine::runtime::player`
-  `info` records in the player's log (`logs/calyx_player_<timestamp>.log`).
+  line. A thread of its own makes and writes each report, so that the frames
+  it covers do not include that work. `CALYX_PROFILE=1` only logs the reports, as
+  `calyx_engine::runtime::player` `info` records in the player's log
+  (`logs/calyx_player_<timestamp>.log`).
 - `CALYX_WINDOW=<width>x<height>`: the window's inner size in physical
   pixels, in place of the project's window size in points, so the player
   renders `1920x1080` whatever the display's scale. Check it from another
