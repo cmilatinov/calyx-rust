@@ -370,7 +370,7 @@ geometry pass    PBR draws -> G-buffer; clears and writes the depth, Less, draw 
 SSAO             G-buffer depth + normals -> half-resolution occlusion, while it is on
 lighting pass    full screen, G-buffer + depth + occlusion -> scene_texture_msaa (cleared first)
 forward pass     every other draw, loading color and depth
-object ids, skybox, blended PBR meshes, particles; then finalize_scene: the chain and the overlays
+object ids, outline silhouettes, skybox, blended PBR meshes, particles; then finalize_scene: the chain and the overlays
 ```
 
 - **Depth.** The geometry pass owns the depth: at one sample it draws the scene depth itself, and the lighting pass leaves it. Above one sample the G-buffer has its own single-sample depth (the multisampled scene depth cannot be attached beside single-sample targets), and the lighting pass writes it, through `frag_depth`, into every sample of the scene depth. The forward draws, the skybox and the particles then test against the deferred surfaces, and post-processing reads that depth.

@@ -139,6 +139,37 @@ fn an_outline_follows_the_edge_of_the_view_where_its_object_goes_on_past_it() {
 }
 
 #[test]
+fn an_object_that_ends_just_inside_the_view_keeps_its_plain_outline() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let cube = context.assets().cube().unwrap();
+    let material = pbr_material(&context, "test/outlines_near_edge");
+    let mut builder = SceneBuilder::new(context.clone());
+    // Ends between two and three pixels from each edge of the view.
+    let scale = vec3(8.2, 8.2, 1.0);
+    let object = spawn_box(&mut builder, "box", &cube, &material, Vec3::zeros(), scale);
+    let scene = builder.finish();
+    let (camera, transform) = front_camera(1.0, 8.0);
+    let view = SceneView::new(&camera, &transform);
+    let mut renderer = renderer(&context, 1, SIZE);
+    for outline in [Outline::Hovered, Outline::Selected] {
+        let pixels = outlined_pixels(&mut renderer, &view, &scene, object, outline);
+        assert!(!pixels.is_empty(), "{outline:?}");
+        assert!(
+            renderer.pick_game_object(3, SIZE.1 / 2) == Some(scene.uuid(object)),
+            "the box reaches to within four pixels of the edge"
+        );
+        for (x, y) in pixels {
+            assert_eq!(
+                renderer.pick_game_object(x, y),
+                None,
+                "{outline:?} at {x}, {y}"
+            );
+        }
+    }
+}
+
+#[test]
 fn two_objects_keep_their_own_outlines_where_one_covers_the_other() {
     let assets = TestAssets::engine();
     let context = assets.registries();

@@ -47,21 +47,38 @@ fn has_neighbor(pixel: vec2i, size: vec2i, target_id: u32, radius: u32) -> bool 
     return false;
 }
 
+// Whether the target's whole shape, covered or not, holds `pixel`.
+fn in_silhouette(pixel: vec2i) -> bool {
+    let silhouette = textureLoad(silhouettes, pixel, 0);
+    return silhouette[outline.silhouette_channel] > 0.5;
+}
+
+// Whether `pixel` lies within `VIEW_EDGE_WIDTH` of `edge`, the nearest pixel of one edge of the
+// view, and the target reaches that edge there.
+fn along_edge(pixel: vec2i, edge: vec2i) -> bool {
+    let away = abs(edge - pixel);
+    return max(away.x, away.y) < VIEW_EDGE_WIDTH && in_silhouette(edge);
+}
+
+fn along_view_edge(pixel: vec2i, size: vec2i) -> bool {
+    let last = size - vec2i(1, 1);
+    return along_edge(pixel, vec2i(0, pixel.y))
+        || along_edge(pixel, vec2i(last.x, pixel.y))
+        || along_edge(pixel, vec2i(pixel.x, 0))
+        || along_edge(pixel, vec2i(pixel.x, last.y));
+}
+
 @fragment
 fn fs_main(in: FullscreenVertexOut) -> @location(0) vec4f {
     let size = vec2i(textureDimensions(object_ids));
     let pixel = clamp(vec2i(in.position.xy), vec2i(0, 0), size - vec2i(1, 1));
     // Where the target goes on past the view, the view's edge closes its outline.
-    let to_edge = min(pixel, size - vec2i(1, 1) - pixel);
-    if (min(to_edge.x, to_edge.y) < VIEW_EDGE_WIDTH
-        && load_object_id(pixel, size) == outline.target_object_id) {
+    if (load_object_id(pixel, size) == outline.target_object_id && along_view_edge(pixel, size)) {
         return outline.outline_color;
     }
 
-    let silhouette = textureLoad(silhouettes, pixel, 0);
-
     // The target itself, or an object in front of it, whose edge is not the target's.
-    if (silhouette[outline.silhouette_channel] > 0.5) {
+    if (in_silhouette(pixel)) {
         return vec4f(0.0);
     }
 
