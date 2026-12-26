@@ -23,8 +23,11 @@ a window no glass. The ground outside comes from the sky's panorama.
 ## Props
 
 - Without rotation, a prop's front, the first view of its review image, faces
-  +Z. A yaw of 90 turns it to +X, 180 to -Z, and 270 to -X. Its origin is on the
-  floor in its middle. `model` printed its width, height and depth.
+  +Z. A yaw of 90 turns it to +X, 180 to -Z, and 270 to -X. The third view
+  shows the side at -X. Look at the review image of every prop before you place
+  it, since a flat one, such as a door, may show its narrow side in front.
+- Its origin is on the floor in its middle. `size` in `model-record.json` is its
+  width, height and depth.
 - Work out positions from those sizes: something at a wall stands half its
   depth plus 5 cm away from it, and something on a desk has the desk's height.
 - Make two or three groups that belong together, such as a desk with a radio, a

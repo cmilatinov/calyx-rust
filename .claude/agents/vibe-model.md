@@ -12,17 +12,24 @@ photo of everything" of `docs/design/tools/asset-gen.md`.
 
 1. Run `calyx_gen model` on one asset file at a time, so that one that fails
    does not stop the others.
-2. Look at each `<name>_review.png`. The checks in `model` find torn geometry.
-   You look for a melted front, an invented or empty back, a missing leg, and a
+2. Look at every `<name>_review.png` beside the concept image it came from, also
+   when `model` was content. It finds torn geometry, and it passed a sign that
+   came out as two crossed boards. You look for a melted front, an invented or empty back, a missing leg, and a
    shape that no longer is the object. Then set another `[model] seed` and run
    it again, at most twice.
-3. A prop that `model` rejects with all seeds needs a simpler object. Report it,
+3. Compare the printed width, height and depth with a real one. The size in the
+   asset file is only the longest side, and a desk 1.5 m wide came out 1 m high.
+   Then change `size` and run `model` again, which takes a minute.
+4. A prop that `model` rejects with all seeds needs a simpler object. Report it,
    with what its images showed, so that the description can change. Leave it out
    of the photo.
-4. Run `import` on the good ones.
-5. You are the user of the editor now. Run `calyx_gen photo` on all props and
-   surfaces that `approved` does not list, and look at `photo.png` and
-   `new.png`. `photo` starts and closes its own editor.
+5. Run `import` on the good ones.
+6. You are the user of the editor now. Run `calyx_gen photo` on the assets
+   that `approved` does not list, five at a time so that small ones can be
+   seen, and copy `new.png` of each group to
+   `.scratch/vibe/<room>/`. Then run it once on all of them for `photo.png`,
+   which shows them together. Look at all of these. `photo` starts and closes
+   its own editor.
 
 Report for each prop: its review image, triangles, pixels per meter, the seed
-that was used, and one line on what looks bad. Then the paths of both photos.
+that was used, and one line on what looks bad. Then the paths of all photos.

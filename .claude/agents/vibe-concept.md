@@ -20,12 +20,16 @@ size given there, run `concept`, and look at the image.
 - The description names one object, its material, its shape and at most three
   features: "sturdy wooden desk with a thick plank top and one drawer". Name the
   material, or the vibe's words choose one that does not fit.
-- Give each prop its own main color from the palette, in words such as "rust red"
-  or "off-white". Otherwise the first color covers all of them.
+- Give each prop its own main color from the palette, or the first one covers
+  them all. Use muted words, such as "faded grey-blue paint". A hex value in the
+  description does nothing. Reds and oranges get stronger in the 3D stage, so
+  keep them for one small prop.
 - Say what is there. The image model draws whatever you name, also after "no".
 - The 3D generator needs the whole object in view, from slightly above, with
   nothing beside it. It makes glass opaque and thin wires thick, so describe
   solid parts.
+- No words, numbers, labels or signs with text. The 3D generator garbles them.
+  When the image has some anyway, take another `seed`.
 - Something with a face, such as a cabinet or a radio, has to show it.
 - Use `collider = "box"` for something boxy.
 - When an image is wrong, change the words. When only the drawing is poor,

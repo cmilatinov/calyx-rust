@@ -72,9 +72,11 @@ task. Leave the how to its own instructions.
    no order, and sounds take the longest. A plan with a person in it goes to
    `vibe-animation`, and the room goes on without one while that agent cannot
    make them.
-6. **Do they match?** `vibe-model` ends with a photo of all props and surfaces.
-   Give it to the critic. Add what passes to `approved` in
-   `vibe.toml`. Drop a prop that stays bad and say so.
+6. **Do they match?** `vibe-model` ends with photos of all props and surfaces.
+   Give them to the critic. Add every asset that is not under PROBLEMS to
+   `approved` in `vibe.toml`, and have only the others made again. The next
+   photo shows those up close and the approved ones around them, so a round
+   never starts over.
 7. **Room.** `vibe-set-dresser` builds and furnishes it, places the sounds and
    lays the camera's path. When it is done, `vibe-lighting` adds lights and
    post-processing, and photographs the camera's flight in Play.
