@@ -208,8 +208,8 @@ pub fn generate(
         }
     }
     let before = files_in(&layout.owned_dirs());
-    for dir in layout.owned_dirs() {
-        std::fs::create_dir_all(&dir)
+    for dir in plan.files().iter().filter_map(|file| file.parent()) {
+        std::fs::create_dir_all(dir)
             .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
     }
     let jobs = jobs(&plan);

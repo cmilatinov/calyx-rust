@@ -244,7 +244,7 @@ component when play starts.
   and `write_rgba8`), and a faded tile drops out, so the cost follows the
   fresh marks, not the distance driven.
 - The terrain draws a copy of its material (`Material::duplicate`) whose
-  ground `marks_texture` is that texture, tinted per map palette, so the
+  ground `marks_texture` is that texture, with one tint, so the
   material asset itself never changes ([Terrain](../rendering/terrain.md#ground-shader)).
 
 ## Vision

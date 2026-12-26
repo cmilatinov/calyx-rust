@@ -388,7 +388,7 @@ the rest of the scene. It draws no ink outline (style 0).
   half metre make a print 30 % lighter between them. A fresh print takes
   off about a third of the ground's colour, a little more of its green
   than its red, so grass reads trodden into the soil and the lanes read
-  pressed, and Moonlit's darker ground takes a little more; then it fades
+  pressed; then it fades
   evenly to nothing over 25 s. Prints are part of the ground, so they never
   flicker or show on bridges, water or props, and a tank fog of war hides
   prints nothing.

@@ -142,6 +142,8 @@ fn a_run_writes_each_model_its_hull_and_the_used_roles_materials_on_the_written_
         expected.insert(format!("materials/sunny/{role}.meta"));
     }
     assert_eq!(tree(&out), expected);
+    // A folder of a map that the game does not have would show in the asset browser.
+    assert!(!out.join("materials/moonlit").exists());
 }
 
 #[test]

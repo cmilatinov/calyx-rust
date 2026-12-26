@@ -109,7 +109,6 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
   in headless Blender; see [Model Generator](../design/tools/model-gen.md).
-  It takes the map palettes from the `sandbox` crate.
 - **`calyx_gen`** (binary): generates assets from words with models that run
   on the developer's PC, for any project; see
   [Asset Generator](../design/tools/asset-gen.md).
