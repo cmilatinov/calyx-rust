@@ -136,7 +136,7 @@ fn a_new_asset_stands_beside_the_approved_ones() {
     ctl.photo(&mug).unwrap();
     assert!(!ctl.running.get() && !ctl.killed.get());
 
-    let text = std::fs::read(game.output("photo/photo.cxscene")).unwrap();
+    let text = std::fs::read(game.output("photo/lookdev.cxscene")).unwrap();
     let scene: Value = serde_json::from_slice(&text).unwrap();
     let place = |name: &str| -> Vec<f64> {
         let objects = scene["components"].as_object().unwrap();
@@ -161,6 +161,7 @@ fn a_new_asset_stands_beside_the_approved_ones() {
         .filter(|call| call.contains("screenshot"))
         .collect();
     assert_eq!(shots.len(), 2);
+    // Neither is called like the scene, whose `.meta` file it would share.
     assert!(shots[0].ends_with("photo.png") && shots[1].ends_with("new.png"));
 }
 

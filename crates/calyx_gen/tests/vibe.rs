@@ -225,12 +225,25 @@ fn colors_move_to_the_palette_and_stay_apart() {
 }
 
 #[test]
+fn the_edge_around_a_part_moves_with_it() {
+    let mut color = RgbImage::from_pixel(256, 256, Rgb([60, 160, 220]));
+    let mut orm = color.clone();
+    correct(&vibe(0.5), &mut color, &mut orm, |x, _| x < 128);
+    assert_ne!(color[(20, 128)], Rgb([60, 160, 220]));
+    for (inside, outside) in color[(127, 128)].0.iter().zip(color[(129, 128)].0) {
+        assert!(inside.abs_diff(outside) <= 2, "{inside} {outside}");
+    }
+}
+
+#[test]
 fn wear_changes_the_contrast_of_fine_detail_within_limits() {
     let image = RgbImage::from_fn(256, 256, |x, y| {
         Rgb([if (x / 2 + y / 2) % 2 == 0 { 120 } else { 150 }; 3])
     });
-    let contrast = |image: &RgbImage| f32::from(image[(2, 0)][0].abs_diff(image[(0, 0)][0]));
+    let contrast = |image: &RgbImage| f32::from(image[(2, 0)][1].abs_diff(image[(0, 0)][1]));
     let (new, old) = (corrected(&image, 0.0), corrected(&image, 1.0));
     assert!(contrast(&new) < 29.0 && contrast(&old) > 34.0);
     assert!(contrast(&new) > 20.0 && contrast(&old) < 45.0);
+    // Both greys go to the steel of the palette and not to the rust.
+    assert!(old.pixels().all(|pixel| pixel[2] >= pixel[0]));
 }

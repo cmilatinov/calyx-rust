@@ -24,6 +24,10 @@ use crate::vibe::Vibe;
 /// The output folder of the scene and its photos.
 const NAME: &str = "photo";
 
+/// The scene. It may not be called like a photo, since the `.meta` file of an
+/// asset has its name without the extension.
+const SCENE: &str = "lookdev";
+
 /// The width of a texture whose record has none, in meters.
 const TILE: f64 = 2.0;
 
@@ -89,7 +93,7 @@ pub fn photo(
     let path = |file: &str| folder.join(file).display().to_string();
 
     let editor = Editor::start(ctl, project, gpu, out)?;
-    editor.run(&["scene", "load", &path("photo.cxscene")])?;
+    editor.run(&["scene", "load", &path(&format!("{SCENE}.cxscene"))])?;
     let size = SIZE.map(|side| side.to_string()).join("x");
     for (file, position) in [
         ("photo.png", all),
@@ -309,6 +313,6 @@ fn write_scene(folder: &Path, shown: &[Shown], camera: [f64; 3]) -> std::io::Res
     let roots: Vec<_> = objects.keys().cloned().collect();
     let scene = json!({ "components": objects, "hierarchy": {}, "roots": roots });
     let text = serde_json::to_string_pretty(&scene).expect("JSON values serialize");
-    std::fs::write(folder.join("photo.cxscene"), text)?;
-    write_meta(folder, &asset("photo"), TYPE_SCENE, Vec::new())
+    std::fs::write(folder.join(format!("{SCENE}.cxscene")), text)?;
+    write_meta(folder, &asset(SCENE), TYPE_SCENE, Vec::new())
 }

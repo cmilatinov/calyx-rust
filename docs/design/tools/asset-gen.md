@@ -139,10 +139,10 @@ objects, always with the same seed:
 
 `correct.rs` moves the textures of props and texture sets toward the vibe:
 
-- **Color.** Each color moves 35 % of the way to the nearest palette color, and
-  its lightness 15 %. The average around a pixel decides which color that is, so
-  the grain of one surface moves together. Two materials keep most of their
-  difference, so steel does not turn into wood.
+- **Color.** The hue and strength of each color move half of the way to the
+  nearest palette color. The lightness moves 20 %, by the average around the
+  pixel, so a grain stays visible. Rust, wood and paint go to different palette
+  colors, so they do not turn into one another.
 - **Wear.** The contrast of fine detail moves half of the way to what `wear`
   asks for, by at most 1.3 times. It cannot add rust or scratches. Those come
   from the prompt.

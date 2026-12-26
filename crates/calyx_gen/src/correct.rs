@@ -14,18 +14,19 @@ use crate::vibe::Vibe;
 /// How far each color moves to the palette: its hue and strength, and its
 /// lightness, which tells materials apart as much as the hue does. Two colors
 /// that move to one palette color keep the rest of their distance.
-const PALETTE_PULL: [f32; 3] = [0.15, 0.35, 0.35];
+const PALETTE_PULL: [f32; 3] = [0.2, 0.5, 0.5];
 
 /// Palette colors that are about as near as the nearest one share the pull, so
 /// that a gradient between them stays a gradient. A distance in OKLab.
-const PALETTE_SOFTNESS: f32 = 0.05;
+const PALETTE_SOFTNESS: f32 = 0.03;
 
 /// How much of what lies outside the roughness range stays outside.
 const ROUGHNESS_REST: f32 = 0.3;
 
 /// The contrast of fine stains, scratches and grain, as the standard deviation
-/// of the lightness, of surfaces with `wear` 0 and 1.
-const CONTRAST: [f32; 2] = [0.02, 0.08];
+/// of the lightness, of surfaces with `wear` 0 and 1. Props that were generated
+/// as "worn", which is 0.5, had 0.08 to 0.09.
+const CONTRAST: [f32; 2] = [0.02, 0.14];
 
 /// The most that contrast changes, up or down.
 const CONTRAST_CHANGE: f32 = 1.3;
@@ -46,7 +47,7 @@ pub struct Correction {
 }
 
 /// Corrects `color` and the roughness in the green channel of `orm`. Only the
-/// pixels that `shown` accepts are part of the surface.
+/// pixels that `shown` accepts are part of the surface and count for averages.
 pub fn correct(
     vibe: &Vibe,
     color: &mut RgbImage,
@@ -59,8 +60,9 @@ pub fn correct(
     let share = mask.mean().max(1e-6);
     let mean = |plane: &Plane| plane.zip(&mask, |value, mask| value * mask).mean() / share;
 
-    // Each pixel counts as the color around it on the same surface. So the light
-    // and dark parts of one material do not move to different palette colors.
+    // The colors around each pixel on the same surface, whose lightness decides
+    // how much lighter it gets. So the light and dark parts of a grain keep their
+    // difference.
     let lab =
         [0, 1, 2].map(|axis| Plane::from_image(color, |pixel| oklab::from_rgb(pixel.0)[axis]));
     let reach = (color.width() as f32 * FINE).max(1.0);
@@ -86,16 +88,24 @@ pub fn correct(
         .collect();
     let mut moved = 0.0;
     for (x, y, pixel) in color.enumerate_pixels_mut() {
-        if !shown(x, y) {
+        // The pixels just outside a part show at its edges when it is filtered.
+        if near.at(x.into(), y.into()) < 1e-3 {
             continue;
         }
         let at = |planes: &[Plane; 3]| planes.each_ref().map(|plane| plane.at(x.into(), y.into()));
         let (before, around) = (at(&lab), at(&around));
-        let target = near_in(&palette, around);
-        let mut after =
-            [0, 1, 2].map(|axis| before[axis] + PALETTE_PULL[axis] * (target[axis] - around[axis]));
+        // The hue follows the pixel, so that rust on paint goes to another
+        // palette color than the paint. The lightness follows what is around it.
+        let mut after = before;
+        let target = near_in(&palette, before);
+        for axis in 1..3 {
+            after[axis] += PALETTE_PULL[axis] * (target[axis] - before[axis]);
+        }
+        after[0] += PALETTE_PULL[0] * (near_in(&palette, around)[0] - around[0]);
         after[0] += (change - 1.0) * detail.at(x.into(), y.into());
-        moved += oklab::distance(before, after);
+        if shown(x, y) {
+            moved += oklab::distance(before, after);
+        }
         *pixel = Rgb(oklab::to_rgb(after));
     }
 
@@ -114,9 +124,14 @@ pub fn correct(
     }
 }
 
-/// The palette color nearest to `color`, blended with those about as near.
+/// The palette color nearest to `color`, blended with those about as near. The
+/// lightness counts half, or a dark grey would become rust in a palette whose
+/// only grey is light.
 fn near_in(palette: &[Lab], color: Lab) -> Lab {
-    let distances = palette.iter().map(|other| oklab::distance(color, *other));
+    let flat = |[lightness, a, b]: Lab| [lightness / 2.0, a, b];
+    let distances = palette
+        .iter()
+        .map(|other| oklab::distance(flat(color), flat(*other)));
     let nearest = distances.clone().fold(f32::INFINITY, f32::min);
     let mut blend = [0.0; 3];
     let mut total = 0.0;
