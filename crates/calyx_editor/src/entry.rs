@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use calyx_engine::logging::{DefaultLogger, Log};
-use calyx_engine::runtime::{calyx_icon, headless_requested, set_window_icons, wgpu_configuration};
+use calyx_engine::runtime::{calyx_icon, headless_requested, set_window_icons};
+use eframe::egui_wgpu::WgpuConfiguration;
 use eframe::{egui, NativeOptions};
 #[cfg(unix)]
 #[cfg(feature = "wayland")]
@@ -21,6 +22,7 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 #[cfg(feature = "x11")]
 use winit::platform::x11::EventLoopBuilderExtX11;
 
+use crate::presentation::start_with_mailbox;
 use crate::{headless, EditorApp};
 
 /// Opens the editor on the project directory given as the process's only
@@ -63,6 +65,15 @@ fn run_with_log(project_path: PathBuf, log: Log<DefaultLogger>) -> eframe::Resul
     if headless_requested() {
         return headless::run(project_path).map_err(eframe::Error::AppCreation);
     }
+    start_with_mailbox((project_path, log), open_window)
+}
+
+/// Opens the editor's window and runs it until it closes. Takes `app`, the
+/// project directory and the log, once the window is up.
+fn open_window(
+    wgpu_options: WgpuConfiguration,
+    app: &mut Option<(PathBuf, Log<DefaultLogger>)>,
+) -> eframe::Result<()> {
     let icon = calyx_icon();
     let options = NativeOptions {
         viewport: egui::ViewportBuilder {
@@ -75,7 +86,7 @@ fn run_with_log(project_path: PathBuf, log: Log<DefaultLogger>) -> eframe::Resul
         // `options::WindowPlace` keeps another editor's newer place in what this writes.
         persist_window: true,
         renderer: eframe::Renderer::Wgpu,
-        wgpu_options: wgpu_configuration(),
+        wgpu_options,
         event_loop_builder: Some(Box::new(|builder| {
             builder.with_any_thread(true);
         })),
@@ -86,6 +97,7 @@ fn run_with_log(project_path: PathBuf, log: Log<DefaultLogger>) -> eframe::Resul
         options,
         Box::new(move |cc| {
             set_window_icons(cc, &icon);
+            let (project_path, log) = app.take().expect("the window opens once per start");
             Ok(Box::new(EditorApp::new(cc, project_path, log)?))
         }),
     )

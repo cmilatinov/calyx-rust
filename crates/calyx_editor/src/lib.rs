@@ -42,6 +42,7 @@ mod packaging;
 mod panel;
 mod prefab_instances;
 mod prefab_mode;
+mod presentation;
 mod project_manager;
 
 mod reflect_ui;
