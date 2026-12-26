@@ -220,7 +220,10 @@ impl EditorAction {
             reasons.next().map(|(_, reason)| *reason)
         };
         match self {
-            Self::NewScene => first(&[(prefab_open, CLOSE_PREFAB_FIRST)]),
+            Self::NewScene => first(&[
+                (prefab_open, CLOSE_PREFAB_FIRST),
+                (session.in_play_mode(), OPEN_DURING_PLAY),
+            ]),
             Self::OpenScene => first(&[
                 (prefab_open, CLOSE_PREFAB_FIRST),
                 (session.in_play_mode(), OPEN_DURING_PLAY),

@@ -2,6 +2,7 @@ use super::{common_value_path, restore_component_values, set_json_value, SceneDo
 use crate::reflect_ui::edit_tracker::{self, ComponentKey};
 use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::scene_edit::SceneEdit;
+use crate::scene_file::SceneAutosave;
 use crate::scene_history::InspectorValueChange;
 use crate::thumbnail::{ThumbnailPriority, ThumbnailRequest, ThumbnailService, ThumbnailStatus};
 use calyx_engine::component::ComponentTransform;
@@ -114,6 +115,27 @@ fn edit_marks_the_document_dirty_and_undo_restores_it_clean() {
     assert_eq!(object_count(&game), 2);
     assert!(document.is_dirty());
     assert!(!document.can_redo(&game));
+}
+
+#[test]
+fn a_scene_that_undo_makes_as_saved_leaves_no_recovery_file() {
+    let root = AssetRoot::new();
+    let (_, mut game) = open_saved_scene(&root, 1);
+    let mut document = SceneDocument::new(&root.0);
+    assert!(document.open_file(&mut game, root.scene_file()));
+    let recovery = SceneAutosave::new(&root.0).path_for_scene(&root.scene_file());
+
+    add_object(&mut document, &mut game);
+    document.shutdown(&game);
+    assert!(recovery.exists());
+    document.undo(&mut game);
+    assert!(!recovery.exists());
+
+    // The next edit is kept again.
+    document.redo(&mut game);
+    document.shutdown(&game);
+    assert!(recovery.exists());
+    fs::remove_file(recovery).unwrap();
 }
 
 #[test]

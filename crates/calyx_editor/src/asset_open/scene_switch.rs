@@ -17,6 +17,8 @@ pub(crate) enum SceneOpenTarget {
     Asset(Uuid),
     /// The scene file at this path, as the user picks it.
     File(PathBuf),
+    /// A copy of the default scene, without a file.
+    New,
 }
 
 /// The user's answer to the unsaved-scene prompt.
@@ -132,6 +134,7 @@ impl EditorSession {
         let opened = match target {
             SceneOpenTarget::Asset(asset_id) => self.document.open_asset(&mut self.game, asset_id),
             SceneOpenTarget::File(file) => self.document.open_file(&mut self.game, file),
+            SceneOpenTarget::New => self.document.open_default(&mut self.game),
         };
         if opened {
             self.focus_panel(PanelId::Viewport);

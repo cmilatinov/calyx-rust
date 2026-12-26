@@ -1,7 +1,7 @@
 use super::*;
 use crate::prefab_instances::instantiate_prefab;
 
-const COMMAND: Modifiers = Modifiers {
+pub(super) const COMMAND: Modifiers = Modifiers {
     alt: false,
     ctrl: true,
     shift: false,
@@ -158,7 +158,9 @@ fn commands_that_cannot_run_say_why() {
 
     test.edit();
     test.press(Modifiers::NONE, Key::F5);
-    assert_eq!(test.reason(OpenScene), Some(OPEN_DURING_PLAY));
+    for action in [NewScene, OpenScene] {
+        assert_eq!(test.reason(action), Some(OPEN_DURING_PLAY));
+    }
     assert!(test.reason(Undo).is_some());
     assert_eq!(test.reason(Play), Some("The scene is playing already"));
     test.press(SHIFT, Key::F5);

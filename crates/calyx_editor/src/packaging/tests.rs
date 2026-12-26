@@ -7,6 +7,7 @@ use calyx_engine::test_support::{test_game_context, test_registries_with_assets}
 use uuid::Uuid;
 
 use super::*;
+use crate::asset_open::SceneOpenTarget;
 use crate::background::Background;
 use crate::scene_document::SceneDocument;
 use crate::scene_edit::SceneEdit;
@@ -219,7 +220,7 @@ fn packaging_saves_the_open_prefab() {
 #[test]
 fn a_scene_without_a_file_is_saved_where_the_user_picks() {
     let mut editor = Editor::new();
-    editor.session.new_scene_from_default();
+    editor.session.request_scene_open(SceneOpenTarget::New);
     let picked = editor.root.join("assets/picked.cxscene");
 
     let request = editor
@@ -233,7 +234,7 @@ fn a_scene_without_a_file_is_saved_where_the_user_picks() {
 #[test]
 fn cancelling_save_as_cancels_the_package() {
     let mut editor = Editor::new();
-    editor.session.new_scene_from_default();
+    editor.session.request_scene_open(SceneOpenTarget::New);
 
     editor
         .packaging
@@ -246,7 +247,7 @@ fn cancelling_save_as_cancels_the_package() {
 #[test]
 fn a_failed_save_is_shown_and_packages_nothing() {
     let mut editor = Editor::new();
-    editor.session.new_scene_from_default();
+    editor.session.request_scene_open(SceneOpenTarget::New);
     let outside = std::env::temp_dir().join("calyx-outside.cxscene");
 
     editor

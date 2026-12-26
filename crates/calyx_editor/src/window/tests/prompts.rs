@@ -1,3 +1,4 @@
+use super::shortcuts::COMMAND;
 use super::*;
 
 fn answer(prompt: &str, answer: EditorAction) -> String {
@@ -49,6 +50,30 @@ fn the_scene_prompt_saves_or_leaves_or_keeps_the_open_scene() {
         assert_eq!(test.objects(), objects, "{answer:?}");
     }
     assert_ne!(first, second);
+}
+
+#[test]
+fn a_new_scene_asks_about_the_changes_of_the_open_one() {
+    for (answer, saved) in [
+        (SceneSwitchAnswer::Cancel, None),
+        (SceneSwitchAnswer::Discard, Some(1)),
+        (SceneSwitchAnswer::Save, Some(2)),
+    ] {
+        let mut test = Test::new();
+        let first = test.root.file("first.cxscene");
+        test.edit();
+        test.press(COMMAND, Key::N);
+        assert_eq!(test.scene_file(), Some(first.clone()));
+        test.click(&scene_answer(answer));
+        let Some(saved) = saved else {
+            assert_eq!(test.scene_file(), Some(first));
+            assert!(test.state.session.is_scene_dirty());
+            continue;
+        };
+        assert_eq!(test.scene_file(), None);
+        assert!(test.state.session.open_scene_file(first));
+        assert_eq!(test.objects(), saved, "{answer:?}");
+    }
 }
 
 #[test]
@@ -133,14 +158,14 @@ fn the_recovery_prompt_opens_or_deletes_the_newer_save() {
         let file = test.root.file("first.cxscene");
         let storage = SceneAutosave::new(&test.root.0);
         let scene = test.state.session.game.scenes.current_scene().snapshot();
+        // The open scene has no changes, so opening it again asks nothing first.
+        test.state.session.undo_scene_edit();
         let save = storage.write(&file, &scene).unwrap();
         // A recovery save shows only when it is newer than the scene's file.
         let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
         let recovery = std::fs::File::options().write(true).open(&save).unwrap();
         recovery.set_modified(later).unwrap();
         drop(recovery);
-        // The open scene has no changes, so opening it again asks nothing first.
-        test.state.session.undo_scene_edit();
         let scene_file = test.root.file("first.cxscene");
         assert!(test.state.session.open_scene_file(scene_file));
         test.pass(vec![]);

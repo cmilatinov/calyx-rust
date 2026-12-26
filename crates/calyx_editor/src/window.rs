@@ -172,7 +172,9 @@ impl EditorWindow {
         let pick_save_file = || pick_file(FileDialog::SaveScene);
         let session = &mut state.session;
         match action {
-            EditorAction::NewScene => session.new_scene_from_default(),
+            EditorAction::NewScene => {
+                session.request_scene_open(SceneOpenTarget::New);
+            }
             EditorAction::OpenScene => {
                 if let Some(file) = pick_file(FileDialog::OpenScene) {
                     session.request_scene_open(SceneOpenTarget::File(file));

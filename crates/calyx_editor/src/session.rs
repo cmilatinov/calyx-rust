@@ -154,13 +154,6 @@ impl EditorSession {
         self.document.open_file(&mut self.game, file)
     }
 
-    pub(crate) fn new_scene_from_default(&mut self) {
-        if self.prefab_mode.refuse_scene_change() {
-            return;
-        }
-        self.document.open_default(&mut self.game);
-    }
-
     /// Saves the authoring scene to `file`, or says why it did not.
     pub(crate) fn save_current_scene(&mut self, file: PathBuf) -> Result<(), String> {
         if self.prefab_mode.refuse_scene_change() {

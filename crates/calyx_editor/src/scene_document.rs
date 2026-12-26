@@ -109,7 +109,7 @@ impl SceneDocument {
         let fingerprint = after.fingerprint().map(str::to_owned);
         if self.history.push(label, before, after) {
             self.revision += 1;
-            self.autosave.sync_dirty_to_fingerprint(fingerprint);
+            self.autosave.sync_dirty_to_fingerprint(game, fingerprint);
         }
     }
 
@@ -275,16 +275,17 @@ impl SceneDocument {
     }
 
     /// Replaces the authoring scene with a copy of the default scene, with no
-    /// file.
-    pub fn open_default(&mut self, game: &mut GameContext) {
+    /// file. Keeps the current scene when its recovery autosave fails.
+    pub fn open_default(&mut self, game: &mut GameContext) -> bool {
         self.flush_pending_values(game);
         if !self.autosave.prepare_scene_change(game) {
-            return;
+            return false;
         }
         game.scenes.load_default_scene();
         self.autosave.new_scene_loaded(game.scenes.current_scene());
         self.clear_history();
         log::info!("Created new scene from default scene");
+        true
     }
 
     /// Writes the authoring scene to `file`, which becomes its file, and
@@ -429,7 +430,7 @@ impl SceneDocument {
                 fingerprint,
             }) => {
                 game.scenes.restore_current_scene_snapshot(snapshot);
-                self.autosave.sync_dirty_to_fingerprint(fingerprint);
+                self.autosave.sync_dirty_to_fingerprint(game, fingerprint);
                 log::info!("{verb} scene edit: {label}");
             }
             Some(SceneHistoryRestore::InspectorValue {
@@ -497,8 +498,8 @@ impl SceneDocument {
     }
 
     fn sync_dirty(&mut self, game: &GameContext) {
-        self.autosave
-            .sync_dirty_to_fingerprint(scene_fingerprint(game.scenes.current_scene()));
+        let fingerprint = scene_fingerprint(game.scenes.current_scene());
+        self.autosave.sync_dirty_to_fingerprint(game, fingerprint);
     }
 
     fn clear_history(&mut self) {
