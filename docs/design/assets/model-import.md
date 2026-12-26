@@ -47,6 +47,10 @@ picks a level is in
   detailed node of the name is nearer to the level, when two nodes are the same
   level of one node, or when only some of the nodes have a mesh. Nodes that
   share a detailed mesh but not its levels stay apart too.
+- Blender names copies `Rock_LOD0.001`, which is no `_LOD<n>` name. A linked
+  copy (Alt+D) still gets its levels, since it shares the detailed mesh. A full
+  copy (Shift+D) imports without levels and without a warning, so rename its
+  objects, for example to `Rock2_LOD0` and `Rock2_LOD1`.
 - An FBX mesh that several nodes share, with a geometry transform such as a
   3ds Max pivot offset gives, imports without levels. It sits on an unnamed
   helper node under each of them, so no node with an `_LOD<n>` name has it.
