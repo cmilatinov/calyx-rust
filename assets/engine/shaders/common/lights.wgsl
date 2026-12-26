@@ -21,8 +21,8 @@ struct Light {
 
 // The lights grouped by kind in contiguous ranges, in this order: `directional_count`
 // directional lights, then `point_count` point lights, then `spot_count` spot lights. The range
-// a light sits in is its kind, so a light carries no kind field and each kind's loop is
-// branch-free over its own range.
+// a light sits in is its kind, so a light carries no kind field and each kind has a loop of its
+// own over its range.
 struct LightStorage {
     directional_count: u32,
     point_count: u32,
@@ -64,6 +64,13 @@ fn spot_cone_factor(cos_angle: f32, cos_inner: f32, cos_outer: f32) -> f32 {
         return select(0.0, 1.0, cos_angle >= cos_outer);
     }
     return smoothstep(cos_outer, cos_inner, cos_angle);
+}
+
+// Whether `incidence` adds anything to a surface with the normal `n`: light reaches the point, and
+// from the side the surface faces. Lighting skips the shadow and the BRDF of any other light, whose
+// product with this incidence is zero.
+fn lights_surface(incidence: LightIncidence, n: vec3f) -> bool {
+    return any(incidence.radiance != vec3f(0.0)) && dot(n, incidence.l) > 0.0;
 }
 
 fn directional_radiance(light: Light) -> LightIncidence {
