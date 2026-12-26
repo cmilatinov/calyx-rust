@@ -160,6 +160,19 @@ impl InspectorHarness {
         inside.last().expect("the element should have a text").1
     }
 
+    /// The width that the field with the text `shown` has for it, and the one it needs.
+    pub fn text_room(&self, shown: &str) -> (f32, f32) {
+        let frame = self.frame.as_ref().expect("a frame should have run");
+        let mut commands = frame.paint_commands.iter();
+        let field = commands.find_map(|command| match command {
+            PaintCommand::TextField(field) if field.text == shown => Some(field),
+            _ => None,
+        });
+        let field = field.unwrap_or_else(|| panic!("no field shows {shown}"));
+        let needed = self.ui.measure_text(field.font, field.font_size, shown);
+        (field.rect.width(), needed.width)
+    }
+
     fn placed_texts(&self) -> impl Iterator<Item = (UiPoint, String)> + '_ {
         let frame = self.frame.as_ref().expect("a frame should have run");
         frame

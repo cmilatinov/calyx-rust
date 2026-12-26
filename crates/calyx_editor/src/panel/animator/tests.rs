@@ -1,10 +1,12 @@
+use super::graph_view::transition_lines;
 use super::parameters::{part, ADD};
 use super::{
     length, state_id, sub, GraphView, PanelAnimator, GRAPH, NEW_ANIMATION, NEW_BLEND_TREE,
-    NEW_TRANSITION, REMOVE_STATE,
+    NEW_TRANSITION, REMOVE,
 };
 use crate::selection::{Selection, SelectionType};
 use crate::ui::test_screen::{empty_project, rect, texts, TestScreen};
+use crate::ui::theme::graph::{STATE_WIDTH, TRANSITION_GAP};
 use crate::ui::Held;
 use crate::EditorAppState;
 use calyx_engine::assets::animation_graph::{
@@ -97,6 +99,11 @@ impl Test {
         for (at, is_down) in [(start, false), (start, true), (end, true), (end, false)] {
             self.frame(at_pointer(at, is_down), Held::default());
         }
+    }
+
+    fn delete(&mut self) {
+        self.screen
+            .key(&mut self.panel, &mut self.state, UiKey::Delete);
     }
 
     fn position(&self, id: Uuid) -> UiPoint {
@@ -259,10 +266,97 @@ fn a_removed_state_takes_its_transitions_and_its_selection_with_it() {
     test.connect(idle, walk);
     test.click(&state_id(idle));
     test.right_click(&state_id(idle));
-    test.click(REMOVE_STATE);
+    test.click(REMOVE);
     let graph = test.graph.read();
     assert_eq!((graph.node_count(), graph.edge_count()), (1, 0));
     assert!(test.state.session.selection.is(SelectionType::Asset));
+}
+
+#[test]
+fn a_transition_is_removed_by_its_menu_or_with_delete() {
+    for by_menu in [true, false] {
+        let mut test = Test::new();
+        let (idle, walk) = (test.idle, test.walk);
+        test.connect(idle, walk);
+        let kept = test.connect(walk, idle);
+        let (from, to) = (test.place(&state_id(idle)), test.place(&state_id(walk)));
+        let line = UiPoint::new((from.x + to.x) / 2.0, from.y - 8.0);
+        test.click_at(line);
+        let removed = SelectionType::AnimationTransition(test.graph.id());
+        let removed = test.state.session.selection.first(removed).unwrap();
+        assert_ne!(removed, kept);
+        if by_menu {
+            for secondary_down in [false, true, false] {
+                let input = UiInput {
+                    secondary_down,
+                    ..at_pointer(line, false)
+                };
+                test.frame(input, Held::default());
+            }
+            test.click(REMOVE);
+        } else {
+            // A field that is edited keeps the key.
+            test.click(ADD);
+            let parameter = test.graph.read().parameters[0].id;
+            test.click(&part(parameter, "name"));
+            test.delete();
+            assert_eq!(test.graph.read().edge_count(), 2);
+            test.click_at(line);
+            test.click_at(line);
+            test.delete();
+        }
+        let graph = test.graph.read();
+        let left: Vec<_> = graph.edge_weights().map(|edge| edge.id).collect();
+        assert_eq!((graph.node_count(), left), (2, vec![kept]));
+        assert!(test.state.session.selection.is(SelectionType::Asset));
+    }
+}
+
+#[test]
+fn delete_removes_the_selected_state() {
+    let mut test = Test::new();
+    let (idle, walk) = (test.idle, test.walk);
+    test.connect(idle, walk);
+    test.click(&state_id(idle));
+    test.delete();
+    let graph = test.graph.read();
+    assert_eq!((graph.node_count(), graph.edge_count()), (1, 0));
+}
+
+/// A transition past a state between its two states lies on those from state to state.
+#[test]
+fn transitions_on_the_same_line_can_each_be_seen_and_clicked() {
+    let mut test = Test::new();
+    let (idle, walk) = (test.idle, test.walk);
+    let run = node("Run", 600.0);
+    let run_id = run.id;
+    test.graph.write().add_node(run);
+    test.panel.view = None;
+    test.show();
+    let mut made = [(idle, walk), (walk, run_id), (run_id, idle)].map(|(from, to)| {
+        let id = test.connect(from, to);
+        test.panel.new_transition = None;
+        id
+    });
+
+    let lines = transition_lines(&test.graph.read());
+    let head = |id: Uuid| lines.iter().find(|line| line.id == id).unwrap().head;
+    assert!((head(made[0]).y - head(made[2]).y).abs() >= TRANSITION_GAP);
+    assert_eq!(head(made[0]).y, head(made[1]).y);
+    // The state in the middle does not cover the arrow.
+    assert!((head(made[2]).x - 300.0).abs() > STATE_WIDTH / 2.0);
+
+    let mut hit = made.map(|id| {
+        let at = test.view().to_panel(test.panel.area, head(id));
+        test.click_at(at);
+        let ty = SelectionType::AnimationTransition(test.graph.id());
+        let hit = test.state.session.selection.first(ty);
+        hit.expect("the line is under the pointer")
+    });
+    assert_eq!(hit, made);
+    hit.sort();
+    made.sort();
+    assert_eq!(hit, made);
 }
 
 #[test]
@@ -425,6 +519,31 @@ fn a_number_stays_until_it_is_edited_and_then_fits_its_kind() {
     assert!(matches!(most, Float(f32::MAX)), "{most:?}");
     let least = enter(Int(0), Some("-9999999999"));
     assert!(matches!(least, Int(i32::MIN)), "{least:?}");
+}
+
+#[test]
+fn a_trigger_is_set_off_in_the_selected_animator() {
+    let mut test = Test::new();
+    test.click(ADD);
+    let id = test.graph.read().parameters[0].id;
+    test.graph.write().parameters[0].value = AnimationParameterValue::Trigger;
+    let is_set = |test: &Test, object| {
+        let scene = test.state.session.game.scenes.simulation_scene();
+        let set = scene.read_component::<ComponentAnimator, _, _>(object, |animator| {
+            animator.parameters().contains_key(&id)
+        });
+        set.unwrap()
+    };
+    let object = test.select_animator();
+    assert!(!is_set(&test, object));
+    test.click(&part(id, "value"));
+    assert!(is_set(&test, object));
+
+    // Without an animator there is nothing to set off.
+    test.state.session.selection = Selection::none();
+    let frame = test.show();
+    let control = frame.layout.find(&part(id, "value").as_str().into());
+    assert!(control.unwrap().disabled);
 }
 
 #[test]

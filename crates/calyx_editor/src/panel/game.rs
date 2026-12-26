@@ -19,17 +19,8 @@ use calyx_engine::ui::{
 use egui::emath::GuiRounding;
 use egui::{EventFilter, Key, Modifiers, Painter, PointerButton, Rect, Response, Sense, Ui};
 
-/// Where the editor's storage keeps whether the game is muted.
-const MUTED_KEY: &str = "game muted";
-
-/// Whether the game was muted when the editor last closed.
-pub(crate) fn stored_mute(storage: Option<&dyn eframe::Storage>) -> bool {
-    storage.and_then(|storage| storage.get_string(MUTED_KEY)) == Some(true.to_string())
-}
-
-pub(crate) fn store_mute(storage: &mut dyn eframe::Storage, muted: bool) {
-    storage.set_string(MUTED_KEY, muted.to_string());
-}
+/// The editor's option of whether the game is muted.
+pub(crate) const MUTED_OPTION: &str = "game muted";
 
 const VIEW: &str = "game/view";
 const IMAGE: &str = "game/image";

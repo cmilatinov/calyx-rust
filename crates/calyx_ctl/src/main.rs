@@ -886,6 +886,7 @@ fn build_command(action: &Action, base: Duration) -> Result<(Command, Duration),
                 InputAction::Key { key, hold_frames } => vec![InputEventSpec::KeyPress {
                     key: key.clone(),
                     hold_frames: Some(*hold_frames),
+                    modifiers: None,
                 }],
                 InputAction::Click {
                     x,

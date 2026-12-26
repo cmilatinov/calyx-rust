@@ -2,17 +2,16 @@
 //! does to them. A panel is an element of its group.
 
 use calyx_engine::ui::{
-    column, container, row, DragPhase, EdgeInsets, Element, ElementId, HudDrag, Split, Theme,
-    UiCursor, UiFrame, UiLength, UiPoint, UiRect, UiSize,
+    column, container, row, to_egui_color, DragPhase, EdgeInsets, Element, ElementId, HudDrag,
+    Split, Theme, UiCursor, UiFrame, UiLength, UiPoint, UiRect, UiSize,
 };
 
 use super::layouts::Layouts;
 use super::{Direction, Dock, DockNode, Path, Place, Side, GROUP_SHARE, WINDOW_SHARE};
 use crate::panel::PanelId;
 use crate::ui::theme::{
-    egui_color, tab, tab_strip, DOCK_EDGE, DOCK_GRIP, DOCK_LINE, DOCK_LIT_LINE, DOCK_TOP_EDGE,
-    LEAST_INSPECTOR, LEAST_OBJECTS, LEAST_PANEL, PLACE_FILL, PLACE_INSET, PLACE_SHADE, TAB_MARK,
-    TAB_MARK_INSET,
+    tab, tab_strip, DOCK_EDGE, DOCK_GRIP, DOCK_LINE, DOCK_LIT_LINE, DOCK_TOP_EDGE, LEAST_INSPECTOR,
+    LEAST_OBJECTS, LEAST_PANEL, PLACE_FILL, PLACE_INSET, PLACE_SHADE, TAB_MARK, TAB_MARK_INSET,
 };
 use crate::ui::{element_rect, to_egui_rect};
 
@@ -44,17 +43,17 @@ impl Mark {
         let accent = theme.colors.primary.color;
         match *self {
             Self::Line(rect) => {
-                painter.rect_filled(to_egui_rect(rect), 0.5 * TAB_MARK, egui_color(accent));
+                painter.rect_filled(to_egui_rect(rect), 0.5 * TAB_MARK, to_egui_color(accent));
             }
             Self::Space(rect) => {
                 // Darker than the scene, on which the accent alone hardly shows.
-                let shade = egui_color(theme.colors.surface.color).gamma_multiply(PLACE_SHADE);
+                let shade = to_egui_color(theme.colors.surface.color.with_alpha(PLACE_SHADE));
                 painter.rect_filled(to_egui_rect(rect), theme.corners.sm, shade);
                 painter.rect(
                     to_egui_rect(rect),
                     theme.corners.sm,
-                    egui_color(accent).gamma_multiply(PLACE_FILL),
-                    egui::Stroke::new(theme.borders.thick, egui_color(accent)),
+                    to_egui_color(accent.with_alpha(PLACE_FILL)),
+                    egui::Stroke::new(theme.borders.thick, to_egui_color(accent)),
                     egui::StrokeKind::Inside,
                 );
             }

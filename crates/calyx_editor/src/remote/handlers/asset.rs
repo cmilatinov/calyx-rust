@@ -112,10 +112,10 @@ impl EditorAppState {
                     UnsavedSceneAnswer::Cancel => SceneSwitchAnswer::Cancel,
                 };
                 // A remote client has no file picker to answer Save As with.
-                outcome = self.session.answer_scene_prompt(answer, || None);
+                outcome = self.session.answer_scene_prompt(answer, None);
             } else if self.session.headless {
                 self.session
-                    .answer_scene_prompt(SceneSwitchAnswer::Cancel, || None);
+                    .answer_scene_prompt(SceneSwitchAnswer::Cancel, None);
                 outcome = AssetOpenOutcome::Refused(
                     "the open scene has unsaved changes, and a headless editor cannot ask about \
                      them; pass --unsaved save, --unsaved discard or --unsaved cancel"

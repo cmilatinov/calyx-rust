@@ -270,22 +270,23 @@ pub fn menu_buttons(screen: MenuScreen, width: f32, height: f32) -> Vec<MenuButt
         h: bh,
     };
     // Two buttons side by side, centred: the way back on the left, the way
-    // on to the right.
-    let pair = |y: f32, back: (MenuAction, &'static str), on: (MenuAction, &'static str)| {
-        let gap = 28.0 * u;
-        let w = bw.min((width - 36.0 - gap) * 0.5);
-        let center = width * 0.5;
-        vec![
-            MenuButton {
-                w,
-                ..button(back.0, back.1, center - gap * 0.5 - w, y)
-            },
-            MenuButton {
-                w,
-                ..button(on.0, on.1, center + gap * 0.5, y)
-            },
-        ]
-    };
+    // on to the right. Both fit in `room`.
+    let pair =
+        |y: f32, room: f32, back: (MenuAction, &'static str), on: (MenuAction, &'static str)| {
+            let gap = 28.0 * u;
+            let w = bw.min((room - gap) * 0.5);
+            let center = width * 0.5;
+            vec![
+                MenuButton {
+                    w,
+                    ..button(back.0, back.1, center - gap * 0.5 - w, y)
+                },
+                MenuButton {
+                    w,
+                    ..button(on.0, on.1, center + gap * 0.5, y)
+                },
+            ]
+        };
     match screen {
         MenuScreen::MainMenu => {
             let panel = main_menu_panel(width, height);
@@ -298,14 +299,17 @@ pub fn menu_buttons(screen: MenuScreen, width: f32, height: f32) -> Vec<MenuButt
         }
         MenuScreen::Lobby => {
             let panel = lobby_panel(width, height);
+            let margin = 36.0 * u;
             pair(
-                panel.y + panel.h - bh - 36.0 * u,
+                panel.y + panel.h - bh - margin,
+                panel.w - 2.0 * margin,
                 (MenuAction::MainMenu, "MAIN MENU"),
                 (MenuAction::Ready, "READY"),
             )
         }
         MenuScreen::GameOver => pair(
             height - bh - 26.0 * u,
+            width - 36.0,
             (MenuAction::MainMenu, "MAIN MENU"),
             (MenuAction::Rematch, "REMATCH"),
         ),

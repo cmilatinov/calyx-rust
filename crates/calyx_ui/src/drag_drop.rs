@@ -14,11 +14,13 @@ pub struct DragValue {
 }
 
 /// What an element turned on for dragging and dropping.
-#[derive(Clone, Debug, Default)]
+#[derive(Default)]
 pub(super) struct DragDropOptions {
     pub(super) value: Option<DragValue>,
     /// The kinds of value that can be dropped on it.
     pub(super) accepts: Vec<String>,
+    /// What the pointer shows in place of a picture of the element.
+    pub(super) picture: Option<Element>,
 }
 
 impl Element {
@@ -48,6 +50,14 @@ impl Element {
             kind: kind.into(),
             value: value.into(),
         });
+        self
+    }
+
+    /// What follows the pointer while the player drags the element, in place of a
+    /// picture of it, such as the element without its buttons. It gets the height of the
+    /// element, and is at most as wide.
+    pub fn drag_picture(mut self, picture: Element) -> Self {
+        self.drag_drop.get_or_insert_default().picture = Some(picture);
         self
     }
 

@@ -28,7 +28,7 @@ use crate::actions::EditorAction;
 use crate::asset_open::AssetOpenerRegistry;
 use crate::background::Background;
 use crate::camera::EditorCamera;
-use crate::file_dialog::{FileDialog, PickFile};
+use crate::file_dialog::{FileDialog, OpenFileDialog, PickFile};
 use crate::project_manager::ProjectManager;
 use crate::reflect_ui::inspector_registry::InspectorRegistry;
 use crate::reflect_ui::pinned_components::PinnedComponents;
@@ -61,8 +61,10 @@ pub(crate) struct EditorAppState {
     pub(crate) pinned_components: PinnedComponents,
     /// The actions the frame's screens asked for, which the window runs after drawing.
     pub(crate) requested_actions: Vec<EditorAction>,
-    /// Asks the user for a file or a folder.
+    /// Opens the dialog that asks the user for a file or a folder.
     pub(crate) pick_file: PickFile,
+    /// The one that is open.
+    pub(crate) file_dialog: Option<OpenFileDialog>,
     /// Starts the build of the project's assembly. A test has its own, as this runs cargo.
     pub(crate) build_assemblies: fn(&ProjectManager),
     /// Shows a folder in the system's file manager. A test has its own.
@@ -201,6 +203,7 @@ impl EditorAppState {
             pinned_components,
             requested_actions: Vec::new(),
             pick_file: FileDialog::show,
+            file_dialog: None,
             build_assemblies: |project| {
                 project.build_assemblies();
             },

@@ -181,6 +181,12 @@ impl Panels {
             calyx_engine::profile_scope!("Panel", id.name());
             self.get_mut(id).screen_mut().update(frame, state);
         }
+        self.inspector.save_edits(state);
+    }
+
+    /// Writes the edits that the panels would write a little later, before the editor closes.
+    pub(crate) fn save_edits(&mut self, state: &EditorAppState) {
+        self.inspector.save_edits_now(state);
     }
 
     /// The texture of the image `key` of a panel's screen.

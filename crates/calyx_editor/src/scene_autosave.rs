@@ -50,9 +50,18 @@ impl EditorSceneAutosave {
         self.save_state.is_dirty()
     }
 
-    pub fn sync_dirty_to_fingerprint(&mut self, fingerprint: Option<String>) {
+    /// Takes the scene's `fingerprint` after an edit. A scene that is as saved again needs
+    /// no recovery file.
+    pub fn sync_dirty_to_fingerprint(&mut self, game: &GameContext, fingerprint: Option<String>) {
+        let was_dirty = self.is_dirty();
         self.save_state
             .sync_dirty_to_fingerprint(fingerprint, Instant::now());
+        // A recovery file that waits on the user's answer is not of these edits.
+        if was_dirty && !self.is_dirty() && self.recovery.is_none() {
+            if let Some(file) = &game.scenes.current_scene_meta().file {
+                self.discard_file(file);
+            }
+        }
     }
 
     pub fn prepare_scene_change(&mut self, game: &GameContext) -> bool {

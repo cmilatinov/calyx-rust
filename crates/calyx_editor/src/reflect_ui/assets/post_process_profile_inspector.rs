@@ -13,7 +13,7 @@ use calyx_engine::ui::ListOption;
 use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
-use crate::file_dialog::{FileDialog, PickFile};
+use super::free_path;
 use crate::reflect_ui::asset_inspector::{
     AssetInspector, AssetInspectorContext, ReflectAssetInspector,
 };
@@ -26,7 +26,7 @@ use crate::scene_edit::SceneEdit;
 use crate::ui::theme::hairline;
 
 /// The file name a new profile takes, before a number makes it unique.
-const NEW_PROFILE_STEM: &str = "post_process_profile";
+pub(crate) const NEW_PROFILE_STEM: &str = "post_process_profile";
 
 /// Edits a [`PostProcessProfile`]: each entry shows, in the profile's order,
 /// as an effect component does, with its switch and a Remove item in the menu
@@ -132,7 +132,7 @@ impl PostProcessProfileInspector {
     /// Writes an empty profile at a free name in `folder`, which the asset
     /// registry picks up as a new asset, and returns its path.
     pub fn create_in_folder(folder: &Path) -> std::io::Result<PathBuf> {
-        let path = free_profile_path(folder);
+        let path = free_path(folder, NEW_PROFILE_STEM, "cxpostfx");
         PostProcessProfile::default().to_file(&path)?;
         Ok(path)
     }
@@ -207,23 +207,15 @@ impl PostProcessProfileInspector {
         Ok(id)
     }
 
-    /// Asks for a file in the open scene's folder, then creates a profile
-    /// there from the volume on `game_object` as one undo step.
-    pub(crate) fn create_from_volume_with_dialog(
+    /// Creates a profile at `path` from the volume on `game_object` as one
+    /// undo step.
+    pub(crate) fn create_as_undo_step(
         game: &mut GameContext,
         game_object: GameObject,
-        pick_file: PickFile,
+        path: &Path,
     ) -> Option<SceneEdit> {
-        let folder = game
-            .scenes
-            .current_scene_meta()
-            .file
-            .as_ref()
-            .and_then(|file| file.parent().map(Path::to_path_buf));
-        let name = format!("{NEW_PROFILE_STEM}.cxpostfx");
-        let path = pick_file(FileDialog::SaveProfile { folder, name })?;
         let mut edit = SceneEdit::begin("Create post-process profile");
-        match Self::create_from_volume(&mut edit, game, game_object, &path) {
+        match Self::create_from_volume(&mut edit, game, game_object, path) {
             Ok(_) => Some(edit),
             Err(error) => {
                 log::error!("Failed to create a post-process profile: {error}");
@@ -232,18 +224,6 @@ impl PostProcessProfileInspector {
             }
         }
     }
-}
-
-/// `folder`'s first `post_process_profile[_N].cxpostfx` that does not exist.
-fn free_profile_path(folder: &Path) -> PathBuf {
-    let name = |n: usize| match n {
-        0 => format!("{NEW_PROFILE_STEM}.cxpostfx"),
-        n => format!("{NEW_PROFILE_STEM}_{n}.cxpostfx"),
-    };
-    (0..)
-        .map(|n| folder.join(name(n)))
-        .find(|path| !path.exists())
-        .expect("some numbered name is free")
 }
 
 #[cfg(test)]
