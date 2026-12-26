@@ -233,7 +233,9 @@ inner faces, so simplifying it directly tears it.
    program shows `<name>_mesh.glb` mirrored, and lettering reads correctly in
    Calyx and in `<name>_review.png`.
 
-The front of a prop looks along +Z.
+The front of a prop looks along +Z, which is the first picture of the review.
+TRELLIS.2 sometimes leaves an object turned, such as a crate by 30 degrees. Turn
+the prefab in the scene then.
 
 Parts thinner than a cell become about three cells thick before step 3 moves
 them back, so a wire that nearly touches something merges with it. Glass becomes
