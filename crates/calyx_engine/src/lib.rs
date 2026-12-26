@@ -16,17 +16,16 @@ pub mod runtime;
 // Exporting them under their old paths is temporary; see
 // docs/architecture/overview.md.
 pub use calyx_engine_derive::*;
-/// Navigation meshes and paths across them.
-pub use calyx_navigation as navigation;
 pub use calyx_render::render;
 #[doc(hidden)]
 pub use calyx_scene::__private;
 #[cfg(any(test, feature = "test-support"))]
 pub use calyx_scene::test_support;
 pub use calyx_scene::{
-    assets, audio, component, constants, context, core, error, ext, input, logging, math, net,
-    physics, plugin, profile_function, profile_scope, profiler, reflect, registries, resource,
-    scene, steam, terrain, type_uuids, ui, utils, water, ReflectRegistrationFn,
+    assets, audio, component, constants, context, core, error, ext, input, logging, math,
+    navigation, net, physics, plugin, profile_function, profile_scope, profiler, reflect,
+    registries, resource, scene, steam, terrain, type_uuids, ui, utils, water,
+    ReflectRegistrationFn,
 };
 
 inventory::submit! {

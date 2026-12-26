@@ -132,6 +132,14 @@ impl NavMesh {
             .map(|polygon| polygon.corners.iter().map(|&corner| self.vertex(corner)))
     }
 
+    /// Triangles that cover the mesh and follow the ground, which the polygons
+    /// do only at their corners.
+    pub fn ground(&self) -> impl Iterator<Item = [Vec3; 3]> + '_ {
+        self.polygons
+            .iter()
+            .flat_map(|polygon| polygon.ground.iter().copied())
+    }
+
     /// The point of the mesh nearest to `point`, or `None` when it is empty.
     pub fn nearest_point(&self, point: Vec3) -> Option<Vec3> {
         self.nearest(point, 0..self.polygons.len())

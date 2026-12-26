@@ -145,6 +145,25 @@ impl From<CollisionGroups> for InteractionGroups {
     }
 }
 
+/// A choice of collision groups, as a bit mask like those of
+/// [`CollisionGroups`]. The default is every group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, TypeUuid, Serialize, Deserialize, Reflect)]
+#[uuid = "c1d84f6a-2b97-4e05-8f3c-5a7e90b6d214"]
+#[reflect(Default)]
+#[serde(transparent)]
+pub struct GroupMask(pub u32);
+
+impl GroupMask {
+    /// Every group.
+    pub const ALL: Self = Self(u32::MAX);
+}
+
+impl Default for GroupMask {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
 /// Physics collider component for a game object.
 // Physics leaves a disabled collider out of the simulation.
 #[component(uuid = "53a682cb-a207-4c4c-8795-63f38351c7ef", can_disable)]

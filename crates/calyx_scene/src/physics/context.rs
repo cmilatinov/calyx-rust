@@ -650,7 +650,7 @@ impl PhysicsContext {
 
     /// The object whose rigid body a collider on `game_object` attaches to: its
     /// own, else the nearest ancestor's.
-    fn collider_body(scene: &Scene, game_object: GameObject) -> Option<GameObject> {
+    pub(crate) fn collider_body(scene: &Scene, game_object: GameObject) -> Option<GameObject> {
         scene
             .read_component::<ComponentRigidBody, _, _>(game_object, |_| game_object)
             .or_else(|| scene.ancestor_with::<ComponentRigidBody>(game_object))

@@ -4,7 +4,7 @@ use calyx_engine::assets::texture::Texture;
 use calyx_engine::assets::{AssetAccess, AssetRef};
 use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentRigidBody, ComponentTransform,
-    LocalVolumeShape, ParticleBlendMode, ParticleSpawnShape, RigidBodyType,
+    GroupMask, LocalVolumeShape, ParticleBlendMode, ParticleSpawnShape, RigidBodyType,
 };
 use calyx_engine::math::{Color, Curve, CurveInterpolation, Gradient};
 use calyx_engine::reflect::Reflect;
@@ -329,6 +329,20 @@ fn collision_groups_are_switched_in_a_list_that_stays_open() {
     drop(show);
     assert_eq!(value.groups.memberships, 0b101);
     assert_eq!(value.groups.filter, u32::MAX);
+}
+
+#[test]
+fn a_group_mask_on_its_own_is_the_same_list() {
+    let mut h = InspectorHarness::new();
+    let mut value = GroupMask::ALL;
+    let mut show = show(&h, &mut value);
+
+    assert_idle(&h.idle(3, &mut show));
+    assert_eq!(h.text_of("/value"), "All");
+    assert_discrete(&h.pick("/value", "none", &mut show));
+    assert_discrete(&h.click("/value:list-option-2", &mut show));
+    drop(show);
+    assert_eq!(value, GroupMask(0b100));
 }
 
 #[test]
