@@ -1,0 +1,418 @@
+//! The `sky` command: a panorama that Calyx draws as a sky and lights a scene
+//! with, and the directional light that goes with it.
+
+use std::f32::consts::{PI, TAU};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use image::{GrayImage, ImageError, Luma, Rgb, Rgb32FImage, RgbImage};
+use serde::{Deserialize, Serialize};
+
+use crate::concept::{self, Studio};
+use crate::hash;
+use crate::image::{ImageRequest, Reference, ToolInfo, Wrap};
+use crate::plane::{from_srgb, luminance, to_srgb, Plane};
+use crate::project::description;
+
+/// The panorama's size. One of 2816 x 1408 took 105 s and all 8 GB of an
+/// RTX 2070, and this one takes 70 s and 5.4 GB.
+const WIDTH: u32 = 2048;
+const HEIGHT: u32 = WIDTH / 2;
+
+/// The radiance of white in the EXR, its highest. Calyx's tone mapping shows it
+/// as nearly white, and the disc of a sun lights a scene little with it.
+const BRIGHTEST: f32 = 6.0;
+
+/// The sun's light on a surface that faces it, over the light of the sky on
+/// the ground. The image holds neither, so this is a choice: real ones go from
+/// 0 behind clouds to about 9 in a clear summer sky.
+const SUN_TO_SKY: f32 = 3.0;
+
+/// One asset file for a sky.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkyFile {
+    /// The sky and the land under it in plain words, such as "clear arctic
+    /// sky with a low sun over a flat snowy plain".
+    #[serde(deserialize_with = "description")]
+    pub description: String,
+    #[serde(default = "one")]
+    pub seed: u32,
+    /// Whether the sun shows, so that it gets a directional light.
+    #[serde(default = "yes")]
+    pub sun: bool,
+    /// Where the horizon is in the generated image, from 0 at its top to 1,
+    /// when it is not found right. The image is stretched to bring it to the
+    /// middle.
+    pub horizon: Option<f32>,
+}
+
+fn one() -> u32 {
+    1
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// What a panorama becomes.
+pub struct Sky {
+    /// The panorama as it is seen.
+    pub image: RgbImage,
+    /// Its linear radiance, for the EXR.
+    pub radiance: Rgb32FImage,
+    pub sun: Option<Sun>,
+}
+
+/// The directional light for the sun of a sky.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Sun {
+    /// The unit vector from the scene to the sun.
+    pub towards: [f32; 3],
+    /// The light's rotation, as `calyx_ctl transform --rotation` takes it.
+    pub rotation_euler_deg: [f32; 3],
+    /// The `color` of a `ComponentDirectionalLight`.
+    pub color: [u8; 4],
+    /// Its `intensity`.
+    pub intensity: f32,
+}
+
+#[derive(Serialize)]
+struct Record<'a> {
+    asset: &'a str,
+    #[serde(flatten)]
+    tool: &'a ToolInfo,
+    directional_light: Option<Sun>,
+    images: [ImageRecord<'a>; 1],
+}
+
+#[derive(Serialize)]
+struct ImageRecord<'a> {
+    file: &'a str,
+    #[serde(flatten)]
+    request: &'a ImageRequest,
+}
+
+/// Makes the panorama of every asset file in `assets`, as `panorama.png` and
+/// `sky.exr`, and puts the light of its sun in `record.json`.
+pub fn sky(studio: &Studio, assets: &[PathBuf], out: &mut dyn Write) -> Result<(), String> {
+    let mut skies = Vec::new();
+    for path in assets {
+        let (name, asset) = studio.project.asset::<SkyFile>(path)?;
+        if asset.horizon.is_some_and(|at| !(0.1..=0.9).contains(&at)) {
+            return Err(format!(
+                "{}: the horizon has to be from 0.1 to 0.9",
+                path.display()
+            ));
+        }
+        skies.push((name, asset));
+    }
+    for (name, asset) in &skies {
+        let folder = studio.project.output(name)?;
+        let layout = folder.join("layout.png");
+        let request = ImageRequest {
+            prompt: prompt(&asset.description),
+            seed: asset.seed.into(),
+            width: WIDTH,
+            height: HEIGHT,
+            wrap: Wrap::LeftRight,
+            reference: Some(write_layout(&layout)?),
+        };
+        let _ = write!(out, "{name}: ");
+        let path = concept::image(studio, "sky", &request, out);
+        let _ = std::fs::remove_file(&layout);
+        let path = path?;
+        let source = image::open(&path)
+            .map_err(|err| format!("cannot read {}: {err}", path.display()))?
+            .to_rgb8();
+        let made = expand(&source, asset);
+        write_output(studio, &folder, name, &request, made)
+            .map_err(|err| format!("cannot write the sky {name}: {err}"))?;
+    }
+    Ok(())
+}
+
+fn prompt(description: &str) -> String {
+    format!(
+        "Turn this layout into a photographic 360 degree equirectangular panorama: {}. The \
+         horizon is a straight level line at exactly the same height as in the layout, in the \
+         middle of the image.",
+        concept::one_line(description)
+    )
+}
+
+/// Writes the image the model sees beside the prompt: a light sky over dark
+/// ground. From words alone, the model puts the horizon at two thirds of the
+/// height and bends it.
+fn write_layout(path: &Path) -> Result<Reference, String> {
+    let layout = GrayImage::from_fn(WIDTH, HEIGHT, |_, y| {
+        let middle = HEIGHT / 2;
+        Luma([if y < middle {
+            (130 + 90 * y / middle) as u8
+        } else {
+            50
+        }])
+    });
+    layout
+        .save(path)
+        .map_err(|err| format!("cannot write {}: {err}", path.display()))?;
+    Ok(Reference {
+        path: path.to_path_buf(),
+        sha256: hash::of_file(path)?,
+    })
+}
+
+/// The sky that `source`, a panorama from the model, shows.
+pub fn expand(source: &RgbImage, asset: &SkyFile) -> Sky {
+    let image = smooth_poles(&level(
+        source,
+        asset.horizon.unwrap_or_else(|| find_horizon(source)),
+    ));
+    let radiance = Rgb32FImage::from_fn(image.width(), image.height(), |x, y| {
+        let shown = image.get_pixel(x, y).0.map(from_srgb);
+        Rgb(before_tone_mapping(shown))
+    });
+    let sun = asset.sun.then(|| find_sun(&image, &radiance));
+    Sky {
+        image,
+        radiance,
+        sun,
+    }
+}
+
+/// Where the horizon of `source` is, from 0 at its top to 1: where the colors
+/// above and below differ most over the whole width. The layout makes it level,
+/// but the model places it from 0.51 to 0.62.
+fn find_horizon(source: &RgbImage) -> f32 {
+    /// How many rows count on each side.
+    const ROWS: u32 = 4;
+    let (width, height) = source.dimensions();
+    let row = |y: u32| {
+        (0..width).fold([0.0; 3], |sum: [f32; 3], x| {
+            let pixel = source.get_pixel(x, y);
+            [0, 1, 2].map(|channel| sum[channel] + f32::from(pixel[channel]))
+        })
+    };
+    let rows: Vec<_> = (0..height).map(row).collect();
+    let side = |first: u32, channel: usize| -> f32 {
+        let rows = &rows[first as usize..(first + ROWS) as usize];
+        rows.iter().map(|row| row[channel]).sum()
+    };
+    let step = |y: u32| -> f32 {
+        (0..3)
+            .map(|channel| (side(y, channel) - side(y - ROWS, channel)).abs())
+            .sum()
+    };
+    let found = (height * 2 / 5..height * 3 / 4).max_by(|a, b| step(*a).total_cmp(&step(*b)));
+    found.unwrap_or(height / 2) as f32 / height as f32
+}
+
+/// `source` with its rows moved so that the one at `horizon` is in the middle.
+fn level(source: &RgbImage, horizon: f32) -> RgbImage {
+    let (width, height) = source.dimensions();
+    RgbImage::from_fn(width, height, |x, y| {
+        let v = (y as f32 + 0.5) / height as f32;
+        let from = if v < 0.5 {
+            v * 2.0 * horizon
+        } else {
+            1.0 - (1.0 - v) * 2.0 * (1.0 - horizon)
+        };
+        let row = (from * height as f32 - 0.5).clamp(0.0, height as f32 - 1.0);
+        let (above, share) = (row as u32, row.fract());
+        let below = (above + 1).min(height - 1);
+        let (above, below) = (source.get_pixel(x, above), source.get_pixel(x, below));
+        Rgb([0, 1, 2].map(|channel| {
+            let mixed =
+                f32::from(above[channel]) * (1.0 - share) + f32::from(below[channel]) * share;
+            mixed.round() as u8
+        }))
+    })
+}
+
+/// `source` with a calm top and bottom. All of the top row is one point of the
+/// sky, which the model does not know: it draws streaks and a strip of another
+/// color there, and they would meet in a star.
+fn smooth_poles(source: &RgbImage) -> RgbImage {
+    /// How far from a pole the image changes, and how far it is ignored.
+    const REACH: f32 = 20.0 * PI / 180.0;
+    const IGNORED: f32 = 6.0 * PI / 180.0;
+    /// The angle the image is averaged over at a pole.
+    const BLUR: f32 = 6.0 * PI / 180.0;
+    let (width, height) = source.dimensions();
+    let mut smooth = source.clone();
+    for y in 0..height {
+        let from_top = (y as f32 + 0.5) / height as f32 * PI;
+        let angle = from_top.min(PI - from_top);
+        if angle >= REACH {
+            continue;
+        }
+        let used = (angle.max(IGNORED) / PI * height as f32) as u32;
+        let used = if from_top < PI / 2.0 {
+            used
+        } else {
+            height - 1 - used
+        };
+        // The same angle covers more of a row the nearer it is to a pole.
+        let half = BLUR * (1.0 - angle / REACH) / angle.sin() / TAU * width as f32;
+        let half = (half as i64).min(i64::from(width) / 2);
+        let row: Vec<_> = (0..width)
+            .map(|x| {
+                source
+                    .get_pixel(x, used)
+                    .0
+                    .map(|channel| f64::from(from_srgb(channel)))
+            })
+            .collect();
+        let at = |x: i64| row[x.rem_euclid(i64::from(width)) as usize];
+        let mut sum = (-half..=half).map(at).fold([0.0; 3], add);
+        for x in 0..width {
+            let count = (2 * half + 1) as f64;
+            smooth.put_pixel(x, y, Rgb(sum.map(|sum| to_srgb((sum / count) as f32))));
+            let leaves = at(i64::from(x) - half).map(|channel| -channel);
+            sum = add(add(sum, at(i64::from(x) + half + 1)), leaves);
+        }
+    }
+    smooth
+}
+
+fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+/// The scene color that Calyx's ACES tone mapping shows as `shown`, both
+/// linear. The generated image looks like a finished photo, so this makes the
+/// sky look like it in a game, and gives its bright parts more than 1.
+/// White would become 26, so the curve stops at [`BRIGHTEST`]. The curve and
+/// its matrices are in `engine/shaders/postprocess/tonemap.wgsl`, and these are
+/// the inverse matrices.
+fn before_tone_mapping(shown: [f32; 3]) -> [f32; 3] {
+    const OUTPUT: [[f32; 3]; 3] = [
+        [0.643038, 0.311187, 0.045776],
+        [0.059269, 0.931436, 0.009295],
+        [0.005962, 0.063930, 0.930118],
+    ];
+    const INPUT: [[f32; 3]; 3] = [
+        [1.764741, -0.675778, -0.088963],
+        [-0.147028, 1.160252, -0.013224],
+        [-0.036337, -0.162436, 1.198774],
+    ];
+    let apply = |matrix: [[f32; 3]; 3], color: [f32; 3]| {
+        matrix.map(|row| row[0] * color[0] + row[1] * color[1] + row[2] * color[2])
+    };
+    let curve = apply(OUTPUT, shown).map(|shown| {
+        // Solves a v^2 + b v + c = 0, where `shown` is
+        // (v (v + 0.0245786) - 0.000090537) / (v (0.983729 v + 0.432951) + 0.238081).
+        let shown = shown.clamp(0.0, 1.0);
+        let a = 0.983729 * shown - 1.0;
+        let b = 0.432951 * shown - 0.0245786;
+        let c = 0.238081 * shown + 0.000090537;
+        ((-b - (b * b - 4.0 * a * c).sqrt()) / (2.0 * a)).min(BRIGHTEST)
+    });
+    apply(INPUT, curve).map(|channel| channel.max(0.0))
+}
+
+/// The unit direction that the point `x`, `y` of a panorama shows, by
+/// `docs/design/rendering/skies.md`.
+fn direction(x: f32, y: f32, width: u32, height: u32) -> [f32; 3] {
+    let longitude = (x / width as f32 - 0.5) * TAU;
+    let latitude = (0.5 - y / height as f32) * PI;
+    [
+        latitude.cos() * longitude.cos(),
+        latitude.sin(),
+        -latitude.cos() * longitude.sin(),
+    ]
+}
+
+/// The light for the brightest spot above the horizon.
+fn find_sun(image: &RgbImage, radiance: &Rgb32FImage) -> Sun {
+    let (width, height) = image.dimensions();
+    let middle = height / 2;
+    // The ground is black, so that sunlit snow does not count. The blur finds
+    // the centre of the white disc and its glow.
+    let mut sky = image.clone();
+    for y in middle..height {
+        for x in 0..width {
+            sky.put_pixel(x, y, Rgb([0; 3]));
+        }
+    }
+    let bright = luminance(&sky).blur(width as f32 / 120.0);
+    let (x, y) = brightest(&bright, width, middle);
+    let towards = direction(x as f32 + 0.5, y as f32 + 0.5, width, height);
+
+    // The disc itself is white, so its color comes from the glow around it.
+    let mut glow = [0.0; 3];
+    // The light of the sky on the ground, per pixel's share of the sphere.
+    let mut on_ground = 0.0;
+    let texel = TAU / width as f32 * PI / height as f32;
+    for y in 0..middle {
+        for x in 0..width {
+            let seen = direction(x as f32 + 0.5, y as f32 + 0.5, width, height);
+            let light = radiance.get_pixel(x, y).0;
+            let across = (1.0 - seen[1] * seen[1]).sqrt();
+            let brightness = 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2];
+            on_ground += brightness * seen[1] * across * texel;
+
+            let pixel = image.get_pixel(x, y).0;
+            let near = seen.iter().zip(&towards).map(|(a, b)| a * b).sum::<f32>();
+            if near > 15.0_f32.to_radians().cos() && pixel.iter().any(|channel| *channel < 250) {
+                let shown = pixel.map(from_srgb);
+                let weight = shown.iter().sum::<f32>().powi(4) * across;
+                for channel in 0..3 {
+                    glow[channel] += shown[channel] * weight;
+                }
+            }
+        }
+    }
+    // The blue of the sky is in the glow, and sunlight is never blue.
+    let [red, green, blue] = glow;
+    let green = green.min(red);
+    let blue = blue.min(green);
+    let color = [red, green, blue].map(|channel| {
+        if red > 0.0 {
+            (channel / red * 255.0).round() as u8
+        } else {
+            255
+        }
+    });
+    Sun {
+        towards,
+        // A directional light shines along its +Z axis.
+        rotation_euler_deg: [
+            towards[1].asin().to_degrees(),
+            (-towards[0]).atan2(-towards[2]).to_degrees(),
+            0.0,
+        ],
+        color: [color[0], color[1], color[2], 255],
+        intensity: SUN_TO_SKY * on_ground,
+    }
+}
+
+fn brightest(plane: &Plane, width: u32, rows: u32) -> (u32, u32) {
+    let value = |(x, y): &(u32, u32)| plane.at((*x).into(), (*y).into());
+    (0..rows)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .max_by(|a, b| value(a).total_cmp(&value(b)))
+        .unwrap_or_default()
+}
+
+fn write_output(
+    studio: &Studio,
+    folder: &Path,
+    name: &str,
+    request: &ImageRequest,
+    sky: Sky,
+) -> Result<(), String> {
+    let text = |err: ImageError| err.to_string();
+    sky.image.save(folder.join("panorama.png")).map_err(text)?;
+    sky.radiance.save(folder.join("sky.exr")).map_err(text)?;
+    let record = Record {
+        asset: name,
+        tool: studio.tool.info(),
+        directional_light: sky.sun,
+        images: [ImageRecord {
+            file: "panorama.png",
+            request,
+        }],
+    };
+    concept::write_record(folder, &record)
+}
