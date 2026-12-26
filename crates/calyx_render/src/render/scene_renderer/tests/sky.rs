@@ -326,3 +326,59 @@ fn a_panorama_finer_than_the_view_is_averaged_instead_of_aliasing() {
         }
     }
 }
+
+#[test]
+fn a_sky_lights_intensity_dims_its_light_and_not_the_sky() {
+    // HDR skyboxes upload as Rgba32Float, which the editor's device filters
+    // through FLOAT32_FILTERABLE.
+    if !crate::test_support::test_render_context()
+        .device()
+        .features()
+        .contains(wgpu::Features::FLOAT32_FILTERABLE)
+    {
+        eprintln!("skipping: the test adapter cannot filter Rgba32Float skyboxes");
+        return;
+    }
+    let mut assets = TestAssets::engine();
+    write_test_hdr(&assets.added_path("engine/skyboxes/test_sky.hdr"), 64);
+    let context = assets.registries();
+    let skybox_id = context
+        .assets()
+        .asset_id("engine/skyboxes/test_sky")
+        .expect("test skybox should have metadata");
+    context
+        .assets()
+        .load_by_id::<Skybox>(skybox_id)
+        .expect("the skybox loads");
+    let cube = context.assets().cube().expect("missing cube mesh");
+    let camera = camera_towards(vec3(0.0, 0.0, -1.5), Vec3::z());
+
+    for material in [
+        rough_grey(&context, "test/diffuse"),
+        mirror_material(&context),
+    ] {
+        // The cube at the centre of the view, and the sky in its corner.
+        let shown_at = |intensity: f32| {
+            let mut builder = SceneBuilder::new(context.clone());
+            let sky = builder.spawn("sky");
+            builder.add_component(
+                sky,
+                ComponentSkyLight {
+                    intensity,
+                    skybox: AssetRef::from_id(skybox_id),
+                },
+            );
+            spawn_mesh(&mut builder, "cube", &cube, &material, Vec3::zeros());
+            let scene = builder.finish();
+            let renderer = render_lit(&context, &scene, &camera, 1, (VIEW_SIZE, VIEW_SIZE));
+            let texel = |pixel| hdr_texel(&renderer, context.render_context(), pixel);
+            (texel((VIEW_SIZE / 2, VIEW_SIZE / 2)), texel((2, 2)))
+        };
+        let (full_surface, full_sky) = shown_at(1.0);
+        let (dim_surface, dim_sky) = shown_at(0.25);
+        assert!(full_surface.min() > 0.02, "the sky lights the cube");
+        assert!(full_sky.min() > 0.05, "the sky draws");
+        assert_near(dim_surface, full_surface * 0.25, "the dimmed surface");
+        assert_near(dim_sky, full_sky, "the sky behind it");
+    }
+}
