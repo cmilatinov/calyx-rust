@@ -38,11 +38,15 @@ picks a level is in
   levels, so a copy of a level beside a copy of the detailed mesh is dropped
   too. A node that shows a level's mesh anywhere else, such as a cheap rock in
   the background, keeps it as a mesh of its own.
-- An FBX can hold several `Rock_LOD0` under different parents. A simpler level
-  goes with the one under its own parent, else with the one whose placement is
-  nearest. All meshes of the name stay apart, with a warning, when one mesh then
-  has two levels of one number, or when a copy of the detailed mesh with another
-  name is nearer to the level.
+- Several nodes can have one name, such as `Rock_LOD0` under different parents. A
+  simpler level belongs to the detailed node under its own parent or above it.
+  When there are several, or none, it belongs to the one in exactly its place.
+- When the file is unclear, all meshes of the name stay apart, as they would
+  without the suffix, with a warning. That is so when the rule above does not
+  leave one detailed node, when another copy of the detailed mesh or another
+  detailed node of the name is nearer to the level, when two nodes are the same
+  level of one node, or when only some of the nodes have a mesh. Nodes that
+  share a detailed mesh but not its levels stay apart too.
 - An FBX mesh that several nodes share, with a geometry transform such as a
   3ds Max pivot offset gives, imports without levels. It sits on an unnamed
   helper node under each of them, so no node with an `_LOD<n>` name has it.
@@ -56,7 +60,8 @@ picks a level is in
 - A level draws with the materials of the most detailed one. A level that uses
   another material is left out with a warning.
 - A level stays where the file places it relative to the most detailed one, so
-  export the levels in one place and not side by side.
+  export the levels in one place and not side by side. Under another parent, a
+  level has to be in the detailed one's place.
 - A name without a second level, a skinned mesh, and an OBJ, whose objects all
   merge into one mesh, import without levels.
 

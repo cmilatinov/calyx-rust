@@ -205,6 +205,8 @@ pub(crate) struct ImportedBone {
 /// A node of the imported tree.
 pub(crate) struct ImportedNode {
     pub name: String,
+    /// Its name as the file has it, which other nodes can have too. [`lods::group`] reads it.
+    pub name_in_file: String,
     /// Transform relative to the parent node.
     pub transform: Mat4,
     /// Indices into [`ImportedScene::meshes`].

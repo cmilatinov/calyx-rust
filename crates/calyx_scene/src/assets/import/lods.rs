@@ -25,6 +25,7 @@ enum Role {
 }
 
 /// Where a mesh is drawn as a level of another, so that nodes need not show it there.
+#[derive(Clone, Copy)]
 struct LevelPlace {
     /// The mesh it is a level of.
     full: usize,
@@ -34,12 +35,42 @@ struct LevelPlace {
     size: f32,
 }
 
+impl LevelPlace {
+    /// The place of the node `level` beside the node `full`, or `None` when that is scaled to
+    /// nothing.
+    fn new(full: &PlacedNode, level: &PlacedNode) -> Option<Self> {
+        let largest = |placed: &PlacedNode| placed.root_from_node.abs().max();
+        Some(Self {
+            full: *full.node.meshes.first()?,
+            full_from_level: full.root_from_node.try_inverse()? * level.root_from_node,
+            size: largest(full).max(largest(level)),
+        })
+    }
+
+    /// Whether a node at `root_from_level` has this place beside one at `root_from_full`.
+    fn is_at(&self, root_from_full: &Mat4, root_from_level: &Mat4) -> bool {
+        same_place(
+            &(root_from_full * self.full_from_level),
+            root_from_level,
+            self.size,
+        )
+    }
+}
+
+/// A node that is the most detailed level of the name `name`, with its simpler levels by number.
+struct Model<'a> {
+    name: &'a str,
+    full: usize,
+    levels: BTreeMap<u32, usize>,
+}
+
 /// Makes the nodes of `scene` whose names differ only in the number of an `_LOD<n>` suffix the
 /// levels of one mesh, that of the node with the lowest number.
 ///
 /// Names belong to nodes, and nodes can share a mesh, so the nodes are grouped and not the
-/// meshes. [`find_levels`] pairs each simpler level with its most detailed node, or leaves all
-/// nodes of a name as they are.
+/// meshes. Nodes are only grouped when the file is clear about which belong together. Else a
+/// warning is logged and they stay as they are: see [`find_models`] for the nodes of one name, and
+/// nodes that share a detailed mesh must agree on its levels.
 ///
 /// A mesh with several materials is one [`ImportedMesh`] per material. Each part of the most
 /// detailed level takes the parts with its material as its levels, and an empty level where a
@@ -53,48 +84,59 @@ struct LevelPlace {
 pub(super) fn group(scene: &mut ImportedScene) {
     let nodes = placed_nodes(&scene.root);
     let mut placements = vec![Vec::new(); scene.meshes.len()];
-    let mut models: BTreeMap<&str, BTreeMap<u32, Vec<usize>>> = BTreeMap::new();
+    let mut names: BTreeMap<&str, BTreeMap<u32, Vec<usize>>> = BTreeMap::new();
     for (index, placed) in nodes.iter().enumerate() {
         for &mesh in &placed.node.meshes {
             placements[mesh].push(placed.root_from_node);
         }
-        if let (Some((name, level)), false) =
-            (split_name(&placed.node.name), placed.node.meshes.is_empty())
-        {
-            let levels = models.entry(name).or_default();
+        if let Some((name, level)) = split_name(&placed.node.name_in_file) {
+            let levels = names.entry(name).or_default();
             levels.entry(level).or_default().push(index);
         }
     }
+    let has_mesh = |&node: &usize| !nodes[node].node.meshes.is_empty();
     let is_skinned = |&node: &usize| {
         let mut meshes = nodes[node].node.meshes.iter();
         meshes.any(|&mesh| !scene.meshes[mesh].bones.is_empty())
     };
-    models.retain(|_, levels| levels.len() > 1 && !levels.values().flatten().any(is_skinned));
+    names.retain(|_, levels| {
+        let mut all = levels.values().flatten();
+        levels.len() > 1 && all.clone().any(has_mesh) && !all.any(is_skinned)
+    });
 
-    let mut roles = vec![None; nodes.len()];
-    let mut places: Vec<Vec<LevelPlace>> = scene.meshes.iter().map(|_| Vec::new()).collect();
-    for (name, levels) in models {
-        let Some(levels_of) = find_levels(&nodes, &levels) else {
+    let mut models: BTreeMap<&[usize], Vec<Model>> = BTreeMap::new();
+    for (name, levels) in names {
+        let all_have_meshes = levels.values().flatten().all(has_mesh);
+        let Some(found) = find_models(&nodes, name, &levels).filter(|_| all_have_meshes) else {
             log::warn!(
                 "It is unclear which objects named {name}_LOD<n> belong together, so all stay apart"
             );
             continue;
         };
-        for (full_node, levels) in levels_of {
-            roles[full_node] = Some(Role::Full);
-            for &node in levels.values() {
-                roles[node] = Some(Role::Level);
-            }
-            let full = &nodes[full_node];
-            // Another node with the mesh may have brought its levels already.
-            let mut parts = full.node.meshes.iter();
-            if parts.all(|&part| scene.meshes[part].lods.is_none()) {
-                let levels = levels
-                    .into_iter()
-                    .map(|(level, node)| (level, &nodes[node]));
-                add_levels(&mut scene.meshes, &mut places, name, full, levels);
+        for model in found {
+            let meshes = &nodes[model.full].node.meshes;
+            models.entry(meshes).or_default().push(model);
+        }
+    }
+
+    let mut roles = vec![None; nodes.len()];
+    let mut places: Vec<Vec<LevelPlace>> = scene.meshes.iter().map(|_| Vec::new()).collect();
+    for models in models.values() {
+        let first = &models[0];
+        if !models[1..].iter().all(|model| agree(&nodes, first, model)) {
+            log::warn!(
+                "Objects share the mesh of {}_LOD<n> but have different levels, so all stay apart",
+                first.name
+            );
+            continue;
+        }
+        for model in models {
+            roles[model.full] = Some(Role::Full);
+            for &level in model.levels.values() {
+                roles[level] = Some(Role::Level);
             }
         }
+        add_levels(&mut scene.meshes, &mut places, &nodes, first);
     }
     remove_levels(scene, &roles, &places, &placements);
 }
@@ -123,72 +165,95 @@ fn placed_nodes(root: &ImportedNode) -> Vec<PlacedNode<'_>> {
     nodes
 }
 
-/// The simpler levels of each node of the lowest number in `levels`, by their number.
+/// The nodes of the lowest number in `levels` that have simpler levels, for the name `name`.
 ///
-/// A level goes with the node of the lowest number under its own parent, else with the one whose
-/// placement is nearest. `None` when that gives a node two levels of one number, or when a node
-/// with another name shows the same detailed mesh and is nearer to the level.
-fn find_levels(
+/// A simpler level belongs to the node of the lowest number that has the same parent, or that is
+/// above it. When there are several, or none, it belongs to the one in the same place. `None`,
+/// since the file is unclear, when
+/// - that does not leave one node,
+/// - another node that has the lowest number or shows the same detailed mesh is nearer, or
+/// - two nodes are the same level of one node.
+fn find_models<'a>(
     nodes: &[PlacedNode],
+    name: &'a str,
     levels: &BTreeMap<u32, Vec<usize>>,
-) -> Option<BTreeMap<usize, BTreeMap<u32, usize>>> {
+) -> Option<Vec<Model<'a>>> {
     let mut levels = levels.iter();
     let (_, fulls) = levels.next()?;
-    let mut levels_of: BTreeMap<_, _> = fulls.iter().map(|&full| (full, BTreeMap::new())).collect();
+    let mut levels_of: BTreeMap<usize, BTreeMap<u32, usize>> = BTreeMap::new();
     for (&number, simpler) in levels {
         for &node in simpler {
             let level = &nodes[node];
+            let is_related = |&full: &usize| {
+                let above = |&node: &usize| (node != 0).then(|| nodes[node].parent);
+                nodes[full].parent == level.parent
+                    || std::iter::successors(Some(level.parent), above).any(|node| node == full)
+            };
+            let mut found: Vec<usize> = fulls.iter().copied().filter(is_related).collect();
+            if found.len() != 1 {
+                let candidates = if found.is_empty() { fulls } else { &found };
+                let is_here = |&full: &usize| {
+                    same_place(&nodes[full].root_from_node, &level.root_from_node, 0.0)
+                };
+                found = candidates.iter().copied().filter(is_here).collect();
+            }
+            let &[full] = found.as_slice() else {
+                return None;
+            };
             // Compares whole placements, since copies can be turned about one origin.
             let distance =
                 |index: usize| (nodes[index].root_from_node - level.root_from_node).norm();
-            let is_elsewhere = |index: usize| nodes[index].parent != level.parent;
-            let &full = fulls.iter().min_by(|&&a, &&b| {
-                let by_parent = is_elsewhere(a).cmp(&is_elsewhere(b));
-                by_parent.then_with(|| distance(a).total_cmp(&distance(b)))
-            })?;
             let nearest = distance(full);
-            let fits_another = (0..nodes.len()).any(|copy| {
-                nodes[copy].node.meshes == nodes[full].node.meshes
-                    && !fulls.contains(&copy)
-                    && distance(copy) < nearest
+            let fits_another = (0..nodes.len()).any(|other| {
+                (fulls.contains(&other) || nodes[other].node.meshes == nodes[full].node.meshes)
+                    && distance(other) < nearest
             });
-            if fits_another || levels_of.get_mut(&full)?.insert(number, node).is_some() {
+            let levels = levels_of.entry(full).or_default();
+            if fits_another || levels.insert(number, node).is_some() {
                 return None;
             }
         }
     }
-    Some(levels_of)
+    let models = levels_of.into_iter();
+    let models = models.map(|(full, levels)| Model { name, full, levels });
+    Some(models.collect())
 }
 
-/// Gives the meshes of the node `full` their simpler levels, the meshes of the nodes `levels`, and
-/// adds where it draws them to `places`.
-fn add_levels<'a>(
+/// Whether two models with the same detailed mesh have the same levels in the same places.
+fn agree(nodes: &[PlacedNode], a: &Model, b: &Model) -> bool {
+    let [full_a, full_b] = [a, b].map(|model| &nodes[model.full]);
+    a.levels.len() == b.levels.len()
+        && a.levels.values().zip(b.levels.values()).all(|(&a, &b)| {
+            nodes[a].node.meshes == nodes[b].node.meshes
+                && LevelPlace::new(full_a, &nodes[a]).is_some_and(|place| {
+                    place.is_at(&full_b.root_from_node, &nodes[b].root_from_node)
+                })
+        })
+}
+
+/// Gives the detailed mesh of `model` its simpler levels, and adds where it draws them to
+/// `places`.
+fn add_levels(
     meshes: &mut [ImportedMesh],
     places: &mut [Vec<LevelPlace>],
-    name: &str,
-    full: &PlacedNode,
-    levels: impl Iterator<Item = (u32, &'a PlacedNode<'a>)>,
+    nodes: &[PlacedNode],
+    model: &Model,
 ) {
-    let Some(full_from_root) = full.root_from_node.try_inverse() else {
-        return;
-    };
-    let root_from_full = full.root_from_node;
-    let full = &full.node.meshes;
+    let name = model.name;
+    let full_node = &nodes[model.full];
+    let full = &full_node.node.meshes;
     let mut lods: Vec<Vec<Mesh>> = full.iter().map(|_| Vec::new()).collect();
-    for (number, level) in levels {
+    for (number, &level) in &model.levels {
+        let level = &nodes[level];
         let parts = &level.node.meshes;
-        if parts.iter().any(|part| full.contains(part)) {
+        let is_full = parts.iter().any(|part| full.contains(part));
+        let (Some(place), false) = (LevelPlace::new(full_node, level), is_full) else {
             continue;
-        }
-        let root_from_level = level.root_from_node;
-        let full_from_level = full_from_root * root_from_level;
-        let size = root_from_full.abs().max().max(root_from_level.abs().max());
+        };
+        let full_from_level = place.full_from_level;
+        let is_moved = level.root_from_node != full_node.root_from_node;
         for &part in parts {
-            places[part].push(LevelPlace {
-                full: full[0],
-                full_from_level,
-                size,
-            });
+            places[part].push(place);
         }
         let Some(matched) = match_parts(meshes, full, parts) else {
             log::warn!(
@@ -202,7 +267,7 @@ fn add_levels<'a>(
             if let Some(part) = part {
                 level = Mesh::from_imported(&meshes[part]);
                 // Levels that share a placement, as most do, keep their vertices bit for bit.
-                if root_from_level != root_from_full {
+                if is_moved {
                     transform(&mut level, &full_from_level);
                 }
             }
@@ -313,10 +378,8 @@ fn remove_levels(
                 // A mesh can be the detailed one here and a level elsewhere.
                 let is_level = role != Some(Role::Full)
                     && places[mesh].iter().any(|place| {
-                        placements[place.full].iter().any(|full| {
-                            let root_from_level = full * place.full_from_level;
-                            same_place(&root_from_level, root_from_node, place.size)
-                        })
+                        let mut fulls = placements[place.full].iter();
+                        fulls.any(|full| place.is_at(full, root_from_node))
                     });
                 kept[mesh] |= !is_level;
                 !is_level

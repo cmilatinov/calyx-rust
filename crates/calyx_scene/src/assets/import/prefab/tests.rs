@@ -49,6 +49,7 @@ fn node(name: &str, children: Vec<ImportedNode>) -> ImportedNode {
         transform: Mat4::identity(),
         meshes: Vec::new(),
         children,
+        name_in_file: String::new(),
         only_lods: false,
     }
 }

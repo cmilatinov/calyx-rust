@@ -73,6 +73,7 @@ fn import_node(
 ) -> ImportedNode {
     ImportedNode {
         name: node.element.name.to_string(),
+        name_in_file: node.element.name.to_string(),
         transform: mat4(&node.node_to_parent),
         meshes: node
             .mesh

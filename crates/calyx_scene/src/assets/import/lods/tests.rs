@@ -8,6 +8,7 @@ use crate::utils::TypeUuid;
 fn node(name: &str, meshes: Vec<usize>, transform: Mat4) -> ImportedNode {
     ImportedNode {
         name: name.to_string(),
+        name_in_file: name.to_string(),
         transform,
         meshes,
         children: Vec::new(),
@@ -217,22 +218,58 @@ const SIMPLE: usize = 2;
 /// The scene the glTF importer makes of `nodes`, each a name, a mesh of the fixture and a
 /// placement. Nodes with the same mesh share its data, as linked duplicates in Blender do.
 fn gltf(nodes: &[(&str, usize, Mat4)]) -> ImportedScene {
+    let to_json = |(name, mesh, matrix): &(&str, usize, Mat4)| serde_json::json!({"name": name, "mesh": mesh, "matrix": matrix.as_slice()});
+    import_gltf(
+        (0..nodes.len()).collect(),
+        nodes.iter().map(to_json).collect(),
+    )
+}
+
+/// The scene the glTF importer makes of groups at the given X, whose children are a name and a
+/// mesh of the fixture each.
+fn gltf_groups(groups: &[(f32, &[(&str, usize)])]) -> ImportedScene {
+    let mut nodes = Vec::new();
+    let mut roots = Vec::new();
+    for (x, objects) in groups {
+        roots.push(nodes.len());
+        let children: Vec<_> = (nodes.len() + 1..=nodes.len() + objects.len()).collect();
+        nodes.push(
+            serde_json::json!({"name": "Group", "translation": [x, 0, 0], "children": children}),
+        );
+        for (name, mesh) in *objects {
+            nodes.push(serde_json::json!({"name": name, "mesh": mesh}));
+        }
+    }
+    import_gltf(roots, nodes)
+}
+
+/// Imports the glTF fixture with its nodes replaced.
+fn import_gltf(roots: Vec<usize>, nodes: Vec<serde_json::Value>) -> ImportedScene {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/models/gltf/Lods.gltf");
     let mut file: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(fixture).unwrap()).unwrap();
-    file["scenes"][0]["nodes"] = (0..nodes.len()).collect();
-    file["nodes"] = nodes
-        .iter()
-        .map(|(name, mesh, matrix)| {
-            serde_json::json!({"name": name, "mesh": mesh, "matrix": matrix.as_slice()})
-        })
-        .collect();
+    file["scenes"][0]["nodes"] = roots.into();
+    file["nodes"] = nodes.into();
     let path = std::env::temp_dir().join(format!("calyx-lods-{}.gltf", uuid::Uuid::new_v4()));
     std::fs::write(&path, file.to_string()).unwrap();
     let scene = super::super::import(&FolderSource, &path);
     std::fs::remove_file(&path).unwrap();
     scene.unwrap()
+}
+
+/// Groups `scene`, and checks that it changes nothing.
+#[track_caller]
+fn check_stays_apart(mut scene: ImportedScene) {
+    fn shown(node: &ImportedNode) -> Vec<(Vec<usize>, bool)> {
+        let mut all = vec![(node.meshes.clone(), node.only_lods)];
+        all.extend(node.children.iter().flat_map(shown));
+        all
+    }
+    let before = shown(&scene.root);
+    group(&mut scene);
+    assert_eq!(shown(&scene.root), before);
+    assert!(scene.meshes.iter().all(|mesh| mesh.lods.is_none()));
 }
 
 /// Groups `nodes` as the glTF importer reads them, and checks that the detailed mesh has the
@@ -319,12 +356,7 @@ fn a_level_that_fits_a_copy_with_another_name_better_leaves_the_meshes_apart() {
             ("Arch_LOD1", SIMPLE, at(0.0)),
         ],
     ] {
-        let mut scene = gltf(&nodes);
-        group(&mut scene);
-        assert_eq!(levels(&scene).iter().map(|mesh| mesh.1).sum::<usize>(), 0);
-        for node in &scene.root.children {
-            assert_eq!(node.meshes.len(), 1, "{}", node.name);
-        }
+        check_stays_apart(gltf(&nodes));
     }
 }
 
@@ -465,19 +497,120 @@ fn objects_that_share_their_names_each_keep_their_own_levels() {
     );
 }
 
+/// The importer renames the repeats of a name in a glTF, but the names in the file tell the levels.
 #[test]
-fn two_objects_that_could_be_the_same_level_leave_all_meshes_apart() {
-    let mut scene = fbx(&[
-        &[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0)],
-        &[("Rock_LOD1", 9.0)],
+fn repeated_names_in_a_gltf_group_as_the_file_has_them() {
+    const OTHER: usize = 5;
+    let mut only_second = gltf_groups(&[
+        (0.0, &[("Rock_LOD0", DETAILED)]),
+        (9.0, &[("Rock_LOD0", OTHER), ("Rock_LOD1", SIMPLE)]),
     ]);
+    group(&mut only_second);
+    assert_eq!(
+        levels(&only_second),
+        [("Rock_LOD0", 0), ("Rock_LOD0_3", 1)],
+        "the names stay unique"
+    );
+    let second = &only_second.root.children[1].children;
+    assert_eq!(second[0].name, "Rock_LOD0_3");
+    assert!(second[1].only_lods);
+
+    let mut both = gltf_groups(&[
+        (0.0, &[("Rock_LOD0", DETAILED), ("Rock_LOD1", SIMPLE)]),
+        (9.0, &[("Rock_LOD0", OTHER), ("Rock_LOD1", SIMPLE)]),
+    ]);
+    group(&mut both);
+    assert_eq!(levels(&both), [("Rock_LOD0", 1), ("Rock_LOD0_4", 1)]);
+}
+
+#[test]
+fn a_level_under_a_detailed_object_belongs_to_it() {
+    let mut scene = fbx(&[
+        &[("Rock_LOD0", 0.0)],
+        &[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0)],
+    ]);
+    let second = &mut scene.root.children[1].children;
+    let level = second.pop().unwrap();
+    second[0].children.push(level);
 
     group(&mut scene);
 
-    assert_eq!(fbx_levels(&scene), [[0], [1], [2]]);
-    for parent in &scene.root.children {
-        assert!(parent.children.iter().all(|node| node.meshes.len() == 1));
+    assert_eq!(fbx_levels(&scene), [vec![0], vec![1, 2]]);
+}
+
+#[test]
+fn a_level_apart_from_the_detailed_objects_goes_with_the_one_in_its_place() {
+    let mut scene = fbx(&[
+        &[("Rock_LOD0", 0.0)],
+        &[("Rock_LOD0", 9.0)],
+        &[("Rock_LOD1", 9.0)],
+    ]);
+    group(&mut scene);
+    assert_eq!(fbx_levels(&scene), [vec![0], vec![1, 2]]);
+}
+
+#[test]
+fn unclear_levels_leave_all_meshes_of_the_name_apart() {
+    let unclear: [&[&[(&str, f32)]]; 6] = [
+        // Two objects are the same level.
+        &[
+            &[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0)],
+            &[("Rock_LOD1", 9.0)],
+        ],
+        // The level fits two detailed objects.
+        &[
+            &[("Rock_LOD0", 0.0)],
+            &[("Rock_LOD0", 0.0)],
+            &[("Rock_LOD1", 0.0)],
+        ],
+        // It fits neither.
+        &[
+            &[("Rock_LOD0", 0.0)],
+            &[("Rock_LOD0", 9.0)],
+            &[("Rock_LOD1", 8.0)],
+        ],
+        &[&[("Rock_LOD0", 0.0), ("Rock_LOD0", 9.0), ("Rock_LOD1", 8.0)]],
+        // It may be a rock without a detailed object.
+        &[&[("Rock_LOD0", 0.0)], &[("Rock_LOD1", 9.0)]],
+        // Its group and its place name different detailed objects.
+        &[
+            &[("Rock_LOD0", 0.0), ("Rock_LOD1", 9.0)],
+            &[("Rock_LOD0", 9.0)],
+        ],
+    ];
+    for groups in unclear {
+        check_stays_apart(fbx(groups));
     }
+}
+
+#[test]
+fn a_shared_detailed_mesh_with_different_levels_stays_apart() {
+    // Both groups show mesh 0, but each has its own simple mesh.
+    let mut own_levels = fbx(&[
+        &[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0)],
+        &[("Rock_LOD0", 9.0), ("Rock_LOD1", 9.0)],
+    ]);
+    own_levels.root.children[1].children[0].meshes = vec![0];
+    check_stays_apart(own_levels);
+
+    // Both groups show the same meshes, but place the level differently.
+    let mut own_places = fbx(&[
+        &[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0)],
+        &[("Rock_LOD0", 9.0), ("Rock_LOD1", 10.0)],
+    ]);
+    own_places.root.children[1].children[0].meshes = vec![0];
+    own_places.root.children[1].children[1].meshes = vec![1];
+    check_stays_apart(own_places);
+}
+
+/// The detailed level may be under that node, as an FBX with geometry transforms has it.
+#[test]
+fn a_level_without_a_mesh_of_its_own_leaves_the_others_apart() {
+    let mut scene = fbx(&[&[("Rock_LOD0", 0.0), ("Rock_LOD1", 0.0), ("Rock_LOD2", 0.0)]]);
+    let detailed = &mut scene.root.children[0].children[0];
+    let meshes = std::mem::take(&mut detailed.meshes);
+    detailed.children.push(node("", meshes, at(0.0)));
+    check_stays_apart(scene);
 }
 
 #[test]
@@ -511,24 +644,22 @@ fn placements_count_the_turned_and_scaled_parents() {
     };
     let mut scene = scene(Vec::new());
     scene.meshes = vec![triangle("Rock_LOD0"), triangle("Rock_LOD1")];
-    // The first group puts its rock at (10, 2, 0), where the level is, turned and twice as large.
-    let to_level = nalgebra_glm::rotation(-std::f32::consts::FRAC_PI_2, &Vec3::z()) * scale(0.5);
+    // The first two groups put their rocks at (10, 2, 0), turned and twice as large.
     scene.root.children = vec![
         group_of(
             at(10.0) * quarter_turn() * scale(2.0),
             vec![node("Rock_LOD0", vec![0], at(1.0))],
         ),
-        node(
-            "Rock_LOD1",
-            vec![1],
-            nalgebra_glm::translation(&Vec3::new(10.0, 2.0, 0.0)),
+        group_of(
+            nalgebra_glm::translation(&Vec3::new(10.0, 1.0, 0.0)) * quarter_turn(),
+            vec![node("Rock_LOD1", vec![1], at(1.0) * scale(2.0))],
         ),
         group_of(
             at(-5.0) * quarter_turn() * scale(3.0),
             vec![
                 node("Copy", vec![0], at(1.0)),
-                node("CopyLow", vec![1], at(1.0) * to_level),
-                node("Apart", vec![1], at(1.0)),
+                node("CopyLow", vec![1], at(1.0)),
+                node("Apart", vec![1], at(2.0)),
             ],
         ),
     ];
@@ -536,15 +667,10 @@ fn placements_count_the_turned_and_scaled_parents() {
     group(&mut scene);
 
     let level = &scene.meshes[0].lods.as_ref().unwrap().levels[0];
-    let expected = [
-        Vec3::zeros(),
-        Vec3::new(0.0, -0.5, 0.0),
-        Vec3::new(0.5, 0.0, 0.0),
-    ];
-    for (vertex, expected) in level.vertices.iter().zip(expected) {
+    for (vertex, expected) in level.vertices.iter().zip(&scene.meshes[0].positions) {
         assert!((vertex - expected).norm() < 1e-5, "{vertex}");
     }
-    assert!(scene.root.children[1].only_lods);
+    assert!(scene.root.children[1].children[0].only_lods);
     let copies = &scene.root.children[2].children;
     let kept = [0, 1, 2].map(|copy| !copies[copy].meshes.is_empty());
     assert_eq!(kept, [true, false, true]);

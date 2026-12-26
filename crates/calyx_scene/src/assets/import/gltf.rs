@@ -96,6 +96,7 @@ pub(super) fn import(source: &dyn AssetSource, path: &Path) -> Result<ImportedSc
         .or_else(|| document.scenes().next());
     let root = ImportedNode {
         name: ROOT_NODE_NAME.to_string(),
+        name_in_file: String::new(),
         transform: Mat4::identity(),
         meshes: Vec::new(),
         children: scene
@@ -557,6 +558,7 @@ fn import_node(
 ) -> ImportedNode {
     ImportedNode {
         name: names[node.index()].clone(),
+        name_in_file: node.name().unwrap_or_default().to_string(),
         transform: Mat4::from(node.transform().matrix()),
         meshes: node
             .mesh()
