@@ -16,6 +16,11 @@ Code: `crates/calyx_scene/src/physics/` (`context.rs` for `PhysicsContext`,
 - `PhysicsContext` steps at a fixed 1/60 s timestep, accumulating the frame's
   scaled delta time. It holds rigid bodies, colliders and the query pipeline.
 - `PhysicsConfiguration` (a resource) carries gravity.
+- After the steps, `PhysicsContext::update` writes the pose of each body that they
+  moved to its object. It leaves a body that did not move alone, so that body
+  keeps its exact transform: writing rounds it, and the next `Scene::prepare` reads
+  it back. The exception is a still body below a moving one. It is written so
+  that it stays in place in the world.
 - Rapier's physics hooks are not used (`&()`).
 - Events: `PhysicsContext::events` (`CollisionEvents`) holds the collision
   (started and stopped, with a sensor flag) and contact-force events of the
