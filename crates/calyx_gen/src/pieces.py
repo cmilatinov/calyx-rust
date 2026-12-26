@@ -636,7 +636,9 @@ def rounded(kit, box, along, radius, shift, lengthwise):
             affect="EDGES",
             clamp_overlap=True,
         )
-    long = int(np.argmax(high - low)) if lengthwise else None
+    # A strip can be cut so short that its own axis is not its longest side.
+    longest = int(np.argmax(high - low)) if along is None else along
+    long = longest if lengthwise else None
     # The corner of the box that is inside by the radius is the middle of the
     # rounding, so the normals point away from it, and flat sides stay flat.
     inner = [(a + radius, b - radius) for a, b in zip(low, high)]

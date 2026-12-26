@@ -443,14 +443,14 @@ turns it along each post and board. The grain of a wooden `outside` runs up.
 ### Collision and memory
 
 - Each prefab has box colliders. A door has one on each side of the opening, one
-  above and one below, so a character walks through. The bars of a window
-  collide too. Boards and frames do not, so nothing gets caught on them. A door
+  above and one below, so a character walks through. A window's
+  glass collides over the whole opening. What stands on the walls does not, so nothing gets caught on them. A door
   leaf has one box, which turns with it.
 - All pieces are in one GLB, `<name>_mesh.glb`, whose sampler repeats the
   textures. A set of textures is therefore in GPU memory once per set of pieces,
   and not once per piece: 10.7 MiB for each 1024 x 1024 image. It is also on disk
   twice, in the GLB and in the folder of the texture.
-- A wall has about 1000 triangles and a corner 2200. Pieces have no levels of
+- A wall has about 2200 triangles, a corner 4800 and a window 5600. Pieces have no levels of
   detail, so they merge into the
   [static batches](../rendering/draw-collection.md#static-batches).
 

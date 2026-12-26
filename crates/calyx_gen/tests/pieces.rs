@@ -588,3 +588,14 @@ fn neighbouring_pieces_share_their_edges() {
         room.assert_joined(here, (piece, [0.0, 2.0], 0), (2, 1.0));
     }
 }
+
+#[test]
+#[ignore = "needs an installed Blender"]
+fn short_boards_beside_a_wide_door_go_on_in_the_next_piece() {
+    // They are higher than they are long.
+    let shell = SHELL.replace("door = [1.0", "door = [1.6");
+    let (_, meshes) = made(&Setup::new("wide door"), &shell);
+    let room = Room(meshes);
+    let next = ("wall", [2.0, 0.0], 0);
+    room.assert_joined(("door", [0.0; 2], 0), next, (0, 1.0));
+}
