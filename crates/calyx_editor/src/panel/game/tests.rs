@@ -1,7 +1,6 @@
 use super::{
     aspect_label, cursor_grabbed_after_input, game_image, game_response, has_pointer,
-    hold_egui_focus, show_hud_cursor, store_mute, stored_mute, PanelGame, ASPECT, ASPECT_LIST,
-    MUTE,
+    hold_egui_focus, show_hud_cursor, PanelGame, ASPECT, ASPECT_LIST, MUTE,
 };
 use crate::panel::Panel;
 use crate::ui::test_screen::{empty_project, rect, texts, TestScreen};
@@ -420,26 +419,4 @@ fn copy_cut_and_paste_reach_the_hud_only_while_the_game_holds_the_keyboard() {
     ];
     assert_eq!(keyboard(true), expected);
     assert!(keyboard(false).is_empty());
-}
-
-#[test]
-fn the_editor_keeps_whether_the_game_is_muted() {
-    #[derive(Default)]
-    struct Storage(std::collections::HashMap<String, String>);
-    impl eframe::Storage for Storage {
-        fn get_string(&self, key: &str) -> Option<String> {
-            self.0.get(key).cloned()
-        }
-        fn set_string(&mut self, key: &str, value: String) {
-            self.0.insert(key.into(), value);
-        }
-        fn flush(&mut self) {}
-    }
-    assert!(!stored_mute(None));
-    let mut storage = Storage::default();
-    assert!(!stored_mute(Some(&storage)));
-    for muted in [true, false] {
-        store_mute(&mut storage, muted);
-        assert_eq!(stored_mute(Some(&storage)), muted);
-    }
 }

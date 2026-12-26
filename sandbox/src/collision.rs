@@ -41,6 +41,16 @@ pub const TANK_BLOCKER: CollisionGroups = CollisionGroups::new(HULL_GROUP, u32::
 /// round or sight and take part in no contact.
 pub const BRUSH: CollisionGroups = CollisionGroups::new(BRUSH_GROUP, 0);
 
+/// The groups of a tank on `team`: it runs into everything but the tanks on
+/// its own team, which would lock together in the air. Team 0 is nobody's.
+pub fn team_groups(team: u32) -> CollisionGroups {
+    if team == 0 {
+        return CollisionGroups::ALL;
+    }
+    let own = 1 << (8 + team % 24);
+    CollisionGroups::new(own, !own)
+}
+
 /// Objects whose colliders stop the hull and rounds: colliders on a fixed
 /// rigid body (on the object itself or an ancestor) or on no rigid body at
 /// all. Colliders of dynamic or kinematic bodies, such as projectiles, never

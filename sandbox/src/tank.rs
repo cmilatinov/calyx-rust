@@ -171,9 +171,70 @@ impl ComponentUpdate for ComponentTankController {
             return;
         }
 
-        let mut tank_input = TankInput::from_controls(input, resources.time.delta_time());
+        let dt = resources.time.delta_time();
+        // PROTOTYPE (#610): a tank with a prototype knockout meter may be
+        // knocked down, hooked, frozen by a hit or driven by a dummy or bot
+        // instead of the player. Tanks without those components always take
+        // the player's input.
+        let simulated = |throttle, steer, aim_point| TankInput {
+            number: 0,
+            duration: dt,
+            throttle,
+            steer,
+            aim_point,
+            fire: false,
+        };
+        match crate::poise::tank_control(scene, game_object) {
+            crate::poise::TankControl::Player => {}
+            crate::poise::TankControl::Locked { camera_focus } => {
+                // Tumbling, hooked or frozen: no input, but the camera keeps
+                // up.
+                let mut focus = previous_tank_transform;
+                focus.position = camera_focus;
+                update_camera(scene, input, dt, &controller, &focus, &focus);
+                crate::poise::shake_camera(scene, game_object, controller.camera);
+                crate::poise::drive::stop(scene, game_object);
+                let _ = this.write(scene, |component| component.speed = 0.0);
+                return;
+            }
+            crate::poise::TankControl::Dummy { throttle, steer } => {
+                let moves = simulated(throttle, steer, None);
+                update_hull(scene, game_object, &moves, &mut controller);
+                let _ = this.write(scene, |component| component.speed = controller.speed);
+                return;
+            }
+            crate::poise::TankControl::Bot {
+                throttle,
+                steer,
+                way,
+                aim,
+                fire,
+            } => {
+                let moves = simulated(throttle, steer, Some(aim));
+                let tank_transform =
+                    crate::poise::drive::drive(scene, game_object, way, dt, &mut controller)
+                        .unwrap_or_else(|| {
+                            update_hull(scene, game_object, &moves, &mut controller)
+                        });
+                update_turret(
+                    scene,
+                    &moves,
+                    &controller,
+                    &previous_tank_transform,
+                    &tank_transform,
+                );
+                crate::poise::guns::fire(scene, game_object, fire, Some(aim), dt);
+                let _ = this.write(scene, |component| component.speed = controller.speed);
+                return;
+            }
+        }
+        let mut tank_input = TankInput::from_controls(input, dt);
         let start = scene.world_transform(game_object);
-        let tank_transform = update_hull(scene, game_object, &tank_input, &mut controller);
+        // PROTOTYPE (#610): a tank with quick driving goes where the keys point.
+        let keys = crate::poise::drive::keys(input);
+        let tank_transform =
+            crate::poise::drive::drive(scene, game_object, keys, dt, &mut controller)
+                .unwrap_or_else(|| update_hull(scene, game_object, &tank_input, &mut controller));
         // Follow with the camera first, so the cursor aims through the view
         // this frame draws.
         update_camera(
@@ -184,11 +245,18 @@ impl ComponentUpdate for ComponentTankController {
             &previous_tank_transform,
             &tank_transform,
         );
+        // PROTOTYPE (#610): hits shake a prototype tank's camera.
+        crate::poise::shake_camera(scene, game_object, controller.camera);
         tank_input.aim_point =
             cursor_aim_point(scene, input, &controller, tank_transform.position.y);
         update_crosshair(scene, &controller, tank_input.aim_point);
         if following {
             tank_input.number = controller.inputs_sent.wrapping_add(1);
+        }
+        // PROTOTYPE (#610): a tank with the prototype's guns fires those.
+        let trigger = tank_input.fire;
+        if scene.has::<crate::poise::guns::ComponentTankGuns>(game_object) {
+            tank_input.fire = false;
         }
         let fired = aim_and_fire(
             scene,
@@ -199,6 +267,7 @@ impl ComponentUpdate for ComponentTankController {
             &tank_transform,
             true,
         );
+        crate::poise::guns::fire(scene, game_object, trigger, tank_input.aim_point, dt);
         keep_controller(scene, game_object, &controller);
         refresh_moved(scene, game_object, &start);
         if following {

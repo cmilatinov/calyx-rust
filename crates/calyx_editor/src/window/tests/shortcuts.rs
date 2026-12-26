@@ -1,7 +1,7 @@
 use super::*;
 use crate::prefab_instances::instantiate_prefab;
 
-const COMMAND: Modifiers = Modifiers {
+pub(super) const COMMAND: Modifiers = Modifiers {
     alt: false,
     ctrl: true,
     shift: false,
@@ -82,6 +82,38 @@ fn shortcuts_run_their_commands() {
 }
 
 #[test]
+fn the_editor_goes_on_while_a_file_dialog_is_open() {
+    let mut test = Test::new();
+    test.state.pick_file = pick_later;
+    test.press(COMMAND | SHIFT, Key::S);
+    test.edit();
+    test.press(COMMAND, Key::Z);
+    assert_eq!(test.objects(), 1);
+    assert_eq!(test.reason(EditorAction::OpenScene), Some(FILE_DIALOG_OPEN));
+
+    let copy = test.root.file("copy.cxscene");
+    PICKED.set(Some(copy.clone()));
+    test.pass(vec![]);
+    assert!(copy.exists());
+    assert_eq!(test.scene_file(), Some(copy));
+    assert_eq!(test.reason(EditorAction::OpenScene), None);
+}
+
+#[test]
+fn a_scene_opened_while_the_file_dialog_is_open_is_not_saved_to_the_file() {
+    let mut test = Test::new();
+    test.state.pick_file = pick_later;
+    test.press(COMMAND | SHIFT, Key::S);
+    let second = test.root.file("second.cxscene");
+    assert!(test.state.session.open_scene_file(second.clone()));
+    let copy = test.root.file("copy.cxscene");
+    PICKED.set(Some(copy.clone()));
+    test.pass(vec![]);
+    assert!(!copy.exists());
+    assert_eq!(test.scene_file(), Some(second));
+}
+
+#[test]
 fn a_shortcut_builds_the_assemblies() {
     let mut test = Test::new();
     test.press(COMMAND, Key::B);
@@ -158,7 +190,9 @@ fn commands_that_cannot_run_say_why() {
 
     test.edit();
     test.press(Modifiers::NONE, Key::F5);
-    assert_eq!(test.reason(OpenScene), Some(OPEN_DURING_PLAY));
+    for action in [NewScene, OpenScene] {
+        assert_eq!(test.reason(action), Some(OPEN_DURING_PLAY));
+    }
     assert!(test.reason(Undo).is_some());
     assert_eq!(test.reason(Play), Some("The scene is playing already"));
     test.press(SHIFT, Key::F5);

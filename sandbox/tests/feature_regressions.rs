@@ -245,9 +245,7 @@ fn sandbox_scene_draws_the_tank_hud() {
             _ => None,
         })
         .collect();
-    for expected in ["N", "05:00"] {
-        assert!(text.contains(&expected), "{expected} in {text:?}");
-    }
+    assert!(text.contains(&"5:00"), "{text:?}");
 }
 
 /// Yaw in radians of a world rotation, measured from +Z towards +X.
@@ -1150,7 +1148,7 @@ fn tank_rounds_leave_from_the_barrel_tip() {
     };
     let scene = runner.scene();
     let controller = scene
-        .read_component::<ComponentTankController, _, _>(tank, |controller| controller.clone())
+        .read_component::<ComponentTankController, _, _>(tank, |controller| *controller)
         .unwrap();
     // Where the round started, before it flew for the time it has used.
     let flown = controller.projectile_lifetime - projectile.lifetime_remaining;
@@ -1235,7 +1233,7 @@ fn the_arena_match_ends_at_its_kill_limit_with_the_final_scoreboard() {
     };
     assert_eq!(kills(&runner), 1);
     let text = hud_text(runner.scene());
-    for expected in ["SCOREBOARD", "VICTORY", "KILL LIMIT REACHED", "Tank"] {
+    for expected in ["Victory", "Kill limit reached", "You"] {
         assert!(text.iter().any(|t| t == expected), "{expected} in {text:?}");
     }
 
@@ -1916,7 +1914,7 @@ fn narrow_openings(scene: &Scene, tank: f32, fits: f32) -> Vec<Opening> {
                 continue;
             }
             openings.push(Opening {
-                between: [scene.name(a.piece).into(), scene.name(b.piece).into()],
+                between: [scene.name(a.piece), scene.name(b.piece)],
                 width,
                 ends,
             });

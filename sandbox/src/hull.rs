@@ -16,7 +16,7 @@ use std::collections::HashSet;
 
 /// Half the size of the box the hull collides with, across, up and along it.
 pub const TANK_COLLIDER_HALF_EXTENTS: Vec3 = Vec3::new(0.75, 0.5, 1.0);
-const TANK_COLLIDER_OFFSET: Vec3 = Vec3::new(0.0, 0.75, 0.0);
+pub(crate) const TANK_COLLIDER_OFFSET: Vec3 = Vec3::new(0.0, 0.75, 0.0);
 const COLLISION_SKIN: f32 = 0.01;
 /// How far ahead of and behind its centre the hull feels for the ground,
 /// which sets its pitch on a slope.
@@ -96,6 +96,20 @@ pub(crate) fn update_hull(
         changed = true;
     }
 
+    settle_hull(scene, game_object, &initial, transform, driven, changed)
+}
+
+/// Puts the level hull at `transform`, `driven` metres on from `initial` this
+/// frame, on the ground there and tilts it to it. `changed` is whether it
+/// moved or turned. Returns where it is now.
+pub(crate) fn settle_hull(
+    scene: &mut Scene,
+    game_object: GameObject,
+    initial: &Transform,
+    mut transform: Transform,
+    driven: f32,
+    mut changed: bool,
+) -> Transform {
     if let Some((height, pitch)) = ground_under_hull(scene, &transform, driven) {
         // Settle on the ground; on level ground this changes nothing.
         if (height - transform.position.y).abs() > 1e-4 {
@@ -231,7 +245,7 @@ fn advance_speed(
 
 /// Turns the hull by `yaw` radians unless the turned hull would overlap a
 /// static obstacle it was not already overlapping. Returns whether it turned.
-fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
+pub(crate) fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
     let rotation = transform.rotation * UnitQuaternion::from_euler_angles(0.0, yaw, 0.0);
     let obstacles = hull_obstacles(scene);
     let is_obstacle = |object| obstacles.contains(&object);
@@ -258,7 +272,7 @@ fn turn_hull(scene: &Scene, transform: &mut Transform, yaw: f32) -> bool {
 /// Static obstacles the hull collides with: all but the drive surfaces it
 /// rides on, so a ramp's slope never catches the front of the hull. Its
 /// queries also skip colliders outside [`crate::collision::HULL_GROUP`].
-fn hull_obstacles(scene: &Scene) -> HashSet<GameObject> {
+pub(crate) fn hull_obstacles(scene: &Scene) -> HashSet<GameObject> {
     let mut obstacles = static_obstacles(scene);
     for surface in drive_surfaces(scene) {
         obstacles.remove(&surface);
@@ -275,7 +289,11 @@ fn resolve_hull_movement(scene: &Scene, transform: &Transform, movement: Vec3) -
 /// Moves the hull by `movement`, stopping at static obstacles and sliding
 /// along them. Returns the movement it managed and the flattened normal of
 /// the obstacle that opposed `movement` most, when it hit one.
-fn sweep_hull(scene: &Scene, transform: &Transform, movement: Vec3) -> (Vec3, Option<Vec3>) {
+pub(crate) fn sweep_hull(
+    scene: &Scene,
+    transform: &Transform,
+    movement: Vec3,
+) -> (Vec3, Option<Vec3>) {
     let physics = scene.physics();
     let obstacles = hull_obstacles(scene);
     let is_obstacle = |object| obstacles.contains(&object);

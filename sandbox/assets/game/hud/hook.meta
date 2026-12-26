@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "4ba37024-1102-47b4-85e9-6fb5200fb00a",
+    "name": "game/hud/hook",
+    "display_name": "hook",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

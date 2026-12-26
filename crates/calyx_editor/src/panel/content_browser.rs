@@ -4,7 +4,7 @@ mod listing;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::fs::OpenOptions;
+use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -23,11 +23,12 @@ use uuid::Uuid;
 
 pub(crate) use self::listing::FolderListings;
 use self::listing::{file_name_str, ListedEntry};
+use crate::file_dialog::FileDialog;
 use crate::panel::Panel;
 use crate::reflect_ui::asset_inspector::{AssetInspectorAction, AssetMenuItem};
+use crate::reflect_ui::assets::free_path;
 use crate::reflect_ui::assets::post_process_profile_inspector::PostProcessProfileInspector;
 use crate::reflect_ui::assets::prefab_inspector::PrefabInspector;
-use crate::reflect_ui::assets::shader_inspector::ShaderInspector;
 use crate::scene_edit::SceneEdit;
 use crate::selection::{Selection, SelectionType};
 use crate::thumbnail::{
@@ -669,11 +670,7 @@ fn root_of(state: &EditorAppState) -> PathBuf {
 }
 
 fn create_animation_graph(folder: &Path) {
-    let file = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(folder.join("untitled.cxanim"));
+    let file = File::create_new(free_path(folder, "untitled", "cxanim"));
     if let Ok(file) = file {
         let writer = BufWriter::new(file);
         let _ = serde_json::to_writer_pretty(writer, &AnimationGraph::default());
@@ -702,7 +699,7 @@ fn run(state: &mut EditorAppState, action: AssetInspectorAction) {
             }
         }
         AssetInspectorAction::CreateMaterial(asset_id) => {
-            ShaderInspector::create_material(&mut state.session, asset_id, state.pick_file);
+            state.ask_for_file(FileDialog::SaveMaterial(asset_id));
         }
     }
 }

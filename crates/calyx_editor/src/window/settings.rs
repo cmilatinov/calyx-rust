@@ -15,7 +15,7 @@ use calyx_project::Project;
 
 use self::package::package_status;
 use crate::actions::{EditorAction, SettingsAnswer, SettingsPage};
-use crate::file_dialog::{FileDialog, PickFile};
+use crate::options::OptionsFile;
 use crate::packaging::{default_output_in_project, PackageOptions, Packaging, Run};
 use crate::session::EditorSession;
 use crate::ui::theme::{
@@ -497,18 +497,22 @@ fn option(theme: &Theme, id: &str, option: Element) -> Element {
 }
 
 impl Settings {
-    /// The closed dialog of the project of `session`, with what `storage` holds for it.
-    pub(super) fn new(storage: Option<&dyn eframe::Storage>, session: &EditorSession) -> Self {
+    /// The closed dialog of the project of `session`, with the `options` for it.
+    pub(super) fn new(
+        options: &mut OptionsFile,
+        storage: Option<&dyn eframe::Storage>,
+        session: &EditorSession,
+    ) -> Self {
         Self {
             window: SETTINGS_SIZE,
-            packaging: Packaging::new(storage, session.project.current_project()),
+            packaging: Packaging::new(options, storage, session.project.current_project()),
             form: None,
             focus: None,
         }
     }
 
-    pub(super) fn store_options(&self, storage: &mut dyn eframe::Storage) {
-        self.packaging.store_options(storage);
+    pub(super) fn store_options(&self, options: &mut OptionsFile) {
+        self.packaging.store_options(options);
     }
 
     /// Opens `page`. A dialog that was closed shows what the project's file holds now,
@@ -546,17 +550,36 @@ impl Settings {
         self.packaging.forget_result();
     }
 
-    /// Does what a button of the dialog asks for.
+    /// Takes the icon that the user chose, unless the dialog was closed meanwhile.
+    pub(super) fn set_icon(&mut self, icon: &Path) {
+        if let Some(Form { project, .. }) = &mut self.form {
+            let icon = project_relative(project.root_directory(), icon);
+            project.window_mut().icon = Some(icon);
+        }
+    }
+
+    /// Takes the folder that the user chose, unless the dialog was closed meanwhile.
+    pub(super) fn set_output(&mut self, folder: PathBuf) {
+        if let Some(form) = &mut self.form {
+            form.options.output = Some(folder);
+        }
+    }
+
+    pub(super) fn is_open(&self) -> bool {
+        self.form.is_some()
+    }
+
+    /// Does what a button of the dialog asks for. `picked` is the file of the open scene
+    /// if it has none yet.
     pub(super) fn answer(
         &mut self,
         answer: SettingsAnswer,
         session: &mut EditorSession,
-        pick_file: PickFile,
+        picked: Option<PathBuf>,
     ) {
         let Some(form) = &mut self.form else {
             return;
         };
-        let root = form.project.root_directory().clone();
         match answer {
             SettingsAnswer::Cancel => self.close(),
             SettingsAnswer::Save => {
@@ -578,19 +601,7 @@ impl Settings {
                 form.error = None;
                 self.packaging.options = form.options.clone();
                 self.packaging.create_zip = form.create_zip;
-                let pick_save_file = || pick_file(FileDialog::SaveScene);
-                self.packaging
-                    .package(&form.project, session, pick_save_file);
-            }
-            SettingsAnswer::BrowseIcon => {
-                if let Some(icon) = pick_file(FileDialog::Image(root.clone())) {
-                    form.project.window_mut().icon = Some(project_relative(&root, &icon));
-                }
-            }
-            SettingsAnswer::BrowseOutput => {
-                if let Some(folder) = pick_file(FileDialog::Folder(root)) {
-                    form.options.output = Some(folder);
-                }
+                self.packaging.package(&form.project, session, picked);
             }
         }
     }
@@ -768,16 +779,19 @@ impl Screen for Settings {
             self.focus = Some(FocusRequest::Focus(extra_id(extras.len()).into()));
             extras.push(String::new());
         }
-        let answers = [
-            (CANCEL, SettingsAnswer::Cancel),
-            (SAVE, SettingsAnswer::Save),
-            (PACKAGE, SettingsAnswer::Package),
-            (BROWSE_ICON, SettingsAnswer::BrowseIcon),
-            (BROWSE_OUTPUT, SettingsAnswer::BrowseOutput),
+        let actions = [
+            (CANCEL, EditorAction::AnswerSettings(SettingsAnswer::Cancel)),
+            (SAVE, EditorAction::AnswerSettings(SettingsAnswer::Save)),
+            (
+                PACKAGE,
+                EditorAction::AnswerSettings(SettingsAnswer::Package),
+            ),
+            (BROWSE_ICON, EditorAction::BrowseIcon),
+            (BROWSE_OUTPUT, EditorAction::BrowseOutput),
         ];
-        for (id, answer) in answers {
+        for (id, action) in actions {
             if frame.clicked(id) {
-                state.request(EditorAction::AnswerSettings(answer));
+                state.request(action);
             }
         }
         if frame.close_requested(ID) {

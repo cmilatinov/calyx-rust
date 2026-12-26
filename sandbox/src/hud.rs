@@ -1,10 +1,11 @@
 mod kill_feed;
 mod menu;
-mod minimap;
-mod paint;
+pub(crate) mod minimap;
+pub(crate) mod paint;
+pub(crate) mod pieces;
 mod scoreboard;
 
-pub use menu::{menu_buttons, MenuAction, MenuButton, MenuScreen};
+pub use menu::{MenuAction, MenuScreen};
 
 use crate::combat::{same_side, ComponentCombatStats};
 use crate::game_state::ComponentGameState;
@@ -23,11 +24,13 @@ use calyx_engine::profile_scope;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{
-    custom_paint, stack, Element, PaintCommand, PointerEvents, UiColor, UiContext, UiLength, UiRect,
+    column, custom_paint, stack, Anchor, Element, PaintCommand, PointerEvents, UiColor, UiContext,
+    UiLength, UiRect,
 };
 use menu::VolumeSlider;
 use nalgebra_glm::{vec2, vec4, Mat4, Vec3};
-use paint::{Painter, BLACK, CYAN, LIGHT, MUTED, RED};
+use paint::{Painter, AMBER, BLUE, GREY, INK, PAPER, RED};
+use pieces::{ammo, marker, number, pinned, unit, HitLook, MARGIN};
 use std::path::Path;
 
 /// Concept-driven presentation over real scene combat state. In play the HUD
@@ -39,7 +42,6 @@ use std::path::Path;
 #[reflect_attr(name = "Tank HUD")]
 #[serde(default)]
 pub struct ComponentTankHud {
-    pub screen_margin: f32,
     /// Standalone scenes count down this duration; zero selects elapsed time.
     /// A scene's Match Rules or Game State component supplies the
     /// authoritative clock instead.
@@ -85,7 +87,6 @@ pub struct ComponentTankHud {
 impl Default for ComponentTankHud {
     fn default() -> Self {
         Self {
-            screen_margin: 34.0,
             timer_duration: 300.0,
             low_damage_ratio: 0.15,
             high_damage_ratio: 0.5,
@@ -346,11 +347,11 @@ impl ComponentHud for ComponentTankHud {
     fn build_hud(
         this: HookTarget<Self>,
         ctx: ComponentReadContext,
-        ui: &UiContext,
+        _ui: &UiContext,
         viewport: UiRect,
     ) -> Option<Element> {
         this.read(ctx.scene, |hud| {
-            Self::paint_hud(hud, ctx.scene, ctx.game_object, ui, viewport)
+            Self::hud(hud, ctx.scene, ctx.game_object, viewport)
         })
         .flatten()
     }
@@ -359,20 +360,32 @@ impl ComponentHud for ComponentTankHud {
 impl ComponentTankHud {
     /// The HUD of `player`'s tank: the menus before a match, the in-match
     /// overlays and minimap, and the scoreboard.
-    fn paint_hud(
-        hud: &Self,
-        scene: &Scene,
-        player: GameObject,
-        ui: &UiContext,
-        viewport: UiRect,
-    ) -> Option<Element> {
+    fn hud(hud: &Self, scene: &Scene, player: GameObject, viewport: UiRect) -> Option<Element> {
         if !scene.has::<ComponentTankController>(player) {
             return None;
         }
-        let mut p = Painter::new(viewport);
-        let width = viewport.width() / p.scale;
-        let height = viewport.height() / p.scale;
-        let margin = hud.screen_margin.max(12.0).min(width * 0.1);
+        let (width, height) = (viewport.width(), viewport.height());
+        let u = unit(width, height);
+        let p = Painter::new(viewport);
+        let screen = MenuScreen::in_scene(scene);
+        match screen {
+            Some(MenuScreen::MainMenu) => {
+                let volumes = hud.volumes.unwrap_or_default();
+                let menu = menu::main_menu(scene, volumes, u);
+                return Some(finish_hud(p, viewport, vec![menu]));
+            }
+            Some(MenuScreen::Lobby) => {
+                let lobby = menu::lobby(scene, player, u);
+                return Some(finish_hud(p, viewport, vec![lobby]));
+            }
+            Some(MenuScreen::GameOver) | None => {}
+        }
+        let board = scoreboard::Scoreboard::in_scene(scene, player);
+        let over = screen == Some(MenuScreen::GameOver);
+        if over || hud.scoreboard_open || crate::match_rules::match_over(scene) {
+            let card = board.element(hud.scoreboard_page, over, u);
+            return Some(finish_hud(p, viewport, vec![card]));
+        }
         // The arena and tanks the last update read, shared with fog of war;
         // read now only before the first update.
         let read;
@@ -391,107 +404,60 @@ impl ComponentTankHud {
             // The map lights what the main view's fog shows, eased alike.
             map.sight.clone_from(hud.fog_sight.sight());
         }
-        let screen = MenuScreen::in_scene(scene);
-        match screen {
-            Some(MenuScreen::MainMenu) => {
-                let volumes = hud.volumes.unwrap_or_default();
-                menu::paint_main_menu(&mut p, ui, scene, volumes, width, height);
-                let buttons = menu_buttons(MenuScreen::MainMenu, width, height);
-                let sliders = menu::volume_sliders(volumes, width, height);
-                return Some(finish_hud(p, viewport, &buttons).children(sliders));
-            }
-            Some(MenuScreen::Lobby) => {
-                menu::paint_lobby(&mut p, ui, scene, player, width, height);
-                let buttons = menu_buttons(MenuScreen::Lobby, width, height);
-                return Some(finish_hud(p, viewport, &buttons));
-            }
-            Some(MenuScreen::GameOver) | None => {}
-        }
-        let scoreboard_open = hud.scoreboard_open
-            || crate::match_rules::match_over(scene)
-            || screen == Some(MenuScreen::GameOver);
-        if !scoreboard_open {
-            paint_world(&mut p, scene, player, hud, &map, width, height);
-            let feed_width = (width * 0.24).clamp(230.0, 390.0);
-            let feed_height = (height * 0.043).clamp(28.0, 42.0);
-            kill_feed::paint_feed(
-                &mut p,
-                scene,
-                player,
-                width - margin - feed_width,
-                margin,
-                feed_width,
-                feed_height,
-            );
-            let radius = (width * 0.068).clamp(66.0, 128.0).min(height * 0.18);
-            minimap::paint_map(
-                &mut p,
-                &map,
-                &hud.map_boundary,
-                margin + radius + 4.0,
-                margin + radius + 14.0,
-                radius,
-            );
-            let tw = (width * 0.16).clamp(160.0, 270.0) * 0.82;
-            let th = (height * 0.09).clamp(60.0, 88.0) * 0.82;
-            p.plate((width - tw) * 0.5, margin, tw, th);
-            p.middle(
-                width * 0.5,
-                margin + th * 0.51,
-                format_time(hud.time(scene)),
-                th * 0.61,
-                LIGHT,
-                None,
-            );
-        }
-        let mut buttons = Vec::new();
-        if scoreboard_open {
-            let end_screen = screen == Some(MenuScreen::GameOver);
-            scoreboard::paint_scoreboard(
-                &mut p,
-                &scoreboard::Scoreboard::in_scene(scene, player),
-                width,
-                height,
-                hud.scoreboard_page,
-                if end_screen {
-                    menu::game_over_reserve(height)
-                } else {
-                    0.0
-                },
-            );
-            if end_screen {
-                buttons = menu_buttons(MenuScreen::GameOver, width, height);
-            }
-        }
-        Some(finish_hud(p, viewport, &buttons))
+        let mut p = p;
+        paint_world(&mut p, scene, player, hud, &map, width, height, u);
+        let [own, other] = board.scores().map(|score| score.to_string());
+        let score = pieces::score_bar(own, pieces::clock(hud.time(scene)), other, u);
+        let feed = pieces::feed(kill_feed::lines(scene, player), u);
+        let map = minimap::map_element(map, Vec::new(), hud.map_boundary.clone(), 236.0 * u, u);
+        Some(finish_hud(
+            p,
+            viewport,
+            match_layout(map, column().child(score), feed, None, u),
+        ))
     }
 }
 
-/// The HUD's painted layer with `buttons` over it. Only the buttons take
-/// pointer input.
-fn finish_hud(mut p: Painter, viewport: UiRect, buttons: &[MenuButton]) -> Element {
+/// Where the parts of the HUD go during a match: the map, the scores with
+/// what belongs under them, the kill feed and the controls.
+pub(crate) fn match_layout(
+    map: Element,
+    scores: Element,
+    feed: Element,
+    controls: Option<Element>,
+    u: f32,
+) -> Vec<Element> {
+    let (x, y) = (MARGIN * u, 22.0 * u);
+    let mut parts = vec![
+        pinned(map, Anchor::TopLeft, x, y),
+        pinned(scores, Anchor::TopCenter, 0.0, y),
+        pinned(feed, Anchor::TopRight, -x, y),
+    ];
+    parts.extend(controls.map(|controls| pinned(controls, Anchor::BottomCenter, 0.0, -x)));
+    parts
+}
+
+/// What is painted over the world with the `parts` of the HUD over it. Only
+/// buttons and sliders in them take pointer input.
+pub(crate) fn finish_hud(mut p: Painter, viewport: UiRect, parts: Vec<Element>) -> Element {
     p.commands.push(PaintCommand::PopClip);
     // Painted for the whole view, which is the rectangle the element is given.
     let commands = p.commands;
-    let painted = custom_paint(move |_| commands.clone())
+    let world = custom_paint(move |_| commands.clone())
         .id("sandbox-ui")
         .width(UiLength::Px(viewport.width()))
         .height(UiLength::Px(viewport.height()))
         .pointer_events(PointerEvents::None);
-    if buttons.is_empty() {
-        return painted;
-    }
     stack()
         .width(UiLength::Px(viewport.width()))
         .height(UiLength::Px(viewport.height()))
         .pointer_events(PointerEvents::None)
-        .child(painted)
-        .children(menu::button_elements(buttons))
-}
-
-fn format_time(seconds: f32) -> String {
-    let seconds = seconds.max(0.0).ceil() as u32;
-    format!("{:02}:{:02}", seconds / 60, seconds % 60)
+        .child(world)
+        .children(parts)
+        .child(pieces::fps_counter(unit(
+            viewport.width(),
+            viewport.height(),
+        )))
 }
 
 fn health_ratio(health: f32, max: f32) -> f32 {
@@ -502,24 +468,27 @@ fn health_ratio(health: f32, max: f32) -> f32 {
     }
 }
 
-struct Projection {
+pub(crate) struct Projection {
     matrix: Mat4,
+    /// Which way in the world is up on the screen.
+    up: Vec3,
     width: f32,
     height: f32,
 }
 
 impl Projection {
-    fn scene(scene: &Scene, width: f32, height: f32) -> Option<Self> {
+    pub(crate) fn scene(scene: &Scene, width: f32, height: f32) -> Option<Self> {
         let (object, camera) = scene.main_camera()?;
+        let pose = scene.world_transform(object);
         Some(Self {
-            matrix: camera.camera(width / height).projection
-                * scene.world_transform(object).inverse_matrix(),
+            matrix: camera.camera(width / height).projection * pose.inverse_matrix(),
+            up: pose.rotation * Vec3::y(),
             width,
             height,
         })
     }
 
-    fn point(&self, position: Vec3) -> Option<(f32, f32)> {
+    pub(crate) fn point(&self, position: Vec3) -> Option<(f32, f32)> {
         let clip = self.matrix * vec4(position.x, position.y, position.z, 1.0);
         if clip.w <= 0.0 {
             return None;
@@ -554,14 +523,15 @@ fn damage_tier(amount: f32, max: f32, low: f32, high: f32) -> DamageTier {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct ScreenBounds {
-    left: f32,
-    right: f32,
-    top: f32,
+pub(crate) struct ScreenBounds {
+    pub left: f32,
+    pub right: f32,
+    pub top: f32,
+    pub bottom: f32,
 }
 
 impl Projection {
-    fn visual_bounds(&self, scene: &Scene, object: GameObject) -> Option<ScreenBounds> {
+    pub(crate) fn visual_bounds(&self, scene: &Scene, object: GameObject) -> Option<ScreenBounds> {
         let mut points = scene
             .visual_bound_corners(object)
             .into_iter()
@@ -571,93 +541,39 @@ impl Projection {
             left: x,
             right: x,
             top: y,
+            bottom: y,
         };
         for (x, y) in points {
             bounds.left = bounds.left.min(x);
             bounds.right = bounds.right.max(x);
             bounds.top = bounds.top.min(y);
+            bounds.bottom = bounds.bottom.max(y);
         }
         Some(bounds)
     }
 }
 
-/// Fill width of every world health bar, in HUD units. Fixed so a bar never
-/// grows or shrinks with the entity's size, heading or distance; it matches
-/// the player tank's bar at spawn heading under the default chase camera.
-const HP_BAR_WIDTH: f32 = 64.0;
-/// Fill thickness of every world health bar, in HUD units.
-const HP_BAR_THICKNESS: f32 = 7.0;
+/// Width and height of the card with a tank's health over it, in design
+/// points. Fixed, so it never grows or shrinks with the tank's size, heading
+/// or distance.
+const HEALTH_CARD: (f32, f32) = (76.0, 14.0);
 
-/// Centre and width of an entity's health bar. Only the position follows the
-/// projected bounds: centred over them, just above their top edge.
-fn hp_anchor(bounds: ScreenBounds) -> (f32, f32, f32) {
-    (
-        (bounds.left + bounds.right) * 0.5,
-        bounds.top - 8.0,
-        HP_BAR_WIDTH,
-    )
-}
+/// How far up the screen from a tank's middle its card clears the hull at
+/// every heading, in metres.
+const CARD_REACH: f32 = 1.6;
 
-/// Height of an ammo notch, in HUD units.
-const NOTCH_HEIGHT: f32 = 5.0;
-/// Share of the space from one ammo notch to the next that is gap, so more
-/// rounds narrow the gaps and the row keeps its width.
-const NOTCH_GAP: f32 = 0.25;
-/// Thickness of the reload bar under the ammo notches, in HUD units.
-const RELOAD_BAR_THICKNESS: f32 = 2.0;
-
-/// Paints a cannon's ammo under a world bar with the centre and fill width
-/// `bar`, as [`hp_anchor`] gives them: one notch per round of `max_ammo`,
-/// lit while the round is loaded and dim once it is spent. `reload`, the
-/// progress of a reload from 0 to 1, fills a thin bar under the notches.
-fn paint_ammo(
-    p: &mut Painter,
-    bar: (f32, f32, f32),
-    ammo: u32,
-    max_ammo: u32,
-    reload: Option<f32>,
-) {
-    if max_ammo == 0 {
-        return;
-    }
-    let (x, y, w) = bar;
-    // The row lines up with the bar's fill and shares its bottom outline.
-    let left = x - w * 0.5 - 1.0;
-    let width = w + 2.0;
-    let frame_top = y + HP_BAR_THICKNESS * 0.5 + 1.0;
-    let top = frame_top + 2.0;
-    let reload_height = reload.map_or(0.0, |_| RELOAD_BAR_THICKNESS + 1.0);
-    p.fill(
-        left - 2.0,
-        frame_top,
-        width + 4.0,
-        NOTCH_HEIGHT + reload_height + 4.0,
-        BLACK,
-        2.0,
-    );
-    let pitch = width / (max_ammo as f32 - NOTCH_GAP);
-    for round in 0..max_ammo {
-        p.fill(
-            left + round as f32 * pitch,
-            top,
-            pitch * (1.0 - NOTCH_GAP),
-            NOTCH_HEIGHT,
-            if round < ammo { LIGHT } else { paint::SPENT },
-            1.0,
-        );
-    }
-    if let Some(progress) = reload {
-        p.fill(
-            left,
-            top + NOTCH_HEIGHT + 1.0,
-            width * progress,
-            RELOAD_BAR_THICKNESS,
-            LIGHT,
-            0.0,
-        );
+impl Projection {
+    /// The middle of the bottom of the card over a tank with its middle at
+    /// `center`. Only the tank's position moves it, never its heading.
+    pub(crate) fn over(&self, center: Vec3, u: f32) -> Option<(f32, f32)> {
+        let (x, _) = self.point(center)?;
+        let (_, y) = self.point(center + self.up * CARD_REACH)?;
+        // Room for the ammo strip under the card.
+        Some((x, y - (8.0 + 18.0) * u))
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_world(
     p: &mut Painter,
     scene: &Scene,
@@ -666,6 +582,7 @@ fn paint_world(
     map: &minimap::MinimapState,
     width: f32,
     height: f32,
+    u: f32,
 ) {
     let Some(projection) = Projection::scene(scene, width, height) else {
         return;
@@ -696,98 +613,25 @@ fn paint_world(
         if opacity <= 0.0 {
             continue;
         }
-        let faded = |color: UiColor| {
-            if opacity >= 1.0 {
-                color
-            } else {
-                color.with_alpha(color.a as f32 / 255.0 * opacity)
-            }
-        };
-        let Some(bounds) = projection.visual_bounds(scene, object) else {
+        let Some((x, y)) = projection.over(position, u) else {
             continue;
         };
-        let (x, y, w) = hp_anchor(bounds);
-        let h = HP_BAR_THICKNESS;
-        let outer_radius = (h * 0.5 + 3.0) * 0.78;
-        p.fill(
-            x - w * 0.5 - 3.0,
-            y - h * 0.5 - 3.0,
-            w + 6.0,
-            h + 6.0,
-            faded(BLACK),
-            outer_radius,
+        paint_health(
+            p,
+            x,
+            y,
+            &health,
+            if friendly { BLUE } else { RED },
+            opacity,
+            u,
         );
-        let left = x - w * 0.5 - 1.0;
-        let top = y - h * 0.5 - 1.0;
-        let inner_w = w + 2.0;
-        let inner_h = h + 2.0;
-        p.fill(
-            left,
-            top,
-            inner_w,
-            inner_h,
-            faded(paint::PANEL),
-            outer_radius - 2.0,
-        );
-        let trail = health
-            .damage_trail
-            .edge(health.current_health, health.max_health, health.dead);
-        let trailing_width = inner_w * health_ratio(trail, health.max_health);
-        let fill = inner_w * health_ratio(health.current_health, health.max_health);
-        if trailing_width > fill {
-            p.fill(
-                left,
-                top,
-                trailing_width,
-                inner_h,
-                faded(LIGHT),
-                outer_radius - 2.0,
-            );
-        }
-        if fill > 0.0 {
-            p.fill(
-                left,
-                top,
-                fill,
-                inner_h,
-                faded(if friendly { CYAN } else { RED }),
-                outer_radius - 2.0,
-            );
-        }
         if object == player {
             let _ = scene.read_component::<ComponentTankController, _, _>(player, |tank| {
-                paint_ammo(
-                    p,
-                    (x, y, w),
-                    tank.ammo,
-                    tank.max_ammo,
-                    tank.reload_progress(),
-                );
+                let reload = tank.reload_progress();
+                ammo(p, x, y + 4.0 * u, tank.ammo, tank.max_ammo, reload, u);
             });
         }
-        if !friendly {
-            p.polygon(
-                &[
-                    (x - 8.0, y + h * 0.5 + 7.0),
-                    (x + 8.0, y + h * 0.5 + 7.0),
-                    (x, y + h * 0.5 + 19.0),
-                ],
-                faded(BLACK),
-            );
-            p.polygon(
-                &[
-                    (x - 5.5, y + h * 0.5 + 8.5),
-                    (x + 5.5, y + h * 0.5 + 8.5),
-                    (x, y + h * 0.5 + 16.0),
-                ],
-                faded(RED),
-            );
-        }
     }
-    let aim = scene
-        .read_component::<ComponentTankController, _, _>(player, |c| c.crosshair)
-        .and_then(|r| r.game_object(scene))
-        .and_then(|o| projection.point(scene.world_transform(o).position));
     let _ = scene.read_component::<ComponentCombatStats, _, _>(player, |stats| {
         for (index, hit) in stats.feedback.iter().enumerate() {
             if hit.age >= crate::combat::DAMAGE_FEEDBACK_LIFETIME {
@@ -804,15 +648,11 @@ fn paint_world(
                 continue;
             }
             let bounds = target.and_then(|target| projection.visual_bounds(scene, target));
-            let anchor = bounds
-                .map(hp_anchor)
-                .map(|(x, y, w)| (x - w * 0.4, y - 25.0))
-                .or_else(|| projection.point(hit.position).map(|(x, y)| (x, y - 70.0)));
-            let Some((x, base_y)) = anchor else {
+            let Some((x, y)) = hit_point(bounds, projection.point(hit.position)) else {
                 continue;
             };
-            // New hits are appended; each newer hit sits above the surviving older hits.
-            let stack = stats.feedback[..index]
+            // Each newer hit sits above the older ones still showing.
+            let below = stats.feedback[..index]
                 .iter()
                 .filter(|older| {
                     older.target == hit.target
@@ -825,66 +665,85 @@ fn paint_world(
                 hud.low_damage_ratio,
                 hud.high_damage_ratio,
             );
-            let (size, color) = match tier {
-                DamageTier::High => (35.0, RED),
-                DamageTier::Normal => (28.0, LIGHT),
-                DamageTier::Low => (23.0, MUTED),
+            let look = match tier {
+                DamageTier::High => HitLook::Heavy,
+                DamageTier::Normal => HitLook::Hit,
+                DamageTier::Low => HitLook::Small,
             };
-            let pop = 1.0 + 0.22 * (1.0 - hit.age / 0.14).clamp(0.0, 1.0);
-            let opacity =
-                ((crate::combat::DAMAGE_FEEDBACK_LIFETIME - hit.age) / 0.35).clamp(0.0, 1.0);
-            let number = if hit.amount < 1.0 {
-                format!("-{:.1}", hit.amount)
-            } else {
-                format!("-{:.0}", hit.amount)
-            };
-            let number = if tier == DamageTier::High {
-                format!("{number}!")
-            } else {
-                number
-            };
-            p.label(
-                x,
-                base_y - stack as f32 * 35.0 - hit.age * 10.0,
-                number,
-                size,
-                color.with_alpha(opacity),
-                calyx_engine::ui::Anchor::CenterRight,
-                None,
-                true,
-                Some(3.0),
-            );
-            if let Some(PaintCommand::Text(label)) = p.commands.last_mut() {
-                label.scale = pop;
+            // Only the newest hit on a target has a marker.
+            let newest = !stats.feedback[index + 1..]
+                .iter()
+                .any(|newer| newer.target == hit.target);
+            if newest {
+                let look = if target.is_none() {
+                    HitLook::Knockout
+                } else {
+                    look
+                };
+                marker(p, x, y, look, hit.age, u);
             }
-        }
-        if let Some(hit) = stats
-            .feedback
-            .iter()
-            .filter(|h| h.age < 0.25)
-            .min_by(|a, b| a.age.total_cmp(&b.age))
-        {
-            if let Some((x, y)) = aim {
-                let scale = 1.0 + 0.25 * (1.0 - hit.age / 0.1).clamp(0.0, 1.0);
-                let opacity = ((0.25 - hit.age) / 0.1).clamp(0.0, 1.0);
-                for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                    let points = |outer: f32, inner: f32, thick: f32| {
-                        [
-                            (x + dx * inner * scale, y + dy * inner * scale),
-                            (x + dx * outer * scale, y + dy * (outer - thick) * scale),
-                            (
-                                x + dx * (outer + 2.0) * scale,
-                                y + dy * (outer + 2.0) * scale,
-                            ),
-                            (x + dx * (outer - thick) * scale, y + dy * outer * scale),
-                        ]
-                    };
-                    p.polygon(&points(32.0, 8.0, 10.0), BLACK.with_alpha(opacity));
-                    p.polygon(&points(29.0, 11.0, 6.0), LIGHT.with_alpha(opacity));
-                }
-            }
+            let y = y - (56.0 + 48.0 * below as f32) * u;
+            number(p, x + 52.0 * u, y, look, hit.amount, hit.age, u);
         }
     });
+}
+
+/// The middle of something hit: that of its bounds while it is there.
+pub(crate) fn hit_point(
+    bounds: Option<ScreenBounds>,
+    position: Option<(f32, f32)>,
+) -> Option<(f32, f32)> {
+    bounds
+        .map(|b| ((b.left + b.right) * 0.5, (b.top + b.bottom) * 0.5))
+        .or(position)
+}
+
+/// A tank's health over it, its card's bottom at `y`. What it just lost
+/// stays amber for a moment.
+fn paint_health(
+    p: &mut Painter,
+    x: f32,
+    y: f32,
+    health: &ComponentHealth,
+    side: UiColor,
+    opacity: f32,
+    u: f32,
+) {
+    let faded = |color: UiColor| color.with_alpha(opacity);
+    let (w, h, edge) = (HEALTH_CARD.0 * u, HEALTH_CARD.1 * u, 3.0 * u);
+    let (left, top) = (x - w * 0.5, y - h);
+    p.fill(
+        left - u,
+        top - u,
+        w + 2.0 * u,
+        h + 2.0 * u,
+        faded(INK),
+        5.0 * u,
+    );
+    p.fill(left, top, w, h, faded(PAPER), 4.0 * u);
+    let inner = w - 2.0 * edge;
+    let mut bar = |share: f32, color: UiColor| {
+        if share > 0.0 {
+            p.fill(
+                left + edge,
+                top + edge,
+                inner * share,
+                h - 2.0 * edge,
+                faded(color),
+                2.0 * u,
+            );
+        }
+    };
+    bar(1.0, GREY);
+    let trail = health
+        .damage_trail
+        .edge(health.current_health, health.max_health, health.dead);
+    let current = health_ratio(health.current_health, health.max_health);
+    let trail = health_ratio(trail, health.max_health);
+    if trail > current {
+        bar(trail, AMBER);
+    }
+    bar(current, side);
 }
 
 #[cfg(test)]

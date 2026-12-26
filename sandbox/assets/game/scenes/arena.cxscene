@@ -35830,6 +35830,7 @@
         "foam_patches": 0.3499999940395355,
         "foam_width": 0.44999998807907104,
         "glint_strength": 1.5,
+        "land": [],
         "obstacle_foam": 0.30000001192092896,
         "obstacle_shallows": 1.2000000476837158,
         "obstacles": [
@@ -73791,7 +73792,6 @@
       "b7f3a8d2-5c41-4e8b-9a6f-0d2e7c1b4f93": {
         "high_damage_ratio": 0.5,
         "low_damage_ratio": 0.15000000596046448,
-        "screen_margin": 28.0,
         "timer_duration": 300.0
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
@@ -79101,6 +79101,7 @@
         "foam_patches": 0.3499999940395355,
         "foam_width": 0.44999998807907104,
         "glint_strength": 1.5,
+        "land": [],
         "obstacle_foam": 0.30000001192092896,
         "obstacle_shallows": 1.2000000476837158,
         "obstacles": [

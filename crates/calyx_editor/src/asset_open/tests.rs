@@ -136,7 +136,7 @@ impl Editor {
     }
 
     fn answer(&mut self, answer: SceneSwitchAnswer) -> AssetOpenOutcome {
-        self.session.answer_scene_prompt(answer, || None)
+        self.session.answer_scene_prompt(answer, None)
     }
 
     fn scene_file(&self) -> Option<PathBuf> {
@@ -345,7 +345,7 @@ fn save_of_a_scene_without_a_file_uses_the_picked_file() {
 
     let outcome = editor
         .session
-        .answer_scene_prompt(SceneSwitchAnswer::Save, || Some(picked.clone()));
+        .answer_scene_prompt(SceneSwitchAnswer::Save, Some(picked.clone()));
 
     assert_eq!(outcome, AssetOpenOutcome::Opened);
     assert!(picked.is_file(), "the scene should be saved where picked");
@@ -385,7 +385,7 @@ fn a_failed_save_keeps_the_open_scene() {
 
     let outcome = editor
         .session
-        .answer_scene_prompt(SceneSwitchAnswer::Save, || Some(picked.clone()));
+        .answer_scene_prompt(SceneSwitchAnswer::Save, Some(picked.clone()));
 
     assert!(matches!(outcome, AssetOpenOutcome::Refused(_)));
     assert!(

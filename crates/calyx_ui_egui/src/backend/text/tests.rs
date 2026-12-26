@@ -216,6 +216,7 @@ fn a_text_field_paints_its_selection_under_its_scrolled_text() {
             font: UiFont::Bold,
             font_size: 20.0,
             color: UiColor::WHITE,
+            indent: 0.0,
             scroll: 5.0,
             selection: 1..3,
             selection_color: UiColor::rgba(0, 0, 255, 255),
@@ -240,6 +241,34 @@ fn a_text_field_paints_its_selection_under_its_scrolled_text() {
         panic!("the caret comes last");
     };
     assert_eq!(caret.rect.min.x, highlight.rect.max.x);
+}
+
+#[test]
+fn the_caret_does_not_touch_the_placeholder() {
+    let ctx = egui::Context::default();
+    let _ = ctx.run(Default::default(), install_fonts);
+    let output = ctx.run(Default::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let field = calyx_ui::TextField::new("search", "").placeholder("Search");
+        let input = UiInput {
+            focus_request: Some(calyx_ui::FocusRequest::Focus("search".into())),
+            ..Default::default()
+        };
+        let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(400.0, 100.0));
+        let ui = ui_context_painted_by(ctx);
+        let frame = UiRuntime::default().frame(&field.build(), &ui, view, input, &Theme::default());
+        for command in &frame.paint_commands {
+            if let calyx_ui::PaintCommand::TextField(field) = command {
+                EguiUiBackend::new(&painter).draw_text_field(field);
+            }
+        }
+    });
+    let [text, caret] = &output.shapes[..] else {
+        panic!("{:?}", output.shapes);
+    };
+    let ink = text.shape.visual_bounding_rect();
+    let caret = caret.shape.visual_bounding_rect();
+    assert!(ink.min.x - caret.max.x >= 1.0, "{ink:?} {caret:?}");
 }
 
 #[test]

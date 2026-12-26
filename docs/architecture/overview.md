@@ -482,7 +482,13 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     and no keys.
   - `theme.rs` holds the editor's colors, sizes and text styles. No screen
     sets its own.
-- **`file_dialog.rs`**: the native file dialogs. Tests replace
+- **`options.rs`**: `OptionsFile`, what the editor remembers on this PC, such
+  as whether the game is muted, in `options.json` in the user's data folder.
+  Its `WindowPlace` keeps the window's place and size there too, and gives
+  them to eframe, which opens the window from its own `app.ron`.
+- **`file_dialog.rs`**: the native file dialogs. They run beside the editor,
+  one at a time: `EditorAppState::ask_for_file` opens one, and the window uses
+  the file in the frame after the user chose it. Tests replace
   `EditorAppState::pick_file`.
 - **`packaging.rs`**: `Packaging`, which saves the settings and the open
   scene or prefab, runs the packager on the background executor and keeps its
@@ -627,7 +633,9 @@ entry point that registers its types and post-process passes, and as an
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles), `map_palette`
   (`MapPalette`, the map palettes, which model generation shares),
-  `player_volumes` (the file with the player's volumes) and the `hud`. `sandbox_authoring` holds the arena and water scene builders. See
+  `player_volumes` (the file with the player's volumes) and the `hud`.
+  `poise` is the knockout prototype, off outside its own scenes.
+  `sandbox_authoring` holds the arena and water scene builders. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
 - **`demos`**: demo scenes, with the terrain demo's rover as its only code.

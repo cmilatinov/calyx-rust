@@ -29,6 +29,9 @@ fn water_is_registered_and_round_trips_through_a_scene() {
             position: vec2(2.0, 4.0),
             radius: 0.75,
         }],
+        land: vec![WaterLand {
+            outline: vec![vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 2.0)],
+        }],
         openings: vec![WaterObstacle {
             position: vec2(4.0, 9.0),
             radius: 2.5,
@@ -91,6 +94,7 @@ fn every_field_is_reflected_for_the_inspector() {
             "shading",
             "obstacles",
             "openings",
+            "land",
             "wave_amplitude",
             "wave_length",
             "flow_speed",

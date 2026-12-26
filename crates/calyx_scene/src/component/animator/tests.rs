@@ -618,6 +618,57 @@ fn transition_without_exit_time_fires_when_its_conditions_pass() {
 }
 
 #[test]
+fn a_trigger_sets_off_one_transition() {
+    let mut graph = ExitTimeGraph::new();
+    graph.graph.parameters[0].value = AnimationParameterValue::Trigger;
+    let a = graph.state("A", graph.clip(1.0, 1.0));
+    let b = graph.state("B", graph.clip(1.0, 1.0));
+    graph.transition(a, b, None, true);
+    graph.transition(b, a, None, true);
+    for transition in graph.graph.edge_weights_mut() {
+        transition.conditions[0].condition = AnimationCondition::Trigger;
+    }
+    let mut animator = graph.animator();
+
+    animator.run_to(0.25);
+    assert_eq!(animator.state(), "A", "nothing set the trigger");
+    for state in ["B", "A"] {
+        let go = AnimationParameterValue::Trigger;
+        animator.animator.set_parameter(&animator.assets, "go", go);
+        animator.frame();
+        assert!(animator.transitioning());
+        for _ in 0..4 {
+            animator.frame();
+        }
+        assert_eq!(animator.state(), state);
+        assert!(!animator.transitioning(), "the trigger is used up");
+    }
+}
+
+#[test]
+fn a_parameter_set_before_the_first_frame_keeps_its_value() {
+    let mut graph = ExitTimeGraph::new();
+    graph.state("A", graph.clip(1.0, 1.0));
+    let mut animator = graph.animator();
+    animator.animator.current_state = None;
+    animator.set_go(true);
+    animator.frame();
+    assert_eq!(animator.state(), "A");
+    let value = animator.animator.parameters[&animator.go];
+    assert!(matches!(value, AnimationParameterValue::Bool(true)));
+}
+
+#[test]
+fn a_blend_of_parameters_drops_a_trigger_that_was_taken_back() {
+    let trigger = (Uuid::new_v4(), AnimationParameterValue::Trigger);
+    let speed = (Uuid::new_v4(), AnimationParameterValue::Float(1.0));
+    let before = AnimationParameters(HashMap::from([trigger, speed]));
+    let after = AnimationParameters(HashMap::from([speed]));
+    let blended = before.lerp(after, 0.5).0;
+    assert_eq!(blended.keys().collect::<Vec<_>>(), [&speed.0]);
+}
+
+#[test]
 fn exit_time_counts_from_when_the_state_was_entered() {
     let mut graph = ExitTimeGraph::new();
     let a = graph.state("A", graph.clip(1.0, 1.0));

@@ -195,7 +195,7 @@ pub mod graph {
     /// How high a state is, and how wide at least.
     pub const STATE_HEIGHT: f32 = 36.0;
     pub const STATE_WIDTH: f32 = 120.0;
-    /// Between the transitions that join the same two states.
+    /// Between transitions that would lie on each other.
     pub const TRANSITION_GAP: f32 = 16.0;
     /// How far beside a transition the pointer is still on it.
     pub const TRANSITION_REACH: f32 = TRANSITION_GAP / 2.0;
@@ -245,8 +245,8 @@ pub const SECTION_GAP: f32 = 7.0;
 pub const FIELD_ICON: f32 = 14.0;
 pub const FIELD_THUMBNAIL: f32 = 18.0;
 pub const FIELD_THUMBNAIL_CORNER: f32 = 3.0;
-/// The least width of a part of a vector, for its letter and a number.
-pub const VECTOR_PART: f32 = 44.0;
+/// The least width of a part of a vector, for its letter and a number such as -123.456.
+pub const VECTOR_PART: f32 = 76.0;
 /// A control that says what kind of value the one beside it takes.
 pub const KIND_WIDTH: f32 = 96.0;
 /// The least room for the device of a binding and its key or button. With less, they go
@@ -390,11 +390,6 @@ pub fn theme() -> Theme {
     theme.scroll_bar.width = 6.0;
     theme.selection = ACCENT.with_alpha(0.32);
     theme.eased(STATE_CHANGE)
-}
-
-/// `color` for what egui paints.
-pub fn egui_color(color: UiColor) -> egui::Color32 {
-    egui::Color32::from_rgba_unmultiplied(color.r, color.g, color.b, color.a)
 }
 
 /// The look of a row in a list. The ring alone marks its focus, so that it is not

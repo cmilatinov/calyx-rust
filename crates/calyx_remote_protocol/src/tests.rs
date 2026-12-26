@@ -143,6 +143,15 @@ fn commands_round_trip() {
                 InputEventSpec::KeyPress {
                     key: "W".into(),
                     hold_frames: Some(60),
+                    modifiers: None,
+                },
+                InputEventSpec::KeyPress {
+                    key: "Z".into(),
+                    hold_frames: None,
+                    modifiers: Some(ModifiersSpec {
+                        ctrl: true,
+                        ..Default::default()
+                    }),
                 },
                 InputEventSpec::Wait { frames: 5 },
                 InputEventSpec::Click {
@@ -195,6 +204,7 @@ fn wire_format_is_pinned() {
             events: vec![InputEventSpec::KeyPress {
                 key: "W".into(),
                 hold_frames: Some(60),
+                modifiers: None,
             }],
         },
     };

@@ -225,6 +225,25 @@ fn the_picture_is_as_wide_as_its_content_and_stays_in_the_view() {
 }
 
 #[test]
+fn an_element_can_give_another_picture_of_itself() {
+    let mut runtime = UiRuntime::default();
+    let mut frame = |input| {
+        let element = text("Rock and its buttons").id("rock");
+        let element = element.draggable("object", "").drag_picture(text("Rock"));
+        let (ui, theme) = (UiContext::default(), Theme::default());
+        runtime.frame(&element, &ui, viewport(400.0, 300.0), input, &theme)
+    };
+    frame(pointer(50.0, 10.0, false));
+    frame(pointer(50.0, 10.0, true));
+    let dragged = frame(pointer(100.0, 100.0, true));
+    let texts = dragged.paint_commands.iter().filter_map(|it| match it {
+        PaintCommand::Text(text) => Some(text.text.as_str()),
+        _ => None,
+    });
+    assert_eq!(texts.collect::<Vec<_>>(), ["Rock and its buttons", "Rock"]);
+}
+
+#[test]
 fn the_cursor_is_a_closed_hand_only_while_the_element_is_dragged() {
     let mut harness = Harness::default();
     assert_eq!(harness.drag_a(102.0, 22.0).cursor, None);
