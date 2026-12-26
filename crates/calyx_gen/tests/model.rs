@@ -9,13 +9,16 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use calyx_engine::utils::uuid_from_str;
+use calyx_engine::assets::animation_graph::{AnimationGraph, AnimationMotion};
+use calyx_engine::component::{ComponentAnimator, ComponentBone, ComponentSkinnedMesh};
+use calyx_engine::utils::{uuid_from_str, TypeUuid};
+use calyx_gen::catalog::{Catalog, DEFAULT_ROOT};
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{Part, ToolInfo};
 use calyx_gen::image_to_3d::ImageTo3d;
 use calyx_gen::import::import;
-use calyx_gen::mesh::{Blender, MeshTool, PropJob, Report, PROP, REVIEW};
+use calyx_gen::mesh::{Blender, Clips, MeshTool, Motion, PropJob, Report, PROP, REVIEW};
 use calyx_gen::model::{model, Workshop};
 use calyx_gen::pieces::{PiecesJob, PiecesReport};
 use calyx_gen::project::Project;
@@ -90,6 +93,12 @@ fn good_report(job: &PropJob) -> Report {
         made_up: 0.0,
         unpainted: 0.0,
         texture_density: 512.0,
+        unfit: None,
+        motion: job.clips.as_ref().map(|_| Motion {
+            slide: 0.001,
+            sink: 0.0,
+            walk_speed: 0.7,
+        }),
     }
 }
 
@@ -103,7 +112,11 @@ impl MeshTool for FakeMesher {
             .write(true)
             .open(&self.lock_file)
             .expect("no GPU job holds the lock");
-        std::fs::copy(&job.generated, job.folder.join(PROP)).unwrap();
+        if job.clips.is_some() {
+            std::fs::write(job.folder.join(PROP), two_bones()).unwrap();
+        } else {
+            std::fs::copy(&job.generated, job.folder.join(PROP)).unwrap();
+        }
         std::fs::write(job.folder.join(REVIEW), "views").unwrap();
         let mut report = good_report(job);
         if self.broken.get() > 0 {
@@ -116,6 +129,26 @@ impl MeshTool for FakeMesher {
     fn pieces(&self, _: &PiecesJob) -> Result<PiecesReport, String> {
         unreachable!("a prop is no set of pieces")
     }
+}
+
+/// A GLB with a root bone that holds a hip.
+fn two_bones() -> Vec<u8> {
+    let gltf = json!({
+        "nodes": [
+            { "name": "hip", "translation": [0.0, 0.9, 0.1], "rotation": [0.0, 1.0, 0.0, 0.0] },
+            { "name": "root", "children": [0] },
+        ],
+        "skins": [{ "joints": [1, 0] }],
+    });
+    let mut text = gltf.to_string().into_bytes();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut glb = b"glTF\x02\0\0\0".to_vec();
+    glb.extend((12 + 8 + text.len() as u32 + 8).to_le_bytes());
+    glb.extend((text.len() as u32).to_le_bytes());
+    glb.extend(b"JSON");
+    glb.extend(text);
+    glb.extend(b"\0\0\0\0BIN\0");
+    glb
 }
 
 struct FreeGpu;
@@ -159,6 +192,21 @@ impl Setup {
         ))
     }
 
+    /// The asset file of a sailor, with a concept image from an earlier run.
+    fn sailor(&self, model: &str) -> PathBuf {
+        let lamp = self.lamp(model);
+        let prompt = "A single sailor, standing upright in a T-pose, both arms stretched straight \
+                      out to the sides at shoulder height, open hands, legs apart, video game \
+                      character concept, whole body fully visible and centered, seen exactly from \
+                      the front, plain light grey background, flat even diffuse lighting, no \
+                      shadows, no text";
+        let record = json!({ "images": [{ "prompt": prompt, "seed": 1 }] });
+        std::fs::write(self.output().join("record.json"), record.to_string()).unwrap();
+        let text = format!("description = \"sailor\"\nperson = true\n[model]\n{model}");
+        std::fs::write(&lamp, text).unwrap();
+        lamp
+    }
+
     fn asset(&self, text: &str) -> PathBuf {
         let path = self.root.join("game/asset_sources/props/lamp.toml");
         std::fs::write(&path, text).unwrap();
@@ -197,9 +245,25 @@ impl Setup {
             mesh,
             gpu: &self.gpu(),
             stages: &Stages::new(&self.root.join("tools")),
+            clips: Ok(self.clips()),
         };
         model(&shop, &[asset.to_path_buf()], &mut out)?;
         Ok(String::from_utf8(out).unwrap())
+    }
+
+    /// The real clips, which the fake tools do not open.
+    fn clips(&self) -> Clips {
+        let folder = Path::new(DEFAULT_ROOT).join("models/mesh2motion");
+        Clips {
+            idle: folder.join("idle-a.glb"),
+            walk: folder.join("walk.glb"),
+            info: ToolInfo {
+                model: "motions".into(),
+                license: "CC0-1.0".into(),
+                arguments: Vec::new(),
+                parts: Vec::new(),
+            },
+        }
     }
 
     fn import(&self, asset: &Path) -> Result<(), String> {
@@ -352,6 +416,72 @@ fn a_prop_made_again_keeps_every_id() {
 type Block = ([f32; 3], [f32; 3]);
 
 /// Writes a GLB of `boxes`.
+#[test]
+fn a_person_stands_and_walks_on_their_bones() {
+    let setup = Setup::new("person");
+    let sailor = setup.sailor("size = 1.8");
+    let said = setup
+        .model(&FakeSculptor::new(), &setup.mesher(0), &sailor)
+        .unwrap();
+    assert!(said.contains("walks at 0.70 m/s"), "{said}");
+    let record = setup.json("model-record.json");
+    assert_eq!(record["clips"]["license"], "CC0-1.0");
+
+    setup.import(&sailor).unwrap();
+    let model = "calyx_gen/props/lamp/lamp_mesh";
+    let part = |name: &str| uuid_from_str(&format!("{model}/{name}")).to_string();
+    let prefab = setup.json("lamp.cxprefab");
+    let (objects, hierarchy) = (&prefab["data"]["components"], &prefab["data"]["hierarchy"]);
+    let root = prefab["root"].as_str().unwrap();
+    assert!(objects[root][MESH].is_null());
+    let skinned = &objects[root][&ComponentSkinnedMesh::type_uuid().to_string()];
+    assert_eq!(skinned["mesh"], *part("lamp_LOD0"));
+    assert_eq!(skinned["root_bone"], root);
+
+    // The root holds the capsule and the root bone, and that holds the hip.
+    let child = |object: &str, index: usize| hierarchy[object][index].as_str().unwrap();
+    let capsule = &objects[child(root, 0)][COLLIDER]["shape"]["Capsule"];
+    assert!((capsule["height"].as_f64().unwrap() - 1.2).abs() < 1e-9);
+    let hip = &objects[child(child(root, 1), 0)];
+    assert_eq!(hip[&ComponentBone::type_uuid().to_string()]["name"], "hip");
+    assert_eq!(
+        hip[TRANSFORM]["transform"]["position"],
+        json!([0.0, 0.9, 0.1])
+    );
+    assert_eq!(
+        hip[TRANSFORM]["transform"]["rotation"],
+        json!([0.0, 1.0, 0.0, 0.0])
+    );
+
+    // The engine reads the graph, which starts with standing.
+    let graph: AnimationGraph = serde_json::from_str(&setup.text("lamp_moves.cxanim")).unwrap();
+    let animator = &objects[root][&ComponentAnimator::type_uuid().to_string()];
+    assert_eq!(
+        animator["animation_graph"],
+        setup.json("lamp_moves.meta")["main"]["id"]
+    );
+    let states: Vec<_> = graph.node_weights().collect();
+    assert_eq!(graph.start_node, Some(states[0].id));
+    assert_eq!(graph.parameters[0].name, "walking");
+    for (state, name) in states.iter().zip(["idle", "walk"]) {
+        assert_eq!(state.name, name);
+        let AnimationMotion::AnimationClip(clip) = &state.motion else {
+            panic!("{name} is no clip");
+        };
+        assert_eq!(serde_json::to_value(&clip.animation).unwrap(), *part(name));
+    }
+}
+
+#[test]
+fn a_person_has_no_levels_of_detail() {
+    let setup = Setup::new("person lods");
+    let sailor = setup.sailor("size = 1.8\nlods = 2");
+    let said = setup
+        .model(&FakeSculptor::new(), &setup.mesher(0), &sailor)
+        .unwrap_err();
+    assert!(said.contains("leave out lods"), "{said}");
+}
+
 fn write_boxes(path: &Path, boxes: &[Block]) {
     let mut points: Vec<[f32; 3]> = Vec::new();
     let mut corners: Vec<u32> = Vec::new();
@@ -510,6 +640,7 @@ fn a_prop_from_blender_follows_the_vibe() {
         mesh: &Blender::find(None).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
+        clips: Err("a lamp has no clips".into()),
     };
     model(&shop, &[table], &mut Vec::new()).unwrap();
 
@@ -603,4 +734,67 @@ fn narrow_gaps_do_not_tear_a_prop() {
         )
         .unwrap();
     assert!(!said.contains("rejected"), "{said}");
+}
+
+/// A person of boxes 1.8 m high, whose hands are at `hands`, left out for a
+/// T-pose.
+fn person_boxes(hands: Option<f32>) -> Vec<Block> {
+    let mut boxes = vec![
+        ([0.0, 1.15, 0.0], [0.18, 0.3, 0.12]),
+        ([0.0, 1.5, 0.0], [0.05, 0.08, 0.05]),
+        ([0.0, 1.68, 0.0], [0.09, 0.12, 0.1]),
+    ];
+    for side in [-1.0, 1.0] {
+        boxes.push(([side * 0.12, 0.45, 0.0], [0.07, 0.45, 0.07]));
+        boxes.push(([side * 0.12, 0.05, 0.08], [0.06, 0.05, 0.14]));
+        boxes.push(match hands {
+            None => ([side * 0.52, 1.38, 0.0], [0.38, 0.05, 0.05]),
+            Some(y) => ([side * 0.23, y, 0.0], [0.05, 0.38, 0.05]),
+        });
+    }
+    boxes
+}
+
+/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
+#[test]
+#[ignore = "needs an installed Blender and the clips"]
+fn blender_gives_a_person_a_skeleton_that_moves() {
+    Clips::installed(&Catalog::built_in(), Path::new(DEFAULT_ROOT)).unwrap();
+    let setup = Setup::new("blender person");
+    let settings = "size = 1.8\ntriangles = 2000\ntexture = 256\nseed = 2";
+    let blender = Blender::find(None).unwrap();
+    let sailor = setup.sailor(settings);
+    setup
+        .model(&Carpenter::new(person_boxes(None)), &blender, &sailor)
+        .unwrap();
+    let report = setup.json("model-record.json")["report"].clone();
+    let report: Report = serde_json::from_value(report).unwrap();
+    let motion = report.motion.unwrap();
+    assert!((0.4..1.5).contains(&motion.walk_speed), "{motion:?}");
+
+    let glb = std::fs::read(setup.output().join("lamp_mesh.glb")).unwrap();
+    let (gltf, _) = contents(&glb);
+    let mut clips: Vec<_> = gltf["animations"].as_array().unwrap().iter().collect();
+    clips.sort_by_key(|clip| clip["name"].as_str());
+    let names: Vec<_> = clips.iter().map(|clip| &clip["name"]).collect();
+    assert_eq!(names, ["idle", "walk"]);
+    // The engine moves at most 100 bones and mixes four for a point.
+    assert_eq!(gltf["skins"][0]["joints"].as_array().unwrap().len(), 23);
+    let mesh = &gltf["meshes"][0]["primitives"][0]["attributes"];
+    assert!(mesh["JOINTS_1"].is_null() && !mesh["JOINTS_0"].is_null());
+
+    let sailor = setup.sailor(settings);
+    let hanging = Carpenter::new(person_boxes(Some(1.05)));
+    let mut shown = Vec::new();
+    let shop = Workshop {
+        project: &Project::open(&setup.root.join("game")).unwrap(),
+        tool: &hanging,
+        mesh: &blender,
+        gpu: &setup.gpu(),
+        stages: &Stages::new(&setup.root.join("other tools")),
+        clips: Ok(setup.clips()),
+    };
+    assert!(model(&shop, &[sailor], &mut shown).is_err());
+    let shown = String::from_utf8(shown).unwrap();
+    assert!(shown.contains("arms are not stretched out"), "{shown}");
 }

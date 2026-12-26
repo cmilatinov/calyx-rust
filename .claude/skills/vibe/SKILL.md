@@ -74,8 +74,7 @@ task. Leave the how to its own instructions.
    and have the worst ones drawn again, since a drawing takes 30 s and a prop
    minutes. Then start `vibe-model`, and `vibe-sound` last: the GPU lock keeps
    no order, and sounds take the longest. A plan with a person in it goes to
-   `vibe-animation`, and the room goes on without one while that agent cannot
-   make them.
+   `vibe-animation`, after the props.
 6. **Do they match?** `vibe-model` ends with photos of all props and surfaces.
    Give them to the critic. Add every asset that is not under PROBLEMS to
    `approved` in `vibe.toml`, and have only the others made again. The next

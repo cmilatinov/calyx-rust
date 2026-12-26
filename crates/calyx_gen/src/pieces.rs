@@ -287,26 +287,21 @@ fn write_output(
     }
     write_meta(folder, &model, TYPE_PREFAB, parts)?;
     for piece in &report.pieces {
-        let mut children = Vec::new();
+        let mut root = Object::new("root", &piece.name);
         for surface in &piece.surfaces {
             let mesh = mesh(piece, surface);
             let mut object = Object::new(&mesh, surface);
             object.mesh = Some((part_id(&model, &mesh), part_id(&model, surface)));
-            children.push(object);
+            root.children.push(object);
         }
         for (index, sides) in piece.colliders.iter().enumerate() {
             let mut object = Object::new(&format!("collider_{index}"), "Collider");
             object.position = sides.map(|[from, to]| (from + to) / 2.0);
             object.collider = Some(cuboid(sides.map(|[from, to]| (to - from) / 2.0)));
-            children.push(object);
+            root.children.push(object);
         }
         let prefab = format!("{ASSET_PREFIX}/{name}/{}", piece.name);
-        write_prefab(
-            folder,
-            &prefab,
-            &Object::new("root", &piece.name),
-            &children,
-        )?;
+        write_prefab(folder, &prefab, &root)?;
     }
     Ok(())
 }

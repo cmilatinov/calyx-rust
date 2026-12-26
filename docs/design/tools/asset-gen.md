@@ -47,6 +47,7 @@ another folder there.
 description = "old brass oil lantern with a glass chimney"
 seed = 11   # 1 when left out; each further image adds 1
 images = 2  # 1 when left out
+person = false  # true for someone who stands and walks, see People
 
 [model]             # only for a prop
 size = 0.35         # its longest side in meters
@@ -260,6 +261,57 @@ surface is in loose parts, 2% of what can be seen of it from outside is missing 
 prop is not in the generated object, or 1% of the prop has no color. It also rejects an
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
+
+## People
+
+```toml
+# asset_sources/people/keeper.toml, for `concept`, `model` and `import`
+description = "man, a station keeper in a short orange work jacket, with a beard"
+person = true
+images = 3
+
+[model]
+size = 1.8        # their height, or the width of their arms if that is more
+triangles = 8000
+texture = 2048
+```
+
+The commands are those of a prop. `concept` asks for a T-pose from the front,
+and `model` also gives the person a skeleton, with the clips `idle` and `walk`.
+Describe a grown person with arms and legs that show. A dress, a long coat, a
+backpack or something in a hand is not tried.
+
+- **The prefab** has bones, a capsule as collider and an animator. The person
+  stands, and walks while the animator's parameter `walking` is true:
+  `animator.set_parameter(registries, "walking", AnimationParameterValue::Bool(true))`.
+- **Walking** happens in place, so the game moves the object. At `walk_speed` in
+  `model-record.json`, about 0.7 m/s, the feet do not slide.
+- **In the editor** the person stands as in the first moment of `idle`.
+- `lods` is not possible, since the engine draws a skinned mesh at one level.
+- **Up close** the face is a blur without real eyes. Keep people 2 m or more from
+  the camera.
+
+### How a person is made
+
+`rig.py` runs in the same Blender run as `prop.py`, on the finished mesh.
+
+1. It finds the joints from the shape: the crotch where the gap between the legs
+   ends, the wrists where the arms are thinnest, the ankles from the feet. What
+   does not show, such as a shoulder in a sleeve, gets the usual proportion.
+2. It builds 23 of the bones of the Mesh2Motion skeleton, without fingers.
+   Blender's automatic weights attach the mesh to them.
+3. It copies the rotations of the clips. The arms and legs take the direction that
+   the clip gives them, and the other bones keep their angle to it.
+4. It bends each leg so that the foot goes where the clip has it, and raises a
+   foot that would go into the floor.
+
+`model` rejects a person whose arms are not stretched out, whose legs are not
+apart, or whose feet slide more than 2 cm or sink more than 1 cm while standing.
+Then it uses the next seed. The lower pictures of `<name>_review.png` show the
+person standing and walking.
+
+Roughness below 0.7 is raised to that, because the generated skin and trousers
+shone like plastic. The clips are CC0 and in `catalog.toml`.
 
 ## Textures
 

@@ -99,10 +99,18 @@ pub fn concept(
 /// The words for the image model. The prototype's crate was made with the ones
 /// that are always there.
 pub(crate) fn prompt(asset: &AssetFile, style: Option<&Style>, has_reference: bool) -> String {
+    // The skeleton is found from the shape, which takes a T-pose.
+    let view = if asset.person {
+        "standing upright in a T-pose, both arms stretched straight out to the sides at shoulder \
+         height, open hands, legs apart, video game character concept, whole body fully visible \
+         and centered, seen exactly from the front"
+    } else {
+        "video game prop concept, whole object fully visible and centered, three-quarter view \
+         from slightly above"
+    };
     let mut prompt = format!(
-        "A single {}, video game prop concept, whole object fully visible and centered, \
-         three-quarter view from slightly above, plain light grey background, flat even diffuse \
-         lighting, no shadows, no text",
+        "A single {}, {view}, plain light grey background, flat even diffuse lighting, no \
+         shadows, no text",
         one_line(&asset.description)
     );
     if has_reference {

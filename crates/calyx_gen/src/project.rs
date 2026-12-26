@@ -36,6 +36,9 @@ pub struct AssetFile {
     /// How many concept images to make.
     #[serde(default = "one_image")]
     pub images: NonZeroU32,
+    /// Whether it is a person, who gets a skeleton and can stand and walk.
+    #[serde(default)]
+    pub person: bool,
     /// How `model` makes a prop of it.
     pub model: Option<ModelSettings>,
 }
@@ -89,7 +92,11 @@ impl AssetFile {
             .model
             .as_ref()
             .ok_or("it needs a [model] table with the size in meters")
-            .and_then(|settings| settings.check().map(|()| settings));
+            .and_then(|settings| settings.check().map(|()| settings))
+            .and_then(|settings| match self.person && settings.lods.get() > 1 {
+                true => Err("a person has no levels of detail, so leave out lods"),
+                false => Ok(settings),
+            });
         settings.map_err(|err| format!("{}: {err}", path.display()))
     }
 }

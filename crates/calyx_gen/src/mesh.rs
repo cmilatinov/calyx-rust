@@ -8,6 +8,8 @@ use calyx_authoring::blender::{self, Script};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::catalog::Catalog;
+use crate::image::ToolInfo;
 use crate::pieces::{PiecesJob, PiecesReport};
 
 /// What to make of a generated object.
@@ -30,6 +32,35 @@ pub struct PropJob {
     /// Texture pixels per meter.
     pub texture_density: Option<f32>,
     pub lods: u32,
+    /// What a person can do. Their GLB has a skeleton with the clips of
+    /// [`CLIPS`].
+    pub clips: Option<Clips>,
+}
+
+/// The names of a person's clips.
+pub const CLIPS: [&str; 2] = ["idle", "walk"];
+
+/// Files of motions that a person takes over, GLBs with the Mesh2Motion
+/// skeleton.
+#[derive(Clone, Debug, Serialize)]
+pub struct Clips {
+    pub idle: PathBuf,
+    pub walk: PathBuf,
+    /// Where they come from.
+    #[serde(skip)]
+    pub info: ToolInfo,
+}
+
+impl Clips {
+    /// The clips as `catalog` pins them, once they are installed in `root`.
+    pub fn installed(catalog: &Catalog, root: &Path) -> Result<Self, String> {
+        let clip = |file: &str| root.join("models/mesh2motion").join(file);
+        Ok(Self {
+            idle: clip("idle-a.glb"),
+            walk: clip("walk.glb"),
+            info: ToolInfo::installed(catalog, root, "Mesh2Motion clips", &[], &[])?,
+        })
+    }
 }
 
 /// The prop in a job's folder.
@@ -41,8 +72,20 @@ pub const REVIEW: &str = "review.png";
 /// In the order the GLB has them.
 pub const TEXTURES: [&str; 3] = ["color", "roughness_metalness", "normal"];
 
-/// The measurements that decide whether a prop is good.
+/// How a person moves.
 #[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Motion {
+    /// How far a foot moves over the floor while standing, in meters.
+    pub slide: f64,
+    /// How deep a foot goes into the floor while standing, in meters.
+    pub sink: f64,
+    /// The speed at which the feet do not slide while walking, in meters per
+    /// second.
+    pub walk_speed: f64,
+}
+
+/// The measurements that decide whether a prop is good.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Report {
     /// Width, height and depth in meters.
     pub size: [f64; 3],
@@ -62,6 +105,12 @@ pub struct Report {
     /// Texture pixels per meter, on average.
     #[serde(default)]
     pub texture_density: f64,
+    /// Why a person could not get a skeleton.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unfit: Option<String>,
+    /// Only of a person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<Motion>,
 }
 
 /// Works on meshes.
@@ -105,6 +154,15 @@ impl Report {
         if self.open_edges > 0 {
             faults.push(format!("it has {} open edges", self.open_edges));
         }
+        faults.extend(self.unfit.clone());
+        if let Some(motion) = &self.motion {
+            if motion.slide > 0.02 {
+                faults.push(format!("a foot slides {:.3} m standing", motion.slide));
+            }
+            if motion.sink > 0.01 {
+                faults.push(format!("a foot sinks {:.3} m into the floor", motion.sink));
+            }
+        }
         let thinnest = self.size.into_iter().fold(f64::INFINITY, f64::min);
         if thinnest < 0.01 * job.size {
             faults.push("it is flat".to_string());
@@ -121,7 +179,7 @@ impl Report {
     }
 }
 
-/// `prop.py` and `pieces.py` in Blender, on the CPU.
+/// `prop.py`, with `rig.py` for people, and `pieces.py` in Blender, on the CPU.
 pub struct Blender {
     path: PathBuf,
     version: String,
@@ -130,7 +188,7 @@ pub struct Blender {
 impl Blender {
     const PROP: Script = Script {
         file_name: "prop.py",
-        source: include_str!("prop.py"),
+        source: concat!(include_str!("rig.py"), include_str!("prop.py")),
         done: "finished prop",
     };
     const PIECES: Script = Script {

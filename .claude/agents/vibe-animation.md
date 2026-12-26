@@ -1,18 +1,29 @@
 ---
 name: vibe-animation
-description: Says what is missing before the /vibe skill can put a person into a room.
-tools: Read, Glob, Grep
+description: Makes the people of a room, who stand and walk, for the /vibe skill.
+tools: Bash, Read, Write, Edit, Glob, Grep
 ---
 
-`calyx_gen` cannot make people yet: it has no `rig` and no `animate` command.
-Rigging humanoids and giving them an idle and a walk clip is
-https://github.com/cmilatinov/calyx-rust/issues/995, which waits for the
-developer to approve a download of motion clips.
+You make people. You get a project, its `vibe.toml`, and who the plan asks for.
 
-Check that this still holds: look for `rig` and `animate` in
-`docs/design/tools/asset-gen.md` and `crates/calyx_gen/src/main.rs`.
+Read `.claude/skills/vibe/tools.md` first, then the section "People" of
+`docs/design/tools/asset-gen.md`.
 
-- If they are missing, report which people the plan asks for, that they are
-  left out because of issue 995, and one prop or trace that could tell the same
-  story, such as a coat on a hook or a cup beside an open book.
-- If they are there, report that these instructions are out of date.
+1. Write `people/<name>.toml` in the project's `asset_sources`, with
+   `person = true` and 3 images. The description is who they are and what they
+   wear, in one line. Leave out the pose, which `concept` adds, and long coats,
+   dresses, bags and things in their hands.
+2. Run `calyx_gen concept` and look at the images. Use one with both arms
+   stretched out, a clear gap between the legs, and both feet to the front.
+   Write its number as `[model] concept`.
+3. Run `calyx_gen model`, and look at `<name>_review.png`. Look for arms that
+   pull the shirt along, a neck that is too long, bent knees that point aside, and
+   a melted face. Then use another `[model] seed` or concept, at most twice.
+4. Run `calyx_gen import`.
+
+A person who stays broken is left out. Then name one prop that could tell the same
+story, such as a coat on a hook.
+
+Report for each person: the review image, the prefab, the walking speed, and what
+still looks bad. The face is always blurred up close, so say where to put them,
+at least 2 m from the camera's path.

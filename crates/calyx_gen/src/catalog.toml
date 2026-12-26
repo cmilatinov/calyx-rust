@@ -226,3 +226,21 @@ path = "models/ace-step/vae-BF16.gguf"
 bytes = 337420928
 sha256 = "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"
 url = "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf"
+
+# Only the bones and their motions are used.
+[[tool]]
+name = "Mesh2Motion clips"
+version = "commit 342da149"
+license = "CC0-1.0"
+
+[[tool.file]]
+path = "models/mesh2motion/idle-a.glb"
+bytes = 61684
+sha256 = "87b14d162867d6448bdf4f3e854e7fbd2901bcabafcc45aa06b64590c88eec15"
+url = "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/342da14956893dab0d2a4687588c2ce09f423e01/static/assets/human/animations/idle-a.glb"
+
+[[tool.file]]
+path = "models/mesh2motion/walk.glb"
+bytes = 62692
+sha256 = "c961d6dd99856f597ef6f4d986260b5636fb55e8132ff6d0a3765cd8a34aeef1"
+url = "https://raw.githubusercontent.com/Mesh2Motion/mesh2motion-app/342da14956893dab0d2a4687588c2ce09f423e01/static/assets/human/animations/walk.glb"

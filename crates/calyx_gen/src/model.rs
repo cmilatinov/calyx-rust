@@ -15,7 +15,7 @@ use crate::gpu::Gpu;
 use crate::hash;
 use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
-use crate::mesh::{MeshTool, PropJob, Report, PROP, REVIEW, TEXTURES};
+use crate::mesh::{Clips, MeshTool, PropJob, Report, PROP, REVIEW, TEXTURES};
 use crate::project::{AssetFile, ModelSettings, Project};
 use crate::stage::Stages;
 use crate::vibe::{Style, Vibe};
@@ -32,6 +32,8 @@ pub struct Workshop<'a> {
     pub mesh: &'a dyn MeshTool,
     pub gpu: &'a Gpu,
     pub stages: &'a Stages,
+    /// The motions of people, or why there are none.
+    pub clips: Result<Clips, String>,
 }
 
 /// A prop's `model-record.json`: where it came from and what it is.
@@ -47,6 +49,9 @@ struct Record<'a> {
     report: &'a Report,
     /// How its textures were moved toward the vibe.
     correction: Option<Correction>,
+    /// Where a person's motions come from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    clips: Option<&'a ToolInfo>,
     concept: &'a Concept,
 }
 
@@ -107,13 +112,14 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
             let (name, asset) = shop.project.asset::<AssetFile>(path)?;
             let settings = asset.model_settings(path)?.clone();
             let concept = concept_of(shop.project, &name, &asset, &settings, style.as_ref())?;
-            Ok((name, settings, concept))
+            let clips = asset.person.then(|| shop.clips.clone()).transpose()?;
+            Ok((name, settings, clips, concept))
         })
         .collect::<Result<Vec<_>, String>>()?;
     let mut broken = Vec::new();
-    for (name, settings, concept) in &assets {
+    for (name, settings, clips, concept) in &assets {
         let vibe = style.as_ref().map(|style| &style.vibe);
-        if !prop(shop, name, settings, vibe, concept, out)? {
+        if !prop(shop, name, settings, clips.as_ref(), vibe, concept, out)? {
             broken.push(name.as_str());
         }
     }
@@ -167,6 +173,7 @@ fn prop(
     shop: &Workshop,
     name: &str,
     settings: &ModelSettings,
+    clips: Option<&Clips>,
     vibe: Option<&Vibe>,
     concept: &Concept,
     out: &mut dyn Write,
@@ -187,6 +194,7 @@ fn prop(
             texture: settings.texture,
             texture_density: vibe.map(|vibe| vibe.texture_density),
             lods: settings.lods.get(),
+            clips: clips.cloned(),
         };
         let _ = writeln!(
             out,
@@ -214,6 +222,7 @@ fn prop(
             rejected: &rejected,
             report: &report,
             correction,
+            clips: clips.map(|clips| &clips.info),
             concept,
         };
         let record = serde_json::to_string_pretty(&record).expect("records serialize");
@@ -228,6 +237,9 @@ fn prop(
             report.triangles,
             files.review.display()
         );
+        if let Some(motion) = &report.motion {
+            let _ = writeln!(out, "  walks at {:.2} m/s", motion.walk_speed);
+        }
         return Ok(true);
     }
     Ok(false)

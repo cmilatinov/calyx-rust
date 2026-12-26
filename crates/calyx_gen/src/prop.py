@@ -33,6 +33,8 @@ SMALLEST_TEXTURE = 128
 LARGEST_TEXTURE = 2048
 REVIEW_VIEWS = [(0, -1, 0.35), (0, 1, 0.35), (1, 0, 0.35), (0, -0.01, 1)]
 REVIEW_PIXELS = 640
+# Skin and cloth are matte, but the generated ones shine like plastic.
+PERSON_ROUGHNESS = 0.7
 
 
 def activate(*objects):
@@ -273,9 +275,10 @@ def unwrap(obj, texture):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def bake_textures(high, low, name, texture, size):
+def bake_textures(high, low, name, texture, size, smoothest=0.0):
     """Bakes color, normal, and roughness with metalness from `high`, and gives
-    `low` a material with them. Returns the share that got no color."""
+    `low` a material with them. No roughness is below `smoothest`. Returns the
+    share that got no color."""
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     low.data.materials.clear()
@@ -325,7 +328,11 @@ def bake_textures(high, low, name, texture, size):
     bake("EMIT", "color")
     combine = source.nodes.new("ShaderNodeCombineColor")
     combine.inputs[0].default_value = 1
-    source.links.new(socket("Roughness", "ShaderNodeValue"), combine.inputs[1])
+    limit = source.nodes.new("ShaderNodeMath")
+    limit.operation = "MAXIMUM"
+    limit.inputs[1].default_value = smoothest
+    source.links.new(socket("Roughness", "ShaderNodeValue"), limit.inputs[0])
+    source.links.new(limit.outputs[0], combine.inputs[1])
     source.links.new(socket("Metallic", "ShaderNodeValue"), combine.inputs[2])
     source.links.new(combine.outputs[0], emission.inputs[0])
     bake("EMIT", "roughness_metalness")
@@ -404,9 +411,35 @@ def open_edges(mesh):
     return count
 
 
-def render_review(low, path):
-    """The front, back, side and top of the prop, side by side."""
+def render_views(low, ways):
+    """Pictures of the prop from every direction in `ways`, side by side."""
     scene = bpy.context.scene
+    if scene.camera is None:
+        light_scene(scene)
+    camera = scene.camera
+    for obj in scene.objects:
+        obj.hide_render = obj.type == "MESH" and obj is not low
+    middle = Vector((0, 0, low.dimensions.z / 2))
+    radius = low.dimensions.length / 2
+    camera.data.clip_start = radius / 100
+    # Far enough for the 33 degrees the camera sees.
+    distance = radius / math.sin(camera.data.angle / 2) * 1.02
+    views = []
+    for way in ways:
+        camera.location = middle + Vector(way).normalized() * distance
+        camera.rotation_euler = (middle - camera.location).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = str(Path(bpy.app.tempdir, "view.png"))
+        bpy.ops.render.render(write_still=True)
+        view = bpy.data.images.load(scene.render.filepath)
+        pixels = np.empty(REVIEW_PIXELS * REVIEW_PIXELS * 4, np.float32)
+        view.pixels.foreach_get(pixels)
+        bpy.data.images.remove(view)
+        views.append(pixels.reshape(REVIEW_PIXELS, REVIEW_PIXELS, 4))
+    return np.hstack(views)
+
+
+def light_scene(scene):
+    """Adds what the review pictures need: light, a camera and their settings."""
     world = bpy.data.worlds.new("review")
     scene.world = world
     world.use_nodes = True
@@ -421,29 +454,15 @@ def render_review(low, path):
     scene.collection.objects.link(sun)
     scene.collection.objects.link(camera)
     scene.camera = camera
-    for obj in scene.objects:
-        obj.hide_render = obj.type == "MESH" and obj is not low
     scene.render.resolution_x = scene.render.resolution_y = REVIEW_PIXELS
     scene.cycles.samples = 16
     scene.cycles.use_denoising = True
     scene.view_settings.view_transform = "Standard"
-    middle = Vector((0, 0, low.dimensions.z / 2))
-    radius = low.dimensions.length / 2
-    camera.data.clip_start = radius / 100
-    # Far enough for the 33 degrees the camera sees.
-    distance = radius / math.sin(camera.data.angle / 2) * 1.02
-    views = []
-    for way in REVIEW_VIEWS:
-        camera.location = middle + Vector(way).normalized() * distance
-        camera.rotation_euler = (middle - camera.location).to_track_quat("-Z", "Y").to_euler()
-        scene.render.filepath = str(path.with_name("view.png"))
-        bpy.ops.render.render(write_still=True)
-        view = bpy.data.images.load(scene.render.filepath)
-        pixels = np.empty(REVIEW_PIXELS * REVIEW_PIXELS * 4, np.float32)
-        view.pixels.foreach_get(pixels)
-        bpy.data.images.remove(view)
-        views.append(pixels.reshape(REVIEW_PIXELS, REVIEW_PIXELS, 4))
-    sheet = np.hstack(views)
+
+
+def save_review(rows, path):
+    """Writes the `rows` of pictures, the first on top."""
+    sheet = np.vstack(rows[::-1])
     image = bpy.data.images.new("review", sheet.shape[1], sheet.shape[0])
     image.pixels.foreach_set(sheet.ravel())
     image.filepath_raw = str(path)
@@ -477,7 +496,8 @@ def make_prop(job):
     if density and not job["texture"]:
         texture = texture_size(low.data, density)
         unwrap(low, texture)
-    unpainted = bake_textures(high, low, name, texture, size)
+    smoothest = PERSON_ROUGHNESS if job["clips"] else 0.0
+    unpainted = bake_textures(high, low, name, texture, size, smoothest)
 
     seen = visible_points(corners, voxel_grid)
     made = positions(low.data)[triangles(low.data)]
@@ -501,9 +521,23 @@ def make_prop(job):
         levels.append(simpler)
     # Loose parts of the generated object counted for its size.
     place([level.data for level in levels], size)
-    render_review(low, folder / "review.png")
+    width, depth, height = low.dimensions
+    rows = [render_views(low, REVIEW_VIEWS)]
     for level in levels:
         mirror(level.data)
+    person = {}
+    if job["clips"]:
+        try:
+            skeleton, actions, person["motion"] = rig(low, job["clips"])
+            levels.append(skeleton)
+            rows.append(render_poses(low, skeleton, actions))
+            # The bones are saved as they are now, so that the person stands in the
+            # editor too.
+            play(skeleton, actions["idle"])
+            scene.frame_set(0)
+        except Unfit as why:
+            person["unfit"] = str(why)
+    save_review(rows, folder / "review.png")
     activate(*reversed(levels))
     bpy.ops.export_scene.gltf(
         filepath=str(folder / "prop.glb"),
@@ -511,8 +545,11 @@ def make_prop(job):
         export_format="GLB",
         export_image_format="AUTO",
         export_tangents=True,
+        export_rest_position_armature=False,
+        export_animations=bool(job["clips"]),
+        export_animation_mode="ACTIONS",
     )
-    width, depth, height = low.dimensions
+    levels = [level for level in levels if level.type == "MESH"]
     return {
         "size": [width, height, depth],
         "triangles": [len(triangles(level.data)) for level in levels],
@@ -522,6 +559,7 @@ def make_prop(job):
         "made_up": made_up,
         "unpainted": unpainted,
         "texture_density": texture_density(low.data, texture),
+        **person,
     }
 
 
