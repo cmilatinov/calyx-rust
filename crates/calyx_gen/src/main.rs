@@ -14,7 +14,12 @@ use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
 use calyx_gen::gpu::Gpu;
 use calyx_gen::image::Flux2Klein;
+use calyx_gen::music::music;
+use calyx_gen::music_tool::AceStep;
 use calyx_gen::project::Project;
+use calyx_gen::recording::Booth;
+use calyx_gen::sfx::sfx;
+use calyx_gen::sound_tool::MossSoundEffect;
 use calyx_gen::stage::Stages;
 use clap::{Parser, Subcommand};
 
@@ -46,6 +51,24 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Makes sound effects and ambience, and a page to listen to them.
+    Sfx {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files in the project's `asset_sources` folder.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Makes music that plays without an end, and a page to listen to it.
+    Music {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files in the project's `asset_sources` folder.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
 }
 
 fn run(cli: Cli) -> Result<(), String> {
@@ -65,6 +88,24 @@ fn run(cli: Cli) -> Result<(), String> {
                 stages: &Stages::new(&cli.tools),
             };
             concept(&studio, &assets, reference.as_deref(), &mut out)
+        }
+        Action::Sfx { project, assets } => {
+            let booth = Booth {
+                project: &Project::open(&project)?,
+                tool: &MossSoundEffect::installed(&catalog, &cli.tools)? as _,
+                gpu: &Gpu::nvidia(),
+                stages: &Stages::new(&cli.tools),
+            };
+            sfx(&booth, &assets, &mut out)
+        }
+        Action::Music { project, assets } => {
+            let booth = Booth {
+                project: &Project::open(&project)?,
+                tool: &AceStep::installed(&catalog, &cli.tools)? as _,
+                gpu: &Gpu::nvidia(),
+                stages: &Stages::new(&cli.tools),
+            };
+            music(&booth, &assets, &mut out)
         }
     }
 }

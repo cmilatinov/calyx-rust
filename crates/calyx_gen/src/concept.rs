@@ -53,7 +53,7 @@ pub fn concept(
     // A mistake in any file shows before the first image takes its time.
     let assets = assets
         .iter()
-        .map(|path| studio.project.asset(path))
+        .map(|path| studio.project.asset::<AssetFile>(path))
         .collect::<Result<Vec<_>, _>>()?;
     let reference = reference
         .map(|path| {
@@ -84,23 +84,27 @@ pub fn concept(
 
 /// The words for the image model. The prototype's crate was made with them.
 fn prompt(asset: &AssetFile) -> String {
-    let description: Vec<&str> = asset.description.split_whitespace().collect();
     format!(
         "A single {}, video game prop concept, whole object fully visible and centered, \
          three-quarter view from slightly above, plain light grey background, flat even diffuse \
          lighting, no shadows, no text",
-        description.join(" ").trim_end_matches('.')
+        one_line(&asset.description)
     )
+}
+
+/// A description as part of a sentence.
+pub fn one_line(description: &str) -> String {
+    let words: Vec<&str> = description.split_whitespace().collect();
+    words.join(" ").trim_end_matches('.').to_string()
 }
 
 /// The file of the image `request` asks for, made now unless an earlier run
 /// made it.
 fn image(studio: &Studio, request: &ImageRequest, out: &mut dyn Write) -> Result<PathBuf, String> {
     let info = studio.tool.info();
-    let versions: Vec<_> = info.parts.iter().map(|p| (&p.name, &p.sha256)).collect();
     let stage = studio
         .stages
-        .stage("concept", &(request, &info.arguments, versions));
+        .stage("concept", &(request, &info.arguments, info.versions()));
     if let Some(folder) = stage.finished() {
         let _ = writeln!(out, "made before");
         return Ok(folder.join(IMAGE));
@@ -169,6 +173,11 @@ fn write_output(
             break;
         }
     }
-    let text = serde_json::to_string_pretty(&record).expect("records serialize");
+    write_record(&folder, &record)
+}
+
+/// Writes an asset's `record.json` to its output `folder`.
+pub fn write_record(folder: &Path, record: &impl Serialize) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(record).expect("records serialize");
     std::fs::write(folder.join("record.json"), text).map_err(|err| err.to_string())
 }

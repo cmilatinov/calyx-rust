@@ -8,7 +8,8 @@
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::de::{DeserializeOwned, Error};
+use serde::{Deserialize, Deserializer};
 
 /// The generated files' folder in a project's assets. `calyx_model_gen`
 /// writes to and cleans `generated`, so it is not that one.
@@ -24,6 +25,7 @@ pub struct Project {
 pub struct AssetFile {
     /// The object in plain words, as it would follow "a single", such as
     /// "wooden supply crate with rope handles".
+    #[serde(deserialize_with = "description")]
     pub description: String,
     /// The seed of the first image. Each further one adds 1.
     #[serde(default = "one")]
@@ -31,6 +33,15 @@ pub struct AssetFile {
     /// How many concept images to make.
     #[serde(default = "one_image")]
     pub images: NonZeroU32,
+}
+
+/// Reads a description, which has to say something.
+pub fn description<'de, D: Deserializer<'de>>(value: D) -> Result<String, D::Error> {
+    let text = String::deserialize(value)?;
+    if text.trim().is_empty() {
+        return Err(D::Error::custom("the description is empty"));
+    }
+    Ok(text)
 }
 
 fn one() -> u32 {
@@ -52,10 +63,10 @@ impl Project {
         })
     }
 
-    /// Reads the asset file at `path`. The asset's name is its path in the
-    /// project's `asset_sources` folder without extension, such as
-    /// `props/crate`.
-    pub fn asset(&self, path: &Path) -> Result<(String, AssetFile), String> {
+    /// Reads the asset file at `path`, whose fields are those of `T`. The
+    /// asset's name is its path in the project's `asset_sources` folder without
+    /// extension, such as `props/crate`.
+    pub fn asset<T: DeserializeOwned>(&self, path: &Path) -> Result<(String, T), String> {
         let sources = self.folder.join("asset_sources");
         let full = |path: &Path| {
             std::fs::canonicalize(path)
@@ -71,11 +82,7 @@ impl Project {
             .join("/");
         let text = std::fs::read_to_string(path)
             .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-        let asset: AssetFile =
-            toml::from_str(&text).map_err(|err| format!("{}: {err}", path.display()))?;
-        if asset.description.trim().is_empty() {
-            return Err(format!("{}: the description is empty", path.display()));
-        }
+        let asset = toml::from_str(&text).map_err(|err| format!("{}: {err}", path.display()))?;
         Ok((name, asset))
     }
 

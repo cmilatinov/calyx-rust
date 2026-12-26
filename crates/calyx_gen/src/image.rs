@@ -33,6 +33,47 @@ pub struct ToolInfo {
     pub parts: Vec<Part>,
 }
 
+impl ToolInfo {
+    /// `model` with `arguments`, and the `parts` it runs with, as `catalog`
+    /// pins them, once they are installed in `root`.
+    pub fn installed(
+        catalog: &Catalog,
+        root: &Path,
+        model: &str,
+        parts: &[&str],
+        arguments: &[&str],
+    ) -> Result<Self, String> {
+        let license = catalog.installed(root, model)?.license.clone();
+        let parts = [model]
+            .iter()
+            .chain(parts)
+            .map(|name| {
+                let tool = catalog.installed(root, name)?;
+                Ok(Part {
+                    name: tool.name.clone(),
+                    version: tool.version.clone(),
+                    license: tool.license.clone(),
+                    sha256: tool.files.iter().map(|file| file.sha256.clone()).collect(),
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        Ok(Self {
+            model: model.to_string(),
+            license,
+            arguments: arguments.iter().map(|text| text.to_string()).collect(),
+            parts,
+        })
+    }
+
+    /// The files of every part, which decide what the tool makes.
+    pub fn versions(&self) -> Vec<(&str, &[String])> {
+        self.parts
+            .iter()
+            .map(|part| (part.name.as_str(), part.sha256.as_slice()))
+            .collect()
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Part {
     pub name: String,
