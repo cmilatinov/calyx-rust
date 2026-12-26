@@ -12,7 +12,8 @@ Read `.claude/skills/vibe/tools.md` first, then the sections "Asset files",
 
 **Style sheets.** Run `calyx_gen concept` on `vibe.toml` and look at the four
 images. Every prop has to be there and whole, and the four have to differ at a
-glance. If not, change `looks` or `seed` and run it again, at most twice.
+glance. If not, report which `looks` or `seed` to change, since only the director
+writes `vibe.toml`.
 
 **Props.** For each prop in `room.md`, write its asset file with the `[model]`
 size given there, run `concept`, and look at the image.

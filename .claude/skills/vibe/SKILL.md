@@ -128,7 +128,7 @@ Update `room.md` too when the change adds or removes something.
 | too loud, too quiet, too close | the volume or distances of the audio source | `vibe-set-dresser` |
 | that sound is wrong or annoying | its description or `seed` | `vibe-sound` |
 | the music does not fit | its description, `bpm` or `key` | `vibe-sound` |
-| too clean, too broken, wrong colors everywhere | `wear` or `palette`, only if light and grading cannot do it | all concepts, props and surfaces. Say first how long it takes |
+| too clean, too broken, wrong colors everywhere | `wear` or `palette`, only if light and grading cannot do it | new style sheets, which `calyx_gen` asks for, with the same `looks`. They pick again (stop 2), then all concepts, props and surfaces. Say first how long it takes |
 | it should look like something else | `looks` | new style sheets, from step 3 |
 
 An asset made again keeps its id, so the scene shows the new one without being

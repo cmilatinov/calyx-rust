@@ -4,7 +4,9 @@ project=${1:?name the project folder}
 export CALYX_VIBE_PROJECT=$project
 libraries=$(rustc --print target-libdir)
 command -v cygpath >/dev/null && libraries=$(cygpath "$libraries")
-export PATH="$PWD/target/release:$PWD/target/release/deps:$libraries:$PATH"
+programs=${CARGO_TARGET_DIR:-$PWD/target}/release
+command -v cygpath >/dev/null && programs=$(cygpath "$programs")
+export PATH="$programs:$programs/deps:$libraries:$PATH"
 export LD_LIBRARY_PATH="$libraries:${LD_LIBRARY_PATH:-}"
 
 # Runs calyx_gen on the project: gen <command> <asset file>...
@@ -13,10 +15,20 @@ gen() { local command=$1; shift; calyx_gen "$command" --project "$CALYX_VIBE_PRO
 # Sends a command to the project's headless editor and prints the answer.
 ctl() { calyx_ctl --headless --project "$CALYX_VIBE_PROJECT" "$@"; }
 
-# Starts the headless editor and waits until scenes can be loaded.
+# Starts the headless editor and waits until scenes can be loaded, which takes
+# as long as the build of the project. Gives up after 30 minutes, or when the
+# editor is gone.
 editor() {
   ctl ping >/dev/null 2>&1 && { echo "a headless editor is open already" >&2; return 1; }
-  ctl launch --release && until ctl info | grep -q '"assemblies_loaded": true'; do sleep 2; done
+  ctl launch --release || return
+  local info end=$((SECONDS + 1800))
+  while info=$(ctl info) && ((SECONDS < end)); do
+    grep -q '"assemblies_loaded": true' <<<"$info" && return
+    sleep 2
+  done
+  echo "the project did not load. See the newest file in logs/" >&2
+  ctl shutdown >/dev/null 2>&1
+  return 1
 }
 
 # Prints the id of an asset for a component's field: asset_id room/lantern_mesh.meta
