@@ -1,5 +1,8 @@
 //! `pieces` with a fake tool, and `pieces.py` in the real Blender.
 
+#[path = "support/meshes.rs"]
+mod meshes;
+
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -8,6 +11,7 @@ use calyx_engine::utils::uuid_from_str;
 use calyx_gen::mesh::{Blender, MeshTool, PropJob, Report};
 use calyx_gen::pieces::{pieces, Piece, PiecesJob, PiecesReport, PIECES};
 use calyx_gen::project::Project;
+use meshes::{assert_unmirrored, contents, triangles, Corner};
 use serde_json::{json, Value};
 
 const MESH: &str = "93fd32b1-7127-4c88-8e89-893512af58de";
@@ -228,65 +232,6 @@ fn mistakes_in_the_asset_file_are_refused() {
     assert!(!setup.game.join("assets/calyx_gen/surfaces/rug").exists());
 }
 
-/// A point of a mesh: where it is, where its face looks, and its place in the
-/// texture.
-#[derive(Clone, Copy)]
-struct Corner {
-    at: [f64; 3],
-    normal: [f64; 3],
-    texture: [f64; 2],
-}
-
-/// The triangles of each mesh in a GLB whose nodes have no transform.
-fn triangles(gltf: &Value, bin: &[u8]) -> BTreeMap<String, Vec<[Corner; 3]>> {
-    let number = |value: &Value| value.as_u64().unwrap_or(0) as usize;
-    let read = |accessor: &Value, width: usize, size: usize| -> Vec<Vec<u8>> {
-        let accessor = &gltf["accessors"][number(accessor)];
-        let view = &gltf["bufferViews"][number(&accessor["bufferView"])];
-        let start = number(&view["byteOffset"]) + number(&accessor["byteOffset"]);
-        bin[start..start + number(&accessor["count"]) * width * size]
-            .chunks(width * size)
-            .map(<[u8]>::to_vec)
-            .collect()
-    };
-    let floats = |accessor: &Value, width: usize| -> Vec<Vec<f64>> {
-        let float = |bytes: &[u8]| f64::from(f32::from_le_bytes(bytes.try_into().unwrap()));
-        read(accessor, width, 4)
-            .iter()
-            .map(|element| element.chunks(4).map(float).collect())
-            .collect()
-    };
-    let mut meshes = BTreeMap::new();
-    for node in gltf["nodes"].as_array().unwrap() {
-        assert!(node["translation"].is_null() && node["rotation"].is_null());
-        let primitive = &gltf["meshes"][number(&node["mesh"])]["primitives"][0];
-        let attribute = |name: &str, width| floats(&primitive["attributes"][name], width);
-        let (at, normal) = (attribute("POSITION", 3), attribute("NORMAL", 3));
-        let texture = attribute("TEXCOORD_0", 2);
-        assert_eq!(
-            gltf["accessors"][number(&primitive["indices"])]["componentType"],
-            5123
-        );
-        let corners: Vec<Corner> = read(&primitive["indices"], 1, 2)
-            .iter()
-            .map(|index| {
-                let index = usize::from(u16::from_le_bytes([index[0], index[1]]));
-                Corner {
-                    at: at[index][..].try_into().unwrap(),
-                    normal: normal[index][..].try_into().unwrap(),
-                    texture: texture[index][..].try_into().unwrap(),
-                }
-            })
-            .collect();
-        let name = node["name"].as_str().unwrap().to_string();
-        meshes.insert(
-            name,
-            corners.chunks(3).map(|t| t.try_into().unwrap()).collect(),
-        );
-    }
-    meshes
-}
-
 /// To a hundredth of a millimeter.
 fn rounded(value: f64) -> i64 {
     (value * 1e5).round() as i64
@@ -379,9 +324,11 @@ fn neighbouring_pieces_share_their_edges() {
     let shell = SHELL.replace("height = 2.8", "height = 2.7\nthickness = 0.13");
     setup.pieces(&blender, &shell).unwrap();
     let glb = std::fs::read(setup.output().join("shell_mesh.glb")).unwrap();
-    let length = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
-    let gltf: Value = serde_json::from_slice(&glb[20..20 + length]).unwrap();
-    let meshes = triangles(&gltf, &glb[20 + length + 8..]);
+    let (gltf, bin) = contents(&glb);
+    let meshes = triangles(&gltf, bin);
+    for (name, triangles) in &meshes {
+        assert_unmirrored(name, triangles);
+    }
 
     // The parts have the names and so the ids that the prefabs refer to, and
     // surfaces with one texture share it.
