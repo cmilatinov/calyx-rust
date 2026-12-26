@@ -170,7 +170,7 @@ so a folder that replaces a part of an archive still holds image files.
 | `.cxmat` | Materials |
 | `.cxpostfx` | Post-processing profiles, shared between post-process volumes |
 | `.cxinput` | Action maps; a project's bindings are `input.cxinput` |
-| `.meta` | Asset metadata (UUID, name, type) |
+| `.meta` | Asset metadata (UUID, name, type, whether a texture [repeats](#repeating-textures)) |
 
 `project.toml` is the project configuration, read and written only through
 `calyx_project::Project`; it is not an asset.
