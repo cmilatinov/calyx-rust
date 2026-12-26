@@ -15,6 +15,7 @@ use crate::actions::{EditorAction, RecoveryAnswer, COMMANDS};
 use crate::app_state::tests::test_state;
 use crate::asset_open::tests::AssetRoot;
 use crate::asset_open::{SceneSwitchAnswer, OPEN_DURING_PLAY};
+use crate::commands::create_object;
 use crate::file_dialog::{FileAnswer, FileDialog, FILE_DIALOG_OPEN};
 use crate::options::OptionsFile;
 use crate::panel::PanelId;
@@ -206,6 +207,43 @@ impl Test {
 
     fn reason(&self, action: EditorAction) -> Option<&'static str> {
         action.unavailable_reason(&self.state)
+    }
+}
+
+#[test]
+fn a_right_click_beside_an_open_menu_opens_the_next_one() {
+    for held_for in [0, 3] {
+        let mut test = Test::new();
+        let rows = ["One", "Two"].map(|name| {
+            let object = create_object(&mut test.state.session, Some(name.into()), None);
+            let scene = test.state.session.game.scenes.current_scene();
+            scene.uuid(object)
+        });
+        // The lower one first, as its menu opens downwards and is open the second time.
+        for object in rows.into_iter().rev() {
+            test.pass(vec![]);
+            let row = format!("objects/row/{object}");
+            let row = element_rect(test.frame.as_ref().unwrap(), &row).unwrap();
+            let at = pos2(row.max.x - 40.0, row.center().y);
+            let button = |pressed| Event::PointerButton {
+                pos: at,
+                button: PointerButton::Secondary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
+            test.pass(vec![Event::PointerMoved(at)]);
+            test.pass(vec![button(true)]);
+            for _ in 0..held_for {
+                test.pass(vec![]);
+            }
+            test.pass(vec![button(false)]);
+            for _ in 0..3 {
+                test.pass(vec![]);
+            }
+            assert!(test.shows("objects/menu"));
+            let selection = &test.state.session.selection;
+            assert!(selection.contains(SelectionType::GameObject, object));
+        }
     }
 }
 
