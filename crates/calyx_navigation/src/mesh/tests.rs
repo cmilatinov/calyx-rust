@@ -2,6 +2,7 @@ use nalgebra_glm::vec3;
 
 use crate::mesh::flat_cross;
 use crate::test_shapes::*;
+use crate::NavMesh;
 
 #[test]
 fn polygons_go_counter_clockwise_and_neighbors_share_an_edge() {
@@ -65,4 +66,13 @@ fn the_mesh_follows_ground_that_rises_inside_a_polygon() {
 fn flat_cross_is_positive_to_the_left() {
     let origin = vec3(0.0, 0.0, 0.0);
     assert!(flat_cross(origin, vec3(1.0, 5.0, 0.0), vec3(0.0, -3.0, 1.0)) > 0.0);
+}
+
+#[test]
+fn bytes_hold_the_whole_mesh() {
+    let mesh = generate(&[mound(), block(vec3(3.0, 1.0, 0.0), vec3(1.0, 1.0, 2.0))]);
+    assert!(!mesh.is_empty());
+    let bytes = mesh.to_bytes();
+    assert_eq!(NavMesh::from_bytes(&bytes).unwrap(), mesh);
+    assert!(NavMesh::from_bytes(&bytes[..bytes.len() / 2]).is_err());
 }

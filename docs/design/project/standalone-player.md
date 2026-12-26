@@ -333,6 +333,9 @@ What goes in:
   use. [`.cxassets` files](../assets/asset-files.md#cxassets-files)
   says which files those are. Nothing else in the project is packed: a Rust
   source or a `.pdn` among the assets stays out.
+- The meshes of static navigation surfaces are generated and packed with their
+  scenes. A surface that fails to generate
+  [stops the packaging](../engine/navigation.md#baked-meshes).
 - Every model is imported for this. As in the editor, that writes `.meta` files
   in the project's and the engine's folders: an asset without one gets one, and
   a model whose sub-assets are out of date in its `.meta` gets it rewritten.
