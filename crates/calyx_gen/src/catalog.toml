@@ -136,3 +136,93 @@ path = "models/trellis2-q8/dinov3.gguf"
 bytes = 323657920
 sha256 = "0dd4ffd4b46a248f5b7d49c35275d68461fbf73f57ddb4c1fa8afb4f7bb45a0d"
 url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/dinov3.gguf"
+
+[[tool]]
+name = "openmoss"
+version = "v0.3.0, with ggml-cuda.dll from llama.cpp b9881"
+license = "Apache-2.0 and MIT, with CUDA 13 files under the NVIDIA CUDA Toolkit EULA (not open source)"
+unpack = "tools/moss"
+unpacked_bytes = 694118419
+
+[[tool.file]]
+path = "downloads/moss-tts-cuda-windows-x64.zip"
+bytes = 649596656
+sha256 = "def68a7f35e6bd111ec4118f4e88835547f3af87efd5f3812ab1e505d1f38229"
+url = "https://github.com/pwilkin/openmoss/releases/download/v0.3.0/moss-tts-cuda-windows-x64.zip"
+
+# The library in openmoss's own zip takes minutes to decode a sound
+# (https://github.com/pwilkin/openmoss/issues/21).
+[[tool.file]]
+path = "downloads/llama-b9881-bin-win-cuda-13.3-x64.zip"
+bytes = 161400346
+sha256 = "650e3f224f6c5260e10341c043a5e4ecdf1357096bb6823a8db4bf42a411d34f"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b9881/llama-b9881-bin-win-cuda-13.3-x64.zip"
+unpack_only = ["ggml-cuda.dll"]
+
+[[tool]]
+name = "MOSS-SoundEffect v2.0"
+version = "BF16, revision b5556f20"
+license = "Apache-2.0"
+
+[[tool.file]]
+path = "models/moss-soundeffect/moss-soundeffect-2.0.gguf"
+bytes = 4069678880
+sha256 = "676d3ead6b12e99ecff0a3c29172f0f3571b17834724b19559c4f8572135a8de"
+url = "https://huggingface.co/ilintar/moss-soundeffect-gguf/resolve/b5556f201d6287d8cf1a18452d24f285903b82b8/moss-soundeffect-2.0.gguf"
+
+[[tool.file]]
+path = "models/moss-soundeffect/moss-soundeffect-2.0.extras.gguf"
+bytes = 2985201184
+sha256 = "f905b2bb3be6e21908778e3d8ef8b0d06dc419cab1d3bb7613a29dc21d924b64"
+url = "https://huggingface.co/ilintar/moss-soundeffect-gguf/resolve/b5556f201d6287d8cf1a18452d24f285903b82b8/moss-soundeffect-2.0.extras.gguf"
+
+[[tool]]
+name = "acestep.cpp"
+version = "v0.1.2, with the ggml libraries of trellis.cpp v0.8.1"
+license = "MIT, with CUDA 13 files under the NVIDIA CUDA Toolkit EULA (not open source)"
+unpack = "tools/acestep"
+unpacked_bytes = 861301072
+
+[[tool.file]]
+path = "downloads/acestep-cuda-windows-x64.zip"
+bytes = 632947252
+sha256 = "85e21cfff9a7f58158bf7dfc8ce24d8d0ad5c9d5175f9dea4b96c77ca1d3910b"
+url = "https://github.com/pwilkin/acestep.cpp/releases/download/v0.1.2/acestep-cuda-windows-x64.zip"
+
+# The ggml-cpu.dll in acestep.cpp's own zip runs only on a processor with
+# AVX-512. The ggml libraries work only with each other, so all four are replaced.
+[[tool.file]]
+path = "downloads/trellis-cuda.zip"
+bytes = 715040905
+sha256 = "d2ea7b57174d3bff438064faf0b5fbcc55c29c31e6bba5f41030936fa366ed48"
+url = "https://github.com/pwilkin/trellis.cpp/releases/download/v0.8.1/trellis-cuda-windows-x64.zip"
+unpack_only = ["ggml.dll", "ggml-base.dll", "ggml-cpu.dll", "ggml-cuda.dll"]
+
+[[tool]]
+name = "ACE-Step 1.5"
+version = "2B turbo and 1.7B planner, Q8, revision 666ac702"
+license = "MIT"
+
+[[tool.file]]
+path = "models/ace-step/acestep-5Hz-lm-1.7B-Q8_0.gguf"
+bytes = 1975837568
+sha256 = "726f99a82f050b32ebc5c5e36acaa9d7acd06bfe5e579a62b00e0d0d6d0b7ec6"
+url = "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-5Hz-lm-1.7B-Q8_0.gguf"
+
+[[tool.file]]
+path = "models/ace-step/Qwen3-Embedding-0.6B-Q8_0.gguf"
+bytes = 784144960
+sha256 = "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321"
+url = "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/Qwen3-Embedding-0.6B-Q8_0.gguf"
+
+[[tool.file]]
+path = "models/ace-step/acestep-v15-turbo-Q8_0.gguf"
+bytes = 2549528000
+sha256 = "288f708a61cfc241013a98a62f98ba331f83fe34d0d3559acdd9b0f6a2f7cd6b"
+url = "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-v15-turbo-Q8_0.gguf"
+
+[[tool.file]]
+path = "models/ace-step/vae-BF16.gguf"
+bytes = 337420928
+sha256 = "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"
+url = "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf"

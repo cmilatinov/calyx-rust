@@ -177,11 +177,17 @@ impl Project {
         Ok((name, asset))
     }
 
+    /// The folder of the files made for the asset called `name`, which may not
+    /// exist yet.
+    pub fn made(&self, name: &str) -> PathBuf {
+        self.folder.join(OUTPUT).join(name)
+    }
+
     /// The folder for the files made for the asset called `name`, created
     /// and ignored by git.
     pub fn output(&self, name: &str) -> Result<PathBuf, String> {
         let root = self.folder.join(OUTPUT);
-        let folder = root.join(name);
+        let folder = self.made(name);
         std::fs::create_dir_all(&folder)
             .map_err(|err| format!("cannot create {}: {err}", folder.display()))?;
         let ignore = root.join(".gitignore");

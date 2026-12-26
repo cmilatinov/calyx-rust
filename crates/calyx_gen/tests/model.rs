@@ -11,6 +11,7 @@ use calyx_gen::image_to_3d::ImageTo3d;
 use calyx_gen::import::import;
 use calyx_gen::mesh::{Blender, MeshTool, PropJob, Report, PROP, REVIEW};
 use calyx_gen::model::{model, Workshop};
+use calyx_gen::pieces::{PiecesJob, PiecesReport};
 use calyx_gen::project::Project;
 use calyx_gen::stage::Stages;
 use serde_json::{json, Value};
@@ -102,6 +103,10 @@ impl MeshTool for FakeMesher {
             report.missing = 0.25;
         }
         Ok(Some(report))
+    }
+
+    fn pieces(&self, _: &PiecesJob) -> Result<PiecesReport, String> {
+        unreachable!("a prop is no set of pieces")
     }
 }
 

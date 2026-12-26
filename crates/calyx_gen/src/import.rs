@@ -39,94 +39,123 @@ pub fn import(project: &Project, assets: &[PathBuf], out: &mut dyn Write) -> Res
     for (name, folder, leaf, collider, size) in &props {
         let prefab_name = format!("{ASSET_PREFIX}/{name}/{leaf}");
         let model_name = format!("{prefab_name}_mesh");
-        // The importer names a model's parts like this.
-        let part = |part: &str| uuid_from_str(&format!("{model_name}/{part}"));
+        let part = |part: &str| part_id(&model_name, part);
         let mesh = format!("{leaf}_LOD0");
         let mut parts = vec![
-            meta_entry(part(&mesh), &mesh, &mesh, TYPE_MESH),
-            meta_entry(part(leaf), leaf, leaf, TYPE_MATERIAL),
+            part_entry(&model_name, &mesh, TYPE_MESH),
+            part_entry(&model_name, leaf, TYPE_MATERIAL),
         ];
         for texture in TEXTURES {
             let texture = format!("{leaf}_{texture}");
-            parts.push(meta_entry(part(&texture), &texture, &texture, TYPE_TEXTURE));
+            parts.push(part_entry(&model_name, &texture, TYPE_TEXTURE));
         }
-        let prefab = prefab(
-            &prefab_name,
-            leaf,
-            part(&mesh),
-            part(leaf),
-            *collider,
-            *size,
-        );
-        let prefab = serde_json::to_string_pretty(&prefab).expect("JSON values serialize");
-        let file = folder.join(format!("{leaf}.cxprefab"));
+        let mut root = Object::new("root", leaf);
+        root.mesh = Some((part(&mesh), part(leaf)));
+        let mut children = Vec::new();
+        match collider {
+            Collider::Hull => {
+                let mesh = part(&mesh).to_string();
+                root.collider = Some(json!({ "ConvexHull": { "mesh": mesh } }));
+            }
+            // A box is centered on its object, and the prop's origin is its base.
+            Collider::Box => {
+                let half = size.map(|side| side / 2.0);
+                let mut object = Object::new("collider", "Collider");
+                object.position = [0.0, half[1], 0.0];
+                object.collider = Some(cuboid(half));
+                children.push(object);
+            }
+        }
         write_meta(folder, &model_name, TYPE_PREFAB, parts)
-            .and_then(|()| std::fs::write(&file, prefab))
-            .and_then(|()| write_meta(folder, &prefab_name, TYPE_PREFAB, Vec::new()))
+            .and_then(|()| write_prefab(folder, &prefab_name, &root, &children))
             .map_err(|err| format!("cannot write the prefab of {name}: {err}"))?;
-        let _ = writeln!(out, "{name}: {}", file.display());
+        let _ = writeln!(out, "{name}: {leaf}.cxprefab in {}", folder.display());
     }
     Ok(())
 }
 
-/// The prop as one object, standing on its origin.
-fn prefab(
-    name: &str,
-    leaf: &str,
-    mesh: Uuid,
-    material: Uuid,
-    collider: Collider,
-    [width, height, depth]: [f64; 3],
-) -> Value {
-    let object_id = |object: &str| object_id(name, object);
-    let root = object_id("root");
-    let mut objects = Map::new();
-    let mut root_components = object(root, leaf, [0.0; 3]);
-    let mesh = mesh.to_string();
-    root_components[ComponentMesh::type_uuid().to_string()] =
-        json!({ "mesh": mesh, "material": material.to_string() });
-    let mut children = Vec::new();
-    let collider_type = ComponentCollider::type_uuid().to_string();
-    match collider {
-        Collider::Hull => {
-            root_components[collider_type] = json!({ "shape": { "ConvexHull": { "mesh": mesh } } });
-        }
-        // A box is centered on its object, and the prop's origin is its base.
-        Collider::Box => {
-            let id = object_id("collider");
-            let mut components = object(id, "Collider", [0.0, height / 2.0, 0.0]);
-            let half = [width / 2.0, height / 2.0, depth / 2.0];
-            components[collider_type] = json!({ "shape": { "Cuboid": { "half_extents": half } } });
-            objects.insert(id.to_string(), components);
-            children.push(id.to_string());
+/// One object of a prefab.
+pub(crate) struct Object {
+    /// Tells it apart from the prefab's other objects, for its id.
+    key: String,
+    name: String,
+    pub position: [f64; 3],
+    /// A mesh and its material.
+    pub mesh: Option<(Uuid, Uuid)>,
+    /// The shape of its collider.
+    pub collider: Option<Value>,
+}
+
+impl Object {
+    pub fn new(key: &str, name: &str) -> Self {
+        Self {
+            key: key.to_string(),
+            name: name.to_string(),
+            position: [0.0; 3],
+            mesh: None,
+            collider: None,
         }
     }
-    objects.insert(root.to_string(), root_components);
-    json!({
-        "root": root.to_string(),
+
+    fn id(&self, prefab: &str) -> String {
+        let name = format!("{prefab}/objects/{}", self.key);
+        ids::uuid_v5(&NAMESPACE, name.as_bytes()).to_string()
+    }
+
+    fn components(&self, prefab: &str) -> Value {
+        let mut components = json!({
+            ComponentID::type_uuid().to_string(): {
+                "id": self.id(prefab), "name": self.name, "visible": true,
+            },
+            ComponentTransform::type_uuid().to_string(): {
+                "transform": {
+                    "position": self.position,
+                    "rotation": [0.0, 0.0, 0.0, 1.0],
+                    "scale": [1.0, 1.0, 1.0],
+                },
+            },
+        });
+        if let Some((mesh, material)) = self.mesh {
+            components[ComponentMesh::type_uuid().to_string()] =
+                json!({ "mesh": mesh.to_string(), "material": material.to_string() });
+        }
+        if let Some(shape) = &self.collider {
+            components[ComponentCollider::type_uuid().to_string()] = json!({ "shape": shape });
+        }
+        components
+    }
+}
+
+/// The collider shape of a box of twice the size `half`, around its object.
+pub(crate) fn cuboid(half: [f64; 3]) -> Value {
+    json!({ "Cuboid": { "half_extents": half } })
+}
+
+/// Writes the prefab asset called `name` to `folder`, with its `.meta`.
+pub(crate) fn write_prefab(
+    folder: &Path,
+    name: &str,
+    root: &Object,
+    children: &[Object],
+) -> std::io::Result<()> {
+    let objects: Map<_, _> = std::iter::once(root)
+        .chain(children)
+        .map(|object| (object.id(name), object.components(name)))
+        .collect();
+    let root = root.id(name);
+    let children: Vec<_> = children.iter().map(|object| object.id(name)).collect();
+    let prefab = json!({
+        "root": root,
         "data": {
             "components": objects,
-            "hierarchy": { root.to_string(): children },
-            "roots": [root.to_string()],
+            "hierarchy": { root.as_str(): children },
+            "roots": [root],
         },
-    })
-}
-
-fn object_id(asset: &str, object: &str) -> Uuid {
-    ids::uuid_v5(&NAMESPACE, format!("{asset}/objects/{object}").as_bytes())
-}
-
-fn object(id: Uuid, name: &str, position: [f64; 3]) -> Value {
-    json!({
-        ComponentID::type_uuid().to_string(): {
-            "id": id.to_string(), "name": name, "visible": true,
-        },
-        ComponentTransform::type_uuid().to_string(): {
-            "transform": {
-                "position": position, "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0],
-            },
-        },
-    })
+    });
+    let text = serde_json::to_string_pretty(&prefab).expect("JSON values serialize");
+    let leaf = name.rsplit('/').next().unwrap_or(name);
+    std::fs::write(folder.join(format!("{leaf}.cxprefab")), text)?;
+    write_meta(folder, name, TYPE_PREFAB, Vec::new())
 }
 
 /// Writes the `.meta` of the asset called `name` in `folder` as the editor
@@ -158,6 +187,16 @@ fn write_main_meta(folder: &Path, leaf: &str, main: Json, parts: Vec<Json>) -> s
 /// The id of the generated asset called `name`.
 pub(crate) fn asset_id(name: &str) -> Uuid {
     ids::uuid_v5(&NAMESPACE, name.as_bytes())
+}
+
+/// The id the importer gives the part called `part` of the model `model`.
+pub(crate) fn part_id(model: &str, part: &str) -> Uuid {
+    uuid_from_str(&format!("{model}/{part}"))
+}
+
+/// A part of a model, for the model's `.meta`.
+pub(crate) fn part_entry(model: &str, part: &str, type_uuid: &str) -> Json {
+    meta_entry(part_id(model, part), part, part, type_uuid)
 }
 
 fn meta_entry(id: Uuid, name: &str, display_name: &str, type_uuid: &str) -> Json {

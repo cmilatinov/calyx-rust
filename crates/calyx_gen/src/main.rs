@@ -21,9 +21,15 @@ use calyx_gen::image_to_3d::Trellis2;
 use calyx_gen::import::import;
 use calyx_gen::mesh::Blender;
 use calyx_gen::model::{model, Workshop};
+use calyx_gen::music::music;
+use calyx_gen::music_tool::AceStep;
 use calyx_gen::photo::photo;
+use calyx_gen::pieces::pieces;
 use calyx_gen::project::Project;
+use calyx_gen::recording::Booth;
+use calyx_gen::sfx::sfx;
 use calyx_gen::sky::sky;
+use calyx_gen::sound_tool::MossSoundEffect;
 use calyx_gen::stage::Stages;
 use calyx_gen::texture::texture;
 use clap::{Parser, Subcommand};
@@ -76,6 +82,24 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Makes sound effects and ambience, and a page to listen to them.
+    Sfx {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files in the project's `asset_sources` folder.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Makes music that plays without an end, and a page to listen to it.
+    Music {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files in the project's `asset_sources` folder.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
     /// Makes a prop from each asset's concept image, with real size, few
     /// triangles and baked textures.
     Model {
@@ -87,6 +111,20 @@ enum Action {
         #[arg(long)]
         blender: Option<PathBuf>,
         /// Asset files with a `[model]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Makes walls, corners, openings, a floor and a ceiling that fit together,
+    /// as prefabs with colliders.
+    Pieces {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which makes the pieces; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files in the project's `asset_sources` folder.
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
@@ -136,6 +174,24 @@ fn run(cli: Cli) -> Result<(), String> {
         Action::Sky { project, assets } => {
             with_studio(&project, &mut |studio| sky(studio, &assets, &mut out))
         }
+        Action::Sfx { project, assets } => {
+            let booth = Booth {
+                project: &Project::open(&project)?,
+                tool: &MossSoundEffect::installed(&catalog, &cli.tools)? as _,
+                gpu: &Gpu::nvidia(),
+                stages: &Stages::new(&cli.tools),
+            };
+            sfx(&booth, &assets, &mut out)
+        }
+        Action::Music { project, assets } => {
+            let booth = Booth {
+                project: &Project::open(&project)?,
+                tool: &AceStep::installed(&catalog, &cli.tools)? as _,
+                gpu: &Gpu::nvidia(),
+                stages: &Stages::new(&cli.tools),
+            };
+            music(&booth, &assets, &mut out)
+        }
         Action::Model {
             project,
             blender,
@@ -150,6 +206,16 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             model(&shop, &assets, &mut out)
         }
+        Action::Pieces {
+            project,
+            blender,
+            assets,
+        } => pieces(
+            &Project::open(&project)?,
+            &Blender::find(blender)?,
+            &assets,
+            &mut out,
+        ),
         Action::Import { project, assets } => import(&Project::open(&project)?, &assets, &mut out),
         Action::Photo { project, assets } => {
             let ctl = CalyxCtl::build(&project, &mut out)?;

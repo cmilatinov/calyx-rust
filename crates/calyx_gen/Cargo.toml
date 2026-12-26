@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+# Holds the sound of a loop's seam in the listening page.
+base64 = "0.21.7"
 calyx_authoring = { path = "../calyx_authoring" }
 # Names the components of a prefab and derives the ids of a model's parts.
 calyx_engine = { path = "../calyx_engine" }
@@ -18,5 +20,11 @@ sha2 = "0.10.9"
 flate2 = "1.1"
 image.workspace = true
 toml.workspace = true
+urlencoding.workspace = true
 uuid.workspace = true
 zip.workspace = true
+
+# Ends the servers it started when `calyx_gen` is killed. No program of this
+# workspace uses this version, so its features do not change the engine build.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.45.0", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

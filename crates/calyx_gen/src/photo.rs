@@ -9,13 +9,13 @@ use calyx_engine::component::{
     ComponentCamera, ComponentDirectionalLight, ComponentID, ComponentMesh, ComponentSkyLight,
     ComponentTransform,
 };
-use calyx_engine::utils::{uuid_from_str, TypeUuid};
+use calyx_engine::utils::TypeUuid;
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
 use crate::editor::{Ctl, Editor};
 use crate::gpu::Gpu;
-use crate::import::{asset_id, write_meta, NAMESPACE};
+use crate::import::{asset_id, part_id, write_meta, NAMESPACE};
 use crate::material::plain_material;
 use crate::model::{Files, Made};
 use crate::project::{Project, ASSET_PREFIX};
@@ -132,7 +132,7 @@ impl Shown {
                     "{name} is not in the project; run `calyx_gen import`"
                 ));
             }
-            let part = |part: &str| uuid_from_str(&format!("{asset}_mesh/{part}"));
+            let part = |part: &str| part_id(&format!("{asset}_mesh"), part);
             return Ok(Self {
                 is_new,
                 size: made.report.size,
