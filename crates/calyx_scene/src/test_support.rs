@@ -516,7 +516,10 @@ impl HeadlessSceneRunner {
     pub fn from_scene(mut scene: Scene) -> Self {
         scene.start();
         let registries = scene.registries().clone();
-        let mut resources = Resources::default();
+        let mut resources = Resources {
+            waits_for_background_work: true,
+            ..Default::default()
+        };
         resources
             .input
             .load_project_action_map(registries.assets())

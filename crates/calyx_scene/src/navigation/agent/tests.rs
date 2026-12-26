@@ -240,6 +240,21 @@ fn it_speeds_up_turns_and_slows_down_as_its_settings_say() {
 }
 
 #[test]
+fn slow_motion_slows_it_by_the_time_scale_once() {
+    let mut walk = Walk::new(Default::default(), |_| {});
+    walk.send(END);
+    walk.runner.step_many(60);
+    walk.runner.resources_mut().time.time_scale = 0.5;
+    let before = walk.position();
+    let after = walk.step();
+    let expected = 3.5 * 0.5 * SECONDS;
+    assert!(
+        ((after - before).norm() - expected).abs() < 1e-4,
+        "{before} to {after}"
+    );
+}
+
+#[test]
 fn it_stays_on_the_ground_on_a_ramp() {
     // The top goes from the ground at -4 to 2 above it at 4.
     let slope = 0.25f32;

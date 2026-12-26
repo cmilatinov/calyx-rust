@@ -48,11 +48,34 @@ count.
   colliders the scene was saved with, and none that a hook spawns.
 - `Scene::prepare` does it for a surface that was added since, such as one in a
   prefab spawned during play. That mesh holds the colliders of that moment.
-- A mesh does not change afterwards.
+- The mesh of a static surface does not change afterwards. A `dynamic` one
+  follows its colliders.
 - In edit mode the Scene view shows the mesh of the selected surface.
   `Scene::preview_nav_mesh` generates it on another thread, again after each
   change to the surface or its colliders. A headless editor waits for it, so a
   screenshot always has it. The preview is not saved.
+
+## Dynamic surfaces
+
+Turn on `dynamic` where the level changes during play: a wall is destroyed, a door
+closes, or code spawns colliders. A static surface never sees colliders that
+code spawns, not even in a start hook.
+
+- On each frame the engine compares the colliders that count with those of the
+  last build. Game code reports nothing. Adding, removing, moving, reshaping,
+  enabling or disabling one, or changing the surface, generates the whole mesh
+  again. A moving dynamic or kinematic body does not, and neither does a move of
+  less than 1 cm since the last build: rounding makes fixed bodies creep.
+- A build runs on another thread. Until it is done, `Scene::nav_mesh` returns
+  the old mesh and agents walk on it. Then they plan again.
+- The first change builds at once. After that a surface starts at most one build
+  per 0.25 s of game time, and the last one holds the colliders as they came to
+  rest. While a door slides, agents may use a mesh that is up to that old.
+- With `Resources::waits_for_background_work` the frame waits for the build, so
+  every run gives the same result. The headless editor, the headless player and
+  `HeadlessSceneRunner` set it.
+- The comparison takes about 0.1 ms per frame for the 203 colliders of the
+  sandbox arena in a release build. A scene without a dynamic surface skips it.
 
 ## Finding a path
 

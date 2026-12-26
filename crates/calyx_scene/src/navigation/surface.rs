@@ -14,7 +14,8 @@ const GIZMO_LIFT: f32 = 0.05;
 /// one on a dynamic or kinematic body is left out. Terrain has no collider and
 /// is left out too. The mesh is there when the scene starts, before any start
 /// hook runs, so it holds the colliders the scene was saved with. A surface
-/// added during play gets its mesh in the next frame. Read the mesh with
+/// added during play gets its mesh in the next frame. A static surface keeps
+/// that mesh, and a [`Self::dynamic`] one follows its colliders. Read the mesh with
 /// [`Scene::nav_mesh`](crate::scene::Scene::nav_mesh).
 ///
 /// While the object is selected in the editor, the Scene view shows the mesh.
@@ -46,6 +47,10 @@ pub struct ComponentNavMeshSurface {
     /// The collision groups that count: a collider counts when it belongs to
     /// one of them.
     pub groups: GroupMask,
+    /// Whether the mesh follows changes to its colliders during play. Use it
+    /// where code spawns, moves or removes colliders that stand still
+    /// afterwards, such as walls and doors.
+    pub dynamic: bool,
 }
 
 impl Default for ComponentNavMeshSurface {
@@ -58,6 +63,7 @@ impl Default for ComponentNavMeshSurface {
             step_height: 0.4,
             max_slope: 45.0,
             groups: GroupMask::ALL,
+            dynamic: false,
         }
     }
 }

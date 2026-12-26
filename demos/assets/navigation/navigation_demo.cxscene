@@ -316,6 +316,7 @@
           0.0,
           0.0
         ],
+        "dynamic": false,
         "groups": 4294967295,
         "max_slope": 45.0,
         "size": [
