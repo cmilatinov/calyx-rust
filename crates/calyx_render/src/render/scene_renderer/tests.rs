@@ -4922,6 +4922,7 @@ mod archive;
 mod blended;
 mod counts;
 mod motion;
+mod outlines;
 mod skinning;
 mod sky;
 mod switched_off;

@@ -65,6 +65,7 @@ pub trait OverlayPass {
 - `GridRenderer`, `GizmoRenderer` and `SelectionOutlineRenderer` implement it. The renderer hands them to `OverlayCompositor::run` as a plain list in that fixed order, with no stages.
 - Every enabled overlay records into one shared render pass over the overlay target, cleared to transparent, and the scene's still-multisampled depth, both at the scene's sample count. Overlay edges and overlay-against-geometry intersections keep their MSAA anti-aliasing. The same pass resolves the target.
 - The overlay target is `Rgba16Float`, display-linear like `scene_texture`. It exists only while an overlay is enabled: the editor viewport shows the grid and gizmos, and the outline is enabled while an object is hovered or selected. The Game tab, the player and thumbnails show none, so they allocate nothing for it.
+- The selection outline runs along its object's whole silhouette, next to the pixels where the object is visible, so an object in front of it gets no outline. Where the object goes on past the view, the outline runs along the view's edge, 4 pixels wide, so an object larger than the view still shows one. `render_scene_base` draws the silhouettes of the hovered and the selected object after the object id pass, without depth (`engine/shaders/mesh/object_silhouette.wgsl`, and `engine/shaders/editor/gizmo_icon_silhouette.wgsl` for icons), so set both objects before it. The texture exists only while an object is outlined.
 - Overlays alpha blend (`RenderUtils::color_alpha_blending`) into the transparent target, which leaves premultiplied color with coverage alpha. The composite therefore blends the resolved target over `scene_texture` as premultiplied alpha, `rgb + dst * (1 - a)` (`engine/shaders/editor/overlay_composite.wgsl`). Blending it as `rgb * a + dst * (1 - a)` would multiply by alpha twice and darken anti-aliased edges.
 - Particles stay in the scene pass and are tone mapped with it. Alpha-blended particles past half coverage write the scene depth, so they hide overlays behind them (see Particles And Depth).
 
@@ -369,7 +370,7 @@ geometry pass    PBR draws -> G-buffer; clears and writes the depth, Less, draw 
 SSAO             G-buffer depth + normals -> half-resolution occlusion, while it is on
 lighting pass    full screen, G-buffer + depth + occlusion -> scene_texture_msaa (cleared first)
 forward pass     every other draw, loading color and depth
-object ids, skybox, blended PBR meshes, particles; then finalize_scene: the chain and the overlays
+object ids, outline silhouettes, skybox, blended PBR meshes, particles; then finalize_scene: the chain and the overlays
 ```
 
 - **Depth.** The geometry pass owns the depth: at one sample it draws the scene depth itself, and the lighting pass leaves it. Above one sample the G-buffer has its own single-sample depth (the multisampled scene depth cannot be attached beside single-sample targets), and the lighting pass writes it, through `frag_depth`, into every sample of the scene depth. The forward draws, the skybox and the particles then test against the deferred surfaces, and post-processing reads that depth.

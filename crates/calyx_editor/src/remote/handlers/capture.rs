@@ -221,7 +221,7 @@ impl EditorAppState {
     fn render_scene_view_for_capture(&mut self, ctx: &egui::Context) {
         self.prepare_headless_capture();
         self.render_scene_view(ctx);
-        self.render_view_outline();
+        self.view.scene_renderer.finalize_scene();
     }
 
     /// Renders the game view now at the `requested` size, or, without one,

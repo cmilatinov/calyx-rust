@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "550fa6dd-e888-4c1e-aa04-52a3d0572399",
+    "name": "engine/shaders/editor/outline_targets",
+    "display_name": "outline_targets",
+    "type_uuid": "00415831-a64c-4dc2-b573-5e112f99b674"
+  },
+  "inner": []
+}
