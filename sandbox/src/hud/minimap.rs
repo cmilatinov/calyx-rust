@@ -37,7 +37,7 @@ const LAND: UiColor = UiColor::rgba(174, 196, 138, 255);
 const OUTSIDE: UiColor = UiColor::rgba(146, 163, 116, 255);
 /// How dark the ground out of sight is: enough to tell, while a route over it
 /// still reads.
-const FOG_OPACITY: f32 = 0.5;
+const FOG_OPACITY: f32 = 0.3;
 /// How many sight rays the map traces, and how many rings shade each.
 const RAYS: usize = 240;
 const RINGS: usize = 12;

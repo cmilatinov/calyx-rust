@@ -44,7 +44,7 @@ impl Default for ComponentFogOfWar {
     fn default() -> Self {
         Self {
             color: Color::BLACK,
-            opacity: 0.64,
+            opacity: 0.4,
             sight: None,
         }
     }
