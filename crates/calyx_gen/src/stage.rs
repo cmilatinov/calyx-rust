@@ -48,7 +48,7 @@ impl Stage {
 
     /// Runs `make` on a folder to fill, and keeps the folder when it
     /// succeeds. A run that fails or is killed leaves no result. Two processes
-    /// must not run one stage at the same time, which the GPU lock ensures.
+    /// must not run one stage at the same time, which their lock ensures.
     pub fn run(&self, make: impl FnOnce(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
         let partial = self.folder.with_extension("partial");
         let failed = |err| format!("cannot write {}: {err}", partial.display());

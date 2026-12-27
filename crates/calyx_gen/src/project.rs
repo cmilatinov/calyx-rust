@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
 
+use crate::person::PersonSettings;
+
 /// The generated files' folder in a project's assets. `calyx_model_gen`
 /// writes to and cleans `generated`, so it is not that one.
 const OUTPUT: &str = "assets/calyx_gen";
@@ -38,6 +40,9 @@ pub struct AssetFile {
     pub images: NonZeroU32,
     /// How `model` makes a prop of it.
     pub model: Option<ModelSettings>,
+    /// How `person` makes a person of it. The description is then only for
+    /// the reader.
+    pub person: Option<PersonSettings>,
 }
 
 /// The `[model]` table of an asset file.

@@ -226,3 +226,145 @@ path = "models/ace-step/vae-BF16.gguf"
 bytes = 337420928
 sha256 = "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"
 url = "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf"
+
+[[tool]]
+name = "MPFB"
+version = "2.0.18"
+license = "GPL-3.0 (not for what it makes)"
+unpack = "tools/makehuman/extensions/user_default/mpfb"
+unpacked_bytes = 76173015
+
+[[tool.file]]
+path = "downloads/mpfb.zip"
+bytes = 45956992
+sha256 = "c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad"
+url = "https://extensions.blender.org/download/sha256:c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad/add-on-mpfb-v2.0.18.zip"
+
+[[tool]]
+name = "MakeHuman assets"
+version = "the system assets, hair01, pants01, shirts01, shoes01, skins01 and skins02"
+license = "CC0-1.0"
+unpack = "tools/makehuman/extensions/.user/user_default/mpfb/data"
+unpacked_bytes = 871872367
+
+[[tool.file]]
+path = "downloads/makehuman-system_assets.zip"
+bytes = 280737770
+sha256 = "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107"
+url = "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip"
+
+[[tool.file]]
+path = "downloads/makehuman-hair01.zip"
+bytes = 227775853
+sha256 = "49445d69848a313ec41a9970f6a0fe4bcf925c9f1c6ef40a76f119c2e07940c9"
+url = "https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip"
+
+[[tool.file]]
+path = "downloads/makehuman-pants01.zip"
+bytes = 21908723
+sha256 = "e4e0ec60db34f279be291a83cfd7b342a7c5cf09bb7676682a5f39f4f6ac4ad9"
+url = "https://files.makehumancommunity.org/asset_packs/pants01/pants01_cc0.zip"
+
+[[tool.file]]
+path = "downloads/makehuman-shirts01.zip"
+bytes = 24479483
+sha256 = "a5a723b0e84a109bb190fcfeac7f1de4138d875da3e30fe5b3340eac9f38bcd3"
+url = "https://files.makehumancommunity.org/asset_packs/shirts01/shirts01_cc0.zip"
+
+[[tool.file]]
+path = "downloads/makehuman-shoes01.zip"
+bytes = 82953569
+sha256 = "ded3f70428505eabbf1f6d7b5f61196a7366ef20757103d276ad0ed336c35ada"
+url = "https://files.makehumancommunity.org/asset_packs/shoes01/shoes01_cc0.zip"
+
+[[tool.file]]
+path = "downloads/makehuman-skins01.zip"
+bytes = 104227958
+sha256 = "7495ab99287053bd19ff1636114e64b608994d9f7437fea6cc75ea387f96dba9"
+url = "https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip"
+
+[[tool.file]]
+path = "downloads/makehuman-skins02.zip"
+bytes = 76112708
+sha256 = "1613f1ef3afca53094511d26620ed7cf1d2dedc29ed3d384d60bdebe250698ae"
+url = "https://files.makehumancommunity.org/asset_packs/skins02/skins02_cc0.zip"
+
+[[tool]]
+name = "kimodo.cpp"
+version = "75ed52d2, with ggml 8c63e709"
+license = "Apache-2.0 and MIT"
+unpack = "tools/kimodo"
+unpacked_bytes = 20466004
+
+[[tool.file]]
+path = "downloads/kimodo-cpp.zip"
+bytes = 365078
+sha256 = "d323a9a98b783b0566d752eddf1258a8d4885f27989c630d39b8890ebcb37eab"
+url = "https://github.com/localai-org/kimodo.cpp/archive/75ed52d2d3ec767a9bac79d11060b65d99f61a89.zip"
+
+[[tool.file]]
+path = "downloads/kimodo-ggml.zip"
+bytes = 4857866
+sha256 = "b029d986468ea08a7aa5b9dfb17355691fb119e64126a87d556b3a6c35a13adf"
+url = "https://github.com/ggml-org/ggml/archive/8c63e70982c95ceb862e3a1073a2c1beef75d60a.zip"
+unpack_only = ["ggml-8c63e70982c95ceb862e3a1073a2c1beef75d60a/LICENSE", "ggml-8c63e70982c95ceb862e3a1073a2c1beef75d60a/include/", "ggml-8c63e70982c95ceb862e3a1073a2c1beef75d60a/src/"]
+
+# It has no releases for Windows.
+[tool.build]
+makes = "bin/kmd-generate.exe"
+script = '''
+@echo off
+rem Compiles kimodo.cpp for the CPU with Visual Studio's C++ compiler, without CMake.
+setlocal
+set K=kimodo.cpp-75ed52d2d3ec767a9bac79d11060b65d99f61a89
+set G=ggml-8c63e70982c95ceb862e3a1073a2c1beef75d60a\src
+set C=%G%\ggml-cpu
+for /f "usebackq delims=" %%v in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS=%%v
+if not defined VS echo It needs Visual Studio 2022 with "Desktop development with C++". & exit /b 1
+call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+if exist build rmdir /s /q build
+for %%d in (build\base build\cpu build\x86 build\app bin) do if not exist %%d mkdir %%d
+set F=/nologo /c /MP /O2 /MD /EHsc /DNDEBUG /utf-8 /w /D_CRT_SECURE_NO_WARNINGS /DGGML_USE_CPU /DGGML_USE_CPU_REPACK /DGGML_USE_LLAMAFILE /DGGML_VERSION=\"kimodo\" /DGGML_COMMIT=\"8c63e70\" /I%G%\..\include /I%G% /I%C%
+set A=/arch:AVX2 /DGGML_AVX /DGGML_AVX2 /DGGML_FMA /DGGML_F16C
+cl %F% /std:c11 /Fobuild\base\ %G%\ggml.c %G%\ggml-alloc.c %G%\ggml-quants.c || exit /b 1
+rem Two files of ggml have the same name in C and in C++.
+cl %F% /std:c++17 /Fobuild\app\ %G%\ggml.cpp || exit /b 1
+cl %F% /std:c++17 /Fobuild\base\ %G%\ggml-backend.cpp %G%\ggml-backend-meta.cpp %G%\ggml-backend-reg.cpp %G%\ggml-backend-dl.cpp %G%\ggml-opt.cpp %G%\ggml-threading.cpp %G%\gguf.cpp || exit /b 1
+cl %F% %A% /std:c11 /Fobuild\cpu\ %C%\ggml-cpu.c %C%\quants.c || exit /b 1
+ren build\cpu\ggml-cpu.obj ggml-cpu-c.obj
+cl %F% %A% /std:c++17 /Fobuild\cpu\ %C%\ggml-cpu.cpp %C%\binary-ops.cpp %C%\unary-ops.cpp %C%\ops.cpp %C%\vec.cpp %C%\traits.cpp %C%\repack.cpp %C%\hbm.cpp %C%\llamafile\sgemm.cpp %C%\amx\amx.cpp %C%\amx\mmq.cpp || exit /b 1
+cl %F% %A% /std:c11 /Fobuild\x86\ %C%\arch\x86\quants.c || exit /b 1
+cl %F% %A% /std:c++17 /Fobuild\x86\ %C%\arch\x86\repack.cpp || exit /b 1
+set S=%K%\src
+cl %F% /std:c++latest /DKIMODO_HAVE_GGML=1 /I%K%\include /I%S% /Fobuild\app\ %S%\capi.cpp %S%\model.cpp %S%\gguf.cpp %S%\diffusion.cpp %S%\motion_rep.cpp %S%\motion_decode.cpp %S%\ggml_weights.cpp %S%\denoiser.cpp %S%\sequence.cpp %S%\llm_tokenizer.cpp %S%\llm_text_encoder.cpp %S%\generate.cpp || exit /b 1
+link /nologo /OUT:bin\kmd-generate.exe build\base\*.obj build\cpu\*.obj build\x86\*.obj build\app\*.obj advapi32.lib || exit /b 1
+rmdir /s /q build
+'''
+
+[[tool]]
+name = "Kimodo SOMA RP v1.1"
+version = "F32, revision 65f8b8ab"
+license = "NVIDIA Open Model License (not open source)"
+
+[[tool.file]]
+path = "models/kimodo/kimodo-soma-rp-v1.1-f32.gguf"
+bytes = 1133166784
+sha256 = "3bf1229f4c1eff1d28f5196a854113da2df9a11a5e21c60694630903bf948ee4"
+url = "https://huggingface.co/LocalAI-io/Kimodo-SOMA-RP-v1.1-GGML/resolve/65f8b8ab34ee7524161cc87b20ae4cb4f5d3a12d/models/kimodo-soma-rp-v1.1-f32.gguf"
+
+[[tool]]
+name = "Llama 3 text encoder for Kimodo"
+version = "Q4_K_M, revision f583f3ee"
+license = "Meta Llama 3 Community License (not open source)"
+
+[[tool.file]]
+path = "models/kimodo/Llama-3-Kimodo-Q4_K_M.gguf"
+bytes = 5058327904
+sha256 = "c06f2cb6a7615e949bcbb5b582ad35a191338b68b5a51abe17d259ebe574c005"
+url = "https://huggingface.co/LocalAI-io/Llama-3-Kimodo-GGML/resolve/f583f3ee2b093f6d9ec524463b4152622abf11a6/Llama-3-Kimodo-Q4_K_M.gguf"
+
+[[tool.file]]
+path = "models/kimodo/tokenizer.gguf"
+bytes = 7295054
+sha256 = "81614aca62a98846c02b72cc2e5378e5bdce8b4d507b88f96eb1faa90dae607e"
+url = "https://huggingface.co/LocalAI-io/Llama-3-Kimodo-GGML/resolve/f583f3ee2b093f6d9ec524463b4152622abf11a6/tokenizer.gguf"

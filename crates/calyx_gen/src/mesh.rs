@@ -153,6 +153,15 @@ impl Blender {
         })
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Its name and version.
+    pub fn name(&self) -> &str {
+        &self.version
+    }
+
     /// Runs `script` on `job` in `folder` and reads the report it writes there.
     fn run<R: DeserializeOwned>(
         &self,
@@ -162,11 +171,16 @@ impl Blender {
     ) -> Result<R, String> {
         let text = serde_json::to_string(job).expect("jobs serialize");
         blender::run(&self.path, folder, script, &text, 1)?;
-        let path = folder.join("report.json");
-        let report =
-            std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-        serde_json::from_slice(&report).map_err(|err| format!("{}: {err}", path.display()))
+        read_report(folder)
     }
+}
+
+/// Reads the report that a script wrote to `folder`.
+pub(crate) fn read_report<R: DeserializeOwned>(folder: &Path) -> Result<R, String> {
+    let path = folder.join("report.json");
+    let report =
+        std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+    serde_json::from_slice(&report).map_err(|err| format!("{}: {err}", path.display()))
 }
 
 impl MeshTool for Blender {

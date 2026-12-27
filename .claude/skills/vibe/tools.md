@@ -19,7 +19,7 @@ ctl info                                                        # calyx_ctl
 reset every field that you leave out, so send all that differ from the default.
 
 Start what takes minutes in the background and wait for its end: a sound takes
-5 minutes, a prop 2 to 7, and the first build longer.
+5 minutes, a prop 2 to 7, a person 5 to 8, and the first build longer.
 
 ## Folders
 
@@ -27,7 +27,7 @@ Start what takes minutes in the background and wait for its end: a sound takes
 | --- | --- |
 | `asset_sources/vibe.toml` | The vibe. Only the director writes it |
 | `asset_sources/<room>/room.md` | The plan. Only the director writes it |
-| `asset_sources/<room>/{props,surfaces,skies,sounds}/*.toml`, `shell.toml` | The asset files |
+| `asset_sources/<room>/{props,people,surfaces,skies,sounds}/*.toml`, `shell.toml` | The asset files |
 | `assets/calyx_gen/<room>/` | Everything generated, ignored by git |
 | `assets/calyx_gen/<room>/room.cxscene` | The room |
 | `assets/calyx_gen/listen.html` | A page that plays all sounds |

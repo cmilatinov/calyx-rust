@@ -1,4 +1,4 @@
-//! Replacing the images inside a GLB file.
+//! Reading the bones of a GLB file and replacing its images.
 
 use serde_json::Value;
 
@@ -6,6 +6,15 @@ use serde_json::Value;
 pub struct Glb {
     json: Value,
     bin: Vec<u8>,
+}
+
+/// A bone, and where it is in the one that holds it.
+pub struct Bone {
+    pub name: String,
+    pub position: [f64; 3],
+    /// A quaternion, whose last number is the real part.
+    pub rotation: [f64; 4],
+    pub children: Vec<Bone>,
 }
 
 /// The type of the chunk with the description, "JSON".
@@ -30,6 +39,35 @@ impl Glb {
         };
         let (json, bin) = parts().ok_or("not a GLB file with data")?;
         Ok(Self { json, bin })
+    }
+
+    /// The first node of the first skin: the bone that holds all others.
+    pub fn root_bone(&self) -> Result<Bone, String> {
+        self.json["skins"][0]["joints"][0]
+            .as_u64()
+            .and_then(|index| self.bone(index as usize))
+            .ok_or_else(|| "it has no skeleton".to_string())
+    }
+
+    fn bone(&self, index: usize) -> Option<Bone> {
+        let node = &self.json["nodes"][index];
+        fn numbers<const N: usize>(value: &Value, unset: [f64; N]) -> [f64; N] {
+            serde_json::from_value::<Vec<f64>>(value.clone())
+                .ok()
+                .and_then(|numbers| numbers.try_into().ok())
+                .unwrap_or(unset)
+        }
+        Some(Bone {
+            name: node["name"].as_str()?.to_string(),
+            position: numbers(&node["translation"], [0.0; 3]),
+            rotation: numbers(&node["rotation"], [0.0, 0.0, 0.0, 1.0]),
+            children: node["children"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|child| self.bone(child.as_u64()? as usize))
+                .collect::<Option<_>>()?,
+        })
     }
 
     /// The buffer view of the image called `name`.

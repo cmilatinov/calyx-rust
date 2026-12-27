@@ -69,6 +69,19 @@ pub struct Vibe {
 #[derive(Clone, Copy, Debug)]
 pub struct Hex(pub [u8; 3]);
 
+impl Hex {
+    pub fn read(text: &str) -> Result<Self, String> {
+        text.strip_prefix('#')
+            .filter(|digits| digits.len() == 6)
+            .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+            .map(|number| {
+                let [_, r, g, b] = number.to_be_bytes();
+                Self([r, g, b])
+            })
+            .ok_or_else(|| format!("{text:?} is no color like #8fa3ad"))
+    }
+}
+
 fn one() -> u32 {
     1
 }
@@ -78,18 +91,9 @@ fn palette<'de, D: Deserializer<'de>>(value: D) -> Result<Vec<Hex>, D::Error> {
     if texts.is_empty() {
         return Err(D::Error::custom("the palette is empty"));
     }
-    let color = |text: &String| {
-        let digits = text.strip_prefix('#').filter(|digits| digits.len() == 6)?;
-        let number = u32::from_str_radix(digits, 16).ok()?;
-        let [_, r, g, b] = number.to_be_bytes();
-        Some(Hex([r, g, b]))
-    };
     texts
         .iter()
-        .map(|text| {
-            color(text)
-                .ok_or_else(|| D::Error::custom(format!("{text:?} is no color like #8fa3ad")))
-        })
+        .map(|text| Hex::read(text).map_err(D::Error::custom))
         .collect()
 }
 

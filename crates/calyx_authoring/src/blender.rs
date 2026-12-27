@@ -63,6 +63,18 @@ pub fn run(
     job: &str,
     items: usize,
 ) -> Result<(), String> {
+    run_with(Command::new(blender), work, script, job, items)
+}
+
+/// Like [`run`], with Blender as `blender` starts it, such as with another
+/// environment.
+pub fn run_with(
+    mut blender: Command,
+    work: &Path,
+    script: &Script,
+    job: &str,
+    items: usize,
+) -> Result<(), String> {
     std::fs::create_dir_all(work)
         .map_err(|err| format!("cannot create {}: {err}", work.display()))?;
     let script_path = work.join(script.file_name);
@@ -71,13 +83,13 @@ pub fn run(
     let job_path = work.join("job.json");
     std::fs::write(&job_path, job)
         .map_err(|err| format!("cannot write {}: {err}", job_path.display()))?;
-    let output = Command::new(blender)
+    let output = blender
         .args(["--background", "--factory-startup", "--python"])
         .arg(&script_path)
         .arg("--")
         .arg(absolute(&job_path))
         .output()
-        .map_err(|err| format!("cannot run Blender at {}: {err}", blender.display()))?;
+        .map_err(|err| format!("cannot run Blender at {:?}: {err}", blender.get_program()))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let done = stdout
         .lines()

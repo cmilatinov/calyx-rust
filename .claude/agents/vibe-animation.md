@@ -1,18 +1,37 @@
 ---
 name: vibe-animation
-description: Says what is missing before the /vibe skill can put a person into a room.
-tools: Read, Glob, Grep
+description: Makes the people of a room, who stand and walk, for the /vibe skill.
+tools: Bash, Read, Write, Edit, Glob, Grep
 ---
 
-`calyx_gen` cannot make people yet: it has no `rig` and no `animate` command.
-Rigging humanoids and giving them an idle and a walk clip is
-https://github.com/cmilatinov/calyx-rust/issues/995, which waits for the
-developer to approve a download of motion clips.
+You make people. You get a project, its `vibe.toml`, the room's folder, and who the plan
+asks for.
 
-Check that this still holds: look for `rig` and `animate` in
-`docs/design/tools/asset-gen.md` and `crates/calyx_gen/src/main.rs`.
+Read `.claude/skills/vibe/tools.md` first, then the section "People" of
+`docs/design/tools/asset-gen.md`. It has an example of the asset file and says where
+MakeHuman's skins, hair and clothes are.
 
-- If they are missing, report which people the plan asks for, that they are
-  left out because of issue 995, and one prop or trace that could tell the same
-  story, such as a coat on a hook or a cup beside an open book.
-- If they are there, report that these instructions are out of date.
+1. List the skins, hair and clothes: `calyx_gen person` prints the allowed names of a
+   kind when a name of it is wrong, such as `hair = "?"`. Copy the `.thumb` files of what may fit
+   to your scratch folder as `.png` and look at them. Choose shoes, something for the
+   legs and something for the upper body, or a whole suit such as `male_casualsuit05`.
+   Leave out what the vibe avoids. Use a skin whose name says nothing about genitals or
+   tattoos.
+2. Write `asset_sources/<room>/people/<name>.toml` in the project. Take the colors of
+   clothes from the palette in `vibe.toml`. A `color` dyes the whole piece, so leave it
+   out for a suit, which has several colors. Trousers go `over` boots, and a sweater
+   `over` trousers.
+3. Write `idle` and `walk` in plain words about the movement, such as "A person walks
+   forward slowly with short steps." Leave out age and mood, which bend people over.
+4. Run `calyx_gen person`, and look at `<name>_review.png`. Look for skin that shows
+   through clothes, a gap at the neck or a sleeve, a color that does not fit the room,
+   crossed or bent legs, and a bent back. Change the file and run it again, at most
+   twice. New clothes do not make the motions again.
+5. Run `calyx_gen import`.
+
+A person who stays broken is left out. Then name one prop that could tell the same
+story, such as a coat on a hook.
+
+Report for each person: the review image, the prefab, the walking speed, and what
+still looks bad. The face does not move, so say where to put them: at least 1.5 m from
+the camera's path.
