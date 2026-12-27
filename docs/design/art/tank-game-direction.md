@@ -274,8 +274,8 @@ the game view is very wide and the vignette is round.
 The concept sheet controls kit construction as well as colour: timber crates
 have visible slats, diagonal braces and silver corner hardware on all three maps;
 Jersey barriers have lifting loops, a plain concrete roof and diagonal paint
-on both sloped side panels; trees have irregular scalloped dark/middle/light foliage
-tiers and a broad organic root flare. Close-ups cannot substitute for the Far
+on both sloped side panels; trees have a rounded, layered crown in two
+close greens and a brown forked trunk. Close-ups cannot substitute for the Far
 camera check. The auxiliary generated roles (`crate_plank`, `crate_brace`,
 `metal`, `metal_caps`, `kerbs`, `flag_red`, `berries`, `sandbags`, `sandbag_seams`,
 `pickup_yellow`, `pickup_blue`) are defined alongside these roles in

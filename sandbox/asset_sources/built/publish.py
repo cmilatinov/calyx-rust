@@ -11,20 +11,21 @@ def dump(path,value): os.makedirs(os.path.dirname(path),exist_ok=True); open(pat
 def meta(name,kind): dump(f'{A}/{name}.meta',{"main":{"id":uid(name),"name":name,"display_name":name.split('/')[-1],"type_uuid":kind},"inner":[]})
 def gltf(path): d=open(path,'rb').read(); return json.loads(d[20:20+struct.unpack('<I',d[12:16])[0]])
 srgb=lambda c:round(255*(12.92*c if c<=.0031308 else 1.055*c**(1/2.4)-.055))
-def paint(m):
-    """The name of a material's colour, and its values."""
+def paint(n,m):
+    """The name of the material for a colour of model n, and its values. Walls have an outline layer of their own."""
+    wall=n.startswith('wall_')
     c=m['pbrMetallicRoughness'].get('baseColorFactor',[1,1,1,1]); glow=m.get('emissiveFactor'); glass=m.get('alphaMode')=='BLEND'
     v=lambda n,o,s,x:{"group":3,"binding":2,"name":n,"offset":o,"span":s,"value":x}
-    vs=[v('metallic',0,4,{"Float":0.0}),v('roughness',4,4,{"Float":.95}),v('base_color_factor',32,16,{"Color":c}),v('blend_mode',64,4,{"Uint":1}) if glass else v('outline_style',60,4,{"Uint":3})]
+    vs=[v('metallic',0,4,{"Float":0.0}),v('roughness',4,4,{"Float":.95}),v('base_color_factor',32,16,{"Color":c}),v('blend_mode',64,4,{"Uint":1}) if glass else v('outline_style',60,4,{"Uint":1 if wall else 3})]
     if glow: vs+=[v('emission_strength',12,4,{"Float":1.0}),v('emission_color',16,16,{"Color":glow+[1]})]
-    return 'ink_'+''.join('%02x'%srgb(x) for x in c[:3])+('_glass' if glass else '')+('_glow' if glow else ''),vs
+    return 'ink_'+''.join('%02x'%srgb(x) for x in c[:3])+('_glass' if glass else '')+('_glow' if glow else '')+('_wall' if wall else ''),vs
 names=sorted(os.path.basename(g)[:-4] for g in glob.glob(src+'/*.glb'))
 if mode=='copy':
     for n in names:
         os.makedirs(f'{A}/{MODELS}',exist_ok=True); shutil.copy(f'{src}/{n}.glb',f'{A}/{MODELS}/{n}.glb')
         for m in gltf(f'{src}/{n}.glb')['materials']:
             if 'baseColorTexture' in m['pbrMetallicRoughness']: continue
-            name,vs=paint(m); dump(f'{A}/{MATS}/{name}.cxmat',{"shader":PBR,"variables":vs}); meta(f'{MATS}/{name}','f98a7f41-84d4-482d-b7af-a670b07035ae')
+            name,vs=paint(n,m); dump(f'{A}/{MATS}/{name}.cxmat',{"shader":PBR,"variables":vs}); meta(f'{MATS}/{name}','f98a7f41-84d4-482d-b7af-a670b07035ae')
     print(len(names),'models',len(glob.glob(f'{A}/{MATS}/*.cxmat')),'materials'); sys.exit()
 def place(p=(0,0,0),s=(1,1,1)): return {TRANSFORM:{"transform":{"position":list(map(float,p)),"rotation":[0.0,0.0,0.0,1.0],"scale":list(map(float,s))}}}
 def painted(n,j,m):
@@ -38,7 +39,7 @@ def parts(n):
     """The model's drawn parts: the name, mesh and material of each."""
     j=gltf(f'{A}/{MODELS}/{n}.glb'); ids={i['name']:i['id'] for i in json.load(open(f'{A}/{MODELS}/{n}.meta'))['inner'] if i['type_uuid']==MESH}
     slots=[(m['name'],i,p) for m in j['meshes'] for i,p in enumerate(m['primitives'])]; assert len(slots)==len(ids),(n,list(ids))
-    for (key,mesh),(node,_,p) in zip(ids.items(),slots): m=j['materials'][p['material']]; yield key,mesh,painted(n,j,m) if 'baseColorTexture' in m['pbrMetallicRoughness'] else uid(f'{MATS}/{paint(m)[0]}')
+    for (key,mesh),(node,_,p) in zip(ids.items(),slots): m=j['materials'][p['material']]; yield key,mesh,painted(n,j,m) if 'baseColorTexture' in m['pbrMetallicRoughness'] else uid(f'{MATS}/{paint(n,m)[0]}')
 def prefab(name,models):
     root=uid('prefab/'+name); comps={root:{ID:{"id":root,"name":name,"visible":True},**place()}}; kids={root:[]}
     for label,n,at in models:

@@ -83,7 +83,7 @@
         },
         "93fd32b1-7127-4c88-8e89-893512af58de": {
           "mesh": "b9492e10-ff34-eed7-3330-bb5a7a7f32b8",
-          "material": "4ed40535-f514-57e3-85d5-1f78928ed978",
+          "material": "d08bc76c-cf8b-5015-b324-eea3dfbf6a75",
           "cast_shadows": true
         }
       },
@@ -115,7 +115,7 @@
         },
         "93fd32b1-7127-4c88-8e89-893512af58de": {
           "mesh": "87b21348-e1b3-ec89-6bea-b4a048a6be42",
-          "material": "9159c67c-0e63-5b61-9fd9-e31eef5207f3",
+          "material": "dc06067c-d6cd-5460-80d5-d162cdbae805",
           "cast_shadows": true
         }
       },
@@ -147,7 +147,7 @@
         },
         "93fd32b1-7127-4c88-8e89-893512af58de": {
           "mesh": "bdf0a482-87f5-2823-b537-1552ccb6b2fb",
-          "material": "0ad63ccc-c676-51fc-9046-2ec4cf613181",
+          "material": "d5738934-4259-5ad2-a2e8-fc2310801d1d",
           "cast_shadows": true
         }
       },
@@ -179,7 +179,7 @@
         },
         "93fd32b1-7127-4c88-8e89-893512af58de": {
           "mesh": "cebc2d04-9f9e-da7a-b249-c5636189a6f4",
-          "material": "3eac1fa0-1290-5001-95e4-2996eda1641c",
+          "material": "d55e3a81-fe33-5db9-bc99-9622cb3a0fc2",
           "cast_shadows": true
         }
       }

@@ -12,7 +12,8 @@ and the clay props that `calyx_model_gen` made.
 
 The models are in `assets/game/models/props`, their materials in
 `assets/game/materials/props` and their prefabs in `assets/game/prefabs/props`.
-Every opaque material has `outline_style = 3`, the props' outline layer.
+Opaque materials have `outline_style = 3`, the props' outline layer. The walls'
+have 1, the terrain's, so a prop keeps its outline in front of a wall.
 
 | Made by | Models |
 | --- | --- |
