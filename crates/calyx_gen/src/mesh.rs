@@ -135,8 +135,8 @@ impl Report {
                 percent(self.made_up)
             ));
         }
-        // Of a person the script takes away the skin that comes through the clothes, and
-        // fills the gaps with the cloth around them.
+        // The solid mesh of a person closes the gaps under the hem of a jacket, in the
+        // collar and between the thighs, where the generated surface has nothing to bake.
         let unpainted = if job.person.is_some() { 0.03 } else { 0.01 };
         if self.unpainted > unpainted {
             faults.push(format!(

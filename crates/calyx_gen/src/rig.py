@@ -356,72 +356,325 @@ def attach(body, skeleton):
     bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
 
 
-# How a walking person moves over one stride, from one heel strike of a foot to the
-# next, as (part of the stride, degrees). Usual values of gait studies.
-THIGH = [
-    (0, 28),
-    (0.1, 24),
-    (0.2, 15),
-    (0.3, 5),
-    (0.4, -5),
-    (0.5, -11),
-    (0.6, -4),
-    (0.7, 14),
-    (0.8, 27),
-    (0.88, 32),
-    (0.95, 30),
-]
-KNEE = [
-    (0, 5),
-    (0.06, 11),
-    (0.13, 17),
-    (0.2, 15),
-    (0.3, 8),
-    (0.4, 6),
-    (0.5, 13),
-    (0.6, 37),
-    (0.68, 57),
-    (0.73, 60),
-    (0.8, 49),
-    (0.9, 18),
-    (0.96, 5),
-]
-# The foot against the floor, with the toes up above zero.
-FOOT = [
-    (0, 22),
-    (0.05, 10),
-    (0.1, 0),
-    (0.2, 0),
-    (0.36, 0),
-    (0.44, -7),
-    (0.5, -18),
-    (0.56, -36),
-    (0.62, -54),
-    (0.68, -58),
-    (0.76, -38),
-    (0.85, -4),
-    (0.92, 15),
-    (0.97, 22),
-]
+# One stride of a real person, from one heel strike of a foot to the next, at even steps.
+# Measured in walk 35_01 of the Carnegie Mellon motion capture database
+# (mocap.cs.cmu.edu), which "may be copied, modified, or redistributed without
+# permission". Both sides are averaged, so the walk is even.
+STRIDE = 1.667  # Leg lengths per stride.
+STRIDE_TIME = 1.117  # Seconds, for a person of 1.8 m.
+WALK = {
+    # The ankle ahead of the hips
+    "ahead": [
+        36.2,
+        31.8,
+        26.4,
+        19.0,
+        10.7,
+        2.5,
+        -5.8,
+        -13.9,
+        -21.9,
+        -30.0,
+        -37.4,
+        -43.6,
+        -45.9,
+        -41.3,
+        -34.4,
+        -25.0,
+        -13.7,
+        -0.6,
+        14.6,
+        29.7,
+    ],
+    # and above its lowest place, in percent of the leg.
+    "lift": [
+        1.3,
+        0.2,
+        0.1,
+        0.4,
+        0.7,
+        1.0,
+        1.1,
+        1.4,
+        1.5,
+        2.1,
+        3.4,
+        6.7,
+        11.9,
+        17.0,
+        20.8,
+        20.5,
+        15.8,
+        9.7,
+        4.1,
+        1.9,
+    ],
+    # The toes up from the floor, in degrees.
+    "foot": [
+        24.5,
+        14.7,
+        3.4,
+        -0.3,
+        -2.3,
+        -2.9,
+        -4.1,
+        -4.3,
+        -5.3,
+        -6.7,
+        -10.6,
+        -20.3,
+        -41.8,
+        -72.3,
+        -74.3,
+        -56.8,
+        -40.2,
+        -20.6,
+        -7.2,
+        11.6,
+    ],
+    # The upper arm ahead, its elbow bent and the arm away from the body.
+    "arm": [
+        -9.0,
+        -9.0,
+        -7.8,
+        -7.0,
+        -6.0,
+        -4.0,
+        -2.5,
+        -1.0,
+        0.7,
+        2.8,
+        4.4,
+        4.7,
+        4.0,
+        2.2,
+        1.1,
+        -0.3,
+        -2.4,
+        -4.6,
+        -6.6,
+        -7.8,
+    ],
+    "elbow": [
+        27.1,
+        25.4,
+        23.1,
+        22.9,
+        23.2,
+        23.6,
+        26.2,
+        29.4,
+        32.0,
+        32.9,
+        33.2,
+        33.0,
+        32.0,
+        31.5,
+        30.2,
+        29.3,
+        29.3,
+        29.6,
+        29.8,
+        28.4,
+    ],
+    "out": [
+        -0.4,
+        -0.7,
+        -0.7,
+        -0.3,
+        1.0,
+        2.7,
+        4.7,
+        6.7,
+        8.3,
+        9.3,
+        9.4,
+        9.2,
+        8.1,
+        6.7,
+        5.6,
+        4.2,
+        3.2,
+        2.3,
+        1.3,
+        0.3,
+    ],
+    # The hips up, to the left and ahead, in percent of the leg.
+    "rise": [
+        -1.3,
+        -1.6,
+        -1.1,
+        -0.1,
+        0.9,
+        1.5,
+        1.4,
+        0.6,
+        0.1,
+        -0.4,
+        -1.3,
+        -1.6,
+        -1.1,
+        -0.1,
+        0.9,
+        1.5,
+        1.4,
+        0.6,
+        0.1,
+        -0.4,
+    ],
+    "sway": [
+        -2.6,
+        -1.5,
+        -0.1,
+        1.3,
+        2.4,
+        2.8,
+        3.0,
+        3.2,
+        3.2,
+        3.0,
+        2.6,
+        1.5,
+        0.1,
+        -1.3,
+        -2.4,
+        -2.8,
+        -3.0,
+        -3.2,
+        -3.2,
+        -3.0,
+    ],
+    "surge": [
+        -1.8,
+        -1.0,
+        0.6,
+        1.6,
+        1.7,
+        1.4,
+        0.7,
+        -0.2,
+        -1.2,
+        -1.7,
+        -1.8,
+        -1.0,
+        0.6,
+        1.6,
+        1.7,
+        1.4,
+        0.7,
+        -0.2,
+        -1.2,
+        -1.7,
+    ],
+    # The pelvis and the chest with their left side turned back and lifted.
+    "pelvis_yaw": [
+        -2.1,
+        -2.1,
+        -1.3,
+        -1.1,
+        -0.9,
+        -0.2,
+        -0.0,
+        0.7,
+        0.7,
+        1.2,
+        2.1,
+        2.1,
+        1.3,
+        1.1,
+        0.9,
+        0.2,
+        0.0,
+        -0.7,
+        -0.7,
+        -1.2,
+    ],
+    "pelvis_drop": [
+        -5.4,
+        -4.6,
+        -2.6,
+        -0.3,
+        2.1,
+        2.5,
+        2.8,
+        3.8,
+        4.4,
+        4.9,
+        5.4,
+        4.6,
+        2.6,
+        0.3,
+        -2.1,
+        -2.5,
+        -2.8,
+        -3.8,
+        -4.4,
+        -4.9,
+    ],
+    "chest_yaw": [
+        4.2,
+        4.4,
+        4.8,
+        4.4,
+        2.8,
+        1.3,
+        -0.4,
+        -1.8,
+        -2.9,
+        -3.8,
+        -4.2,
+        -4.4,
+        -4.8,
+        -4.4,
+        -2.8,
+        -1.3,
+        0.4,
+        1.8,
+        2.9,
+        3.8,
+    ],
+    "chest_drop": [
+        -1.6,
+        -1.6,
+        -1.6,
+        -1.5,
+        -1.1,
+        -0.5,
+        0.2,
+        0.8,
+        1.1,
+        1.4,
+        1.6,
+        1.6,
+        1.6,
+        1.5,
+        1.1,
+        0.5,
+        -0.2,
+        -0.8,
+        -1.1,
+        -1.4,
+    ],
+}
 # A foot leaves the floor after this part of the stride.
-STANCE = 0.62
+STANCE = 0.615
+# The path of a foot is blurred over this many frames, so it lands softly.
+SOFT = 1.0
 # The toes bend up to this far while the heel rises.
-TOE_BEND = 42
+TOE_BEND = 25
 FPS = 30
 # In a T-pose the shoulders are raised this far.
 SHOULDER_DROP = 13
 
 
-def curve(knots, parts):
-    """The smooth periodic curve through `knots`, at `parts` of the period."""
-    at, value = zip(*knots)
-    dense = np.interp(np.arange(256) / 256, at, value, period=1)
-    waves = np.fft.rfft(dense)
-    waves[14:] = 0
-    k = np.arange(len(waves))
-    angle = 2 * np.pi * np.outer(np.asarray(parts) % 1, k)
-    scale = np.where((k == 0) | (k == 128), 1, 2) / 256
-    return (np.cos(angle) * waves.real * scale - np.sin(angle) * waves.imag * scale).sum(1)
+def walked(name, parts):
+    """The smooth periodic curve through the values of `WALK`, at `parts` of the stride."""
+    values = np.array(WALK[name])
+    waves = np.fft.rfft(values) / len(values) * 2
+    waves[0] /= 2
+    waves[-1] = 0
+    angle = 2 * np.pi * np.outer(np.asarray(parts) % 1, np.arange(len(waves)))
+    return np.cos(angle) @ waves.real - np.sin(angle) @ waves.imag
 
 
 def turned(axis, degrees):
@@ -452,7 +705,7 @@ class Limbs:
     def thumb_way(self, side):
         """The way across the hand to the side of the thumb."""
         way = self.joints["index_1" + side] - self.joints["pinky_1" + side]
-        along = self.along("wrist" + side, "fingertip" + side)
+        along = self.along("wrist" + side, "middle_1" + side)
         return (way - along * way.dot(along)).normalized()
 
     def along_hip(self, side):
@@ -503,7 +756,7 @@ def arm_turns(body, turn, side, forward, out, elbow, curl):
     # The forearm turns until the palm looks at the thigh and a little back, most of it
     # near the wrist.
     lower = swing @ turned("X", -elbow)
-    hand = hang("wrist", "fingertip", out - 7)
+    hand = hang("wrist", "middle_1", out - 7)
     thumb = hand @ body.thumb_way(side)
     inward = 14 * way - math.degrees(math.atan2(thumb.x, -thumb.y))
     inward = (inward + 180) % 360 - 180
@@ -511,22 +764,25 @@ def arm_turns(body, turn, side, forward, out, elbow, curl):
     for name, share in (("lowerarm", 0.2), ("lowerarm_twist", 0.75)):
         turn[name + side] = lower @ turned("Z", share * inward) @ down
     turn["hand" + side] = lower @ turned("X", 4) @ turned("Z", inward) @ hand
+    # Every part of a finger gets its own way, so it does not matter how the hand was
+    # held before. A relaxed hand has its fingers side by side, the little one most closed.
+    along, thumb = body.along("wrist" + side, "middle_1" + side), body.thumb_way(side)
+    palm = along.cross(thumb) * way
+
+    def aim(finger, part, spread, closed):
+        spread, closed = math.radians(spread), math.radians(closed)
+        flat = along * math.cos(spread) + thumb * math.sin(spread)
+        to = flat * math.cos(closed) + palm * math.sin(closed)
+        rest = body.along(f"{finger}_{part}{side}", f"{finger}_{part + 1}{side}")
+        turn[f"{finger}_0{part}{side}"] = turn["hand" + side] @ rest.rotation_difference(to)
+
     for number, finger in enumerate(FINGERS):
-        # The little finger is more closed than the first.
-        closed = (11 + 4 * number + curl, 17 + 4 * number + 1.3 * curl, 10 + 2 * number + curl)
-        above = turn["hand" + side]
-        for part, degrees in enumerate(closed, 1):
-            above = turn[f"{finger}_0{part}{side}"] = above @ finger_bend(body, side, degrees)
-    above = turn["hand" + side]
-    for part, degrees in ((1, 6), (2, 9 + curl)):
-        above = turn[f"thumb_0{part}{side}"] = above @ finger_bend(body, side, degrees)
-
-
-def finger_bend(body, side, degrees):
-    """A turn that closes a finger of the flat hand toward its palm."""
-    along, thumb = body.along("wrist" + side, "fingertip" + side), body.thumb_way(side)
-    palm = along.cross(thumb) * SIDES[side]
-    return Quaternion(along.cross(palm).normalized(), math.radians(degrees))
+        closed = 0
+        for part, more in enumerate((18 + 4 * number, 28 + 3 * number, 14 + 2 * number), 1):
+            closed += more + curl
+            aim(finger, part, 2 * number - 3, closed)
+    aim("thumb", 1, 8, 30)
+    aim("thumb", 2, -6, 42 + curl)
 
 
 def leg_turns(body, turn, side, hip, ankle, pitch, toe, out):
@@ -570,129 +826,82 @@ def smoothed(values, frames=1.0):
 
 def walk(body):
     """The poses of one stride, and its speed. The person walks in place."""
-    stride = 1.44 * (body.leg + body.ankle)
-    frames = round(1.08 * math.sqrt(body.height / 1.8) * FPS)
-    speed = stride / (frames / FPS)
+    leg = body.leg / 100
+    stride = STRIDE * body.leg
+    frames = round(STRIDE_TIME * math.sqrt(body.height / 1.8) * FPS)
     parts = np.arange(frames) / frames
-    wave = lambda shift=0.0: np.cos(2 * np.pi * (parts - shift))
-    feet, reach, wanted = {}, np.full(frames, np.inf), []
-    sway = 0.012 * body.height * wave(0.29)
+    now_at = {name: walked(name, parts) for name in WALK}
+    sway, surge = leg * now_at["sway"], leg * now_at["surge"]
     pelvis = [
-        turned("Z", -5 * lead) @ turned("Y", -3.5 * stand) @ turned("X", 3)
-        for lead, stand in zip(wave(), wave(0.22))
+        turned("Z", yaw) @ turned("Y", -drop) @ turned("X", 2)
+        for yaw, drop in zip(now_at["pelvis_yaw"], now_at["pelvis_drop"])
     ]
+    feet, reach = {}, np.full(frames, np.inf)
     for side, late in (("_l", 0.0), ("_r", 0.5)):
         part = (parts - late) % 1
         back, ball, toes = body.sole(side)
-        thigh, knee = np.radians(curve(THIGH, part)), np.radians(curve(KNEE, part))
-        pitch = curve(FOOT, part)
-        pitch[(part > 0.1) & (part < 0.36)] = 0
-        # Where the hip and knee alone would bring the ankle, against the hip.
-        long, short = body.thigh[side], body.calf[side]
-        ahead = long * np.sin(thigh) + short * np.sin(thigh - knee)
-        below = long * np.cos(thigh) + short * np.cos(thigh - knee)
-
-        def rolled(part, pitch):
-            """The ankle over the point of the sole that rests on the floor."""
-            angle = np.radians(pitch)
-            pivot = np.where(pitch > 0, -back, ball)
-            # What the toes cannot bend lifts the ball.
-            rise = toes * np.sin(np.radians(np.maximum(-pitch - TOE_BEND, 0)))
-            x = pivot - pivot * np.cos(angle) - body.ankle * np.sin(angle)
-            z = body.ankle * np.cos(angle) - pivot * np.sin(angle) + rise
-            return first - stride * part + x, z
-
-        first = 0.0
-        strike = curve(FOOT, [0.0])
-        first = (
-            np.interp(0, np.sort(part), ahead[np.argsort(part)])
-            - rolled(np.zeros(1), strike)[0]
-        )
-        x, z = rolled(part, pitch)
-        feet[side] = {
-            "part": part,
-            "pitch": pitch,
-            "x": x,
-            "z": z,
-            "ahead": ahead,
-            "below": below,
-        }
-        # How high the hip can be over the foot, and how high it is with the knee bent
-        # as it should be.
+        # While it carries, the foot rolls over the heel, lies flat and rolls over the ball.
+        rolling = walked("foot", part)
+        flat = smooth_step(0.1, 0.18, part) * (1 - smooth_step(0.27, 0.37, part))
+        pitch = rolling * (1 - flat)
+        angle = np.radians(pitch)
+        pivot = np.where(pitch > 0, -back, ball)
+        # What the toes cannot bend lifts the ball.
+        rise = toes * np.sin(np.radians(np.maximum(-pitch - TOE_BEND, 0)))
+        x = pivot - pivot * np.cos(angle) - body.ankle * np.sin(angle) - stride * part
+        z = body.ankle * np.cos(angle) - pivot * np.sin(angle) + rise
+        ahead = leg * walked("ahead", part)
+        x += (ahead - x)[(part > 0.05) & (part < 0.5)].mean()
+        # The free foot moves as recorded, from where it leaves the floor to where it
+        # comes down.
+        order = np.argsort(part)
+        gone = smooth_step(STANCE, 1, part)
+        for held, free in ((x, ahead), (z, body.ankle + leg * walked("lift", part))):
+            apart = (held - free)[order]
+            leave = np.interp(STANCE, part[order], apart)
+            land = apart[0]
+            moved = free + leave * (1 - gone) + land * gone
+            held[:] = smoothed(np.where(part >= STANCE, moved, held), SOFT)
+        feet[side] = {"part": part, "pitch": pitch, "x": x, "z": z}
+        # How high the hip can be over the foot.
         hip = np.array([turn @ body.along_hip(side) for turn in pelvis])
         aside = sway + hip[:, 0] - SIDES[side] * body.hip * STEP_WIDTH
-        flat = aside**2 + (hip[:, 1] - body.along_hip(side).y + x) ** 2
-        flat = np.minimum(flat, 0.5 * body.leg**2)
-        held = z - hip[:, 2] + np.sqrt((0.9992 * body.leg) ** 2 - flat)
-        reach = np.where(part < STANCE, np.minimum(reach, held), reach)
-        bent = long**2 + short**2 + 2 * long * short * np.cos(knee)
-        now = np.flatnonzero(part < 0.42)
-        wanted.extend(zip(now, (z - hip[:, 2] + np.sqrt(bent - flat))[now]))
-    # The hips rise and fall twice in a stride. Where that would overstretch a leg,
-    # its reach counts more than the bend of the knee.
-    now, height = np.array(wanted).T
-
-    def twice(at):
-        angle = 4 * np.pi * np.outer(at, (1, 2, 3))
-        return np.hstack((np.ones((len(angle), 1)), np.cos(angle), np.sin(angle)))
-
-    rows, short = twice(now / frames), np.zeros(frames, bool)
-    for _ in range(12):
-        fit = np.linalg.lstsq(
-            np.vstack((rows, 20 * twice(parts[short]))),
-            np.concatenate((height, 20 * reach[short])),
-            rcond=None,
-        )[0]
-        hips = twice(parts) @ fit
-        short |= hips > reach
-    hips -= max(0, (hips - reach).max())
-    for side, foot in feet.items():
-        part = foot["part"]
-        swing = part >= STANCE
-        # The free leg swings as hip and knee say, between where the foot leaves
-        # the floor and where it comes down.
-        free_x, free_z = foot["ahead"], hips - foot["below"]
-        order = np.argsort(part)
-        gone = np.clip((part - STANCE) / (1 - STANCE), 0, 1)
-        for key, free in (("x", free_x), ("z", free_z)):
-            held = foot[key] - free
-            leave = np.interp(STANCE, part[order], held[order])
-            land = np.interp(0, part[order], held[order])
-            mix = smooth_step(0, 1, gone)
-            foot[key] = np.where(swing, free + leave * (1 - mix) + land * mix, foot[key])
-            foot[key] = smoothed(foot[key], 0.7)
+        ground = aside**2 + (hip[:, 1] - surge - body.along_hip(side).y + x) ** 2
+        high = z - hip[:, 2] + np.sqrt((0.995 * body.leg) ** 2 - ground)
+        reach = np.where(part < STANCE, np.minimum(reach, high), reach)
+    hips = leg * now_at["rise"]
+    hips += (reach - hips).min()
     poses = []
     for now in range(frames):
-        lead, stand = float(wave()[now]), float(wave(0.22)[now])
         turn = {}
         chest = (
-            turned("Z", 6 * float(wave(0.03)[now])) @ turned("Y", 1.2 * stand) @ turned("X", 3)
+            turned("Z", now_at["chest_yaw"][now])
+            @ turned("Y", -now_at["chest_drop"][now])
+            @ turned("X", 2)
         )
-        head = turned("Z", 1.0 * lead) @ turned(
-            "X", 1 + 0.8 * math.cos(4 * math.pi * now / frames)
-        )
-        torso_turns(turn, pelvis[now], chest, head)
-        middle = Vector((float(sway[now]), 0, float(hips[now])))
+        torso_turns(turn, pelvis[now], chest, turned("X", 1))
+        middle = Vector((float(sway[now]), -float(surge[now]), float(hips[now])))
         for side, foot in feet.items():
-            way = SIDES[side]
-            hip = middle + pelvis[now] @ body.along_hip(side)
+            part = foot["part"][now]
             pitch = float(foot["pitch"][now])
             ankle = Vector(
                 (
-                    way * body.hip * STEP_WIDTH,
+                    SIDES[side] * body.hip * STEP_WIDTH,
                     body.along_hip(side).y - float(foot["x"][now]),
                     float(foot["z"][now]),
                 )
             )
             toe = min(max(-pitch, 0), TOE_BEND) * float(
-                1 - smooth_step(STANCE, STANCE + 0.14, foot["part"][now])
+                1 - smooth_step(STANCE, STANCE + 0.14, part)
             )
+            hip = middle + pelvis[now] @ body.along_hip(side)
             leg_turns(body, turn, side, hip, ankle, pitch, toe, 6)
-            swing = float(wave(0.02 if side == "_l" else 0.52)[now])
-            bend = float(wave(0.09 if side == "_l" else 0.59)[now])
-            arm_turns(body, turn, side, -5 - 14 * swing, 8, 10 - 6 * bend, -4 * bend)
+            arm, elbow, out = (float(walked(n, [part])[0]) for n in ("arm", "elbow", "out"))
+            # The fingers trail behind the arm.
+            curl = -0.4 * float(walked("arm", [part - 0.08])[0])
+            arm_turns(body, turn, side, arm, 4 + out, elbow, curl)
         poses.append((middle, turn))
-    return poses, speed
+    return poses, stride / (frames / FPS)
 
 
 def stand(body):

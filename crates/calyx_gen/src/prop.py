@@ -8,6 +8,7 @@ that surface's textures onto it. Everything runs on the CPU.
 usage: blender --background --python prop.py -- job.json
 """
 
+import itertools
 import json
 import math
 import sys
@@ -829,6 +830,12 @@ def match_photo(high, path, materials, height=None, skip=None):
         )
     large = np.flatnonzero(np.bincount(group, minlength=count) > 0.002 * len(seen))
     moves = np.array([np.median(wanted[group == k] - had[group == k], axis=0) for k in large])
+    # The generator is not further off than this. There the photo shows something else,
+    # such as the trousers below a hem that is a little higher.
+    near = np.linalg.norm(moves, axis=1) < 0.33
+    if not near.any():
+        return
+    large, moves = large[near], moves[near]
     every = spots.mean(1).astype(int)
     all_seen = described(texture[every[:, 1], every[:, 0], :3], middles)
     shifts = []
@@ -897,7 +904,8 @@ def under_chin(points, low, high, least):
 
 def take_off_head(high):
     """Cuts the plain head off the generated body, whose neck then ends in a flat cut.
-    Returns its height and which triangles are the skin of the neck and of the hands."""
+    Returns its height, and which triangles are the skin of the neck, that of the hands,
+    spots of skin on the clothes, and the clothes."""
     corners = positions(high.data)[triangles(high.data)]
     height = corners[:, :, 2].max()
     points = surface_points(corners, 0.002 * height)
@@ -908,8 +916,8 @@ def take_off_head(high):
     cut(high, (Vector((0, 0, z)), Vector((0, 0, 1))), below=False, reach=0.2 * height)
 
     middles = positions(high.data)[triangles(high.data)].mean(1)
-    _, texture, spots = color_image(high)
-    has = texture[spots[:, :, 1], spots[:, :, 0], :3].mean(1)
+    _, texture, corner = color_image(high)
+    has = texture[corner[:, :, 1], corner[:, :, 0], :3].mean(1)
     # In front the collar is open.
     top = (abs(middles[:, 0]) < 0.03 * height) & (
         abs(z - middles[:, 2] - 0.008 * height) < 0.007 * height
@@ -921,16 +929,19 @@ def take_off_head(high):
     chest &= abs(z - middles[:, 2] - 0.13 * height) < 0.03 * height
     cloth = np.median(has[chest], axis=0) if chest.any() else np.full(3, 9)
     skin = (off < 0.16) & (off < np.linalg.norm(has - cloth, axis=1))
-    neck = (
-        skin
-        & (np.hypot(*middles[:, :2].T) < 0.07 * height)
-        & (middles[:, 2] > z - 0.09 * height)
-    )
+    # Skin farther out than the neck is wide came through the collar.
+    rim = middles[skin & (abs(z - middles[:, 2]) < 0.01 * height)][:, :2]
+    rim = rim[np.hypot(*rim.T) < 0.07 * height]
+    if not len(rim):
+        raise Unfit("no neck shows above its clothes")
+    center = np.median(rim, axis=0)
+    wide = 1.3 * np.quantile(np.hypot(*(rim - center).T), 0.8)
+    neck = skin & (np.hypot(*(middles[:, :2] - center).T) < wide)
+    neck &= middles[:, 2] > z - 0.09 * height
 
     if not neck.any():
         raise Unfit("no neck shows above its clothes")
 
-    # The generator makes a body under the clothes too, which comes through in spots.
     tree = KDTree(len(middles))
     for index, middle in enumerate(middles.tolist()):
         tree.insert(middle, index)
@@ -946,13 +957,64 @@ def take_off_head(high):
     ends = middles[neck]
     some = np.flatnonzero(((middles >= ends.min(0)) & (middles <= ends.max(0))).all(1))
     neck[some] = around(neck.copy(), some, 0.006) > 0.5
-    kept = np.ones(len(middles), bool)
-    some = np.flatnonzero(skin & ~neck & ~hands)
-    kept[some] = around(skin, some, 0.02) > 0.4
-    shown = only(high, kept)
-    high.data = shown.data
-    bpy.data.objects.remove(shown)
-    return z, neck[kept], hands[kept]
+    # The generator makes a body under the clothes too, which comes through in spots.
+    cloth = ~skin & ~neck & ~hands
+    spots = skin & ~neck & ~hands
+    some = np.flatnonzero(spots)
+    if len(some):
+        spots[some] = around(skin & ~neck, some, 0.02) <= 0.7
+    return z, neck, hands, spots, cloth
+
+
+def cover(high, spots, cloth):
+    """Gives the triangles that `spots` holds the color of the `cloth` around them, as
+    far as it shows. Its hidden inner side has other colors, and so have the trousers
+    behind the hem of a jacket."""
+    corners = positions(high.data)[triangles(high.data)]
+    middles = corners.mean(1)
+    facing = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    facing /= np.linalg.norm(facing, axis=1, keepdims=True).clip(1e-12)
+    surface = BVHTree.FromPolygons(positions(high.data).tolist(), triangles(high.data).tolist())
+    around = KDTree(len(middles))
+    for index, middle in enumerate(middles.tolist()):
+        around.insert(middle, index)
+    around.balance()
+    image, texture, corner = color_image(high)
+    has = texture[corner[:, :, 1], corner[:, :, 0], :3].mean(1)
+    shows = {}
+
+    def shown(index):
+        if index not in shows:
+            start = Vector(middles[index] + 1e-3 * facing[index])
+            shows[index] = surface.ray_cast(start, Vector(facing[index]))[0] is None
+        return shows[index]
+
+    wanted = np.zeros((len(middles), 3), np.float32)
+    painted = np.zeros(len(middles), bool)
+    height = middles[:, 2].max()
+    # A spot that shows has a mixed edge.
+    wide = np.zeros(len(middles), bool)
+    for index in np.flatnonzero(spots):
+        if shown(index):
+            near = around.find_range(middles[index], 0.004 * height)
+            wide[[k for _, k, _ in near]] = True
+    wide &= spots | cloth
+    good = cloth & ~wide
+    for index in np.flatnonzero(wide):
+        near = sorted(
+            around.find_range(middles[index], 0.03 * height), key=lambda found: found[2]
+        )
+        near = [k for _, k, _ in near if good[k]]
+        ahead = (middles[near] - middles[index]) @ facing[index]
+        near = (k for k, far in zip(near, ahead) if far > -0.004 * height and shown(k))
+        near = list(itertools.islice(near, 12))
+        if near:
+            wanted[index] = np.median(has[near], axis=0)
+            painted[index] = True
+    owner = owners(corner, texture.shape[:2])
+    mask = (owner >= 0) & painted[owner]
+    texture[mask, :3] = wanted[owner[mask]]
+    save_pixels(image, texture)
 
 
 def hands_of(middles, has):
@@ -1200,10 +1262,11 @@ def make_prop(job):
         person["size"] = positions(high.data)[:, 2].max()
         try:
             find_joints(high.data)
-            z, neck, hands = take_off_head(high)
+            z, neck, hands, spots, cloth = take_off_head(high)
             match_photo(
                 high, person["photo"], materials=True, height=person["size"], skip=neck | hands
             )
+            cover(high, spots, cloth)
             match_photo(head_high, person["head_photo"], materials=False)
             join_necks(high, neck, hands, z, head_high, person)
         except ODD_SHAPE as why:

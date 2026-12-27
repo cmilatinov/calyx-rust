@@ -939,7 +939,7 @@ fn blender_gives_a_person_a_skeleton_that_moves() {
             stages: &Stages::new(&setup.root.join(format!("other tools {number}"))),
         };
         // It goes on with the next seeds.
-        let said = model(&shop, &[sailor.clone()], &mut shown).unwrap_err();
+        let said = model(&shop, std::slice::from_ref(&sailor), &mut shown).unwrap_err();
         let shown = String::from_utf8(shown).unwrap();
         assert_eq!(shown.matches(fault).count(), 3, "{said}: {shown}");
     }
