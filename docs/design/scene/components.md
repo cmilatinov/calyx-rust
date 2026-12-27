@@ -53,8 +53,9 @@ pub struct ComponentTankController { /* ... */ }
 - The component type registry (`ComponentTypeRegistry`) keeps each hook as its
   reflected function (`ReflectComponentUpdate` and the others), not as a hook
   call on the registry's default prototype instance. The `reflect_hook!`
-  macro in `component.rs` generates each reflected hook struct from its
-  trait and signature.
+  macro in `component.rs` generates the hook structs of start, update
+  and reset from their trait and signature. Those of the HUD and gizmos are
+  written out below it.
 
 ## Hooks
 
@@ -80,6 +81,10 @@ pub struct ComponentTankController { /* ... */ }
 - The HUD itself is in [HUD / Runtime UI Architecture](../hud-ui/architecture.md).
 - The scene view asks for gizmos only on the objects holding a type that
   reflects `ComponentGizmos`, skipping whole archetypes without one.
+- `ComponentGizmos::CATEGORY` says what the gizmos are about: colliders, lights,
+  cameras, navigation or, unless a type says otherwise, informational. The user
+  hides categories in the Scene view's toolbar, and the hook of a hidden one is
+  not called.
 - `Component::destroy` is a method on the component, not a hook trait, and
   nothing calls it yet.
 - `Scene::start`, `Scene::update` and `Scene::build_hud` skip the hooks of a

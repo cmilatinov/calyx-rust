@@ -1,6 +1,6 @@
 use super::{
-    has_pointer, GizmoDrag, PanelViewport, AXES, FIELD_OF_VIEW, FLY_KEYS, GIZMOS, MOVE, NAV_AGENTS,
-    PARTICLES, ROTATE, SCALE, SHOWN, SNAP,
+    gizmos_id, has_pointer, GizmoDrag, PanelViewport, ALL_GIZMOS, AXES, FIELD_OF_VIEW, FLY_KEYS,
+    GIZMOS, GIZMO_LIST, MOVE, PARTICLES, ROTATE, SCALE, SHOWN, SNAP,
 };
 use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
@@ -11,7 +11,7 @@ use crate::EditorAppState;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::ComponentMesh;
 use calyx_engine::context::GameContext;
-use calyx_engine::render::GBufferView;
+use calyx_engine::render::{GBufferView, GizmoCategories, GizmoCategory};
 use calyx_engine::test_support::{test_game_context, test_registries_with_assets, TestAssets};
 use calyx_engine::ui::UiKey;
 use egui::{pos2, vec2, Event, Pos2, Rect, Sense};
@@ -260,20 +260,45 @@ fn the_toolbar_changes_what_the_view_shows() {
     screen.click(&mut panel, &mut state, PARTICLES);
     assert!(state.view.preview_particles);
 
-    screen.click(&mut panel, &mut state, GIZMOS);
-    assert!(!state.view.show_gizmos);
-    screen.click(&mut panel, &mut state, GIZMOS);
-    assert!(state.view.show_gizmos);
-
-    screen.click(&mut panel, &mut state, NAV_AGENTS);
-    assert!(!state.view.show_nav_agents);
-    screen.click(&mut panel, &mut state, NAV_AGENTS);
-    assert!(state.view.show_nav_agents);
-
     screen.type_into(&mut panel, &mut state, FIELD_OF_VIEW, "90");
     screen.key(&mut panel, &mut state, UiKey::Enter);
     let degrees = state.view.camera.camera.fov_x.to_degrees();
     assert!((degrees - 90.0).abs() < 0.01, "{degrees}");
+}
+
+#[test]
+fn the_gizmo_list_stays_open_while_categories_are_chosen() {
+    let (_project, mut state) = empty_project();
+    let (mut screen, mut panel) = (TestScreen::new(500.0, 400.0), PanelViewport::default());
+    let shown = |screen: &mut TestScreen, panel: &mut _, state: &mut _| {
+        let frame = screen.show(panel, state);
+        let list = rect(&frame, GIZMO_LIST).is_some();
+        (texts_in(&frame, GIZMOS)[1].to_owned(), list)
+    };
+    let list = |text: &str| (text.to_owned(), true);
+    assert_eq!(
+        shown(&mut screen, &mut panel, &mut state),
+        ("All".into(), false)
+    );
+
+    screen.click(&mut panel, &mut state, GIZMOS);
+    assert_eq!(shown(&mut screen, &mut panel, &mut state), list("All"));
+    for category in [GizmoCategory::Colliders, GizmoCategory::Navigation] {
+        screen.click(&mut panel, &mut state, &gizmos_id(category));
+        assert!(!state.view.gizmos.contains(category));
+    }
+    assert!(state.view.gizmos.contains(GizmoCategory::Lights));
+    assert_eq!(shown(&mut screen, &mut panel, &mut state), list("3 of 5"));
+
+    screen.click(&mut panel, &mut state, ALL_GIZMOS);
+    assert_eq!(state.view.gizmos, GizmoCategories::ALL);
+    screen.click(&mut panel, &mut state, ALL_GIZMOS);
+    assert_eq!(state.view.gizmos, GizmoCategories::NONE);
+    assert_eq!(shown(&mut screen, &mut panel, &mut state), list("None"));
+
+    screen.key(&mut panel, &mut state, UiKey::Escape);
+    screen.show(&mut panel, &mut state);
+    assert!(!panel.choosing_gizmos);
 }
 
 #[test]
@@ -317,7 +342,6 @@ fn a_narrow_toolbar_shows_every_control() {
         SNAP,
         PARTICLES,
         GIZMOS,
-        NAV_AGENTS,
         SHOWN,
         FIELD_OF_VIEW,
     ] {
