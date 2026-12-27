@@ -31,8 +31,7 @@ const UNBOUNDED_HALF_EXTENT: f32 = 25.0;
 /// vision range: far enough to show the arena past what the main view
 /// already shows.
 const MAP_REACH: f32 = 3.0;
-/// The ground in sight, and out of it.
-const LIT_LAND: UiColor = UiColor::rgba(217, 219, 195, 255);
+/// The ground out of sight.
 const LAND: UiColor = UiColor::rgba(190, 194, 166, 255);
 /// What lies past the arena's edge.
 const OUTSIDE: UiColor = UiColor::rgba(160, 165, 141, 255);
@@ -564,13 +563,7 @@ fn paint_map(
     side: f32,
     u: f32,
 ) {
-    // Where nothing hides a tank, all of the ground is in sight.
-    let land = if state.sight.viewers.is_empty() {
-        LIT_LAND
-    } else {
-        LAND
-    };
-    let ground_color = if state.edge.is_empty() { land } else { OUTSIDE };
+    let ground_color = if state.edge.is_empty() { LAND } else { OUTSIDE };
     p.fill(0.0, 0.0, side, side, ground_color, 7.0 * u);
     let origin = p.origin;
     let rect = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(side, side));
@@ -603,7 +596,7 @@ fn paint_map(
         p.commands.push(PaintCommand::FillTriangleMesh {
             points: ring.iter().map(placed).collect(),
             indices: indices.to_vec(),
-            color: land,
+            color: LAND,
         });
     };
     if !cache.islands.is_empty() {

@@ -941,7 +941,9 @@ fn paint_swap(p: &mut Painter, scene: &Scene, projection: &Projection, player: G
         SwapAim::Locked { target, left } => (target, left / gadgets.swap_delay.max(1e-3)),
         _ => return,
     };
-    let Some(target) = GameObjectRef::new(target).game_object(scene) else {
+    let target = GameObjectRef::new(target).game_object(scene);
+    // A locked one can get out of the team's sight before the swap.
+    let Some(target) = target.filter(|&target| scene.is_visible(target)) else {
         return;
     };
     let center = |tank| hull_center(scene, tank);

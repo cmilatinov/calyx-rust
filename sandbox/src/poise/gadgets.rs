@@ -716,6 +716,7 @@ fn stick(
             ..Default::default()
         },
     );
+    crate::vision::refresh(scene, &[bomb]);
 }
 
 impl ComponentUpdate for ComponentStickyBomb {
@@ -1032,6 +1033,7 @@ pub(crate) fn update_slam(
     }
     gadgets.slam = None;
     let share = 1.0 + gadgets.slam_air_bonus * slam.air.min(SLAM_MOST_AIR);
+    crate::brush::reveal_shooter(scene, tank);
     let attack = Attack::new(scene, tank, Cause::Ability(Ability::Slam));
     for enemy in enemies_of(scene, tank) {
         let offset = hull_center(scene, enemy) - center;

@@ -321,7 +321,7 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
         let color = system.color.gradient.keys[0].color;
         system.color.gradient.insert(GradientKey::new(0.35, color));
     }
-    emitter(
+    let impact = emitter(
         scene,
         if tank {
             "Tank Impact Sparks"
@@ -332,7 +332,10 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
         system,
         lifetime + 0.05,
         Default::default(),
-    )
+    );
+    // One out of the player's sight never flashes into view.
+    crate::vision::refresh(scene, &[impact]);
+    impact
 }
 
 #[cfg(test)]

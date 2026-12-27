@@ -426,8 +426,8 @@ the lobby.
   is a triangle mesh cut at the shores, so whatever is not ground is water.
 - Fog of war and brush hide enemy tanks here as in any arena, with their
   meters, tells, rounds, mines and other gadgets. A tank's team is
-  its `ComponentKnockout::team`. Guns, the hook, the boot, the gravity well and the
-  sticky bomb reveal a tank in brush. Dropping a mine and dodging do not, and the
+  its `ComponentKnockout::team`. Guns, the hook, the boot, the gravity well, the
+  sticky bomb and the ground slam reveal a tank in brush. Dropping a mine and dodging do not, and the
   dust and flashes of a hidden tank stay hidden with it (`give_away`). The hook, the swap,
   the tether and the bots pick only enemies their team sees.
 - Bots find their way with `poise/nav.rs`, a grid over the drive surfaces

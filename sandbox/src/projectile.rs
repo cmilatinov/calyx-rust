@@ -247,11 +247,9 @@ pub(crate) fn update_projectile(
             position: hit_position,
             target: true,
         });
-        let impact = crate::combat_vfx::spawn_impact(scene, hit_position, true);
+        crate::combat_vfx::spawn_impact(scene, hit_position, true);
         apply_projectile_damage(scene, network, target, projectile.damage, shooter);
         scene.delete(game_object);
-        // A hit out of the player's sight never flashes into view.
-        crate::vision::refresh(scene, &[impact]);
         return;
     }
     if obstacle_time.is_some() {
@@ -264,9 +262,8 @@ pub(crate) fn update_projectile(
             position: reach,
             target: false,
         });
-        let impact = crate::combat_vfx::spawn_impact(scene, reach, false);
+        crate::combat_vfx::spawn_impact(scene, reach, false);
         scene.delete(game_object);
-        crate::vision::refresh(scene, &[impact]);
         return;
     }
 

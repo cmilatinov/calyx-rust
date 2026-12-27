@@ -160,8 +160,7 @@ impl CombatEvent {
                 if let Some(object) = hit {
                     scene.delete(object);
                 }
-                let impact = crate::combat_vfx::spawn_impact(scene, *position, *target);
-                crate::vision::refresh(scene, &[impact]);
+                crate::combat_vfx::spawn_impact(scene, *position, *target);
             }
             Self::Damaged {
                 target,
