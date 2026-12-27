@@ -313,13 +313,23 @@ def drape(outer, inner, gap=0.012):
     push = np.clip(gap - ((here - there) * normals).sum(1), 0, None)
     # Neighbors move together, so that the cloth does not crumple.
     around = tree_of(here)
-    close = [around.find_range(point, 0.1) for point in here]
-    others = [[found[1] for found in some] for some in close]
-    apart = [np.array([found[2] for found in some]) for some in close]
-    shares = [np.exp(-((some / 0.03) ** 2)) for some in apart]
-    most = np.array([push[o][a < 0.05].max() for o, a in zip(others, apart)])
-    most = np.array([s @ most[o] / s.sum() for o, s in zip(others, shares)])
-    way = np.array([s @ normals[o] for o, s in zip(others, shares)])
+
+    def neighbors(point):
+        """Their indices, how far they are, and how much each counts."""
+        found = around.find_range(point, 0.1)
+        apart = np.array([distance for *_, distance in found])
+        return [index for _, index, _ in found], apart, np.exp(-((apart / 0.03) ** 2))
+
+    # One point at a time, since dense cloth has thousands of neighbors for each.
+    largest, way = np.empty(len(here)), np.empty((len(here), 3))
+    for number, point in enumerate(here):
+        others, apart, share = neighbors(point)
+        largest[number] = push[others][apart < 0.05].max()
+        way[number] = share @ normals[others]
+    most = np.empty(len(here))
+    for number, point in enumerate(here):
+        others, _, share = neighbors(point)
+        most[number] = share @ largest[others] / share.sum()
     way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-6)
     fade = 1 - smooth_step(top - 0.02, top + 0.02, here[:, 2])
     moved = here + way * (most * fade)[:, None]
