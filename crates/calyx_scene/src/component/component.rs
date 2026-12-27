@@ -10,7 +10,7 @@ use crate::component::storage::ComponentStorage;
 use crate::input::Input;
 use crate::reflect::{TraitMeta, TraitMetaFrom};
 use crate::registries::Registries;
-use crate::render::Gizmos;
+use crate::render::{GizmoCategory, Gizmos};
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene};
 use crate::ui::{Element, Theme, UiContext, UiRect};
@@ -284,6 +284,9 @@ pub trait ComponentHud: Component + Sized + 'static {
 /// hooks.
 #[allow(missing_docs)]
 pub trait ComponentGizmos: Component + Sized + 'static {
+    /// What the gizmos are about. The hook is not called while the view hides it.
+    const CATEGORY: GizmoCategory = GizmoCategory::Informational;
+
     fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos);
 }
 
@@ -404,10 +407,37 @@ impl<T: ComponentHud> TraitMetaFrom<T> for ReflectComponentHud {
     }
 }
 
-reflect_hook! {
-    /// Reflected [`ComponentGizmos`] hook of one component type.
-    ReflectComponentGizmos: ComponentGizmos::draw_gizmos(
-        ComponentReadContext,
-        gizmos: &mut Gizmos
-    )
+/// Reflected [`ComponentGizmos`] hook of one component type.
+#[derive(Clone, TypeUuid)]
+pub struct ReflectComponentGizmos {
+    category: GizmoCategory,
+    draw_gizmos: fn(ComponentReadContext, &mut Gizmos),
+}
+
+impl ReflectComponentGizmos {
+    /// What the component's gizmos are about.
+    pub fn category(&self) -> GizmoCategory {
+        self.category
+    }
+
+    /// Runs the hook on `ctx.game_object`'s component, when it has one.
+    pub fn draw_gizmos(&self, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        (self.draw_gizmos)(ctx, gizmos)
+    }
+}
+
+impl TraitMeta for ReflectComponentGizmos {}
+
+impl<T: ComponentGizmos> TraitMetaFrom<T> for ReflectComponentGizmos {
+    fn trait_meta() -> Self {
+        Self {
+            category: T::CATEGORY,
+            draw_gizmos: |ctx, gizmos| {
+                let this = HookTarget::<T>::new(ctx.game_object);
+                if this.exists(ctx.scene) {
+                    T::draw_gizmos(this, ctx, gizmos);
+                }
+            },
+        }
+    }
 }

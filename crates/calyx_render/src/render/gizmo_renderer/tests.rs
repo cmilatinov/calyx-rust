@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::GizmoCategories;
 use crate::test_support::TestAssets;
 
 #[test]
@@ -26,26 +27,46 @@ fn only_objects_holding_a_gizmo_type_are_asked_to_draw() {
     }
     let light = scene.create(None, None);
     scene.add_component(light, ComponentPointLight::default());
-    let mut asked = Vec::new();
-    renderer.draw_gizmos(
-        device,
-        queue,
-        &Camera::default(),
-        &Transform::default(),
-        [64.0, 64.0],
-        &scene,
-        &GizmoOptions::default(),
-        None,
-        |id| {
-            asked.push(id);
-            1
-        },
-    );
+    scene.prepare();
+    let mut draw = |categories: GizmoCategories| {
+        let mut asked = Vec::new();
+        renderer.draw_gizmos(
+            device,
+            queue,
+            &Camera::default(),
+            &Transform::default(),
+            [64.0, 64.0],
+            &scene,
+            &GizmoOptions {
+                categories,
+                ..Default::default()
+            },
+            Some(&mut DebugRenderPipeline::default()),
+            |id| {
+                asked.push(id);
+                1
+            },
+        );
+        let light = [
+            renderer.circle_list.len(),
+            renderer.icons_mesh.vertices.len(),
+        ];
+        (asked, light, renderer.lines_mesh.vertices.len())
+    };
+    let (asked, light_drawn, collider_lines) = draw(GizmoCategories::ALL);
     assert_eq!(asked, [scene.uuid(light)]);
     assert!(
-        !renderer.circle_list.is_empty(),
-        "the light draws its range sphere"
+        light_drawn.iter().all(|count| *count > 0),
+        "{light_drawn:?}"
     );
+    assert!(collider_lines > 0, "the colliders draw their edges");
+
+    let mut no_lights = GizmoCategories::ALL;
+    no_lights.toggle(GizmoCategory::Lights);
+    assert_eq!(draw(no_lights), (vec![], [0, 0], collider_lines));
+    let mut no_colliders = GizmoCategories::ALL;
+    no_colliders.toggle(GizmoCategory::Colliders);
+    assert_eq!(draw(no_colliders), (asked, light_drawn, 0));
 }
 
 #[test]

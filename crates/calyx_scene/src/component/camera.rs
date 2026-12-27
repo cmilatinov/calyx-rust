@@ -1,7 +1,7 @@
 use crate as calyx_engine;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
 use crate::math::Color;
-use crate::render::{Camera, GizmoIcon, Gizmos};
+use crate::render::{Camera, GizmoCategory, GizmoIcon, Gizmos};
 use nalgebra_glm::Vec4;
 
 /// Scene component that marks a game object as a render camera. A disabled
@@ -55,6 +55,8 @@ impl ComponentCamera {
 }
 
 impl ComponentGizmos for ComponentCamera {
+    const CATEGORY: GizmoCategory = GizmoCategory::Cameras;
+
     fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
         let ComponentReadContext {
             scene, game_object, ..

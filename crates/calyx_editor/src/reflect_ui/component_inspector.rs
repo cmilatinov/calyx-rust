@@ -9,7 +9,7 @@
 //! the head offers removing the component; the caller applies that and the
 //! switch.
 
-use calyx_engine::component::{ComponentID, ComponentTransform};
+use calyx_engine::component::ComponentTransform;
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::reflect::{
     AttributeValue, EnumInfo, EnumVariantInfo, ListInfo, NamedField, Reflect, ReflectDefault,
@@ -356,9 +356,8 @@ fn menu_entries(
         Some(_) => entries.push(("Pin to top", MenuEntry::Pin(PinEdit::Pin))),
         None => {}
     }
-    // Every object keeps these two.
-    let is_kept = [ComponentID::type_uuid(), ComponentTransform::type_uuid()].contains(&type_uuid);
-    if !is_kept {
+    // Every object keeps its transform.
+    if type_uuid != ComponentTransform::type_uuid() {
         entries.push(("Remove", MenuEntry::Remove));
     }
     let actions = inspector.map_or(&[][..], |inspector| inspector.actions());

@@ -517,7 +517,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     `Panel::view` names the image's element, and `Panel::show_view` runs after
     the elements are painted. An egui response over the image takes the input
     for the camera, picking, the gizmo and the game, so the pointer of a drag
-    from another panel never reaches them.
+    from another panel never reaches them. Every key that changes the gizmo has
+    a button in the Scene toolbar, whose tooltip names the key.
   - `animator.rs`: the graph of an animator beside its parameters.
     `graph_view.rs` draws the states and transitions and finds the transition
     at a place. `parameters.rs` has the column of parameters.
@@ -532,7 +533,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   - `profiler.rs`: `Profiler`, the engine's `ProfileView` under the controls that
     switch recording and set how many frames count.
   - `inspector.rs`: `PanelInspector`, the components of the selected object, or
-    the fields of the selected asset, animation state or transition.
+    the fields of the selected asset, animation state or transition. The head
+    of an object edits its `ComponentID`, which has no section: a box that
+    shows and hides the object, its name, and a button that copies its id.
     `add_component.rs` is the list of components to add.
 - **`dock/`**: how the panels share the window. `dock.rs` has the
   `Dock`, a tree of splits with groups of tabs at its ends, and the rules
