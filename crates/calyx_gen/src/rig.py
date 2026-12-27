@@ -108,6 +108,8 @@ def find_joints(mesh):
         joints["knee" + side] = leg((hip + ankle) / 2)
         joints["ankle" + side] = leg(1.6 * ankle)
         foot = half[half[:, 2] < ankle]
+        if not len(foot) or foot[:, 2].min() > 0.015 * height:
+            raise Unfit("its feet are not level")
         toe = foot[:, 1].min()
         heel = foot[:, 1].max()
         joints["ankle" + side][1:] = heel - 0.28 * (heel - toe), ankle

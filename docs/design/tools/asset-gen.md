@@ -211,7 +211,8 @@ the prop in Blender, on the CPU. It writes three files to the asset's folder:
   triangles of the one before. Compare frame profiles before using
   [levels of detail](../rendering/draw-collection.md#levels-of-detail), since
   such a mesh is left out of the static batches.
-- `<name>_review.png`, the front, back, side and top. Look at it: the checks
+- `<name>_review.png`, the front, back, side and top, and below them a
+  [person](#people) standing and walking. Look at it: the checks
   below find broken geometry, not an ugly or invented back.
 - `model-record.json`, with the tools and licenses, the seed, the measurements,
   the rejected seeds and the record of the concept image.
@@ -258,7 +259,7 @@ that fills the front has a better chance.
 
 `Report::faults` in `mesh.rs` rejects a prop when more than 5% of the generated
 surface is in loose parts, 2% of what can be seen of it from outside is missing from the prop, 2% of the
-prop is not in the generated object, or 1% of the prop has no color. It also rejects an
+prop is not in the generated object, or 1% of the prop has no color, 3% of a person. It also rejects an
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
 
@@ -278,8 +279,9 @@ texture = 2048
 ```
 
 The commands are those of a prop. Describe a grown person with arms and legs that
-show, and what the clothes are made of and how worn they are. A dress, a long coat, a
-backpack or something in a hand is not tried.
+show, and what the clothes are made of and how worn they are. Leave out gloves, since
+the hands get the color of the face. A dress, a long coat, a backpack or something in a
+hand is not tried.
 
 - **Three photos** come from each concept image: `concept-<n>.png` with the whole
   person in a T-pose, `concept-<n>-body.png` with a plain head, and
@@ -292,7 +294,8 @@ backpack or something in a hand is not tried.
 - **Walking** happens in place, so the game moves the object. At `walk_speed` in
   `model-record.json`, about 1.2 m/s, the feet do not slide.
 - **In the editor** the person stands as in the first moment of `idle`.
-- `lods` is not possible, since the engine draws a skinned mesh at one level.
+- `lods` is refused, since the engine draws a skinned mesh at one level, and so is
+  `collider = "box"`.
 - **The face** does not move, and the eyes are painted on.
 
 A person takes three images and two 3D objects. On an RTX 2070 that is about 2 minutes

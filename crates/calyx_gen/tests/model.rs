@@ -17,7 +17,7 @@ use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{Part, ToolInfo};
 use calyx_gen::image_to_3d::ImageTo3d;
 use calyx_gen::import::import;
-use calyx_gen::mesh::{Blender, MeshTool, Motion, PropJob, Report, PROP, REVIEW};
+use calyx_gen::mesh::{Blender, MeshTool, Motion, PersonJob, PropJob, Report, PROP, REVIEW};
 use calyx_gen::model::{model, Workshop};
 use calyx_gen::pieces::{PiecesJob, PiecesReport};
 use calyx_gen::project::Project;
@@ -473,6 +473,46 @@ fn a_person_has_no_levels_of_detail() {
     assert!(said.contains("leave out lods"), "{said}");
 }
 
+#[test]
+fn a_person_who_cannot_stand_or_walk_is_rejected() {
+    let person = PersonJob {
+        head: PathBuf::new(),
+        head_photo: PathBuf::new(),
+        body_photo: PathBuf::new(),
+        photo: PathBuf::new(),
+    };
+    let job = PropJob {
+        generated: PathBuf::new(),
+        folder: PathBuf::new(),
+        name: "sailor".to_string(),
+        size: 1.8,
+        triangles: 2000,
+        texture: None,
+        texture_density: None,
+        lods: 1,
+        person: Some(person),
+    };
+    let faults = |change: fn(&mut Report)| {
+        let mut report = good_report(&job);
+        change(&mut report);
+        report.faults(&job).join(", ")
+    };
+    assert_eq!(faults(|_| {}), "");
+    assert_eq!(faults(|report| report.unpainted = 0.02), "");
+    assert!(faults(|report| report.unpainted = 0.04).contains("no color"));
+    assert!(faults(|report| report.unfit = Some("no legs".into())).contains("no legs"));
+    let moves = |slide, sink| Motion {
+        slide,
+        sink,
+        walk_speed: 1.0,
+    };
+    let mut report = good_report(&job);
+    report.motion = Some(moves(0.03, 0.0));
+    assert!(report.faults(&job)[0].contains("slides"));
+    report.motion = Some(moves(0.0, 0.02));
+    assert!(report.faults(&job)[0].contains("sinks"));
+}
+
 /// Writes a GLB of `boxes`.
 fn write_boxes(path: &Path, boxes: &[Block]) {
     let mut points: Vec<[f32; 3]> = Vec::new();
@@ -755,6 +795,33 @@ fn blender_makes_a_prop_and_rejects_a_broken_one() {
         assert!(base.abs() < 0.03, "it stands at {base}");
     }
 
+    // The generated table has one color, and so has every part of the texture with its
+    // margin, also where the bake finds nothing.
+    let color = gltf["images"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|image| image["name"] == "lamp_color")
+        .unwrap();
+    let view = &gltf["bufferViews"][color["bufferView"].as_u64().unwrap() as usize];
+    let [start, length] =
+        ["byteOffset", "byteLength"].map(|key| view[key].as_u64().unwrap_or(0) as usize);
+    let color = image::load_from_memory(&bin[start..start + length])
+        .unwrap()
+        .to_rgb8();
+    for corner in triangles(&gltf, bin).values().flatten().flatten() {
+        let [u, v] = corner.texture.map(|at| (at * 256.0) as i32);
+        for (x, y) in [(u - 3, v), (u + 3, v), (u, v - 3), (u, v + 3)] {
+            let [x, y] = [x, y].map(|at| at.clamp(0, 255) as u32);
+            let seen = color.get_pixel(x, y).0;
+            let close = seen.iter().zip([231u8, 124, 89]);
+            assert!(
+                close.clone().all(|(a, b)| a.abs_diff(b) < 12),
+                "{seen:?} at {x}, {y}"
+            );
+        }
+    }
+
     // Calyx is left-handed, so the right of who looks at the front, along -Z, is
     // -X there. The box is as high as the prop.
     for (name, triangles) in triangles(&gltf, bin) {
@@ -800,7 +867,7 @@ fn person_boxes(hands: Option<f32>) -> Vec<Block> {
         boxes.push(([side * 0.12, 0.45, 0.0], [0.07, 0.45, 0.07]));
         boxes.push(([side * 0.12, 0.05, 0.08], [0.06, 0.05, 0.14]));
         boxes.push(match hands {
-            None => ([side * 0.52, 1.38, 0.0], [0.38, 0.05, 0.05]),
+            None => ([side * 0.54, 1.38, 0.0], [0.4, 0.05, 0.05]),
             Some(y) => ([side * 0.23, y, 0.0], [0.05, 0.38, 0.05]),
         });
     }
@@ -832,6 +899,14 @@ fn blender_gives_a_person_a_skeleton_that_moves() {
 
     let glb = std::fs::read(setup.output().join("lamp_mesh.glb")).unwrap();
     let (gltf, _) = contents(&glb);
+    // The capsule is as high as the size says.
+    let position = &gltf["meshes"][0]["primitives"][0]["attributes"]["POSITION"];
+    let bounds = &gltf["accessors"][position.as_u64().unwrap() as usize];
+    for (axis, size) in report.size.into_iter().enumerate() {
+        let [low, high] = ["min", "max"].map(|end| bounds[end][axis].as_f64().unwrap());
+        assert!((high - low - size).abs() < 1e-3, "{:?}", report.size);
+    }
+    assert!((report.size[1] - 1.8).abs() < 1e-3 && report.size[0] > 1.85);
     let mut clips: Vec<_> = gltf["animations"].as_array().unwrap().iter().collect();
     clips.sort_by_key(|clip| clip["name"].as_str());
     let names: Vec<_> = clips.iter().map(|clip| &clip["name"]).collect();
@@ -841,16 +916,31 @@ fn blender_gives_a_person_a_skeleton_that_moves() {
     let mesh = &gltf["meshes"][0]["primitives"][0]["attributes"];
     assert!(mesh["JOINTS_1"].is_null() && !mesh["JOINTS_0"].is_null());
 
-    let hanging = Carpenter::new(person_boxes(Some(1.05)));
-    let mut shown = Vec::new();
-    let shop = Workshop {
-        project: &Project::open(&setup.root.join("game")).unwrap(),
-        tool: &hanging,
-        mesh: &blender,
-        gpu: &setup.gpu(),
-        stages: &Stages::new(&setup.root.join("other tools")),
-    };
-    assert!(model(&shop, &[sailor], &mut shown).is_err());
-    let shown = String::from_utf8(shown).unwrap();
-    assert!(shown.contains("arms are not stretched out"), "{shown}");
+    let mut limping = person_boxes(None);
+    let foot = limping
+        .iter_mut()
+        .find(|(center, _)| center[0] > 0.0 && center[1] < 0.1);
+    foot.unwrap().0[1] += 0.08;
+    let leg = limping
+        .iter_mut()
+        .find(|(center, _)| center[0] > 0.0 && center[1] == 0.45);
+    leg.unwrap().0[1] += 0.08;
+    let odd = [
+        (person_boxes(Some(1.05)), "arms are not stretched out"),
+        (limping, "feet are not level"),
+    ];
+    for (number, (body, fault)) in odd.into_iter().enumerate() {
+        let mut shown = Vec::new();
+        let shop = Workshop {
+            project: &Project::open(&setup.root.join("game")).unwrap(),
+            tool: &Carpenter::new(body),
+            mesh: &blender,
+            gpu: &setup.gpu(),
+            stages: &Stages::new(&setup.root.join(format!("other tools {number}"))),
+        };
+        // It goes on with the next seeds.
+        let said = model(&shop, &[sailor.clone()], &mut shown).unwrap_err();
+        let shown = String::from_utf8(shown).unwrap();
+        assert_eq!(shown.matches(fault).count(), 3, "{said}: {shown}");
+    }
 }

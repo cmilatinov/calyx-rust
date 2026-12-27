@@ -93,9 +93,14 @@ impl AssetFile {
             .as_ref()
             .ok_or("it needs a [model] table with the size in meters")
             .and_then(|settings| settings.check().map(|()| settings))
-            .and_then(|settings| match self.person && settings.lods.get() > 1 {
-                true => Err("a person has no levels of detail, so leave out lods"),
-                false => Ok(settings),
+            .and_then(|settings| match self.person {
+                true if settings.lods.get() > 1 => {
+                    Err("a person has no levels of detail, so leave out lods")
+                }
+                true if settings.collider == Collider::Box => {
+                    Err("a person's collider is a capsule, so leave out collider")
+                }
+                _ => Ok(settings),
             });
         settings.map_err(|err| format!("{}: {err}", path.display()))
     }

@@ -55,7 +55,8 @@ pub struct PersonJob {
 /// The prop in a job's folder.
 pub const PROP: &str = "prop.glb";
 
-/// A picture of it from the front, back, side and top, in that order.
+/// A picture of it from the front, back, side and top, in that order. Below it a
+/// person stands and walks.
 pub const REVIEW: &str = "review.png";
 
 /// In the order the GLB has them.
@@ -134,7 +135,10 @@ impl Report {
                 percent(self.made_up)
             ));
         }
-        if self.unpainted > 0.01 {
+        // Of a person the script takes away the skin that comes through the clothes, and
+        // fills the gaps with the cloth around them.
+        let unpainted = if job.person.is_some() { 0.03 } else { 0.01 };
+        if self.unpainted > unpainted {
             faults.push(format!(
                 "{} of its surface has no color",
                 percent(self.unpainted)

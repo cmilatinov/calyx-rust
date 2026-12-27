@@ -36,10 +36,10 @@ REVIEW_VIEWS = [(0, -1, 0.35), (0, 1, 0.35), (1, 0, 0.35), (0, -0.01, 1)]
 REVIEW_PIXELS = 640
 # Skin and cloth are matte, but the generated ones shine like plastic.
 PERSON_ROUGHNESS = 0.7
-# How much sharper the texture of a person's head is, and the share of the triangles
-# that it gets.
 # How far the colors of a part of the texture go on around it, in pixels.
 MARGIN = 16
+# How much sharper the texture of a person's head is, and the share of the triangles
+# that it gets.
 HEAD_SHARPNESS = 2.6
 HEAD_TRIANGLES = 0.4
 
@@ -677,7 +677,12 @@ def load_photo(path):
     light = np.median(border, axis=0)
     gray = pixels.mean(2)
     colored = np.abs((pixels - gray[:, :, None]) - (light - light.mean())).max(2) > 0.09
-    subject = colored | (gray < 0.45)
+    # Light hair is neither colored nor dark, but has strands. Beside the outline only
+    # one neighbor differs.
+    beside = [np.roll(gray, way, axis) for axis in (0, 1) for way in (-3, 3)]
+    strands = (np.abs(np.array(beside) - gray) > 0.06).sum(0) > 1
+    strands[:3] = strands[-3:] = strands[:, :3] = strands[:, -3:] = False
+    subject = colored | (gray < 0.45) | strands
     # A few stray pixels do not count.
     near = sum(np.roll(subject, (y, x), (0, 1)) for y in (-1, 0, 1) for x in (-1, 0, 1))
     return pixels, subject & (near > 6)
@@ -834,8 +839,7 @@ def match_photo(high, path, materials, height=None, skip=None):
         shifts.append(share @ moves)
     owner = owners(spots, texture.shape[:2])
     owned = owner >= 0
-    if skip is not None:
-        owned &= ~skip[owner]
+    owned &= ~skip[owner]
     move = np.concatenate(shifts)[owner[owned]]
     texture[owned, :3] = (texture[owned, :3] + move).clip(0, 1)
     save_pixels(image, texture)
@@ -1165,6 +1169,10 @@ def only(obj, marks):
     return part
 
 
+# What the search for parts of a person raises when a part is not there.
+ODD_SHAPE = (Unfit, ValueError, IndexError)
+
+
 def unfit(size, why):
     """The report of a person who is rejected before anything is made of them."""
     shares = dict.fromkeys(("loose", "missing", "made_up", "unpainted"), 0.0)
@@ -1193,13 +1201,13 @@ def make_prop(job):
         try:
             find_joints(high.data)
             z, neck, hands = take_off_head(high)
-        except Unfit as why:
+            match_photo(
+                high, person["photo"], materials=True, height=person["size"], skip=neck | hands
+            )
+            match_photo(head_high, person["head_photo"], materials=False)
+            join_necks(high, neck, hands, z, head_high, person)
+        except ODD_SHAPE as why:
             return unfit(size, why)
-        match_photo(
-            high, person["photo"], materials=True, height=person["size"], skip=neck | hands
-        )
-        match_photo(head_high, person["head_photo"], materials=False)
-        join_necks(high, neck, hands, z, head_high, person)
     corners = positions(high.data)[triangles(high.data)]
     count = round(job["triangles"] * (1 - HEAD_TRIANGLES)) if person else job["triangles"]
     fine = (lambda points: abs(points[:, 0]) > 0.4 * size) if person else None
@@ -1209,10 +1217,13 @@ def make_prop(job):
     if person:
         own = positions(head_high.data)[triangles(head_high.data)]
         head_size = float(np.ptp(own, axis=(0, 1)).max())
-        on_top, *_ = make_low(head_high, own, head_size, job["triangles"] - count, "head")
+        on_top, head_loose, _ = make_low(
+            head_high, own, head_size, job["triangles"] - count, "head"
+        )
         head = np.arange(len(low.data.polygons) + len(on_top.data.polygons)) >= len(
             low.data.polygons
         )
+        loose = max(loose, head_loose)
         activate(on_top, low)
         bpy.ops.object.join()
     density = job["texture_density"]
@@ -1255,7 +1266,7 @@ def make_prop(job):
         levels.append(simpler)
     # Loose parts of the generated object counted for its size.
     place([level.data for level in levels], size, upright=bool(person))
-    width, depth, height = low.dimensions
+    width, depth, height = np.ptp(positions(low.data), axis=0).tolist()
     rows = [render_views(low, REVIEW_VIEWS)]
     for level in levels:
         mirror(level.data)
@@ -1269,7 +1280,7 @@ def make_prop(job):
             # editor too.
             play(skeleton, actions["idle"])
             scene.frame_set(0)
-        except Unfit as why:
+        except ODD_SHAPE as why:
             moving["unfit"] = str(why)
     save_review(rows, folder / "review.png")
     activate(*reversed(levels))

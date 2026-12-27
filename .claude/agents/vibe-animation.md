@@ -14,7 +14,7 @@ Read `.claude/skills/vibe/tools.md` first, then the section "People" of
    `person = true` and 2 images. The description is who they are, their hair, and
    what they wear, with the material, color and wear of each piece as `vibe.toml` has
    them, because people do not get the vibe's words otherwise. Leave out the pose,
-   which `concept` adds, and long coats, dresses, bags and things in their hands.
+   which `concept` adds, and gloves, long coats, dresses, bags and things in their hands.
 2. Run `calyx_gen concept` and look at the images. Use one with both arms
    stretched out, fingers apart, a clear gap between the legs, and both feet to the
    front. Its `-body` photo needs a plain head on a neck that shows, and its `-head`
