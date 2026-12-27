@@ -4811,6 +4811,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -5049,6 +5053,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -8891,6 +8899,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -15848,6 +15860,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -16054,6 +16070,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -20649,6 +20669,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -20689,7 +20713,7 @@
     "243f5ccb-4719-0ed6-33cd-617628846820": {
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "243f5ccb-4719-0ed6-33cd-617628846820",
-        "name": "Arena Prop chimney 28 collision 0",
+        "name": "Arena Cover chimney 28 collision 0",
         "visible": true
       },
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
@@ -21532,6 +21556,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -26819,6 +26847,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -28330,6 +28362,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -43324,6 +43360,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -43985,6 +44025,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -45282,6 +45326,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -47449,6 +47497,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -55181,6 +55233,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -63868,7 +63924,7 @@
     "81dd303a-bcbe-4343-938f-c5ed460b67c0": {
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "81dd303a-bcbe-4343-938f-c5ed460b67c0",
-        "name": "Arena Prop chimney 28 chimney",
+        "name": "Arena Cover chimney 28 chimney",
         "visible": true
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
@@ -64728,6 +64784,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -65763,6 +65823,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -66418,7 +66482,7 @@
     "88602a0f-6512-8855-e356-b0bfb4c978e0": {
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "88602a0f-6512-8855-e356-b0bfb4c978e0",
-        "name": "Arena Prop chimney 28",
+        "name": "Arena Cover chimney 28",
         "visible": true
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
@@ -71802,7 +71866,7 @@
     "945a16ea-407e-2368-f9a9-402d9d1cdbf3": {
       "02289c92-3412-406e-a7e5-3bbb15d7041e": {
         "id": "945a16ea-407e-2368-f9a9-402d9d1cdbf3",
-        "name": "Arena Prop chimney 28 look",
+        "name": "Arena Cover chimney 28 look",
         "visible": true
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
@@ -72593,6 +72657,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -77475,6 +77543,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -77873,6 +77945,15 @@
         "id": "a33bc813-1f8f-475d-967d-d9a309dad8bd",
         "name": "Post Process",
         "visible": true
+      },
+      "0592aa8e-ecd0-4aa4-9509-b4c030e7794c": {
+        "color": [
+          0,
+          0,
+          0,
+          255
+        ],
+        "opacity": 0.4000000059604645
       },
       "61efa204-ed0d-4d1f-86a4-b226be940b13": {
         "color": [
@@ -78551,6 +78632,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -80431,6 +80516,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -82821,6 +82910,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -89586,6 +89679,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -92742,6 +92839,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -104759,6 +104860,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [
@@ -111735,6 +111840,10 @@
       "53a682cb-a207-4c4c-8795-63f38351c7ef": {
         "density": 100.0,
         "friction": 0.800000011920929,
+        "groups": {
+          "filter": 4294967295,
+          "memberships": 3
+        },
         "shape": {
           "Cuboid": {
             "half_extents": [

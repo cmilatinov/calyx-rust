@@ -17,7 +17,7 @@ use super::tally::{self, Cause, Mark, MarkKind};
 use super::well::ComponentGravityWell;
 use super::{hull_center, team_of, wall_distance, ComponentFlash, ComponentKnockout, FlashKind};
 use crate::hud::minimap::{
-    map_element, minimap_state_from, BlipKind, BoundaryCache, MapRing, MinimapBlip,
+    map_element, minimap_state_from, BlipKind, BoundaryCache, MapRing, MinimapBlip, MinimapState,
 };
 use crate::hud::paint::{Painter, AMBER, BLUE, GREY, INK, PAPER, RED, SKY, WHITE};
 use crate::hud::pieces::{
@@ -26,8 +26,13 @@ use crate::hud::pieces::{
 };
 use crate::hud::{finish_hud, hit_point, match_layout, Projection};
 use crate::tank::ComponentTankController;
-use crate::vision::ground;
-use calyx_engine::component::{component, ComponentHud, ComponentReadContext, HookTarget};
+use crate::vision::{self, ground, PlayerFog, TankVision, VisionFrame};
+use calyx_engine::component::{
+    component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentUpdate,
+    HookTarget,
+};
+use calyx_engine::input::Input;
+use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{column, row, AlignItems, Anchor, Element, UiColor, UiContext, UiRect};
 use nalgebra_glm::{vec3, Vec3};
@@ -67,7 +72,7 @@ const METER_COLORS: [(f32, UiColor); 4] = [
 /// PROTOTYPE (#610). Draws the knockout meters, the knockouts, the
 /// abilities and their tells for the player's tank. A tank driven by a dummy
 /// draws nothing.
-#[component(uuid = "01421efa-8077-4d4a-b80e-6d5942597cd4", hooks(Hud))]
+#[component(uuid = "01421efa-8077-4d4a-b80e-6d5942597cd4", hooks(Update, Hud))]
 #[derive(Clone, Default)]
 #[reflect_attr(name = "Knockout HUD (prototype)")]
 #[serde(default)]
@@ -75,6 +80,25 @@ pub struct ComponentPoiseHud {
     #[serde(skip)]
     #[reflect_skip]
     map: Arc<Mutex<BoundaryCache>>,
+    /// The player's fog of war. A tank the player does not drive has none.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) fog: PlayerFog,
+}
+
+impl ComponentUpdate for ComponentPoiseHud {
+    fn update(
+        this: HookTarget<Self>,
+        ComponentEventContext {
+            scene, game_object, ..
+        }: ComponentEventContext,
+        resources: &mut Resources,
+        _input: &Input,
+    ) {
+        if vision::local_player(scene) == Some(game_object) {
+            vision::update_fog(scene, this.game_object(), resources.time.delta_time());
+        }
+    }
 }
 
 impl ComponentHud for ComponentPoiseHud {
@@ -84,8 +108,15 @@ impl ComponentHud for ComponentPoiseHud {
         _ui: &UiContext,
         viewport: UiRect,
     ) -> Option<Element> {
-        let (scene, player) = (ctx.scene, ctx.game_object);
-        let map = this.read(scene, |hud| hud.map.clone())?;
+        this.read(ctx.scene, |hud| {
+            hud.build(ctx.scene, ctx.game_object, viewport)
+        })
+        .flatten()
+    }
+}
+
+impl ComponentPoiseHud {
+    fn build(&self, scene: &Scene, player: GameObject, viewport: UiRect) -> Option<Element> {
         scene.read_component::<ComponentTankController, _, _>(player, |_| ())?;
         if !super::is_player(scene, player) {
             return None;
@@ -98,8 +129,9 @@ impl ComponentHud for ComponentPoiseHud {
             let card = end_screen(scene, player, winner, &game, u);
             return Some(finish_hud(p, viewport, vec![card]));
         }
+        let map = self.map_state(scene, player);
         if let Some(projection) = Projection::scene(scene, width, height) {
-            paint_world(&mut p, scene, &projection, player, u);
+            paint_world(&mut p, scene, &projection, player, &map.vision, u);
         }
         let [blue, red] = game.points.map(|points| format!("{:.0}", points.floor()));
         let zones = row()
@@ -121,7 +153,7 @@ impl ComponentHud for ComponentPoiseHud {
             )
             .child(controls(scene, player, u));
         let parts = match_layout(
-            map_of(scene, player, map, u),
+            map_element(map, zone_rings(scene), self.map.clone(), 236.0 * u, u),
             scores,
             feed(feed_lines(scene, player), u),
             Some(controls),
@@ -129,17 +161,66 @@ impl ComponentHud for ComponentPoiseHud {
         );
         Some(finish_hud(p, viewport, parts))
     }
+
+    /// The map, with the tanks the player sees by their meters and their
+    /// teams.
+    fn map_state(&self, scene: &Scene, player: GameObject) -> MinimapState {
+        // Read now only before the first update.
+        let read;
+        let frame = match &self.fog.frame {
+            Some(frame) => frame,
+            None => {
+                read = VisionFrame::read(scene);
+                &read
+            }
+        };
+        let mut state = minimap_state_from(scene, player, frame);
+        if !self.fog.sight.sight().viewers.is_empty() {
+            // The map clears what the main view's fog shows, eased alike.
+            state.sight.clone_from(self.fog.sight.sight());
+        }
+        state.blips = scene
+            .objects_with::<ComponentKnockout>()
+            .filter(|&tank| vision::is_live_tank(scene, tank))
+            .map(|tank| {
+                let pose = scene.world_transform(tank);
+                let id = scene.uuid(tank);
+                MinimapBlip {
+                    kind: if tank == player {
+                        BlipKind::Player
+                    } else {
+                        BlipKind::Tank
+                    },
+                    position: ground(pose.position),
+                    heading: ground(pose.forward()).try_normalize(f32::EPSILON),
+                    friendly: vision::is_friendly(scene, player, tank),
+                    id,
+                    presence: self.fog.state.presence(id),
+                }
+            })
+            .collect();
+        state
+            .blips
+            .sort_by_key(|blip| blip.kind == BlipKind::Player);
+        state
+    }
 }
 
-/// Everything over the world, from the ground up.
+/// Everything over the world that the player sees, from the ground up.
+/// Fog hides the objects the player does not see; `sight` says which places it
+/// sees.
 fn paint_world(
     p: &mut Painter,
     scene: &Scene,
     projection: &Projection,
     player: GameObject,
+    sight: &TankVision,
     u: f32,
 ) {
-    let tanks: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
+    let tanks: Vec<_> = scene
+        .objects_with::<ComponentKnockout>()
+        .filter(|&tank| scene.is_visible(tank))
+        .collect();
     paint_zones(p, scene, projection, u);
     paint_pickups(p, scene, projection, u);
     paint_wells(p, scene, projection);
@@ -157,7 +238,7 @@ fn paint_world(
             paint_boot(p, projection, &abilities);
         }
     }
-    paint_flashes(p, scene, projection);
+    paint_flashes(p, scene, projection, sight);
     for &tank in &tanks {
         paint_tank(p, scene, projection, player, tank, u);
     }
@@ -221,39 +302,9 @@ fn zone_looks(scene: &Scene) -> Vec<ZoneLook> {
         .collect()
 }
 
-fn map_of(scene: &Scene, player: GameObject, cache: Arc<Mutex<BoundaryCache>>, u: f32) -> Element {
-    let mut state = minimap_state_from(scene, player, &crate::vision::VisionFrame::read(scene));
-    let team = team_of(scene, player);
-    // It has no fog: every tank is in sight.
-    state.sight.viewers.clear();
-    // The prototype's tanks are on the map by their meters and their teams.
-    state.blips = scene
-        .objects_with::<ComponentKnockout>()
-        .filter(|&tank| {
-            scene
-                .read_component::<ComponentKnockout, _, _>(tank, |k| !k.state.is_knocked_out())
-                .unwrap_or(false)
-        })
-        .map(|tank| {
-            let pose = scene.world_transform(tank);
-            MinimapBlip {
-                kind: if tank == player {
-                    BlipKind::Player
-                } else {
-                    BlipKind::Tank
-                },
-                position: ground(pose.position),
-                heading: ground(pose.forward()).try_normalize(f32::EPSILON),
-                friendly: tank == player || team.is_some() && team_of(scene, tank) == team,
-                id: scene.uuid(tank),
-                presence: Some(1.0),
-            }
-        })
-        .collect();
-    state
-        .blips
-        .sort_by_key(|blip| blip.kind == BlipKind::Player);
-    let rings = zones(scene)
+/// The zones on the map, each in its owner's colour.
+fn zone_rings(scene: &Scene) -> Vec<MapRing> {
+    zones(scene)
         .into_iter()
         .filter_map(|(zone, center)| {
             scene.read_component::<ComponentCaptureZone, _, _>(zone, |zone| MapRing {
@@ -265,8 +316,7 @@ fn map_of(scene: &Scene, player: GameObject, cache: Arc<Mutex<BoundaryCache>>, u
                     .map_or(PAPER, |owner| team_color(Some(owner))),
             })
         })
-        .collect();
-    map_element(state, rings, cache, 236.0 * u, u)
+        .collect()
 }
 
 /// "You" for the player, else the name of what the tank's prefab is under, such
@@ -845,6 +895,10 @@ fn paint_marks(
             .target
             .game_object(scene)
             .filter(|_| mark.kind != MarkKind::Knockout);
+        // A hit on a tank the player does not see would give away where it is.
+        if target.is_some_and(|target| !scene.is_visible(target)) {
+            continue;
+        }
         let bounds = target.and_then(|target| projection.visual_bounds(scene, target));
         let Some((x, y)) = hit_point(bounds, projection.point(mark.position)) else {
             continue;
@@ -887,7 +941,9 @@ fn paint_swap(p: &mut Painter, scene: &Scene, projection: &Projection, player: G
         SwapAim::Locked { target, left } => (target, left / gadgets.swap_delay.max(1e-3)),
         _ => return,
     };
-    let Some(target) = GameObjectRef::new(target).game_object(scene) else {
+    let target = GameObjectRef::new(target).game_object(scene);
+    // A locked one can get out of the player's sight before the swap.
+    let Some(target) = target.filter(|&target| scene.is_visible(target)) else {
         return;
     };
     let center = |tank| hull_center(scene, tank);
@@ -1040,7 +1096,7 @@ fn paint_wells(p: &mut Painter, scene: &Scene, projection: &Projection) {
         else {
             continue;
         };
-        if !well.is_open() {
+        if !well.is_open() || !scene.is_visible(object) {
             continue;
         }
         let progress = well.progress();
@@ -1058,7 +1114,8 @@ fn paint_wells(p: &mut Painter, scene: &Scene, projection: &Projection) {
 /// The bounce pads' rings and the way they throw, the tethers, and the fuse
 /// of each sticky bomb no tank carries.
 fn paint_gadgets(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32) {
-    for object in scene.objects_with::<ComponentBouncePad>() {
+    let seen = |object: &GameObject| scene.is_visible(*object);
+    for object in scene.objects_with::<ComponentBouncePad>().filter(seen) {
         let Some(pad) = scene.read_component::<ComponentBouncePad, _, _>(object, |pad| *pad) else {
             continue;
         };
@@ -1076,13 +1133,13 @@ fn paint_gadgets(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32
         let ends = scene
             .read_component::<ComponentTether, _, _>(object, |tether| (tether.a, tether.b))
             .and_then(|(a, b)| a.game_object(scene).zip(b.game_object(scene)));
-        if let Some((a, b)) = ends {
+        if let Some((a, b)) = ends.filter(|(a, b)| seen(a) && seen(b)) {
             let (a, b) = (hull_center(scene, a), hull_center(scene, b));
             world_line(p, projection, a, b, INK, 9.0);
             world_line(p, projection, a, b, WELL, 5.0);
         }
     }
-    for object in scene.objects_with::<ComponentStickyBomb>() {
+    for object in scene.objects_with::<ComponentStickyBomb>().filter(seen) {
         let fuse = scene
             .read_component::<ComponentStickyBomb, _, _>(object, |b| {
                 b.carrier.is_none().then_some(b.fuse)
@@ -1152,12 +1209,20 @@ fn world_line(
 }
 
 /// Rail shots and blasts, fading out.
-fn paint_flashes(p: &mut Painter, scene: &Scene, projection: &Projection) {
+fn paint_flashes(p: &mut Painter, scene: &Scene, projection: &Projection, sight: &TankVision) {
     for object in scene.objects_with::<ComponentFlash>() {
         let Some(flash) = scene.read_component::<ComponentFlash, _, _>(object, |flash| *flash)
         else {
             continue;
         };
+        // Only a beam has a length.
+        let seen = match flash.kind {
+            FlashKind::Beam => sight.sees_any(ground(flash.from), ground(flash.to)),
+            _ => sight.visible(ground(flash.from)),
+        };
+        if !seen || sight.conceals(flash.gives_away) {
+            continue;
+        }
         let t = (flash.age / flash.duration.max(1e-3)).clamp(0.0, 1.0);
         let fade = 1.0 - t;
         match flash.kind {

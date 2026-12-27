@@ -5,8 +5,8 @@ use super::*;
 use crate::vision::fog_of_war::tests::walled;
 use crate::vision::fog_of_war::FogOfWarViewer;
 use crate::vision::line_of_sight::edge_crossing;
-use crate::vision::sight::{side_sight, RANGE_FADE_CURVE, RANGE_FADE_INSIDE, RANGE_FADE_OUTSIDE};
-use crate::vision::{TeamVision, Viewer};
+use crate::vision::sight::{tank_sight, RANGE_FADE_CURVE, RANGE_FADE_INSIDE, RANGE_FADE_OUTSIDE};
+use crate::vision::{TankVision, Viewer};
 use calyx_engine::math::{Color, Transform};
 use calyx_engine::render::postprocess::{ChainPlan, ChainTargets, PostProcessChain};
 use calyx_engine::render::{Camera, RenderContext, RenderTarget, SceneRenderer};
@@ -568,7 +568,7 @@ fn the_drawn_fog_lights_what_team_vision_says_the_side_sees() {
         range: RANGE,
     };
     let turned = std::f32::consts::FRAC_1_SQRT_2;
-    let side = TeamVision {
+    let side = TankVision {
         viewers: vec![tank(1, vec2(5.0, 4.0)), tank(2, vec2(-6.0, -6.0))],
         cover: vec![
             GroundRect::axis_aligned(vec2(3.0, -1.0), vec2(1.0, 1.0)),
@@ -584,7 +584,7 @@ fn the_drawn_fog_lights_what_team_vision_says_the_side_sees() {
     };
     let view = looking(vec3(0.0, 26.0, 0.0), Vec3::zeros());
     let depth = planes().depth_of(26.0);
-    let fog = fog(Some(side_sight(&side)));
+    let fog = fog(Some(tank_sight(&side)));
 
     let output = run(&context, fog.clone(), &view, depth);
 

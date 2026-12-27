@@ -87,7 +87,7 @@ fn tanks_without_prototype_components_keep_player_control_and_health() {
 #[test]
 fn a_dummy_drives_its_loop_stays_put_or_fights() {
     let mut scene = calyx_engine::test_support::test_scene();
-    let player = tank(&mut scene, "Player", vec3(0.0, 0.0, 20.0));
+    let player = tank(&mut scene, "Player", vec3(0.0, 0.0, 14.0));
     let dummy = tank(&mut scene, "Dummy", Vec3::zeros());
     scene.add_component(
         dummy,
@@ -630,6 +630,72 @@ fn the_hud_fits_the_view_in_a_match_and_after_it() {
     }
 }
 
+/// A hit's number and a tether show where a tank is, so neither is drawn for
+/// one the player's team does not see.
+#[test]
+fn a_hidden_tank_has_no_hit_number_and_no_tether() {
+    use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
+    let copy = calyx_engine::test_support::TestAssets::game();
+    let mut scene = game_scene(&copy);
+    let player = crate::vision::local_player(&scene).expect("a player");
+    let enemies = enemies_of(&scene, player);
+    let at = scene.world_transform(player).position;
+    for (enemy, x) in [(enemies[0], 3.0), (enemies[1], -3.0)] {
+        place(
+            &mut scene,
+            enemy,
+            at + vec3(x, 0.0, 0.0),
+            Default::default(),
+        );
+    }
+    let attack = tally::Attack::new(
+        &scene,
+        player,
+        tally::Cause::Ability(loadout::Ability::Boot),
+    );
+    tally::record_hit(
+        &mut scene,
+        enemies[0],
+        attack,
+        37.0,
+        logic::Reaction::Shove(3.0),
+    );
+    let ends = [enemies[0], enemies[1]].map(|enemy| GameObjectRef::new(scene.uuid(enemy)));
+    let mut drawn = |tied: bool, hidden: bool| {
+        let _ = scene.write_component::<ComponentID, _>(enemies[0], |id| id.visible = !hidden);
+        let tether = scene.create(None, None);
+        if tied {
+            scene.add_component(
+                tether,
+                gadgets::ComponentTether {
+                    a: ends[0],
+                    b: ends[1],
+                    ..Default::default()
+                },
+            );
+        }
+        let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(1920.0, 1080.0));
+        let frame = calyx_engine::scene::SceneHud::default()
+            .frame(&scene, view, UiInput::default())
+            .expect("the scene draws a HUD");
+        scene.delete(tether);
+        let number = frame.paint_commands.iter().any(|command| match command {
+            PaintCommand::Text(text) => text.text.contains("37"),
+            _ => false,
+        });
+        (number, frame.paint_commands.len())
+    };
+    let (number, untied) = drawn(false, false);
+    assert!(number, "a hit in sight shows its number");
+    let shown = drawn(true, false).1 - untied;
+    let (number, untied) = drawn(false, true);
+    assert!(!number, "a hit on a hidden tank does not");
+    // What is left is the sign over the tied tank in sight. With both in sight
+    // there are two of them, and the line.
+    let sign = drawn(true, true).1 - untied;
+    assert!(shown > 2 * sign, "{shown} drawn for both, {sign} for one");
+}
+
 #[test]
 fn bots_play_a_match_to_a_winner_and_a_reset_starts_another() {
     let copy = calyx_engine::test_support::TestAssets::game();
@@ -936,4 +1002,170 @@ fn two_dodges_can_be_spent_at_once_and_come_back_one_by_one() {
     assert_eq!(back(0.0), 2.0);
     assert_eq!(back(cooldown * 0.5), 1.5);
     assert!((back(cooldown * 1.75) - 0.25).abs() < 1e-3);
+}
+
+/// A player on team 1 at the origin with the knockout HUD, and a bot on team 2
+/// at `at` in a 4 x 4 m patch of brush.
+fn enemy_in_brush(at: Vec3) -> (Scene, GameObject, GameObject) {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let player = tank(&mut scene, "Player", Vec3::zeros());
+    scene.add_component(player, hud::ComponentPoiseHud::default());
+    let enemy = tank(&mut scene, "Enemy", at);
+    scene.add_component(
+        enemy,
+        ComponentDummyDriver {
+            mode: DummyMode::StayPut,
+            ..Default::default()
+        },
+    );
+    for (tank, team) in [(player, 1), (enemy, 2)] {
+        scene.write_component::<ComponentKnockout, _>(tank, |knockout| knockout.team = team);
+    }
+    let patch = scene.create(None, None);
+    scene.set_world_transform(patch, Transform::from_xyz(at.x, 0.0, at.z).matrix());
+    scene.add_component(patch, crate::brush::ComponentBrush::default());
+    let volume = scene.create(None, Some(patch));
+    scene.set_transform(volume, &Transform::from_xyz(0.0, 0.75, 0.0).matrix());
+    scene.add_component(
+        volume,
+        ComponentCollider {
+            shape: ColliderShape::Cuboid {
+                half_extents: vec3(2.0, 0.75, 2.0),
+            },
+            groups: crate::collision::BRUSH,
+            ..Default::default()
+        },
+    );
+    (scene, player, enemy)
+}
+
+#[test]
+fn brush_hides_a_knockout_tank_until_it_fires_or_an_enemy_drives_in() {
+    let (mut scene, player, enemy) = enemy_in_brush(vec3(0.0, 0.0, 8.0));
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert!(!scene.is_visible(enemy), "brush hides it");
+    assert!(scene.is_visible(player));
+
+    crate::brush::reveal_shooter(&mut scene, enemy);
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert!(scene.is_visible(enemy), "its shot gives it away");
+
+    let (mut scene, player, enemy) = enemy_in_brush(vec3(0.0, 0.0, 8.0));
+    place(
+        &mut scene,
+        player,
+        vec3(1.0, 0.0, 7.0),
+        UnitQuaternion::identity(),
+    );
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert!(scene.is_visible(enemy), "they share the patch");
+}
+
+#[test]
+fn fog_hides_a_knockout_tank_out_of_range_and_its_mine() {
+    let (mut scene, player, enemy) = enemy_in_brush(vec3(0.0, 0.0, 40.0));
+    let mine = |scene: &mut Scene, owner: GameObject| {
+        let mine = scene.create(None, None);
+        scene.set_world_transform(mine, Transform::from_xyz(0.0, 0.0, 38.0).matrix());
+        let owner = GameObjectRef::new(scene.uuid(owner));
+        scene.add_component(
+            mine,
+            abilities::ComponentBumperMine {
+                owner,
+                ..Default::default()
+            },
+        );
+        mine
+    };
+    let (own, other) = (mine(&mut scene, player), mine(&mut scene, enemy));
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert!(!scene.is_visible(enemy));
+    assert!(scene.is_visible(own), "its own mine stays in sight");
+    assert!(!scene.is_visible(other));
+
+    place(
+        &mut scene,
+        player,
+        vec3(0.0, 0.0, 30.0),
+        UnitQuaternion::identity(),
+    );
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert!(scene.is_visible(other), "in range");
+    assert!(!scene.is_visible(enemy), "still in brush");
+}
+
+#[test]
+fn brush_hides_what_its_tank_does_and_a_beam_shows_that_crosses_sight() {
+    let (mut scene, player, enemy) = enemy_in_brush(vec3(0.0, 0.0, 8.0));
+    // Beside the patch, in the open.
+    let at = vec3(3.0, 0.3, 8.0);
+    let dust = crate::combat_vfx::spawn_impact(&mut scene, at, false);
+    let other = crate::combat_vfx::spawn_impact(&mut scene, at, false);
+    give_away(&mut scene, enemy, &[dust]);
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert!(!scene.is_visible(dust), "the hidden tank's dust");
+    assert!(scene.is_visible(other), "dust of nobody's");
+    crate::brush::reveal_shooter(&mut scene, enemy);
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert!(scene.is_visible(dust));
+
+    let sight = crate::vision::tank_vision(&scene, player);
+    let (from, to) = (
+        nalgebra_glm::vec2(-30.0, 0.0),
+        nalgebra_glm::vec2(30.0, 0.0),
+    );
+    assert!(!sight.visible(from) && !sight.visible(to));
+    assert!(sight.sees_any(from, to), "it goes through the player");
+    let aside = nalgebra_glm::vec2(0.0, 40.0);
+    assert!(!sight.sees_any(from + aside, to + aside));
+}
+
+#[test]
+fn a_bot_neither_picks_nor_fires_at_a_tank_in_brush() {
+    let (mut scene, player, hidden) = enemy_in_brush(vec3(0.0, 0.0, 8.0));
+    // The hunter is on the player's team, in the open, facing the brush.
+    let hunter = tank(&mut scene, "Hunter", vec3(3.0, 0.0, 0.0));
+    scene.write_component::<ComponentKnockout, _>(hunter, |knockout| knockout.team = 1);
+    scene.add_component(
+        hunter,
+        ComponentDummyDriver {
+            mode: DummyMode::Bot,
+            ..Default::default()
+        },
+    );
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert_eq!(bot::pick_target(&scene, hunter), None);
+    crate::brush::reveal_shooter(&mut scene, hidden);
+    assert_eq!(bot::pick_target(&scene, hunter), Some(hidden));
+}
+
+#[test]
+fn the_knockout_arena_has_fog_brush_and_cover_that_blocks_sight() {
+    use crate::collision::{BRUSH, SIGHT_GROUP};
+    let copy = calyx_engine::test_support::TestAssets::game();
+    let scene = game_scene(&copy);
+    assert_eq!(
+        scene
+            .objects_with::<crate::vision::fog_of_war::ComponentFogOfWar>()
+            .count(),
+        1
+    );
+    let mut volumes = 0;
+    let (mut blocking, mut low) = (0, 0);
+    for (object, collider) in scene.query::<ComponentCollider>() {
+        volumes += usize::from(collider.groups == BRUSH);
+        let name = scene.name(object);
+        if !name.starts_with("Arena Cover") {
+            continue;
+        }
+        let ColliderShape::Cuboid { half_extents } = collider.shape else {
+            panic!("{name} is no box");
+        };
+        let top = scene.world_transform(object).position.y + half_extents.y;
+        let blocks = collider.groups.memberships & SIGHT_GROUP != 0;
+        let tall = top >= 1.5 && !name.contains("water_tower");
+        assert_eq!(blocks, tall, "{name} is {top} m high");
+        *(if blocks { &mut blocking } else { &mut low }) += 1;
+    }
+    assert!(volumes > 0 && blocking > 0 && low > 0);
 }

@@ -27,7 +27,8 @@ describes.
 - Icons are white textures, `game/hud/<name>`, which the HUD tints. No two
   things share an icon.
 - The minimap is a square card at the top left, in light colours: land, water,
-  brown bridges and grey obstacles. What the side sees is lit.
+  brown bridges and grey obstacles. What the
+  player does not see is darkened with ink.
 - The scores and the time are one bar at the top centre, in one type size. The
   zones' letters are under it, each in its owner's colour with the taker's colour
   closing round it.
@@ -60,8 +61,9 @@ Hit markers respond to the local player's confirmed damage. Damage numbers
 follow actual hits, age and disappear. The scoreboard counts real kills,
 deaths, assists and score. The timer advances with simulation time. The minimap
 shows the ground, the obstacles and their outlines without shared tile seams.
-What the player's side sees is lit, stopped by live cover and fading with
-distance as the main view's fog does, and only detected enemies are on it. The map
+What the player's own tank sees keeps the map's colours. The rest is darkened with
+translucent ink, never a white glow over what is in sight, stopped by live cover and
+fading with distance as the main view's fog does, and only detected enemies are on it. The map
 follows the player, with vision covering 70% of its radius. Keep the cached
 contours current when floor or cover geometry changes.
 
@@ -71,17 +73,18 @@ meet and under each bridge. A bridge is a deck between two rails, at its real
 place, width and angle. The creek and bridges show in and out of sight, so a
 route over them can be planned from the map.
 
-The main view follows the same vision (`sandbox/src/vision.rs`): a side sees
-what any of its live tanks sees within that tank's vision range, unless cover
-is in the way. Enemy tanks, sentries and targets outside it are not drawn, nor
+The main view follows the same vision (`sandbox/src/vision.rs`): the player
+sees what their own live tank sees within its vision range, unless cover is in
+the way. Teammates share no sight, but are always drawn. Enemy tanks, sentries and targets outside it are not drawn, nor
 their HP bars and damage numbers, and enemy rounds and muzzle effects follow
-the same rule except a round on course to hit the player. What the side
+the same rule except a round on course to hit the player. What the player
 does not see is darkened with near-black ink by the sandbox's fog of war
 (`ComponentFogOfWar` on the arena's global post-process volume, fed by
 `sandbox/src/vision/sight.rs`), under the HUD and health bars: each pixel by
 the ground position of the surface it shows, so cover a tank sees is lit up
-to its top. Only walls and boxes (crates and supply crates) block sight;
-low cover such as barriers, sandbags and rocks does not. The arena's border
+to its top. Walls and tall cover, such as crates, hedgerows, large rocks and
+buildings, block sight. Low cover such as barriers, sandbags and hay bales does
+not. The arena's border
 blocks sight as one wall, from its two faces the arena carries
 (`ComponentArena::border_inner` and `border_outer`, written by
 `remake_arena`, removed since, from the outline it builds the wall along): the wall is seen
@@ -90,13 +93,13 @@ it are closed to sight. Sight fades out with
 distance, fully lit to 8 m inside a tank's vision range and fading along an
 exponential to dark 12 m past it, and cover shadows have hard, radial sides,
 traced per pixel so they stay crisp and antialiased while tanks move. Fog
-does not pop when the side changes: a tank that joins it fades its sight in
-over 0.3 s and one that dies fades it out, and an enemy that leaves sight
+does not pop: the player's sight fades out over 0.3 s when their tank dies and
+back in when it returns, and an enemy that leaves sight
 stays drawn
 while its HP bar and minimap blip fade out over the same time, then hides.
 An enemy that comes into sight shows at once and its HP bar and blip fade
 in. Tall-grass brush (`sandbox/src/brush.rs`) hides an enemy tank inside a
-patch from a side with no live tank in the same patch, wherever it is in
+patch from every enemy outside the same patch, wherever it is in
 sight: no model, HP bar, minimap blip or damage numbers, fading out as fog
 does. Firing from a patch reveals the shooter to everyone for the patch's
 reveal time (1.5 s by default), and sentries obey the same rule. Brush is

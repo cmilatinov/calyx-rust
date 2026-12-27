@@ -11,8 +11,8 @@ use super::drive;
 use super::guns::{muzzle, ComponentGunRound, ComponentTankGuns, Gun};
 use super::pickups::ComponentGunPickup;
 use super::{
-    are_enemies, body_velocity, enemies_of, ground_height, has_ground, hull_center,
-    in_knockout_zone, line_clear, team_of, wall_distance, ComponentDummyDriver, ComponentKnockout,
+    are_enemies, body_velocity, ground_height, has_ground, hull_center, in_knockout_zone,
+    line_clear, seen_enemies_of, team_of, wall_distance, ComponentDummyDriver, ComponentKnockout,
     TankControl,
 };
 use crate::hull::rotation_yaw;
@@ -29,6 +29,8 @@ const HEADINGS: usize = 16;
 const DODGE_LEAD: f32 = 0.22;
 /// How far ahead a bot looks along its own slide, in seconds.
 const SLIDE_TIME: f32 = 0.2;
+/// How far from the middle of a zone a bot guards it, in metres.
+const GUARD_RADIUS: f32 = 5.0;
 /// How far off the target the gun may point for a bot to fire, in metres.
 const FIRE_TOLERANCE: f32 = 2.2;
 
@@ -41,11 +43,11 @@ pub(crate) fn target(scene: &Scene, tank: GameObject) -> Option<(GameObject, f32
     Some((target, offset.xz().magnitude()))
 }
 
-/// The enemy `tank` should fight: the nearest that it can see, or just the
-/// nearest.
+/// The enemy `tank` should fight: the nearest it has a clear shot at, or just
+/// the nearest, of those it sees.
 pub(crate) fn pick_target(scene: &Scene, tank: GameObject) -> Option<GameObject> {
     let from = hull_center(scene, tank);
-    enemies_of(scene, tank)
+    seen_enemies_of(scene, tank)
         .into_iter()
         .map(|enemy| {
             let to = hull_center(scene, enemy);
@@ -129,8 +131,8 @@ fn pickup_near(scene: &Scene, tank: GameObject, position: Vec3, reach: f32) -> O
 }
 
 /// Where the bot driving `tank` wants to be: a gun lying near it, the zone
-/// nearest it that its team has to take or defend, or else the enemy it
-/// fights.
+/// nearest it that its team has to take or defend, the enemy it fights, or else
+/// the nearest zone, to guard it.
 fn goal(scene: &Scene, tank: GameObject, driver: &ComponentDummyDriver) -> Vec3 {
     let position = scene.world_transform(tank).position;
     if let Some(pickup) = pickup_near(scene, tank, position, driver.pickup_reach) {
@@ -167,7 +169,14 @@ fn goal(scene: &Scene, tank: GameObject, driver: &ComponentDummyDriver) -> Vec3 
         // Inside a zone it keeps moving.
         (Some((center, radius, _)), _) => center + circling * radius * 0.5,
         (None, Some((enemy, _))) => scene.world_transform(enemy).position + circling * 8.0,
-        (None, None) => position,
+        (None, None) => zones(scene)
+            .into_iter()
+            .map(|(_, center)| center)
+            .min_by(|a, b| {
+                let distance = |center: &Vec3| (center - position).xz().magnitude();
+                distance(a).total_cmp(&distance(b))
+            })
+            .map_or(position, |center| center + circling * GUARD_RADIUS),
     }
 }
 

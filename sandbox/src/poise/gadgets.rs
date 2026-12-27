@@ -13,8 +13,8 @@ use super::logic::{Evade, Stance};
 use super::tally::{Attack, Cause};
 use super::{
     are_enemies, body_velocity, drive, enemies_of, evade, flash, ground_height, has_ground,
-    hull_center, is_player, knock_down, place, push_body, recovery_pose, set_body_type, strike,
-    ComponentKnockout, FlashKind, Hit,
+    hull_center, is_player, knock_down, place, push_body, recovery_pose, seen_enemies_of,
+    set_body_type, strike, ComponentKnockout, FlashKind, Hit,
 };
 use crate::hull::level_rotation;
 use crate::projectile::first_obstacle_time;
@@ -447,6 +447,8 @@ fn shoot(
             fuse,
         },
     );
+    crate::brush::reveal_shooter(scene, tank);
+    crate::vision::refresh(scene, &[shot]);
     shot
 }
 
@@ -521,7 +523,7 @@ fn can_swap(scene: &Scene, tank: GameObject) -> bool {
     is_upright(scene, tank) || is_tumbling(scene, tank)
 }
 
-/// The enemy a swap by `tank` takes: the one nearest the cursor within its
+/// The enemy a swap by `tank` takes: the one it sees nearest the cursor within its
 /// range that can trade places.
 fn swap_target(scene: &Scene, tank: GameObject, range: f32) -> Option<GameObject> {
     let from = scene.world_transform(tank).position;
@@ -530,7 +532,7 @@ fn swap_target(scene: &Scene, tank: GameObject, range: f32) -> Option<GameObject
         let at = scene.world_transform(other).position;
         vec3(at.x - point.x, 0.0, at.z - point.z).magnitude()
     };
-    enemies_of(scene, tank)
+    seen_enemies_of(scene, tank)
         .into_iter()
         .filter(|&other| {
             let safe = scene
@@ -633,9 +635,11 @@ pub(crate) fn swap(scene: &mut Scene, a: GameObject, b: GameObject) -> bool {
             None => stand(scene, tank, pose.position, level_rotation(&own.rotation)),
         }
     }
-    for pose in [at_a.0, at_b.0] {
+    // Each is where the other was now.
+    for (tank, pose) in [(b, at_a.0), (a, at_b.0)] {
         let at = pose.position + Vec3::y() * 0.5;
-        flash(scene, FlashKind::Perfect, at, at, 2.4, 0.35);
+        let star = flash(scene, FlashKind::Perfect, at, at, 2.4, 0.35);
+        super::give_away(scene, tank, &[star]);
     }
     true
 }
@@ -712,6 +716,7 @@ fn stick(
             ..Default::default()
         },
     );
+    crate::vision::refresh(scene, &[bomb]);
 }
 
 impl ComponentUpdate for ComponentStickyBomb {
@@ -912,6 +917,7 @@ fn put_pad(scene: &mut Scene, tank: GameObject, gadgets: &ComponentTankGadgets, 
             radius: 1.7,
         },
     );
+    crate::vision::refresh(scene, &[pad]);
     true
 }
 
@@ -1027,6 +1033,7 @@ pub(crate) fn update_slam(
     }
     gadgets.slam = None;
     let share = 1.0 + gadgets.slam_air_bonus * slam.air.min(SLAM_MOST_AIR);
+    crate::brush::reveal_shooter(scene, tank);
     let attack = Attack::new(scene, tank, Cause::Ability(Ability::Slam));
     for enemy in enemies_of(scene, tank) {
         let offset = hull_center(scene, enemy) - center;
@@ -1215,7 +1222,7 @@ pub(crate) fn tie(
     gadgets: &ComponentTankGadgets,
     aim: Vec3,
 ) -> Option<GameObject> {
-    let enemies = enemies_of(scene, tank);
+    let enemies = seen_enemies_of(scene, tank);
     let nearest = |to: Vec3, within: (Vec3, f32), but: Option<GameObject>| {
         enemies
             .iter()

@@ -1,7 +1,7 @@
 //! Lines of sight over the ground: what blocks one, and how far it reaches.
 //!
 //! The one implementation of the rules: what a side sees in the game
-//! ([`TeamVision`](super::TeamVision)), the fog of war drawn over what it
+//! ([`TankVision`](super::TankVision)), the fog of war drawn over what it
 //! does not ([`FogOfWarSight`](super::fog_of_war::FogOfWarSight)) and the
 //! minimap's light all trace their lines here. The fog of war shader repeats
 //! [`clear_line`] on the GPU. Ground positions are `(x, z)`.

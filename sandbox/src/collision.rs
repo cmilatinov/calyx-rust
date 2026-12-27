@@ -4,7 +4,8 @@
 //! as it always has: [`CollisionGroups::ALL`] makes it a member of every
 //! group. A collider that is a member of only some of the groups below
 //! stops only those: [`TANK_BLOCKER`], for water, stops the hull and lets
-//! rounds, sight and the aim through. Each check asks with its own groups,
+//! rounds, sight and the aim through, and [`LOW_COVER`] lets only sight
+//! through. Each check asks with its own groups,
 //! [`HULL`], [`ROUNDS`] or [`SIGHT`], so it sees only the colliders that are
 //! members of its group.
 
@@ -35,6 +36,10 @@ pub const SIGHT: CollisionGroups = CollisionGroups::new(SIGHT_GROUP, SIGHT_GROUP
 /// The groups of a collider that stops tanks but not rounds or sight, such
 /// as water.
 pub const TANK_BLOCKER: CollisionGroups = CollisionGroups::new(HULL_GROUP, u32::MAX);
+
+/// The groups of cover a tank sees over, such as sandbags: it stops tanks and
+/// rounds but not sight.
+pub const LOW_COVER: CollisionGroups = CollisionGroups::new(HULL_GROUP | ROUNDS_GROUP, u32::MAX);
 
 /// The groups of a brush patch's volumes ([`crate::brush`]): a member of
 /// [`BRUSH_GROUP`] only, interacting with nothing, so they stop no tank,

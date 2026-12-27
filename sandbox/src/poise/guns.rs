@@ -419,6 +419,7 @@ pub fn fire(scene: &mut Scene, tank: GameObject, held: bool, aim: Option<Vec3>, 
     let Some((from, heading)) = muzzle(scene, tank) else {
         return true;
     };
+    crate::brush::reveal_shooter(scene, tank);
     let stray = (tuning.spread * scatter(seed)).to_radians();
     let direction = UnitQuaternion::from_euler_angles(0.0, stray, 0.0) * heading;
     if tuning.recoil > 0.0 {
@@ -553,9 +554,13 @@ pub(crate) fn spawn_gun_round(
         scene.add_component(part, shell_visual());
     }
     // The machine gun's stream would drown the view in smoke.
+    let mut spawned = vec![object];
     if gun != Gun::MachineGun {
-        spawn_shot(scene, object, from, rotation, reach / tuning.speed.max(1.0));
+        let flight = reach / tuning.speed.max(1.0);
+        spawned.extend(spawn_shot(scene, object, from, rotation, flight));
     }
+    // An unseen shooter's round and muzzle effects never flash into view.
+    crate::vision::refresh(scene, &spawned);
     object
 }
 

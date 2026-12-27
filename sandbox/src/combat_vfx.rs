@@ -39,6 +39,10 @@ fn signal_color() -> ParticleColorOverLifetime {
 pub struct ComponentCombatEffectLifetime {
     pub remaining: f32,
     pub follow: GameObjectRef,
+    /// The tank it gives away: brush that hides the tank hides it too.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) gives_away: Option<GameObjectRef>,
 }
 
 impl ComponentUpdate for ComponentCombatEffectLifetime {
@@ -164,6 +168,7 @@ fn emitter(
         ComponentCombatEffectLifetime {
             remaining: lifetime,
             follow,
+            gives_away: None,
         },
     );
     object
@@ -316,7 +321,7 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
         let color = system.color.gradient.keys[0].color;
         system.color.gradient.insert(GradientKey::new(0.35, color));
     }
-    emitter(
+    let impact = emitter(
         scene,
         if tank {
             "Tank Impact Sparks"
@@ -327,7 +332,10 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
         system,
         lifetime + 0.05,
         Default::default(),
-    )
+    );
+    // One out of the player's sight never flashes into view.
+    crate::vision::refresh(scene, &[impact]);
+    impact
 }
 
 #[cfg(test)]

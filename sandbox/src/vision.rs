@@ -1,19 +1,19 @@
-//! What a side can see, and fog of war over what it cannot.
+//! What a tank can see, and fog of war over what the player's cannot.
 //!
-//! A side sees a ground point when the point lies within any of its live
-//! tanks' vision range and no block of arena cover stands between that tank
-//! and the point ([`line_of_sight`]). [`TeamVision`] answers that question; the minimap, the HUD
-//! and [`apply_fog`] all ask it, so the map and the main view always agree.
+//! A live tank sees a ground point when the point lies within its vision
+//! range and no block of arena cover stands between the two ([`line_of_sight`]).
+//! Teammates share no sight: each tank sees only by itself. [`TankVision`]
+//! answers that question; the minimap, the HUD and [`apply_fog`] all ask it, so the map and the main view always agree.
 //!
 //! Fog only changes what the local player sees. A hidden object keeps its
 //! colliders, health, update hooks and rounds; fog clears its render flag and
 //! disables its lights and particle systems, and restores exactly what it
-//! changed once the object is seen again. What the side stops seeing stays
+//! changed once the object is seen again. What the player stops seeing stays
 //! for [`FADE_TIME`] while it fades from the HUD and fog closes over it.
 //!
-//! Brush ([`crate::brush`]) hides an enemy tank on top of that: a side sees
-//! a tank in a patch of tall grass only from inside the same patch, or for a
-//! while after the tank fires from it. [`TeamVision::sees_unit`] applies
+//! Brush ([`crate::brush`]) hides an enemy tank on top of that: a tank sees
+//! another in a patch of tall grass only from inside the same patch, or for a
+//! while after the tank fires from it. [`TankVision::sees_unit`] applies
 //! both, for fog and the HUD alike.
 
 use crate::arena::ComponentArena;
@@ -22,6 +22,8 @@ use crate::combat::{is_tank_combatant, same_side};
 use crate::combat_vfx::ComponentCombatEffectLifetime;
 use crate::health::ComponentHealth;
 use crate::hud::ComponentTankHud;
+use crate::poise::hud::ComponentPoiseHud;
+use crate::poise::{is_player, ComponentKnockout};
 use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::sentry::ComponentSentry;
 use crate::spawn::ComponentRespawnState;
@@ -29,7 +31,8 @@ use crate::tank::ComponentTankController;
 use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentParticleSystem, ComponentPointLight,
 };
-use calyx_engine::scene::{GameObject, Scene};
+use calyx_engine::profile_scope;
+use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::utils::Uuid;
 use calyx_engine::water::{ComponentWater, WaterPath};
 use line_of_sight::{clear_line, GroundRect, SightBorder, TOUCHING};
@@ -70,20 +73,10 @@ fn is_bridge_rail(name: &str) -> bool {
     name.starts_with("Arena Bridge Rail")
 }
 
-/// Whether an authored arena collider named `name` blocks sight: the walls,
-/// the border, whatever it is built of, the boxes (crates and supply
-/// crates), the hedgerows' dense leaves and the windmill's tower.
-/// Low cover such as barriers, sandbags and rocks stops rounds but not
-/// sight. A collider outside [`crate::collision::SIGHT_GROUP`] never blocks
-/// sight, whatever its name.
-fn blocks_sight(name: &str) -> bool {
-    name.starts_with("Arena Wall")
-        || is_border(name)
-        || (name.starts_with("Arena Cover")
-            && (name.contains("Crate")
-                || name.contains("Supply")
-                || name.contains("Hedgerow")
-                || name.starts_with("Arena Cover Windmill collision")))
+/// Whether an authored arena collider named `name` is a wall, the border's
+/// included.
+fn is_wall(name: &str) -> bool {
+    name.starts_with("Arena Wall") || is_border(name)
 }
 
 /// The arena's floor, perimeter walls included, each wall-height block of
@@ -93,7 +86,7 @@ pub(crate) struct ArenaGeometry {
     pub floor: GroundRect,
     /// The cover and interior walls the minimap outlines inside its edge.
     pub cover: Vec<GroundRect>,
-    /// The walls and the cover that blocks sight; see [`blocks_sight`].
+    /// The walls and the cover in [`crate::collision::SIGHT_GROUP`].
     /// When the arena has a [`Self::border`], the border's own solids are
     /// left out: the border blocks sight as one wall.
     pub sight_blockers: Vec<GroundRect>,
@@ -240,19 +233,20 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
     let mut rails = HashMap::new();
     let mut bridges = Vec::new();
     for child in scene.descendants(object) {
-        let (is_cover, blocks_by_name, border_solid, is_rail) = scene
+        let (is_cover, is_wall, border_solid, is_rail) = scene
             .read_component::<ComponentID, _, _>(child, |id| {
                 (
                     id.name.starts_with("Arena Cover"),
-                    blocks_sight(&id.name),
+                    is_wall(&id.name),
                     is_border(&id.name),
                     is_bridge_rail(&id.name),
                 )
             })
             .unwrap_or_default();
-        let blocks =
-            blocks_by_name && in_sight_group(&child) && !(border_solid && !border.is_empty());
-        if (!is_cover && !blocks_by_name && !is_rail) || !live(&child) {
+        let blocks = (is_cover || is_wall)
+            && in_sight_group(&child)
+            && !(border_solid && !border.is_empty());
+        if (!is_cover && !is_wall && !is_rail) || !live(&child) {
             continue;
         }
         // The solids of the border and of the perimeter's strips, the
@@ -261,7 +255,7 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
         let is_cover = if border_solid && !border.is_empty() {
             false
         } else {
-            is_cover || (blocks_by_name && scene.parent(child) != Some(object))
+            is_cover || (is_wall && scene.parent(child) != Some(object))
         };
         let Some(ColliderShape::Cuboid { half_extents }) = scene
             .read_component::<ComponentCollider, _, _>(child, |collider| collider.shape.clone())
@@ -301,10 +295,10 @@ pub(crate) fn arena_geometry(scene: &Scene) -> Option<ArenaGeometry> {
 }
 
 /// What vision reads from the scene that holds still through a frame: the
-/// arena's geometry and the tanks that may lend a side their sight.
+/// arena's geometry and the tanks.
 ///
-/// Reading it walks the whole arena, so the Tank HUD reads it once a frame,
-/// when it updates, and everything that asks what the local player's side
+/// Reading it walks the whole arena, so the player's HUD reads it once a frame,
+/// when it updates ([`update_fog`]), and everything that asks what a tank
 /// sees until its next update shares it: the HUD and its minimap, world
 /// health bars and damage numbers, fog of war, and the fog [`refresh`] of a
 /// moving tank, a round in flight or a sentry's shot. Each of them still
@@ -339,11 +333,11 @@ impl VisionFrame {
             .unwrap_or_default()
     }
 
-    /// What `player`'s side sees now, over the arena read.
-    pub fn vision(&self, scene: &Scene, player: GameObject) -> TeamVision {
-        let mut vision = TeamVision::of_tanks(
+    /// What `tank` sees now, over the arena read.
+    pub fn vision(&self, scene: &Scene, tank: GameObject) -> TankVision {
+        let mut vision = TankVision::of_tanks(
             scene,
-            player,
+            tank,
             self.tanks.iter().copied(),
             self.sight_blockers(),
             &self.brush,
@@ -355,35 +349,47 @@ impl VisionFrame {
     }
 }
 
-/// How long fog takes to close over or clear away from what a side stops or
+/// How long fog takes to close over or clear away from what the player stops or
 /// starts seeing, in seconds: fog over the ground, and enemy units fading
 /// from the HUD and minimap before fog hides them.
 pub(crate) const FADE_TIME: f32 = 0.3;
 
-/// One tank lending its sight to its side.
+/// A tank that sees, and how far.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Viewer {
-    /// The tank lending its sight.
     pub id: Uuid,
     pub position: Vec2,
     pub range: f32,
 }
 
-/// Everything one side can currently see.
+/// Everything one tank can currently see.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct TeamVision {
+pub(crate) struct TankVision {
+    /// The tank itself; empty while it is out of play and sees nothing.
     pub viewers: Vec<Viewer>,
     pub cover: Vec<GroundRect>,
-    /// The wall round the arena, past which the side sees nothing.
+    /// The wall round the arena, past which the tank sees nothing.
     pub border: SightBorder,
-    /// The enemy tanks brush hides from the side wherever they are in its
+    /// The enemy tanks brush hides from the tank wherever they are in its
     /// sight; see [`crate::brush`].
     pub concealed: Vec<Uuid>,
 }
 
-impl TeamVision {
-    /// The vision of `player`'s side: every live tank on `player`'s team,
-    /// `player` included, sees over `cover`.
+impl TankVision {
+    /// Whether brush hides `tank` from this one.
+    pub(crate) fn conceals(&self, tank: Option<GameObjectRef>) -> bool {
+        tank.is_some_and(|tank| self.concealed.contains(&tank.id()))
+    }
+
+    /// Whether the tank sees any of the straight line from `from` to `to`.
+    pub(crate) fn sees_any(&self, from: Vec2, to: Vec2) -> bool {
+        // Close enough together that none passes a tank between two.
+        let steps = (to - from).magnitude().ceil().max(1.0) as usize;
+        (0..=steps).any(|step| self.visible(from.lerp(&to, step as f32 / steps as f32)))
+    }
+
+    /// What `player` sees over `cover`.
+    #[cfg(test)]
     pub fn of_player(scene: &Scene, player: GameObject, cover: Vec<GroundRect>) -> Self {
         Self::of_tanks(
             scene,
@@ -394,9 +400,8 @@ impl TeamVision {
         )
     }
 
-    /// [`Self::of_player`], looking for the side's tanks only among
-    /// `candidates`, in their order, with `brush` hiding the enemy tanks in
-    /// it.
+    /// [`Self::of_player`], looking for enemy tanks only among `candidates`, with
+    /// `brush` hiding those in it.
     fn of_tanks(
         scene: &Scene,
         player: GameObject,
@@ -404,25 +409,20 @@ impl TeamVision {
         cover: Vec<GroundRect>,
         brush: &BrushPatches,
     ) -> Self {
-        let (friends, enemies): (Vec<_>, Vec<_>) = candidates
-            .filter(|&object| is_live_tank(scene, object))
-            .partition(|&object| is_friendly(scene, player, object));
-        let viewer_patches = friends
-            .iter()
-            .map(|&friend| brush.patch_of(scene, friend))
-            .collect::<Vec<_>>();
-        let concealed = enemies
-            .into_iter()
+        let viewer = Some(player).filter(|&player| is_live_tank(scene, player));
+        let viewer_patch = viewer.and_then(|viewer| brush.patch_of(scene, viewer));
+        let concealed = candidates
+            .filter(|&object| is_live_tank(scene, object) && !is_friendly(scene, player, object))
             .filter(|&enemy| {
                 crate::brush::conceals(
                     brush.patch_of(scene, enemy),
                     crate::brush::is_revealed(scene, enemy),
-                    viewer_patches.iter().copied(),
+                    viewer_patch,
                 )
             })
             .map(|enemy| scene.uuid(enemy))
             .collect();
-        let viewers = friends
+        let viewers = viewer
             .into_iter()
             .filter_map(|object| {
                 let range = scene
@@ -444,7 +444,7 @@ impl TeamVision {
         }
     }
 
-    /// Reads the scene's arena cover and `player`'s side's vision over it.
+    /// Reads the scene's arena cover and what `player` sees over it.
     pub fn in_scene(scene: &Scene, player: GameObject) -> Self {
         VisionFrame::read(scene).vision(scene, player)
     }
@@ -457,7 +457,7 @@ impl TeamVision {
         clear_line(&self.cover, &self.border, from, to)
     }
 
-    /// Whether the side sees the ground point `point`.
+    /// Whether the tank sees the ground point `point`.
     pub fn visible(&self, point: Vec2) -> bool {
         self.viewers.iter().any(|viewer| {
             (point - viewer.position).norm() <= viewer.range
@@ -465,8 +465,8 @@ impl TeamVision {
         })
     }
 
-    /// Whether the side sees the unit with id `id` standing at the ground
-    /// point `position`: brush does not hide it, and the side sees the
+    /// Whether the tank sees the unit with id `id` standing at the ground
+    /// point `position`: brush does not hide it, and the tank sees the
     /// point.
     pub fn sees_unit(&self, id: Uuid, position: Vec2) -> bool {
         !self.concealed.contains(&id) && self.visible(position)
@@ -500,8 +500,8 @@ impl TeamVision {
     }
 }
 
-/// What a side sees, ready to ask about many points; see
-/// [`TeamVision::points`].
+/// What a tank sees, ready to ask about many points; see
+/// [`TankVision::points`].
 pub(crate) struct VisiblePoints<'a> {
     /// Each viewer, with the cover near enough to block its sight.
     viewers: Vec<(Viewer, Vec<GroundRect>)>,
@@ -509,8 +509,8 @@ pub(crate) struct VisiblePoints<'a> {
 }
 
 impl VisiblePoints<'_> {
-    /// Whether the side sees the ground point `point`, as
-    /// [`TeamVision::visible`] says.
+    /// Whether the tank sees the ground point `point`, as
+    /// [`TankVision::visible`] says.
     pub fn visible(&self, point: Vec2) -> bool {
         self.viewers.iter().any(|(viewer, near)| {
             (point - viewer.position).norm() <= viewer.range
@@ -538,15 +538,16 @@ pub(crate) fn units(scene: &Scene) -> Vec<GameObject> {
     )
 }
 
-/// The objects fog of war decides on: units, rounds and combat effects,
-/// each once. Every other object has no [`sighting`], so fog leaves it as
+/// The objects fog of war decides on: units, rounds, combat effects and what
+/// the knockout abilities leave in the arena, each once. Every other object has no [`sighting`], so fog leaves it as
 /// it is.
 fn fog_managed(scene: &Scene) -> Vec<GameObject> {
     each_once(
         units(scene)
             .into_iter()
             .chain(scene.objects_with::<ComponentProjectile>())
-            .chain(scene.objects_with::<ComponentCombatEffectLifetime>()),
+            .chain(scene.objects_with::<ComponentCombatEffectLifetime>())
+            .chain(crate::poise::owned_objects(scene)),
     )
 }
 
@@ -556,7 +557,8 @@ fn each_once(objects: impl Iterator<Item = GameObject>) -> Vec<GameObject> {
     objects.filter(|object| seen.insert(*object)).collect()
 }
 
-/// Whether `object` is a tank that is alive and in play.
+/// Whether `object` is a tank that is alive and in play: neither destroyed nor
+/// knocked out.
 pub(crate) fn is_live_tank(scene: &Scene, object: GameObject) -> bool {
     is_tank_combatant(scene, object)
         && scene
@@ -564,6 +566,11 @@ pub(crate) fn is_live_tank(scene: &Scene, object: GameObject) -> bool {
             .unwrap_or(true)
         && !scene
             .read_component::<ComponentHealth, _, _>(object, |health| health.dead)
+            .unwrap_or(false)
+        && !scene
+            .read_component::<ComponentKnockout, _, _>(object, |knockout| {
+                knockout.state.is_knocked_out()
+            })
             .unwrap_or(false)
 }
 
@@ -586,7 +593,7 @@ pub(crate) struct FogState {
     /// Each object fog hid, with the lights and particle systems in its
     /// hierarchy that fog disabled.
     hidden: HashMap<Uuid, Vec<(Uuid, Effect)>>,
-    /// How present each object fog manages is, and whether the side saw it
+    /// How present each object fog manages is, and whether the player saw it
     /// when fog last looked.
     presence: HashMap<Uuid, Presence>,
 }
@@ -595,7 +602,7 @@ pub(crate) struct FogState {
 #[derive(Clone, Copy, Debug, Default)]
 struct Presence {
     /// From 0, hidden, to 1, in full view; it moves a step towards whether
-    /// the side sees the object each time fog time passes.
+    /// the player sees the object each time fog time passes.
     value: f32,
     seen: bool,
 }
@@ -613,7 +620,7 @@ impl FogState {
         self.hidden.contains_key(&id)
     }
 
-    /// Lets `dt` seconds of fog time pass: every object the side sees fades
+    /// Lets `dt` seconds of fog time pass: every object the player sees fades
     /// in and every object it no longer sees fades out, each over
     /// [`FADE_TIME`]. Fog hides an object once it has faded out.
     pub fn advance(&mut self, dt: f32) {
@@ -641,12 +648,12 @@ impl FogState {
     }
 }
 
-/// Decides what fog does with `object` for `viewer`'s side, or `None` when
+/// Decides what fog does with `object` for `viewer`, or `None` when
 /// fog does not manage it.
 fn sighting(
     scene: &Scene,
     viewer: GameObject,
-    vision: &TeamVision,
+    vision: &TankVision,
     object: GameObject,
 ) -> Option<Sighting> {
     let seen = |visible: bool| {
@@ -665,7 +672,17 @@ fn sighting(
         return seen(
             friendly
                 || vision.visible(position)
-                || heads_for(scene, vision, object, &round, viewer),
+                || heads_for(
+                    scene,
+                    vision,
+                    object,
+                    viewer,
+                    Flight {
+                        direction: round.direction,
+                        radius: round.radius,
+                        reach: round.speed.max(0.0) * round.lifetime_remaining.max(0.0),
+                    },
+                ),
         );
     }
     if let Some(effect) =
@@ -677,7 +694,23 @@ fn sighting(
                 return sighting(scene, viewer, vision, source).or(Some(Sighting::Seen));
             }
         }
-        return seen(vision.visible(position));
+        return seen(vision.visible(position) && !vision.conceals(effect.gives_away));
+    }
+    if let Some(owned) = crate::poise::owned(scene, object) {
+        // A bomb a tank carries shows exactly while the tank does.
+        if let Some(carrier) = owned.carrier {
+            return sighting(scene, viewer, vision, carrier);
+        }
+        let friendly = owned
+            .owner
+            .is_some_and(|owner| is_friendly(scene, viewer, owner));
+        return seen(
+            friendly
+                || vision.visible(position)
+                || owned
+                    .flight
+                    .is_some_and(|flight| heads_for(scene, vision, object, viewer, flight)),
+        );
     }
     if !is_unit(scene, object) {
         return None;
@@ -692,26 +725,37 @@ fn is_unit(scene: &Scene, object: GameObject) -> bool {
         || scene.has::<ComponentProjectileTarget>(object)
 }
 
-/// Whether `round`, on `object`, is on course to hit `player`: its remaining
-/// flight passes through `player`'s hit sphere with no cover in the way.
+/// What is left of a round's flight.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Flight {
+    pub direction: Vec3,
+    /// The round's own radius, in metres.
+    pub radius: f32,
+    /// How far it still flies, in metres.
+    pub reach: f32,
+}
+
+/// Whether the round `object`, with `flight` left, is on course to hit
+/// `player`: that flight passes through `player`'s hit sphere with no cover in the way.
 fn heads_for(
     scene: &Scene,
-    vision: &TeamVision,
+    vision: &TankVision,
     object: GameObject,
-    round: &ComponentProjectile,
     player: GameObject,
+    flight: Flight,
 ) -> bool {
     let start = ground(scene.world_transform(object).position);
     let target = ground(scene.world_transform(player).position);
-    let reach = round.radius
+    let reach = flight.radius
         + scene
             .read_component::<ComponentProjectileTarget, _, _>(player, |target| target.hit_radius)
             .unwrap_or(1.0);
-    let Some(direction) = ground(round.direction).try_normalize(f32::EPSILON) else {
+    let Some(direction) = ground(flight.direction).try_normalize(f32::EPSILON) else {
         return false;
     };
-    let flight = round.speed.max(0.0) * round.lifetime_remaining.max(0.0);
-    let along = (target - start).dot(&direction).clamp(0.0, flight);
+    let along = (target - start)
+        .dot(&direction)
+        .clamp(0.0, flight.reach.max(0.0));
     let closest = start + direction * along;
     (closest - target).norm() <= reach && vision.clear_line(start, closest)
 }
@@ -779,13 +823,13 @@ fn conceal(scene: &mut Scene, fog: &mut FogState, object: GameObject, hide: bool
     }
 }
 
-/// Applies `viewer`'s side's fog of war to `objects`: enemy units, rounds and
+/// Applies `viewer`'s fog of war to `objects`: enemy units, rounds and
 /// combat effects it cannot see are hidden, and the ones it now sees reappear.
 fn apply_fog_to(
     scene: &mut Scene,
     viewer: GameObject,
     fog: &mut FogState,
-    vision: &TeamVision,
+    vision: &TankVision,
     objects: &[GameObject],
 ) {
     let decisions = objects
@@ -793,9 +837,9 @@ fn apply_fog_to(
         .filter_map(|&object| Some((object, sighting(scene, viewer, vision, object)?)))
         .collect::<Vec<_>>();
     for (object, sighting) in decisions {
-        // A unit the side stops seeing fades out before it hides; rounds and
+        // A unit the player stops seeing fades out before it hides; rounds and
         // effects have no fade to show, so they hide at once rather than
-        // giving away their path behind cover. What the side sees shows at
+        // giving away their path behind cover. What the player sees shows at
         // once and fades in.
         let fades = is_unit(scene, object);
         let presence = fog.presence.entry(scene.uuid(object)).or_default();
@@ -805,19 +849,20 @@ fn apply_fog_to(
     }
 }
 
-/// Applies fog of war for `viewer`'s side to the whole scene, and reveals
+/// Applies fog of war for `viewer` to the whole scene, and reveals
 /// whatever fog hid that has since left the scene's managed objects.
+#[cfg(test)]
 pub(crate) fn apply_fog(scene: &mut Scene, viewer: GameObject, fog: &mut FogState) {
-    let vision = TeamVision::in_scene(scene, viewer);
+    let vision = TankVision::in_scene(scene, viewer);
     apply_fog_seen(scene, viewer, fog, &vision);
 }
 
-/// [`apply_fog`] by the side's `vision`, read beforehand.
+/// [`apply_fog`] by the player's `vision`, read beforehand.
 pub(crate) fn apply_fog_seen(
     scene: &mut Scene,
     viewer: GameObject,
     fog: &mut FogState,
-    vision: &TeamVision,
+    vision: &TankVision,
 ) {
     let objects = fog_managed(scene);
     apply_fog_to(scene, viewer, fog, vision, &objects);
@@ -825,39 +870,109 @@ pub(crate) fn apply_fog_seen(
     fog.presence.retain(|id, _| scene.find(*id).is_some());
 }
 
-/// The object showing the tank HUD, the local player.
-fn local_player(scene: &Scene) -> Option<GameObject> {
-    scene.objects_with::<ComponentTankHud>().next()
+/// Fog of war as the local player's HUD keeps it from frame to frame.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PlayerFog {
+    /// What fog hid from the player.
+    pub state: FogState,
+    /// The player's sight as the renderer's fog of war shows it, eased from
+    /// one update to the next.
+    pub sight: sight::FogSight,
+    /// The arena and tanks read at the last update, shared by everything
+    /// that asks what a tank sees until the next.
+    pub frame: Option<VisionFrame>,
+}
+
+/// The local player: the tank showing the tank HUD, or the one the player
+/// drives among the tanks with a knockout HUD.
+pub(crate) fn local_player(scene: &Scene) -> Option<GameObject> {
+    scene.objects_with::<ComponentTankHud>().next().or_else(|| {
+        scene
+            .objects_with::<ComponentPoiseHud>()
+            .find(|&tank| is_player(scene, tank))
+    })
+}
+
+/// Reads the fog the HUD on `player` keeps.
+pub(crate) fn read_fog<R>(
+    scene: &Scene,
+    player: GameObject,
+    read: impl FnOnce(&PlayerFog) -> R,
+) -> Option<R> {
+    if scene.has::<ComponentTankHud>(player) {
+        scene.read_component::<ComponentTankHud, _, _>(player, |hud| read(&hud.fog))
+    } else {
+        scene.read_component::<ComponentPoiseHud, _, _>(player, |hud| read(&hud.fog))
+    }
+}
+
+/// Changes the fog the HUD on `player` keeps.
+fn write_fog<R>(
+    scene: &mut Scene,
+    player: GameObject,
+    write: impl FnOnce(&mut PlayerFog) -> R,
+) -> Option<R> {
+    if scene.has::<ComponentTankHud>(player) {
+        scene.write_component::<ComponentTankHud, _>(player, |hud| write(&mut hud.fog))
+    } else {
+        scene.write_component::<ComponentPoiseHud, _>(player, |hud| write(&mut hud.fog))
+    }
+}
+
+/// Runs the fog of war of the local player `player` on by `dt` seconds: hides
+/// and shows what it stops and starts seeing, and hands its sight to the
+/// fog drawn over the ground. The player's HUD calls it once a frame.
+pub(crate) fn update_fog(scene: &mut Scene, player: GameObject, dt: f32) {
+    // Read the arena once this frame; fog, the HUD, the bots and every fog
+    // refresh until the next update share it.
+    let frame = {
+        profile_scope!("Read arena");
+        VisionFrame::read(scene)
+    };
+    let vision = frame.vision(scene, player);
+    let Some(mut fog) = write_fog(scene, player, std::mem::take) else {
+        return;
+    };
+    fog.state.advance(dt);
+    apply_fog_seen(scene, player, &mut fog.state, &vision);
+    fog.sight.update(&vision, dt);
+    fog.frame = Some(frame);
+    sight::show_sight(scene, fog.sight.sight());
+    write_fog(scene, player, |kept| *kept = fog);
+}
+
+/// What `tank` itself sees now, over the [`VisionFrame`] the local
+/// player's HUD read at its last update.
+pub(crate) fn tank_vision(scene: &Scene, tank: GameObject) -> TankVision {
+    // While no HUD updates, there is no frame to share.
+    local_player(scene)
+        .filter(|&player| {
+            scene.is_component_enabled::<ComponentTankHud>(player)
+                && scene.is_component_enabled::<ComponentPoiseHud>(player)
+        })
+        .and_then(|player| {
+            read_fog(scene, player, |fog| {
+                fog.frame.as_ref().map(|frame| frame.vision(scene, tank))
+            })
+            .flatten()
+        })
+        .unwrap_or_else(|| TankVision::in_scene(scene, tank))
 }
 
 /// Re-applies the local player's fog of war after `objects` spawned or moved
 /// this frame, so they hide or reappear the same frame whatever order the
-/// update hooks run in. A move by a tank on the local player's side changes
-/// what the side sees and refreshes the whole scene; any other object only
-/// refreshes itself and the effects that follow it. The local player is the
-/// tank showing the tank HUD; the side's vision is read over the
-/// [`VisionFrame`] the HUD read at its last update.
+/// update hooks run in. A move by the local player changes what
+/// it sees and refreshes the whole scene; any other object only refreshes
+/// itself and the effects that follow it.
 pub(crate) fn refresh(scene: &mut Scene, objects: &[GameObject]) {
     let Some(viewer) = local_player(scene) else {
         return;
     };
-    let Some((mut fog, shared)) = scene.write_component::<ComponentTankHud, _>(viewer, |hud| {
-        (std::mem::take(&mut hud.fog), hud.vision_frame.take())
-    }) else {
+    let vision = tank_vision(scene, viewer);
+    let Some(mut fog) = write_fog(scene, viewer, |fog| std::mem::take(&mut fog.state)) else {
         return;
     };
-    // Before the HUD's first update, or while it does not update, there is
-    // no frame to share.
-    let vision = match &shared {
-        Some(frame) if scene.is_component_enabled::<ComponentTankHud>(viewer) => {
-            frame.vision(scene, viewer)
-        }
-        _ => TeamVision::in_scene(scene, viewer),
-    };
-    if objects
-        .iter()
-        .any(|&object| is_live_tank(scene, object) && is_friendly(scene, viewer, object))
-    {
+    if objects.contains(&viewer) {
         apply_fog_seen(scene, viewer, &mut fog, &vision);
     } else {
         let ids = objects
@@ -874,10 +989,7 @@ pub(crate) fn refresh(scene: &mut Scene, objects: &[GameObject]) {
         affected.dedup();
         apply_fog_to(scene, viewer, &mut fog, &vision, &affected);
     }
-    let _ = scene.write_component::<ComponentTankHud, _>(viewer, |hud| {
-        hud.fog = fog;
-        hud.vision_frame = shared;
-    });
+    write_fog(scene, viewer, |kept| kept.state = fog);
 }
 
 pub mod fog_of_war;

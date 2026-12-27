@@ -8,8 +8,8 @@ use super::logic::{boot_hit, hook_lets_go, Stance, Swing, SwingTuning};
 use super::tally::{Attack, Cause};
 use super::well::ComponentGravityWell;
 use super::{
-    body_velocity, bot, drive, enemies_of, flash, knock_down, line_clear, place, slam, strike,
-    wall_distance, ComponentDummyDriver, ComponentKnockout, FlashKind, Hit,
+    body_velocity, bot, drive, enemies_of, flash, knock_down, line_clear, place, seen_enemies_of,
+    slam, strike, wall_distance, ComponentDummyDriver, ComponentKnockout, FlashKind, Hit,
 };
 use crate::hull::{level_rotation, sweep_hull};
 use crate::tank::ComponentTankController;
@@ -746,7 +746,8 @@ impl ComponentUpdate for ComponentTankAbilities {
                 drive::push(scene, game_object, requests.dodge * quick.speed);
             }
             let behind = scene.world_transform(game_object).position - requests.dodge * 1.4;
-            crate::combat_vfx::spawn_impact(scene, behind + Vec3::y() * 0.3, false);
+            let dust = crate::combat_vfx::spawn_impact(scene, behind + Vec3::y() * 0.3, false);
+            super::give_away(scene, game_object, &[dust]);
         } else {
             update_dodge(scene, game_object, &mut abilities, dt);
         }
@@ -830,7 +831,7 @@ fn bot_requests(
     }
     let to = scene.world_transform(target).position;
     // A well for a crowd, and a mine for whoever follows it closely.
-    let crowd = enemies_of(scene, tank)
+    let crowd = seen_enemies_of(scene, tank)
         .into_iter()
         .filter(|&enemy| {
             (scene.world_transform(enemy).position - to)
@@ -938,6 +939,7 @@ fn update_boot(
             abilities.boot_origin = boot_anchor(scene, tank, direction);
             let elapsed = elapsed + dt;
             abilities.boot = if elapsed >= abilities.boot_windup {
+                crate::brush::reveal_shooter(scene, tank);
                 Boot::Extending {
                     direction,
                     extent: 0.0,
@@ -1092,8 +1094,11 @@ fn air_boost(
     });
     abilities.boost_cooldown_remaining = abilities.boost_cooldown;
     let position = scene.world_transform(tank).position;
-    crate::combat_vfx::spawn_impact(scene, position - direction * 1.2 + Vec3::y() * 0.6, false);
-    crate::combat_vfx::spawn_impact(scene, position - direction * 1.6 + Vec3::y() * 0.4, true);
+    let [dust, sparks] = [(1.2, 0.6, false), (1.6, 0.4, true)].map(|(back, up, sparks)| {
+        let at = position - direction * back + Vec3::y() * up;
+        crate::combat_vfx::spawn_impact(scene, at, sparks)
+    });
+    super::give_away(scene, tank, &[dust, sparks]);
 }
 
 /// The tank with a meter nearest `aim` within the hook's aim assist and
@@ -1106,7 +1111,7 @@ fn hook_target(
     abilities: &ComponentTankAbilities,
 ) -> Option<GameObject> {
     let center = scene.world_transform(tank).position;
-    enemies_of(scene, tank)
+    seen_enemies_of(scene, tank)
         .into_iter()
         .filter_map(|other| {
             let position = scene.world_transform(other).position;
@@ -1205,6 +1210,7 @@ fn update_hook(
                 } else {
                     center + reach + Vec3::y() * HOOK_HEIGHT
                 };
+                crate::brush::reveal_shooter(scene, tank);
                 abilities.hook = Hook::Flying {
                     target: target.map(|target| GameObjectRef::new(scene.uuid(target))),
                     head: origin,
@@ -1542,6 +1548,7 @@ fn drop_mine(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbili
             age: 0.0,
         },
     );
+    crate::vision::refresh(scene, &[mine]);
 }
 
 /// Throws a gravity well at the point `tank` aims at, as far as it goes.
@@ -1571,6 +1578,8 @@ fn throw_well(scene: &mut Scene, tank: GameObject, abilities: &ComponentTankAbil
             ..Default::default()
         },
     );
+    crate::brush::reveal_shooter(scene, tank);
+    crate::vision::refresh(scene, &[well]);
 }
 
 /// PROTOTYPE (#610). A bumper mine: the next enemy to drive over it sets it

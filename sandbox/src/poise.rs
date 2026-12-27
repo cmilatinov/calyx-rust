@@ -49,8 +49,9 @@ pub mod pickups;
 pub mod tally;
 pub mod well;
 
+use crate::combat_vfx::ComponentCombatEffectLifetime;
 use crate::hull::{hull_obstacles, level_rotation, rotation_yaw, sweep_hull};
-use crate::vision::flatten_xz;
+use crate::vision::{flatten_xz, ground, tank_vision, Flight};
 use calyx_engine::component::{
     component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentID,
     ComponentRigidBody, ComponentTransform, ComponentUpdate, HookTarget, RigidBodyType,
@@ -640,6 +641,76 @@ pub(crate) fn enemies_of(scene: &Scene, tank: GameObject) -> Vec<GameObject> {
         .collect()
 }
 
+/// The [`enemies_of`] `tank` that it sees now itself, through fog and brush.
+pub(crate) fn seen_enemies_of(scene: &Scene, tank: GameObject) -> Vec<GameObject> {
+    let vision = tank_vision(scene, tank);
+    let mut enemies = enemies_of(scene, tank);
+    enemies.retain(|&enemy| {
+        vision.sees_unit(
+            scene.uuid(enemy),
+            ground(scene.world_transform(enemy).position),
+        )
+    });
+    enemies
+}
+
+/// What a tank fired, threw or put down, as fog of war decides on it.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Owned {
+    pub owner: Option<GameObject>,
+    /// The tank that carries it, when one does.
+    pub carrier: Option<GameObject>,
+    /// What is left of its flight, for a round.
+    pub flight: Option<Flight>,
+}
+
+/// Everything in `scene` that a tank fired, threw or put down, but the walls it
+/// raised: those are cover.
+pub(crate) fn owned_objects(scene: &Scene) -> impl Iterator<Item = GameObject> + '_ {
+    scene
+        .objects_with::<guns::ComponentGunRound>()
+        .chain(scene.objects_with::<abilities::ComponentBumperMine>())
+        .chain(scene.objects_with::<well::ComponentGravityWell>())
+        .chain(scene.objects_with::<gadgets::ComponentGadgetShot>())
+        .chain(scene.objects_with::<gadgets::ComponentStickyBomb>())
+        .chain(scene.objects_with::<gadgets::ComponentBouncePad>())
+}
+
+/// Whose `object` is, when it is one of the [`owned_objects`].
+pub(crate) fn owned(scene: &Scene, object: GameObject) -> Option<Owned> {
+    let by = |owner: GameObjectRef| Owned {
+        owner: owner.game_object(scene),
+        ..Default::default()
+    };
+    scene
+        .read_component::<guns::ComponentGunRound, _, _>(object, |round| Owned {
+            flight: Some(Flight {
+                direction: round.direction,
+                radius: round.tuning.radius,
+                reach: round.reach,
+            }),
+            ..by(round.owner)
+        })
+        .or_else(|| {
+            scene.read_component::<gadgets::ComponentStickyBomb, _, _>(object, |bomb| Owned {
+                carrier: bomb.carrier.and_then(|carrier| carrier.game_object(scene)),
+                ..by(bomb.owner)
+            })
+        })
+        .or_else(|| {
+            scene.read_component::<abilities::ComponentBumperMine, _, _>(object, |m| by(m.owner))
+        })
+        .or_else(|| {
+            scene.read_component::<well::ComponentGravityWell, _, _>(object, |w| by(w.owner))
+        })
+        .or_else(|| {
+            scene.read_component::<gadgets::ComponentGadgetShot, _, _>(object, |s| by(s.owner))
+        })
+        .or_else(|| {
+            scene.read_component::<gadgets::ComponentBouncePad, _, _>(object, |p| by(p.owner))
+        })
+}
+
 /// Whether the player's input drives `tank`.
 pub(crate) fn is_player(scene: &Scene, tank: GameObject) -> bool {
     !scene.has::<ComponentDummyDriver>(tank)
@@ -693,8 +764,9 @@ pub(crate) fn perfect_dodge(scene: &mut Scene, tank: GameObject, point: Vec3) {
     let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
         knockout.shake = knockout.shake.max(0.2);
     });
-    flash(scene, FlashKind::Perfect, point, point, 4.2, 0.45);
-    crate::combat_vfx::spawn_impact(scene, point, true);
+    let star = flash(scene, FlashKind::Perfect, point, point, 4.2, 0.45);
+    let sparks = crate::combat_vfx::spawn_impact(scene, point, true);
+    give_away(scene, tank, &[star, sparks]);
 }
 
 /// A shape [`hud::ComponentPoiseHud`] draws over the world for a moment.
@@ -722,6 +794,10 @@ pub struct ComponentFlash {
     pub radius: f32,
     pub duration: f32,
     pub age: f32,
+    /// The tank it gives away: brush that hides the tank hides it too.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) gives_away: Option<GameObjectRef>,
 }
 
 impl ComponentUpdate for ComponentFlash {
@@ -753,7 +829,7 @@ pub(crate) fn flash(
     to: Vec3,
     radius: f32,
     duration: f32,
-) {
+) -> GameObject {
     let object = scene.create(
         Some(ComponentID {
             name: "Flash".into(),
@@ -770,8 +846,23 @@ pub(crate) fn flash(
             radius,
             duration,
             age: 0.0,
+            gives_away: None,
         },
     );
+    object
+}
+
+/// Ties `effects`, the dust, sparks and flashes of what `tank` just did, to it,
+/// so they do not show where brush hides it.
+pub(crate) fn give_away(scene: &mut Scene, tank: GameObject, effects: &[GameObject]) {
+    let tank = Some(GameObjectRef::new(scene.uuid(tank)));
+    for &effect in effects {
+        let _ = scene.write_component::<ComponentCombatEffectLifetime, _>(effect, |effect| {
+            effect.gives_away = tank;
+        });
+        let _ = scene.write_component::<ComponentFlash, _>(effect, |flash| flash.gives_away = tank);
+    }
+    crate::vision::refresh(scene, effects);
 }
 
 /// Shakes the camera of the player in `tank` after it was placed this frame,
@@ -929,9 +1020,10 @@ pub(crate) fn slam(scene: &mut Scene, tank: GameObject, speed: f32, point: Vec3)
                 knockout.shake = knockout.shake.max((speed * 0.03).min(0.6) * share);
             });
         }
-        flash(scene, FlashKind::Blast, point, point, 2.2, 0.25);
-        crate::combat_vfx::spawn_impact(scene, point, true);
-        crate::combat_vfx::spawn_impact(scene, point + Vec3::y() * 0.5, false);
+        let blast = flash(scene, FlashKind::Blast, point, point, 2.2, 0.25);
+        let sparks = crate::combat_vfx::spawn_impact(scene, point, true);
+        let dust = crate::combat_vfx::spawn_impact(scene, point + Vec3::y() * 0.5, false);
+        give_away(scene, tank, &[blast, sparks, dust]);
     }
 }
 
@@ -1622,7 +1714,9 @@ fn impact_tanks(
                 ..Default::default()
             },
         );
-        crate::combat_vfx::spawn_impact(scene, position + offset * 0.5 + vec3(0.0, 0.8, 0.0), true);
+        let between = position + offset * 0.5 + vec3(0.0, 0.8, 0.0);
+        let sparks = crate::combat_vfx::spawn_impact(scene, between, true);
+        give_away(scene, tank, &[sparks]);
         impacted.push(GameObjectRef::new(id));
     }
     impacted

@@ -9,8 +9,8 @@ fn viewer(id: u128, position: Vec2) -> Viewer {
     }
 }
 
-fn vision(viewers: Vec<Viewer>, cover: Vec<GroundRect>) -> TeamVision {
-    TeamVision {
+fn vision(viewers: Vec<Viewer>, cover: Vec<GroundRect>) -> TankVision {
+    TankVision {
         viewers,
         cover,
         border: Default::default(),
@@ -20,7 +20,7 @@ fn vision(viewers: Vec<Viewer>, cover: Vec<GroundRect>) -> TeamVision {
 
 /// A block of cover across +X, 3 to 5 m out and 4 m wide, in front of a
 /// tank at the origin.
-fn block() -> TeamVision {
+fn block() -> TankVision {
     vision(
         vec![viewer(1, Vec2::zeros())],
         vec![GroundRect::axis_aligned(vec2(4.0, 0.0), vec2(2.0, 4.0))],
@@ -29,7 +29,7 @@ fn block() -> TeamVision {
 
 #[test]
 fn the_cover_is_seen_up_to_its_far_side_and_its_shadow_is_fully_dark() {
-    let sight = side_sight(&block());
+    let sight = tank_sight(&block());
     // The ground before the block and the block itself are in full view.
     assert_eq!(sight.visibility(vec2(2.0, 0.0)), 1.0);
     assert_eq!(sight.visibility(vec2(4.99, 0.0)), 1.0);
@@ -42,7 +42,7 @@ fn the_cover_is_seen_up_to_its_far_side_and_its_shadow_is_fully_dark() {
 
 #[test]
 fn a_shadow_side_is_hard() {
-    let sight = side_sight(&block());
+    let sight = tank_sight(&block());
     // The shadow's upper side runs from the tank through the block's corner
     // at (3, 2); 8 m out, step across it a centimetre at a time.
     let side = 2.0f32.atan2(3.0);
@@ -62,7 +62,7 @@ fn a_shadow_side_is_hard() {
 
 #[test]
 fn a_tanks_sight_fades_out_round_its_vision_range() {
-    let sight = side_sight(&vision(vec![viewer(1, Vec2::zeros())], Vec::new()));
+    let sight = tank_sight(&vision(vec![viewer(1, Vec2::zeros())], Vec::new()));
     let seen = |distance: f32| sight.visibility(vec2(0.0, distance));
     assert_eq!(seen(20.0 - RANGE_FADE_INSIDE), 1.0);
     assert_eq!(seen(20.0 + RANGE_FADE_OUTSIDE), 0.0);
@@ -85,8 +85,8 @@ fn several_tanks_light_the_ground_as_the_one_that_sees_it_best() {
     // A second tank beside the block sees into the first one's shadow.
     let mut both = block();
     both.viewers.push(viewer(2, vec2(8.0, 7.0)));
-    let first = side_sight(&block());
-    let sight = side_sight(&both);
+    let first = tank_sight(&block());
+    let sight = tank_sight(&both);
     let point = vec2(8.0, 0.0);
     assert_eq!(first.visibility(point), 0.0);
     let second = sight.viewers[1].sight((point - sight.viewers[1].position).norm());
@@ -104,7 +104,7 @@ fn only_cover_within_reach_of_the_side_is_handed_over() {
         .push(GroundRect::axis_aligned(vec2(far, 0.0), vec2(1.0, 1.0)));
     side.cover
         .push(GroundRect::axis_aligned(vec2(0.0, -40.0), vec2(1.0, 1.0)));
-    let sight = side_sight(&side);
+    let sight = tank_sight(&side);
     assert_eq!(
         sight
             .blockers
@@ -128,11 +128,11 @@ fn the_shadow_follows_a_moving_tank_without_lag() {
     fog.update(&side, 0.016);
     assert_eq!(fog.sight().viewers[0].position, vec2(0.0, -2.0));
     assert_eq!(fog.sight().visibility(point), 0.0);
-    assert_eq!(fog.sight(), &side_sight(&side));
+    assert_eq!(fog.sight(), &tank_sight(&side));
 }
 
 #[test]
-fn a_tank_joining_the_side_fades_its_sight_in_and_one_leaving_fades_it_out() {
+fn a_tank_that_starts_to_see_fades_its_sight_in_and_one_that_stops_fades_it_out() {
     let first = viewer(1, Vec2::zeros());
     let second = viewer(2, vec2(60.0, 0.0));
     let mut fog = FogSight::default();
@@ -171,7 +171,7 @@ fn a_tank_joining_the_side_fades_its_sight_in_and_one_leaving_fades_it_out() {
 
 #[test]
 fn the_minimaps_rays_stop_where_the_fogs_lines_of_sight_do() {
-    let sight = side_sight(&block());
+    let sight = tank_sight(&block());
     let rays = sight_rays(&sight, 8);
     assert_eq!(rays.len(), 1);
     // Along +X the ray crosses the block and stops at its far side, where
@@ -186,7 +186,7 @@ fn the_minimaps_rays_stop_where_the_fogs_lines_of_sight_do() {
 #[test]
 fn no_seeing_tank_darkens_everything() {
     let mut fog = FogSight::default();
-    fog.update(&TeamVision::default(), 0.016);
+    fog.update(&TankVision::default(), 0.016);
     assert!(fog.sight().viewers.is_empty());
     assert_eq!(fog.sight().visibility(Vec2::zeros()), 0.0);
 }

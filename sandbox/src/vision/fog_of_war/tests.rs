@@ -208,7 +208,7 @@ fn the_sight_is_runtime_state_that_is_never_saved() {
     let saved = serde_json::to_value(&fog).expect("saves");
     assert_eq!(
         saved,
-        serde_json::json!({ "color": [0, 0, 0, 255], "opacity": 0.64f32 })
+        serde_json::json!({ "color": [0, 0, 0, 255], "opacity": 0.4f32 })
     );
     let loaded: ComponentFogOfWar = serde_json::from_value(saved).expect("loads");
     assert_eq!(loaded, ComponentFogOfWar::default());
