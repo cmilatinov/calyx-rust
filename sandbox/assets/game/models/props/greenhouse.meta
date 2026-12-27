@@ -1,0 +1,166 @@
+{
+  "main": {
+    "id": "c54deb48-4759-75a2-631b-5d6e2d0656e0",
+    "name": "game/models/props/greenhouse",
+    "display_name": "greenhouse",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "3fa23112-bd16-2a7d-2e24-ff36bc5cce46",
+      "name": "greenhouse_door",
+      "display_name": "greenhouse_door",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "aaa1e4f1-4e21-fdb6-4c44-9e8cd90643cb",
+      "name": "greenhouse_door2",
+      "display_name": "greenhouse_door2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c9fad89a-1970-0744-502f-d08388204bed",
+      "name": "greenhouse_floor",
+      "display_name": "greenhouse_floor",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "6f8efe7a-4678-0c60-d1f9-127b7683c2ea",
+      "name": "greenhouse_glass",
+      "display_name": "greenhouse_glass",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0d61e131-244a-efac-8f13-7b20cf315290",
+      "name": "greenhouse_green",
+      "display_name": "greenhouse_green",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ed691c61-ac6d-9a02-178f-ebb673b28e40",
+      "name": "greenhouse_iron",
+      "display_name": "greenhouse_iron",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "83b3930e-3cdd-dd8a-ad34-f1ddbf5aad4f",
+      "name": "greenhouse_leaf",
+      "display_name": "greenhouse_leaf",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "5cb85bd6-f1ec-8a62-62ad-3f330cfe3b49",
+      "name": "greenhouse_leaf2",
+      "display_name": "greenhouse_leaf2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8be640e0-a28e-4265-22a9-b7751cc9b640",
+      "name": "greenhouse_pot",
+      "display_name": "greenhouse_pot",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c0254cb9-391c-fa05-6bc7-93bcd1018c71",
+      "name": "greenhouse_soil",
+      "display_name": "greenhouse_soil",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ff67c0f9-7487-6880-cf65-89796d5c79d7",
+      "name": "greenhouse_tomato",
+      "display_name": "greenhouse_tomato",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "dd295c36-3a1c-8924-16c1-c9e7c0553c1d",
+      "name": "greenhouse_w1",
+      "display_name": "greenhouse_w1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "548b9874-7dbe-54f3-48f8-c8119bc5045c",
+      "name": "greenhouse_white",
+      "display_name": "greenhouse_white",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "debbcd0c-d4b0-dbc9-35c8-f02d7d7eb5aa",
+      "name": "door",
+      "display_name": "door",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "3c7d6b4d-0600-77a8-d5df-72bda6281521",
+      "name": "door2",
+      "display_name": "door2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "267ba453-a977-9bb5-e593-59413b3cc0ee",
+      "name": "floor",
+      "display_name": "floor",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "321a6d95-c7cd-1dfe-a616-fa27ef8363c1",
+      "name": "glass",
+      "display_name": "glass",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "00dc3fb8-41aa-f9a3-5a96-cabd091b1e8b",
+      "name": "green",
+      "display_name": "green",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "6ce1a43e-caa4-d752-52c1-8a33d8bfa646",
+      "name": "iron",
+      "display_name": "iron",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "5d29fab1-359e-ff3a-b92a-9a4d9e953083",
+      "name": "leaf",
+      "display_name": "leaf",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "a48d8345-2110-17d3-475e-fbbce3fb75a9",
+      "name": "leaf2",
+      "display_name": "leaf2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "a163ffd1-fb07-9e22-6707-94c23877fb9b",
+      "name": "pot",
+      "display_name": "pot",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "7c62f28d-5eb1-c2de-e981-8a6fa874a5a4",
+      "name": "soil",
+      "display_name": "soil",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "f7eb82f2-c34a-5119-a372-addd8b31f11b",
+      "name": "tomato",
+      "display_name": "tomato",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "057b4062-bde9-8e55-68b2-a14cdc4163da",
+      "name": "w1",
+      "display_name": "w1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "95271ee9-3da7-3a91-3947-761f7d4fa3a4",
+      "name": "white",
+      "display_name": "white",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

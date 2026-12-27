@@ -1,0 +1,104 @@
+{
+  "data": {
+    "components": {
+      "0f713447-c87d-5345-83cf-c33e7620c9ae": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "0f713447-c87d-5345-83cf-c33e7620c9ae",
+          "name": "tractor",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "4bc884b9-816f-5cf6-ad63-a10dcab3da98": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4bc884b9-816f-5cf6-ad63-a10dcab3da98",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "b8840fc9-9f56-5ef8-b81a-9a075199fcc6": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "b8840fc9-9f56-5ef8-b81a-9a075199fcc6",
+          "name": "tractor",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "6f561d60-bf6d-4d7a-a633-9c4cc82ae1ae",
+          "material": "32f04a79-ed67-5afb-94ac-e22d848c43dc",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "0f713447-c87d-5345-83cf-c33e7620c9ae": [
+        "4bc884b9-816f-5cf6-ad63-a10dcab3da98"
+      ],
+      "4bc884b9-816f-5cf6-ad63-a10dcab3da98": [
+        "b8840fc9-9f56-5ef8-b81a-9a075199fcc6"
+      ]
+    },
+    "roots": [
+      "0f713447-c87d-5345-83cf-c33e7620c9ae"
+    ]
+  },
+  "root": "0f713447-c87d-5345-83cf-c33e7620c9ae"
+}

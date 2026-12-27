@@ -1,0 +1,104 @@
+{
+  "data": {
+    "components": {
+      "2fbcab19-2cd0-5880-8e2e-f47e40a2b5f7": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "2fbcab19-2cd0-5880-8e2e-f47e40a2b5f7",
+          "name": "market_stall",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "86006e22-758c-507a-bab3-1a4187a32353": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "86006e22-758c-507a-bab3-1a4187a32353",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "32365d63-39f0-5165-9128-7fbc5ba87b68": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "32365d63-39f0-5165-9128-7fbc5ba87b68",
+          "name": "market_stall",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "358ca2af-0444-0b44-41dd-9eca4b2fa36c",
+          "material": "9bd7d1be-a078-50c4-89c5-461a720ff08c",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "2fbcab19-2cd0-5880-8e2e-f47e40a2b5f7": [
+        "86006e22-758c-507a-bab3-1a4187a32353"
+      ],
+      "86006e22-758c-507a-bab3-1a4187a32353": [
+        "32365d63-39f0-5165-9128-7fbc5ba87b68"
+      ]
+    },
+    "roots": [
+      "2fbcab19-2cd0-5880-8e2e-f47e40a2b5f7"
+    ]
+  },
+  "root": "2fbcab19-2cd0-5880-8e2e-f47e40a2b5f7"
+}

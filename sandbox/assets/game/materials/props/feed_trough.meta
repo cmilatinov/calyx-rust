@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "fe07be1b-034e-5c77-ab64-3c1a609491f7",
+    "name": "game/materials/props/feed_trough",
+    "display_name": "feed_trough",
+    "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+  },
+  "inner": []
+}

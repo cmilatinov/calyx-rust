@@ -1,0 +1,104 @@
+{
+  "data": {
+    "components": {
+      "3fc98a51-569d-56cc-87f4-510747ebd85c": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "3fc98a51-569d-56cc-87f4-510747ebd85c",
+          "name": "fuel_tank",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "d03f5eed-5cd0-5d2b-8f55-209ed0d1d289": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "d03f5eed-5cd0-5d2b-8f55-209ed0d1d289",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "541006b7-204e-5ef0-8f66-50d5b4f2c3fb": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "541006b7-204e-5ef0-8f66-50d5b4f2c3fb",
+          "name": "fuel_tank",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "b86e26d6-da81-17ef-7f97-29cfa19bed57",
+          "material": "fc6500fa-5f35-5744-b7e2-10f2388489a3",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "3fc98a51-569d-56cc-87f4-510747ebd85c": [
+        "d03f5eed-5cd0-5d2b-8f55-209ed0d1d289"
+      ],
+      "d03f5eed-5cd0-5d2b-8f55-209ed0d1d289": [
+        "541006b7-204e-5ef0-8f66-50d5b4f2c3fb"
+      ]
+    },
+    "roots": [
+      "3fc98a51-569d-56cc-87f4-510747ebd85c"
+    ]
+  },
+  "root": "3fc98a51-569d-56cc-87f4-510747ebd85c"
+}

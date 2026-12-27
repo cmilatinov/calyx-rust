@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "d7cbdccd-3584-34ac-230f-30ccfc9a53e1",
+    "name": "game/models/props/windmill",
+    "display_name": "windmill",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "1e06e11c-6799-4b57-5bf9-a536f7e0a12a",
+      "name": "windmill",
+      "display_name": "windmill",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "cf9b2cd3-3d2b-319b-6298-598df44b2e32",
+      "name": "windmill_1",
+      "display_name": "windmill_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "c8383c46-886d-a211-605a-10c60d231fd5",
+      "name": "windmill_color",
+      "display_name": "windmill_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "16c7744a-ed70-41d3-c423-b10012511978",
+      "name": "windmill_tower_normal",
+      "display_name": "windmill_tower_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

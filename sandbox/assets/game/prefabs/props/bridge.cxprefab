@@ -1,0 +1,335 @@
+{
+  "data": {
+    "components": {
+      "6244b9b6-cfc2-54ef-8ef1-326b2fd8d5d8": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6244b9b6-cfc2-54ef-8ef1-326b2fd8d5d8",
+          "name": "bridge",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "5886a228-2b1c-5346-9914-9f17b657eff3": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5886a228-2b1c-5346-9914-9f17b657eff3",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "dbc6e1a1-f60b-5dce-9373-4c21bb54dd5a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "dbc6e1a1-f60b-5dce-9373-4c21bb54dd5a",
+          "name": "bridge_cap",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "4c388db5-9295-7a92-8f95-dba811f7d863",
+          "material": "4ed40535-f514-57e3-85d5-1f78928ed978",
+          "cast_shadows": true
+        }
+      },
+      "78ea6762-97c1-59ed-aaf2-88d8a17a4655": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "78ea6762-97c1-59ed-aaf2-88d8a17a4655",
+          "name": "bridge_dark",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "893fa79d-9060-7df1-a0fc-2dbe83273d1f",
+          "material": "18458c9f-8372-5a61-a058-835add580a54",
+          "cast_shadows": true
+        }
+      },
+      "86fb179e-24f2-5573-9245-488f7fc8e67a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "86fb179e-24f2-5573-9245-488f7fc8e67a",
+          "name": "bridge_s1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "f5794306-ff0c-4e7b-066a-c84fd8c30cb3",
+          "material": "0ad63ccc-c676-51fc-9046-2ec4cf613181",
+          "cast_shadows": true
+        }
+      },
+      "2f46c2bf-14e6-53a7-87bc-c0c6d7c27945": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "2f46c2bf-14e6-53a7-87bc-c0c6d7c27945",
+          "name": "bridge_s2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "28d970c0-93f7-944b-5e3b-430f67ff3c94",
+          "material": "3eac1fa0-1290-5001-95e4-2996eda1641c",
+          "cast_shadows": true
+        }
+      },
+      "58abe96d-5b01-5751-8020-55081e20c832": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "58abe96d-5b01-5751-8020-55081e20c832",
+          "name": "bridge_s3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "0230aba6-99a3-0f5d-0c0a-cd3e45cdadc1",
+          "material": "93d7bb3e-4fc3-553f-b7e4-8c966fffcf24",
+          "cast_shadows": true
+        }
+      },
+      "a31d443b-5c17-5f2f-b6b6-23823e6d92ef": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "a31d443b-5c17-5f2f-b6b6-23823e6d92ef",
+          "name": "bridge_w1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "a56a6624-4b34-d506-5f96-8a402b825ea5",
+          "material": "1a819137-763c-5dd7-a81a-842b9cd3bb0b",
+          "cast_shadows": true
+        }
+      },
+      "8d056059-028b-5abc-88b3-715df9dddbfc": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "8d056059-028b-5abc-88b3-715df9dddbfc",
+          "name": "bridge_w2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "ab0fac55-57dc-2596-e88f-a2f0ef16883f",
+          "material": "6f751a91-9617-5e60-bc2b-dc5c2302e650",
+          "cast_shadows": true
+        }
+      },
+      "3615309a-cfaa-50a0-b353-d7af76f32626": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "3615309a-cfaa-50a0-b353-d7af76f32626",
+          "name": "bridge_w3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "928ed428-d96a-c3e0-7985-af72d4b0e79b",
+          "material": "1eb95a1f-1ffa-5b29-b97a-3bc2045fc291",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "6244b9b6-cfc2-54ef-8ef1-326b2fd8d5d8": [
+        "5886a228-2b1c-5346-9914-9f17b657eff3"
+      ],
+      "5886a228-2b1c-5346-9914-9f17b657eff3": [
+        "dbc6e1a1-f60b-5dce-9373-4c21bb54dd5a",
+        "78ea6762-97c1-59ed-aaf2-88d8a17a4655",
+        "86fb179e-24f2-5573-9245-488f7fc8e67a",
+        "2f46c2bf-14e6-53a7-87bc-c0c6d7c27945",
+        "58abe96d-5b01-5751-8020-55081e20c832",
+        "a31d443b-5c17-5f2f-b6b6-23823e6d92ef",
+        "8d056059-028b-5abc-88b3-715df9dddbfc",
+        "3615309a-cfaa-50a0-b353-d7af76f32626"
+      ]
+    },
+    "roots": [
+      "6244b9b6-cfc2-54ef-8ef1-326b2fd8d5d8"
+    ]
+  },
+  "root": "6244b9b6-cfc2-54ef-8ef1-326b2fd8d5d8"
+}

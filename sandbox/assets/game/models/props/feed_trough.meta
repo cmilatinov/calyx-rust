@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "76329b80-9853-5b9e-5a73-baccbe368099",
+    "name": "game/models/props/feed_trough",
+    "display_name": "feed_trough",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "78b1a01b-7c08-a27b-0fc9-808bba34c21d",
+      "name": "feed_trough",
+      "display_name": "feed_trough",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c342efef-7155-f491-2c4a-9f6046ec3335",
+      "name": "feed_trough_1",
+      "display_name": "feed_trough_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "6ecb9308-cde1-ec8d-3427-daee5f3f6d1d",
+      "name": "feed_trough_color",
+      "display_name": "feed_trough_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "04226241-8cc8-9f51-cdba-b106a6d62f1e",
+      "name": "feed_trough_normal",
+      "display_name": "feed_trough_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

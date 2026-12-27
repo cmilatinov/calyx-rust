@@ -1,0 +1,94 @@
+{
+  "main": {
+    "id": "4a574ffc-cfbd-0e15-056d-87c40e451d85",
+    "name": "game/models/props/crate_large",
+    "display_name": "crate_large",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "1cb6e043-a043-9ca6-8616-afc21f18ebd2",
+      "name": "crate_large_board",
+      "display_name": "crate_large_board",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "f1bca7e2-d08d-06e0-fec4-ad7fc9d66176",
+      "name": "crate_large_board_b",
+      "display_name": "crate_large_board_b",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "b4efffb3-2127-3075-048b-f448203538b4",
+      "name": "crate_large_bolt",
+      "display_name": "crate_large_bolt",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "24cd4a30-6dcd-5b33-1f32-3033cee7e3fa",
+      "name": "crate_large_brace",
+      "display_name": "crate_large_brace",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "1cc03913-1a81-9cf7-5047-badd8b98c3d3",
+      "name": "crate_large_frame",
+      "display_name": "crate_large_frame",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7a22ede5-69bb-0a5a-ab1b-c3d66a6520a5",
+      "name": "crate_large_gap",
+      "display_name": "crate_large_gap",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "09c12fef-286e-df53-309a-3e4d4143877f",
+      "name": "crate_large_metal",
+      "display_name": "crate_large_metal",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "d0d9941d-fbf5-e3c8-2ca4-3467d307a3d4",
+      "name": "board",
+      "display_name": "board",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "e28585c3-05de-57a7-4e05-bc3808702678",
+      "name": "board_b",
+      "display_name": "board_b",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "0333ca75-ec4a-5871-3cb4-3825f749ccfe",
+      "name": "bolt",
+      "display_name": "bolt",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "ac0bb106-a2ff-caea-c187-387f430f724e",
+      "name": "brace",
+      "display_name": "brace",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "15fc33fb-4077-4fac-b0a6-15f27c5e01e6",
+      "name": "frame",
+      "display_name": "frame",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "b3d37648-72f1-4518-5720-c2761424a388",
+      "name": "gap",
+      "display_name": "gap",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "33e39aa5-8e50-92aa-eaf9-2ed438d95db1",
+      "name": "metal",
+      "display_name": "metal",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

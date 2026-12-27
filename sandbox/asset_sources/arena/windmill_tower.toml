@@ -1,0 +1,10 @@
+description = "old round stone mill tower without any sails or blades, a tapering round tower of large rounded pale stone blocks with one arched stone doorway and a brown plank door, a round wooden gallery with a railing, a plain wooden top under a pointed red cone roof"
+seed = 71
+images = 3
+
+[model]
+size = 11.9
+triangles = 6000
+texture = 1024
+concept = 2
+collider = "box"

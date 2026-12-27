@@ -1,0 +1,58 @@
+{
+  "main": {
+    "id": "e8a35a7d-cd6b-05d8-ea4a-5d0434834542",
+    "name": "game/models/props/windmill_sails",
+    "display_name": "windmill_sails",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "33647003-b53a-49fe-301b-621affa8b743",
+      "name": "windmill_sails",
+      "display_name": "windmill_sails",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2b0c5dda-a09f-2535-0650-ea045f228711",
+      "name": "windmill_sails_1",
+      "display_name": "windmill_sails_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "cf7632f9-f950-21dc-ae1a-59693a1e7209",
+      "name": "windmill_sails_2",
+      "display_name": "windmill_sails_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "48f3d825-8d3e-a307-7b85-d8d1a9d94c9b",
+      "name": "windmill_sails_3",
+      "display_name": "windmill_sails_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "4c6cdef4-b80b-7569-53aa-7bb5f6d9b9b3",
+      "name": "wood",
+      "display_name": "wood",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "37f373db-d7ae-ba9c-593d-d20adbc4976b",
+      "name": "wood_light",
+      "display_name": "wood_light",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "67ca6ab8-137a-13a6-b45b-acbb90fde445",
+      "name": "wood_dark",
+      "display_name": "wood_dark",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "26d6b8cc-b875-9591-5ce8-f70019dcd8f7",
+      "name": "canvas",
+      "display_name": "canvas",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

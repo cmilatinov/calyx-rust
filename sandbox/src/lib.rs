@@ -28,6 +28,7 @@ mod sandbox_message;
 pub mod sentry;
 pub mod session;
 pub mod spawn;
+pub mod spin;
 pub mod tank;
 pub mod tank_camera;
 pub mod tank_input;

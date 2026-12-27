@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "573ba32b-b43b-0c7d-4a37-12782597d9e3",
+    "name": "game/models/props/lamp",
+    "display_name": "lamp",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "98accb89-cf2f-365c-f97f-c0a009a8a8ec",
+      "name": "lamp",
+      "display_name": "lamp",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "d22a1e1b-e4eb-64c2-3749-9742f42379da",
+      "name": "lamp_1",
+      "display_name": "lamp_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "a6bfa5e0-958b-8f2e-12db-9ecb494fb554",
+      "name": "lamp_color",
+      "display_name": "lamp_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "19be974d-4a8c-ff6d-55cc-d1e3d6da1996",
+      "name": "lamp_normal",
+      "display_name": "lamp_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

@@ -1,0 +1,269 @@
+{
+  "data": {
+    "components": {
+      "2d8c4ce8-42d9-5dd6-a1f6-48549b16d192": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "2d8c4ce8-42d9-5dd6-a1f6-48549b16d192",
+          "name": "windmill",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "a90102cb-d2f4-50cd-9263-13aa98f60460": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "a90102cb-d2f4-50cd-9263-13aa98f60460",
+          "name": "Tower",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "36126b09-b80b-5479-be89-7a134a900a5d": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "36126b09-b80b-5479-be89-7a134a900a5d",
+          "name": "windmill",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "1e06e11c-6799-4b57-5bf9-a536f7e0a12a",
+          "material": "0ee0431a-0053-5028-90cd-b1ad67402817",
+          "cast_shadows": true
+        }
+      },
+      "215aee19-73c8-5782-ac32-66120229c3f2": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "215aee19-73c8-5782-ac32-66120229c3f2",
+          "name": "Sails",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              7.45,
+              2.75
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.15,
+              1.15,
+              1.15
+            ]
+          }
+        },
+        "7d1c52a6-48be-4f0e-9b37-c5e0a2f8d614": {
+          "speed": 20.0
+        }
+      },
+      "a995da6b-0195-57f2-946a-49e237e5b2ef": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "a995da6b-0195-57f2-946a-49e237e5b2ef",
+          "name": "windmill_sails",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "33647003-b53a-49fe-301b-621affa8b743",
+          "material": "94a82c98-787b-5ff2-bd4f-88f094c9ccf4",
+          "cast_shadows": true
+        }
+      },
+      "408e8c3d-511c-5b01-a635-480225f1d35c": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "408e8c3d-511c-5b01-a635-480225f1d35c",
+          "name": "windmill_sails_1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "2b0c5dda-a09f-2535-0650-ea045f228711",
+          "material": "1a819137-763c-5dd7-a81a-842b9cd3bb0b",
+          "cast_shadows": true
+        }
+      },
+      "97ececf8-adf0-5c9e-9b44-643c0dec5d00": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "97ececf8-adf0-5c9e-9b44-643c0dec5d00",
+          "name": "windmill_sails_2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "cf7632f9-f950-21dc-ae1a-59693a1e7209",
+          "material": "79876490-07e1-5598-a2f2-2b91d634ece0",
+          "cast_shadows": true
+        }
+      },
+      "99f48168-5560-5ea4-accb-04dca40bba30": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "99f48168-5560-5ea4-accb-04dca40bba30",
+          "name": "windmill_sails_3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "48f3d825-8d3e-a307-7b85-d8d1a9d94c9b",
+          "material": "5446233c-8038-5f4d-bdc4-7011bbb600f2",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "2d8c4ce8-42d9-5dd6-a1f6-48549b16d192": [
+        "a90102cb-d2f4-50cd-9263-13aa98f60460",
+        "215aee19-73c8-5782-ac32-66120229c3f2"
+      ],
+      "a90102cb-d2f4-50cd-9263-13aa98f60460": [
+        "36126b09-b80b-5479-be89-7a134a900a5d"
+      ],
+      "215aee19-73c8-5782-ac32-66120229c3f2": [
+        "a995da6b-0195-57f2-946a-49e237e5b2ef",
+        "408e8c3d-511c-5b01-a635-480225f1d35c",
+        "97ececf8-adf0-5c9e-9b44-643c0dec5d00",
+        "99f48168-5560-5ea4-accb-04dca40bba30"
+      ]
+    },
+    "roots": [
+      "2d8c4ce8-42d9-5dd6-a1f6-48549b16d192"
+    ]
+  },
+  "root": "2d8c4ce8-42d9-5dd6-a1f6-48549b16d192"
+}

@@ -1,0 +1,10 @@
+description = "wide low pile of brown tree logs all lying in the same direction, every log the same brown bark with pale tan round cut ends"
+seed = 1
+images = 2
+
+[model]
+size = 3.0
+triangles = 4000
+texture = 1024
+concept = 1
+collider = "box"

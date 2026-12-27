@@ -1,0 +1,203 @@
+{
+  "data": {
+    "components": {
+      "92042884-917d-5205-9aa3-6b73a2c1e2a4": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "92042884-917d-5205-9aa3-6b73a2c1e2a4",
+          "name": "wall_long",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "7a4d7e4d-5531-5d8d-9dc2-d4b48e12ff4d": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "7a4d7e4d-5531-5d8d-9dc2-d4b48e12ff4d",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "4909a81c-dfe9-51c4-9f64-770965767890": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4909a81c-dfe9-51c4-9f64-770965767890",
+          "name": "wall_long_cap",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "b9492e10-ff34-eed7-3330-bb5a7a7f32b8",
+          "material": "4ed40535-f514-57e3-85d5-1f78928ed978",
+          "cast_shadows": true
+        }
+      },
+      "5607481d-372f-5dd3-9452-ee1d53f9a15a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5607481d-372f-5dd3-9452-ee1d53f9a15a",
+          "name": "wall_long_mortar",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "87b21348-e1b3-ec89-6bea-b4a048a6be42",
+          "material": "9159c67c-0e63-5b61-9fd9-e31eef5207f3",
+          "cast_shadows": true
+        }
+      },
+      "71616778-2cab-5590-9cca-2539c0b26db2": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "71616778-2cab-5590-9cca-2539c0b26db2",
+          "name": "wall_long_t1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "bdf0a482-87f5-2823-b537-1552ccb6b2fb",
+          "material": "0ad63ccc-c676-51fc-9046-2ec4cf613181",
+          "cast_shadows": true
+        }
+      },
+      "dd423fb3-a68c-57ea-ad6c-ae01fad8d72e": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "dd423fb3-a68c-57ea-ad6c-ae01fad8d72e",
+          "name": "wall_long_t2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "cebc2d04-9f9e-da7a-b249-c5636189a6f4",
+          "material": "3eac1fa0-1290-5001-95e4-2996eda1641c",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "92042884-917d-5205-9aa3-6b73a2c1e2a4": [
+        "7a4d7e4d-5531-5d8d-9dc2-d4b48e12ff4d"
+      ],
+      "7a4d7e4d-5531-5d8d-9dc2-d4b48e12ff4d": [
+        "4909a81c-dfe9-51c4-9f64-770965767890",
+        "5607481d-372f-5dd3-9452-ee1d53f9a15a",
+        "71616778-2cab-5590-9cca-2539c0b26db2",
+        "dd423fb3-a68c-57ea-ad6c-ae01fad8d72e"
+      ]
+    },
+    "roots": [
+      "92042884-917d-5205-9aa3-6b73a2c1e2a4"
+    ]
+  },
+  "root": "92042884-917d-5205-9aa3-6b73a2c1e2a4"
+}

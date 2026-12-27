@@ -7,8 +7,8 @@
 //! farm, the east team's a depot, the north one a barnyard and the middle one a
 //! windmill in an orchard. The ground, its collider, the banks and the water all
 //! come from the same outlines, and one water fills the sea and the river, so
-//! nothing overlaps. It keeps the scene's sky, sun, post-processing, farmhouse and
-//! tall grass, and makes everything else anew.
+//! nothing overlaps. It keeps the scene's sky, sun, post-processing and tall
+//! grass, and makes everything else anew.
 #![recursion_limit = "256"]
 
 mod author;
@@ -114,9 +114,8 @@ const BRIDGES: [(&str, f32, f32); 6] = [
     ("Northeast", 30.0, 53.0),
     ("South", 270.0, 53.0),
 ];
-/// How long a bridge is, in metres, and how long its model is.
+/// How long a bridge is, in metres.
 const SPAN: f32 = 14.4;
-const BRIDGE_MODEL: f32 = 9.4;
 /// The lanes worn between the starts, the bridges and the zones: the west's,
 /// and the same mirrored.
 const LANES: [&[(f32, f32)]; 4] = [
@@ -142,8 +141,8 @@ const FIELDS: [(f32, f32, f32, f32); 4] = [
 const YARDS: [(usize, f32, f32, f32); 8] = [
     (GRAVEL, 236.0, 54.0, 6.0),
     (GRAVEL, 304.0, 54.0, 6.0),
-    (GRAVEL, 222.0, 61.5, 3.6),
-    (GRAVEL, 99.3, 61.5, 3.6),
+    (DIRT, 222.0, 61.5, 3.2),
+    (GRAVEL, 97.5, 61.0, 3.8),
     (GRAVEL, 90.0, 58.0, 2.8),
     (DIRT, 207.0, 59.0, 6.4),
     (DIRT, 109.0, 57.5, 6.0),
@@ -162,17 +161,27 @@ const GRAVEL: usize = 4;
 const FIELD: usize = 5;
 const MUD: usize = 6;
 
-/// What stands on the west, east and north islands: the model, its place, and
-/// how far it is turned from facing the middle, in degrees.
-const PROPS: &[(&str, f32, f32, f32)] = &[
-    // The farm. The farmhouse is at 207, 60.5.
-    ("water_tower", 222.0, 61.5, 0.0),
-    ("hay_bale", 202.65, 61.2, 0.0),
-    ("hay_bale", 202.65, 59.3, 0.0),
+/// What stands on the map: the model, its place, and how far it is turned from
+/// facing the middle, in degrees. Things of one group touch, and everything else
+/// leaves room for a tank.
+const STANDS: &[(&str, f32, f32, f32)] = &[
+    // The west island: the farm.
+    ("water_tower", 183.15, 56.63, -2.5),
+    ("farmhouse", 207.0, 60.5, 0.0),
+    ("hay_cart", 199.0, 62.0, 0.0),
+    ("hay_bale", 200.72, 62.4, 13.8),
+    ("hay_bale", 200.6, 64.4, -6.6),
+    ("chicken_coop", 222.0, 61.5, 180.0),
+    ("feed_trough", 219.71, 62.0, -4.9),
+    ("hand_cart", 224.1, 61.52, 12.3),
+    ("tool_shed", 179.88, 62.97, 178.9),
+    ("woodpile", 176.75, 61.98, -1.7),
+    ("greenhouse", 194.0, 46.0, 0.0),
+    ("well", 212.3, 60.5, 1.2),
+    ("tractor", 188.47, 63.2, 25.5),
     ("hay_bale", 194.3, 57.8, 30.0),
-    ("tractor", 187.5, 62.0, 25.0),
-    ("wall_long", 190.6, 42.5, 0.0),
-    ("wall_long", 185.3, 42.5, 0.0),
+    ("wall_long", 189.51, 42.16, -1.2),
+    ("wall_long", 182.23, 44.46, -6.7),
     ("hedgerow", 242.0, 43.5, 0.0),
     ("rock_large", 252.0, 42.5, 20.0),
     ("wall_long", 254.0, 60.0, 0.0),
@@ -180,61 +189,79 @@ const PROPS: &[(&str, f32, f32, f32)] = &[
     ("tree_large", 262.5, 61.0, 0.0),
     ("tree_large", 159.5, 61.0, 70.0),
     ("hedgerow", 162.0, 44.0, 0.0),
-    // The depot.
-    ("depot_shed", 333.0, 61.0, 0.0),
-    ("depot_shed", 319.0, 61.5, 0.0),
-    ("fuel_tank", 345.0, 62.0, 0.0),
-    ("crate_pile", 320.5, 44.5, 10.0),
-    ("crate_pile", 340.0, 44.0, 200.0),
-    ("crate_large", 326.5, 55.5, 5.0),
+    ("lamp", 246.0, 57.5, 0.0),
+    ("lamp", 199.4, 56.0, 0.0),
+    ("fence", 165.24, 61.3, 62.1),
+    ("fence", 163.25, 57.56, 63.8),
+    // The east island: the depot.
+    ("fuel_tank", 348.7, 57.35, 3.4),
+    ("depot_shed", 333.0, 60.5, 0.0),
+    ("depot_shed", 319.0, 61.0, 0.0),
+    ("chimney", 305.74, 61.96, 179.4),
+    ("depot_crane", 319.86, 46.96, -4.7),
+    ("shipping_container", 346.19, 46.16, 19.0),
+    ("shipping_container", 343.16, 45.81, 13.5),
+    ("drain_pipe", 324.34, 43.52, 11.4),
+    ("drain_pipe", 321.11, 42.72, 9.6),
+    ("crate_framed", 326.75, 44.6, 25.3),
+    ("shipping_container", 306.86, 45.53, 69.2),
     ("tractor", 352.5, 62.0, -25.0),
-    ("barrier_hazard", 349.0, 42.5, 0.0),
-    ("barrier_hazard", 353.0, 42.5, 0.0),
-    ("wall_long", 298.0, 43.5, 0.0),
+    ("crate_large", 325.67, 54.44, -17.1),
+    ("crate_framed", 323.96, 54.5, -4.3),
+    ("crate_pile", 328.26, 54.71, 165.5),
+    ("barrier_hazard", 350.63, 41.85, 2.7),
+    ("barrier_hazard", 353.09, 44.89, 0.9),
+    ("wall_long", 296.72, 42.95, -0.6),
     ("crate_pile", 288.0, 43.0, 30.0),
     ("wall_long", 286.0, 60.0, 0.0),
     ("crate_pile", 9.0, 61.0, -20.0),
     ("sandbag_stack", 3.0, 61.0, 0.0),
-    ("chimney", 310.0, 63.5, 0.0),
-    ("tree_large", 277.5, 61.0, 0.0),
+    ("tree_large", 277.99, 60.59, 0.3),
     ("tree_large", 20.5, 61.0, 70.0),
     ("hedgerow", 18.0, 44.0, 0.0),
-    // The barnyard, with its paddock on the east.
-    ("barn", 109.0, 60.5, 180.0),
-    ("silo", 99.3, 61.5, 0.0),
-    ("hay_bale", 113.7, 60.0, 0.0),
-    ("hay_bale", 113.7, 61.6, 0.0),
+    ("lamp", 294.0, 57.5, 0.0),
+    ("lamp", 340.0, 56.5, 0.0),
+    // The north island: the barnyard.
+    ("barn", 109.34, 60.47, 160.5),
+    ("silo", 97.5, 61.0, 0.0),
+    ("hay_cart", 121.0, 57.0, 20.0),
+    ("hay_bale", 123.09, 57.66, 22.1),
+    ("hay_bale", 122.44, 59.29, 41.9),
+    ("chicken_coop", 78.36, 52.53, -10.4),
+    ("woodpile", 76.09, 54.15, 74.8),
+    ("hand_cart", 80.23, 51.83, -19.2),
+    ("well", 72.57, 51.97, -4.5),
+    ("greenhouse", 56.78, 57.35, -0.7),
     ("wall_long", 103.0, 44.0, 0.0),
-    ("wall_long", 75.5, 44.0, 0.0),
-    ("tree_large", 124.0, 62.5, 0.0),
+    ("wall_long", 72.33, 45.34, -5.2),
+    ("tree_large", 124.43, 63.31, 0.0),
     ("tree_large", 49.0, 62.5, 0.0),
     ("crate_pile", 133.0, 61.0, 10.0),
-    ("crate_pile", 43.5, 61.0, 170.0),
+    ("crate_pile", 43.79, 61.43, 170.8),
     ("tree", 81.0, 62.5, 0.0),
-    // Lamps away from the bridges.
-    ("lamp", 246.0, 57.5, 0.0),
-    ("lamp", 294.0, 57.5, 0.0),
-    ("lamp", 199.4, 56.0, 0.0),
-    ("lamp", 340.0, 56.5, 0.0),
-    ("lamp", 95.0, 55.5, 0.0),
+    ("lamp", 95.28, 55.06, 0.4),
     ("lamp", 85.0, 55.5, 0.0),
-];
-/// The paddock on the north island: its place, and its pieces: how far each is
-/// to the side and outwards, and its turn.
-const PADDOCK: (f32, f32) = (66.0, 62.0);
-const PIECES: [(&str, f32, f32, f32); 6] = [
-    ("fence", -4.05, 1.6, 0.0),
-    ("fence", 0.0, 1.6, 0.0),
-    ("fence", 4.05, 1.6, 0.0),
-    ("fence", -6.25, -0.5, 90.0),
-    ("fence", 6.25, -0.5, 90.0),
-    ("feed_trough", 0.0, -1.9, 0.0),
-];
-/// What stands on the middle island besides the windmill: an orchard on the
-/// west, hedges and walls elsewhere.
-const MIDDLE: &[(&str, f32, f32, f32)] = &[
+    ("fence", 68.55, 62.63, 2.9),
+    ("fence", 66.01, 63.59, -1.0),
+    ("fence", 63.59, 64.77, -4.4),
+    ("fence", 70.13, 60.12, 97.2),
+    ("fence", 62.19, 63.4, 84.4),
+    ("feed_trough", 66.01, 60.1, 1.3),
+    // The middle island.
+    ("windmill", 16.26, 8.43, 114.9),
+    ("hay_bale", 51.51, 5.2, -36.7),
+    ("hay_bale", 11.15, 13.13, -74.7),
+    ("lighthouse", 285.03, 25.63, -178.4),
+    ("market_stall", 320.85, 14.86, -129.7),
+    ("market_stall", 310.0, 11.34, -144.4),
+    ("hand_cart", 326.44, 17.48, 67.5),
+    ("market_stall", 191.51, 23.62, 173.8),
+    ("crate_framed", 185.71, 25.07, -1.6),
+    ("crate_framed", 198.81, 22.67, -9.3),
+    ("hand_cart", 145.75, 10.73, 21.1),
+    ("crate_framed", 140.09, 10.67, 19.4),
     ("orchard_tree", 159.4, 12.8, 0.0),
-    ("orchard_tree", 141.6, 15.3, 40.0),
+    ("orchard_tree", 142.43, 15.76, 41.2),
     ("orchard_tree", 129.6, 18.8, 80.0),
     ("orchard_tree", 165.6, 18.1, 10.0),
     ("orchard_tree", 151.5, 19.9, 60.0),
@@ -246,10 +273,8 @@ const MIDDLE: &[(&str, f32, f32, f32)] = &[
     ("tree_large", 48.0, 21.5, 0.0),
     ("hedgerow", 239.0, 22.0, 0.0),
     ("hedgerow", 254.5, 22.0, 0.0),
-    ("rock_large", 295.0, 21.5, 0.0),
+    ("rock_large", 300.92, 21.5, 6.6),
 ];
-/// The windmill, before the bend.
-const WINDMILL: Vec2 = Vec2::new(8.0, 3.0);
 /// Boulders in the river. Nothing stands on them: the water has a tank first.
 const STONES: [(f32, f32); 9] = [
     (62.0, 33.8),
@@ -262,16 +287,10 @@ const STONES: [(f32, f32); 9] = [
     (31.5, 63.0),
     (271.5, 62.5),
 ];
+/// The folder of the props' prefabs.
+const PROPS: &str = "game/prefabs/props";
 /// The scene this writes, and starts from.
 const SCENE: &str = "game/scenes/knockout";
-/// Where the farmhouse stands.
-const FARMHOUSE: (f32, f32) = (207.0, 60.5);
-/// The scene's parts of the farmhouse: how far each is from its middle, and
-/// how far it is turned.
-const FARMHOUSE_PARTS: [(&str, (f32, f32), f32); 2] = [
-    ("Arena Wall Farmhouse", (11.0, 13.0), 0.0),
-    ("Arena Prop Farmhouse Roof", (0.0, 0.0), -12.0),
-];
 /// Where the patches of tall grass go.
 const BRUSH: [(&str, f32, f32); 7] = [
     ("Creek West", 173.5, 44.5),
@@ -683,33 +702,48 @@ fn solids(model: &str) -> Vec<(Vec3, Vec3)> {
     match model {
         "wall_long" => block(4.0, 1.6, 1.2),
         "wall_short" => block(2.0, 1.6, 1.2),
-        "crate_large" => block(1.75, 1.7, 1.75),
-        "crate_framed" => block(1.2, 1.15, 1.2),
+        "crate_large" => block(1.62, 1.57, 1.62),
+        "crate_framed" => block(1.0, 0.96, 1.0),
         "crate_pile" => vec![
-            (vec3(0.0, 0.85, 0.0), vec3(1.75, 1.7, 1.75)),
-            (vec3(0.0, 2.28, 0.0), vec3(1.2, 1.15, 1.2)),
-            (vec3(1.55, 0.58, 0.1), vec3(1.2, 1.15, 1.2)),
+            (vec3(0.0, 0.79, 0.0), vec3(1.62, 1.57, 1.62)),
+            (vec3(0.0, 2.06, 0.0), vec3(1.0, 0.96, 1.0)),
+            (vec3(1.36, 0.48, 0.1), vec3(1.0, 0.96, 1.0)),
         ],
-        "chimney" => block(1.2, 3.8, 1.0),
-        "farmhouse" => block(7.2, 2.7, 7.2),
-        "hedgerow" => block(4.6, 1.7, 1.5),
-        "hay_bale" => block(1.2, 1.25, 1.3),
+        "chimney" => block(4.0, 3.6, 3.8),
+        "farmhouse" => vec![(vec3(-0.2, 2.9, 0.0), vec3(8.6, 5.8, 7.2))],
+        "hedgerow" => block(4.5, 1.5, 1.56),
+        "hay_bale" => block(1.22, 1.12, 1.18),
         "fence" => block(4.0, 1.1, 0.25),
-        "feed_trough" => block(2.4, 0.8, 1.1),
-        "barrier_hazard" => block(2.5, 1.25, 1.1),
-        "sandbag_stack" => block(1.9, 1.25, 0.45),
-        "rock_large" => block(2.0, 1.6, 1.6),
-        "barn" => block(7.0, 6.2, 4.9),
-        "depot_shed" => block(6.0, 4.2, 4.1),
-        "water_tower" => block(3.4, 10.0, 3.4),
-        "silo" => block(3.9, 12.0, 3.9),
-        "windmill" => block(4.5, 10.0, 4.5),
-        "fuel_tank" => block(4.7, 4.5, 2.1),
-        "tractor" => vec![(vec3(0.25, 1.3, 0.0), vec3(3.9, 2.6, 2.0))],
-        "tree_large" => tree(1.2, 3.0, 1.7, 4.1, 2.0),
-        "tree" => tree(0.6, 2.4, 1.2, 3.0, 2.2),
-        "orchard_tree" => tree(0.5, 2.4, 1.2, 2.7, 2.4),
-        "lamp" => block(0.5, 2.4, 0.5),
+        "feed_trough" => block(1.64, 0.9, 0.9),
+        "barrier_hazard" => block(2.0, 0.82, 0.64),
+        "sandbag_stack" => block(1.86, 0.85, 0.6),
+        "rock_large" => block(2.1, 1.2, 1.5),
+        "barn" => block(8.4, 8.2, 7.6),
+        "depot_shed" => block(6.6, 4.2, 4.8),
+        "water_tower" => block(4.2, 10.0, 4.2),
+        "silo" => block(4.6, 11.0, 4.6),
+        "windmill" => block(5.4, 12.0, 5.4),
+        "lighthouse" => block(5.6, 16.0, 5.6),
+        "fuel_tank" => block(4.3, 3.4, 2.8),
+        "tractor" => block(3.6, 2.6, 2.0),
+        "greenhouse" => block(3.3, 4.0, 3.3),
+        "shipping_container" => block(2.5, 2.5, 5.1),
+        "depot_crane" => vec![
+            (vec3(0.0, 0.22, 0.0), vec3(2.6, 0.44, 2.6)),
+            (vec3(0.0, 4.0, 0.0), vec3(1.0, 8.0, 1.0)),
+        ],
+        "hay_cart" => block(3.0, 3.1, 2.4),
+        "chicken_coop" => vec![(vec3(0.0, 0.9, 0.38), vec3(1.5, 1.8, 2.1))],
+        "woodpile" => block(2.5, 0.77, 2.1),
+        "market_stall" => block(3.0, 2.7, 2.1),
+        "hand_cart" => block(1.04, 1.2, 2.0),
+        "well" => block(1.8, 2.3, 1.55),
+        "tool_shed" => block(3.4, 4.0, 3.4),
+        "drain_pipe" => block(1.7, 1.68, 2.4),
+        "tree_large" => tree(1.3, 5.0, 2.7, 6.4, 5.0),
+        "tree" => tree(0.6, 2.7, 1.5, 3.9, 2.7),
+        "orchard_tree" => tree(0.5, 2.2, 1.2, 3.1, 2.2),
+        "lamp" => block(0.5, 3.0, 0.5),
         other => panic!("no solids for {other}"),
     }
 }
@@ -745,6 +779,15 @@ fn check(stands: &[(&str, Vec2, f32)], inland: &dyn Fn(Vec2) -> f32) {
                 .collect()
         })
         .collect();
+    let apart = |i: usize, j: usize| -> f32 {
+        if (stands[i].1 - stands[j].1).norm() > 20.0 {
+            return f32::MAX;
+        }
+        let gaps = spots[i]
+            .iter()
+            .flat_map(|a| spots[j].iter().map(move |b| (a - b).norm()));
+        gaps.fold(f32::MAX, f32::min)
+    };
     let mut wrong = Vec::new();
     for (i, &(model, p, _)) in stands.iter().enumerate() {
         let mut fault = |what: String| {
@@ -769,12 +812,11 @@ fn check(stands: &[(&str, Vec2, f32)], inland: &dyn Fn(Vec2) -> f32) {
             }
         }
         for (j, &(other, ..)) in stands.iter().enumerate().skip(i + 1) {
-            let gap = least(&|spot| {
-                let away = spots[j].iter().map(|&b| (spot - b).norm());
-                away.fold(f32::MAX, f32::min)
-            });
-            // Side by side, or room for a tank between them.
-            if gap < 0.03 || (0.75..2.6).contains(&gap) {
+            let gap = apart(i, j);
+            // Side by side, room for a tank between them, or something else
+            // that fills the space.
+            let filled = || (0..stands.len()).any(|k| apart(i, k) < 0.75 && apart(k, j) < 0.75);
+            if gap < 0.03 || ((0.75..2.6).contains(&gap) && !filled()) {
                 fault(format!("{gap:.1} m from {other}"));
             }
         }
@@ -796,8 +838,6 @@ fn check(stands: &[(&str, Vec2, f32)], inland: &dyn Fn(Vec2) -> f32) {
 fn main() {
     let mut author = Author::open(SCENE);
     let assets = author.assets.clone();
-    let material =
-        |name: &str| -> Uuid { asset_id(&assets, &format!("generated/materials/sunny/{name}")) };
     let arena = find(&author, "Arena");
     let base = author.scene.transform(arena).position;
     let shape = Shape;
@@ -825,7 +865,7 @@ fn main() {
         _ => -shore.beyond_land(p),
     };
 
-    // Out: everything but the light, the ground, the farmhouse and the grass.
+    // Out: everything but the light, the ground and the grass.
     let creek = author
         .scene
         .read_component::<ComponentWater, _, _>(find(&author, "Sea"), Clone::clone)
@@ -842,8 +882,7 @@ fn main() {
         .children(arena)
         .filter(|&object| {
             let name = author.scene.name(object);
-            let house = FARMHOUSE_PARTS.iter().any(|part| part.0 == name);
-            !house && name != "Arena Ground" && !name.starts_with("Arena Brush")
+            name != "Arena Ground" && !name.starts_with("Arena Brush")
         })
         .collect();
     for object in roots.into_iter().chain(pieces) {
@@ -923,16 +962,14 @@ fn main() {
     for (name, angle, radius) in BRIDGES {
         let (p, yaw) = over_water(angle, radius);
         let (x, z) = (p.x, p.y);
-        let bridge = author.instance(
-            "generated/prefabs/sunny/bridge",
+        author.instance(
+            &format!("{PROPS}/bridge"),
             &format!("Arena Prop Bridge {name}"),
             Some(arena),
-            vec3(x, 0.0, z),
+            // The planks' tops just clear of the banks they rest on.
+            vec3(x, -0.08, z),
             yaw,
         );
-        let mut place = author.scene.transform(bridge);
-        place.scale.z = SPAN / BRIDGE_MODEL;
-        author.scene.set_transform(bridge, &place.matrix());
         let mut solid = |name: String, across: f32, y: f32, size: Vec3| {
             let center = vec3(x, y, z) + turn(yaw) * vec3(across, 0.0, 0.0);
             let object = author.solid(arena, &name, center, size);
@@ -948,7 +985,7 @@ fn main() {
             -0.2,
             vec3(5.0, 0.4, SPAN),
         );
-        for (i, across) in [-2.3, 2.3].into_iter().enumerate() {
+        for (i, across) in [-2.38, 2.38].into_iter().enumerate() {
             solid(
                 format!("Arena Bridge Rail {name} {i}"),
                 across,
@@ -1079,27 +1116,7 @@ fn main() {
             90.0 - outward(angle, radius) + turned,
         )
     };
-    let mut stands: Vec<_> = PROPS.iter().chain(MIDDLE).map(place).collect();
-    let windmill = bend(WINDMILL);
-    stands.push(("windmill", windmill, 0.0));
-    for x in [-3.3, 3.3] {
-        stands.push(("hay_bale", windmill + vec2(x, 0.4), 0.0));
-    }
-    let (angle, radius) = PADDOCK;
-    let facing = 90.0 - outward(angle, radius);
-    for (model, side, out, turned) in PIECES {
-        let off = turn(facing) * vec3(side, 0.0, out);
-        let p = spot(angle, radius) + vec2(off.x, off.z);
-        stands.push((model, p, facing + turned));
-    }
-    // Along the end of the first field.
-    let field = bend(vec2(FIELDS[0].0, FIELDS[0].1));
-    for x in [-0.55, 3.55] {
-        stands.push(("fence", field + vec2(x, 6.2), 0.0));
-    }
-    let (angle, radius) = FARMHOUSE;
-    let (to, facing) = (spot(angle, radius), 90.0 - outward(angle, radius));
-    stands.push(("farmhouse", to, facing));
+    let mut stands: Vec<_> = STANDS.iter().map(place).collect();
     // A lamp at each side of both ends of every bridge.
     for (_, angle, radius) in BRIDGES {
         let (p, yaw) = over_water(angle, radius);
@@ -1133,15 +1150,13 @@ fn main() {
         let pieces: &[(&str, Vec3, f32)] = match model {
             "crate_pile" => &[
                 ("crate_large", vec3(0.0, 0.0, 0.0), 0.0),
-                ("crate_framed", vec3(0.0, 1.71, 0.0), 12.0),
-                ("crate_framed", vec3(1.55, 0.0, 0.1), 6.0),
+                ("crate_framed", vec3(0.0, 1.58, 0.0), 12.0),
+                ("crate_framed", vec3(1.36, 0.0, 0.1), 6.0),
             ],
-            // Already in the scene, and moved below.
-            "farmhouse" => &[],
             _ => &[(model, vec3(0.0, 0.0, 0.0), 0.0)],
         };
         for (piece, at, turned) in pieces {
-            let prefab = format!("generated/prefabs/sunny/{piece}");
+            let prefab = format!("{PROPS}/{piece}");
             author.instance(
                 &prefab,
                 &format!("{name} {piece}"),
@@ -1161,14 +1176,6 @@ fn main() {
             }
         }
     }
-    let house = Transform::from_components(vec3(to.x, 0.0, to.y), turn(facing), Vec3::repeat(1.0));
-    for (part, (x, z), turned) in FARMHOUSE_PARTS {
-        let part = find(&author, part);
-        let place = Transform::from_components(vec3(x, 0.0, z), turn(turned), Vec3::repeat(1.0));
-        author
-            .scene
-            .set_transform(part, &(house.matrix() * place.matrix()));
-    }
     for (i, (angle, radius)) in STONES.into_iter().enumerate() {
         let p = spot(angle, radius);
         let model = if i % 3 == 0 {
@@ -1177,10 +1184,10 @@ fn main() {
             "rock_large"
         };
         author.instance(
-            &format!("generated/prefabs/sunny/{model}"),
+            &format!("{PROPS}/{model}"),
             &format!("Arena River Stone {i}"),
             Some(looks),
-            vec3(p.x, -1.2, p.y),
+            vec3(p.x, -0.85, p.y),
             i as f32 * 67.0,
         );
     }
@@ -1236,7 +1243,7 @@ fn main() {
         let width = if rail { 0.28 } else { 0.6 };
         let paint = if rail { "pickup_blue" } else { "pickup_yellow" };
         let paint = asset_id(&assets, &format!("game/materials/{paint}"));
-        let steel = material("metal_caps");
+        let steel = asset_id(&assets, "game/materials/metal_caps");
         for (part, center, size, paint) in [
             ("Stand", vec3(0.0, 0.2, 0.0), vec3(1.2, 0.4, 1.2), steel),
             (

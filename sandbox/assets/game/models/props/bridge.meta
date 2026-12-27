@@ -1,0 +1,106 @@
+{
+  "main": {
+    "id": "84ed65c2-1cb4-c282-781f-2b01c09b0df4",
+    "name": "game/models/props/bridge",
+    "display_name": "bridge",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "4c388db5-9295-7a92-8f95-dba811f7d863",
+      "name": "bridge_cap",
+      "display_name": "bridge_cap",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "893fa79d-9060-7df1-a0fc-2dbe83273d1f",
+      "name": "bridge_dark",
+      "display_name": "bridge_dark",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "f5794306-ff0c-4e7b-066a-c84fd8c30cb3",
+      "name": "bridge_s1",
+      "display_name": "bridge_s1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "28d970c0-93f7-944b-5e3b-430f67ff3c94",
+      "name": "bridge_s2",
+      "display_name": "bridge_s2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0230aba6-99a3-0f5d-0c0a-cd3e45cdadc1",
+      "name": "bridge_s3",
+      "display_name": "bridge_s3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a56a6624-4b34-d506-5f96-8a402b825ea5",
+      "name": "bridge_w1",
+      "display_name": "bridge_w1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ab0fac55-57dc-2596-e88f-a2f0ef16883f",
+      "name": "bridge_w2",
+      "display_name": "bridge_w2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "928ed428-d96a-c3e0-7985-af72d4b0e79b",
+      "name": "bridge_w3",
+      "display_name": "bridge_w3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "09f610fe-d9b3-2ce8-c64f-cb1095d890bd",
+      "name": "cap",
+      "display_name": "cap",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "dbd7e75c-dc04-5230-ffe2-b73cfe47199b",
+      "name": "dark",
+      "display_name": "dark",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "551cad1c-333d-4145-3aa1-a37a5e98d92c",
+      "name": "s1",
+      "display_name": "s1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "d82b362a-8cd9-382f-bac6-27cad113525e",
+      "name": "s2",
+      "display_name": "s2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "7e3bdeba-dec7-216c-67e5-dd2a8edea886",
+      "name": "s3",
+      "display_name": "s3",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "87c9f74b-cab1-e27b-2a2e-ddc91280ba5b",
+      "name": "w1",
+      "display_name": "w1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "a8441b28-a9a5-629a-d09e-896c8c6883cd",
+      "name": "w2",
+      "display_name": "w2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "9a781c02-117e-7d0b-e600-bcd4b98e22dc",
+      "name": "w3",
+      "display_name": "w3",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

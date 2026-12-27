@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "fca0c086-d17a-59f0-800c-cae0103c6c13",
+    "name": "game/prefabs/props/windmill",
+    "display_name": "windmill",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

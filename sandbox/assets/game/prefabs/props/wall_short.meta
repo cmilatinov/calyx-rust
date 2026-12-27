@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "be1be685-64d8-56f4-8def-fa8f0b1ce9cb",
+    "name": "game/prefabs/props/wall_short",
+    "display_name": "wall_short",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

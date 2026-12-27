@@ -1,0 +1,82 @@
+{
+  "main": {
+    "id": "c04d42ca-ad3f-3ff9-6878-810fa7b84bf5",
+    "name": "game/models/props/hedgerow",
+    "display_name": "hedgerow",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "f28e09fd-dfcd-474f-cd74-7ec5edd560e2",
+      "name": "hedgerow_dark",
+      "display_name": "hedgerow_dark",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c3af15b0-f716-071f-67fc-0f66f4ad01cb",
+      "name": "hedgerow_g1",
+      "display_name": "hedgerow_g1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8fad8f8e-ecfb-2017-d51c-9a9cc9894d08",
+      "name": "hedgerow_g2",
+      "display_name": "hedgerow_g2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e9d03bac-e942-7e08-2dbc-5989ad62812c",
+      "name": "hedgerow_g3",
+      "display_name": "hedgerow_g3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "de72d30e-dfbb-2126-ba8c-70d53d681605",
+      "name": "hedgerow_g4",
+      "display_name": "hedgerow_g4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "94c49ef0-fec6-32cd-b2ef-4be9b664253b",
+      "name": "hedgerow_post",
+      "display_name": "hedgerow_post",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "716b776f-66e3-78f0-cee1-0ce51412e381",
+      "name": "dark",
+      "display_name": "dark",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "e54757a5-cdfc-7fbb-ccd5-f944fed93f7d",
+      "name": "g1",
+      "display_name": "g1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "b0b069b8-d1f4-a0b0-a5b1-0192d5ac9bd4",
+      "name": "g2",
+      "display_name": "g2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "341e632a-ab44-7841-4758-acecd5b2b75b",
+      "name": "g3",
+      "display_name": "g3",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "d21c5145-955e-fc79-0c40-7ade2bf6653b",
+      "name": "g4",
+      "display_name": "g4",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "44df7857-2051-2eb9-159b-a52399f47d94",
+      "name": "post",
+      "display_name": "post",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

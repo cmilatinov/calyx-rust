@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "cafa84cc-10a2-5653-8b87-a9b67fc3396c",
+    "name": "game/prefabs/props/farmhouse",
+    "display_name": "farmhouse",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

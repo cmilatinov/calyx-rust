@@ -1,0 +1,269 @@
+{
+  "data": {
+    "components": {
+      "61f8dda9-4060-5d61-acb9-dc0b86c66068": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "61f8dda9-4060-5d61-acb9-dc0b86c66068",
+          "name": "hedgerow",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "b7f37dd8-3a60-5c8c-847b-30842d9f9532": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "b7f37dd8-3a60-5c8c-847b-30842d9f9532",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              0.95,
+              0.9,
+              0.9
+            ]
+          }
+        }
+      },
+      "e526202f-9d59-5741-a4e0-273647bd0095": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "e526202f-9d59-5741-a4e0-273647bd0095",
+          "name": "hedgerow_dark",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "f28e09fd-dfcd-474f-cd74-7ec5edd560e2",
+          "material": "1dcfec77-f99e-518b-ba1e-d6fef1755e37",
+          "cast_shadows": true
+        }
+      },
+      "a2e7cf3c-ed3a-5bc1-9c3a-b4f146021cd5": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "a2e7cf3c-ed3a-5bc1-9c3a-b4f146021cd5",
+          "name": "hedgerow_g1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "c3af15b0-f716-071f-67fc-0f66f4ad01cb",
+          "material": "f54ee58b-d5e8-576b-9e11-f613f2a29111",
+          "cast_shadows": true
+        }
+      },
+      "17b75964-3d3a-5a99-b25f-000b38e56b66": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "17b75964-3d3a-5a99-b25f-000b38e56b66",
+          "name": "hedgerow_g2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "8fad8f8e-ecfb-2017-d51c-9a9cc9894d08",
+          "material": "730191dd-a117-58e5-b7a3-6dcb37df791d",
+          "cast_shadows": true
+        }
+      },
+      "409a0de4-726b-5632-9c21-fc5bb4ea582a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "409a0de4-726b-5632-9c21-fc5bb4ea582a",
+          "name": "hedgerow_g3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "e9d03bac-e942-7e08-2dbc-5989ad62812c",
+          "material": "831b42e5-e6da-51fd-8c0f-3d258e539f5d",
+          "cast_shadows": true
+        }
+      },
+      "1f2ae9a1-86e2-5d68-b611-0f53f45d7029": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "1f2ae9a1-86e2-5d68-b611-0f53f45d7029",
+          "name": "hedgerow_g4",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "de72d30e-dfbb-2126-ba8c-70d53d681605",
+          "material": "37a5658b-64d4-535b-a8bb-94fd5a890fce",
+          "cast_shadows": true
+        }
+      },
+      "e67f01e1-ccd9-5365-bc1c-d879e516132e": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "e67f01e1-ccd9-5365-bc1c-d879e516132e",
+          "name": "hedgerow_post",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "94c49ef0-fec6-32cd-b2ef-4be9b664253b",
+          "material": "c40de606-5423-59ae-bee8-1d94598a202a",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "61f8dda9-4060-5d61-acb9-dc0b86c66068": [
+        "b7f37dd8-3a60-5c8c-847b-30842d9f9532"
+      ],
+      "b7f37dd8-3a60-5c8c-847b-30842d9f9532": [
+        "e526202f-9d59-5741-a4e0-273647bd0095",
+        "a2e7cf3c-ed3a-5bc1-9c3a-b4f146021cd5",
+        "17b75964-3d3a-5a99-b25f-000b38e56b66",
+        "409a0de4-726b-5632-9c21-fc5bb4ea582a",
+        "1f2ae9a1-86e2-5d68-b611-0f53f45d7029",
+        "e67f01e1-ccd9-5365-bc1c-d879e516132e"
+      ]
+    },
+    "roots": [
+      "61f8dda9-4060-5d61-acb9-dc0b86c66068"
+    ]
+  },
+  "root": "61f8dda9-4060-5d61-acb9-dc0b86c66068"
+}

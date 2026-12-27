@@ -414,13 +414,15 @@ the arena before and after, in play in all three palettes, under
 - Orchard fruit trees are lower and broader, about 2.7 m tall, a two-tier
   crown hung with red fruit (the `berries` role), so their rows read apart
   from the woodland trees; the orchard's windmill, about 11.9 m to its top
-  sail, is the arena's tallest landmark.
+  sail, was the tallest landmark until the lighthouse, about 15.8 m.
 - Lay arenas out with open lanes and a central cover line, as in the
   [match scenario's captures](https://github.com/cmilatinov/calyx-rust/tree/pr-assets/et-492/final).
 
 ## Sourcing
 
-- Models are generated: low-poly meshes built in headless Blender by
+- The knockout map's props are made with `calyx_gen` or with Blender scripts, as
+  [Arena kit](../../../sandbox/asset_sources/arena-kit.md) says. The grass and the
+  aim reticle are low-poly meshes built in headless Blender by
   `calyx_model_gen` from one parameter file per model in
   `sandbox/asset_sources/models/`, into `sandbox/assets/generated/`. Smooth
   shading for the clay look; `shading = "flat"` for a faceted prop.
@@ -461,7 +463,7 @@ the arena before and after, in play in all three palettes, under
   ground, road, signals, reticle marks and legacy hull ink use 0. The ramp and
   platform kerbs use `kerbs`, the barriers' colours on the terrain's layer. New parts need no inverted hull.
 - [Arena kit](../../../sandbox/asset_sources/arena-kit.md) lists the models
-  in use and the one-metre grid of the wall modules.
+  in use and how each is made.
 - Tall-grass brush (`tall_grass`) is generated like the kit, and reads as a
   field of tall grass, not one plant: seven thin blades to a clump, straps
   0.28 to 0.38 m wide at the foot tapering gently to a rounded end, 3.2 to
