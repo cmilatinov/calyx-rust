@@ -49,6 +49,7 @@ pub mod pickups;
 pub mod tally;
 pub mod well;
 
+use crate::combat_vfx::ComponentCombatEffectLifetime;
 use crate::hull::{hull_obstacles, level_rotation, rotation_yaw, sweep_hull};
 use crate::vision::{flatten_xz, ground, side_vision, Flight};
 use calyx_engine::component::{
@@ -763,8 +764,9 @@ pub(crate) fn perfect_dodge(scene: &mut Scene, tank: GameObject, point: Vec3) {
     let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
         knockout.shake = knockout.shake.max(0.2);
     });
-    flash(scene, FlashKind::Perfect, point, point, 4.2, 0.45);
-    crate::combat_vfx::spawn_impact(scene, point, true);
+    let star = flash(scene, FlashKind::Perfect, point, point, 4.2, 0.45);
+    let sparks = crate::combat_vfx::spawn_impact(scene, point, true);
+    give_away(scene, tank, &[star, sparks]);
 }
 
 /// A shape [`hud::ComponentPoiseHud`] draws over the world for a moment.
@@ -792,6 +794,10 @@ pub struct ComponentFlash {
     pub radius: f32,
     pub duration: f32,
     pub age: f32,
+    /// The tank it gives away: brush that hides the tank hides it too.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) gives_away: Option<GameObjectRef>,
 }
 
 impl ComponentUpdate for ComponentFlash {
@@ -823,7 +829,7 @@ pub(crate) fn flash(
     to: Vec3,
     radius: f32,
     duration: f32,
-) {
+) -> GameObject {
     let object = scene.create(
         Some(ComponentID {
             name: "Flash".into(),
@@ -840,8 +846,23 @@ pub(crate) fn flash(
             radius,
             duration,
             age: 0.0,
+            gives_away: None,
         },
     );
+    object
+}
+
+/// Ties `effects`, the dust, sparks and flashes of what `tank` just did, to it,
+/// so they do not show where brush hides it.
+pub(crate) fn give_away(scene: &mut Scene, tank: GameObject, effects: &[GameObject]) {
+    let tank = Some(GameObjectRef::new(scene.uuid(tank)));
+    for &effect in effects {
+        let _ = scene.write_component::<ComponentCombatEffectLifetime, _>(effect, |effect| {
+            effect.gives_away = tank;
+        });
+        let _ = scene.write_component::<ComponentFlash, _>(effect, |flash| flash.gives_away = tank);
+    }
+    crate::vision::refresh(scene, effects);
 }
 
 /// Shakes the camera of the player in `tank` after it was placed this frame,
@@ -999,9 +1020,10 @@ pub(crate) fn slam(scene: &mut Scene, tank: GameObject, speed: f32, point: Vec3)
                 knockout.shake = knockout.shake.max((speed * 0.03).min(0.6) * share);
             });
         }
-        flash(scene, FlashKind::Blast, point, point, 2.2, 0.25);
-        crate::combat_vfx::spawn_impact(scene, point, true);
-        crate::combat_vfx::spawn_impact(scene, point + Vec3::y() * 0.5, false);
+        let blast = flash(scene, FlashKind::Blast, point, point, 2.2, 0.25);
+        let sparks = crate::combat_vfx::spawn_impact(scene, point, true);
+        let dust = crate::combat_vfx::spawn_impact(scene, point + Vec3::y() * 0.5, false);
+        give_away(scene, tank, &[blast, sparks, dust]);
     }
 }
 
@@ -1692,7 +1714,9 @@ fn impact_tanks(
                 ..Default::default()
             },
         );
-        crate::combat_vfx::spawn_impact(scene, position + offset * 0.5 + vec3(0.0, 0.8, 0.0), true);
+        let between = position + offset * 0.5 + vec3(0.0, 0.8, 0.0);
+        let sparks = crate::combat_vfx::spawn_impact(scene, between, true);
+        give_away(scene, tank, &[sparks]);
         impacted.push(GameObjectRef::new(id));
     }
     impacted

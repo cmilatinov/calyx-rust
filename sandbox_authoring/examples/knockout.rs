@@ -1119,7 +1119,7 @@ fn main() {
     for (i, &(model, p, yaw)) in stands.iter().enumerate() {
         let kind = match model {
             "wall_long" | "wall_short" => "Wall",
-            "lamp" | "tree_large" | "tree" | "orchard_tree" | "chimney" => "Prop",
+            "lamp" | "tree_large" | "tree" | "orchard_tree" => "Prop",
             _ => "Cover",
         };
         let name = format!("Arena {kind} {model} {i}");

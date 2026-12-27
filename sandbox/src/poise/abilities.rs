@@ -746,7 +746,8 @@ impl ComponentUpdate for ComponentTankAbilities {
                 drive::push(scene, game_object, requests.dodge * quick.speed);
             }
             let behind = scene.world_transform(game_object).position - requests.dodge * 1.4;
-            crate::combat_vfx::spawn_impact(scene, behind + Vec3::y() * 0.3, false);
+            let dust = crate::combat_vfx::spawn_impact(scene, behind + Vec3::y() * 0.3, false);
+            super::give_away(scene, game_object, &[dust]);
         } else {
             update_dodge(scene, game_object, &mut abilities, dt);
         }
@@ -1093,8 +1094,11 @@ fn air_boost(
     });
     abilities.boost_cooldown_remaining = abilities.boost_cooldown;
     let position = scene.world_transform(tank).position;
-    crate::combat_vfx::spawn_impact(scene, position - direction * 1.2 + Vec3::y() * 0.6, false);
-    crate::combat_vfx::spawn_impact(scene, position - direction * 1.6 + Vec3::y() * 0.4, true);
+    let [dust, sparks] = [(1.2, 0.6, false), (1.6, 0.4, true)].map(|(back, up, sparks)| {
+        let at = position - direction * back + Vec3::y() * up;
+        crate::combat_vfx::spawn_impact(scene, at, sparks)
+    });
+    super::give_away(scene, tank, &[dust, sparks]);
 }
 
 /// The tank with a meter nearest `aim` within the hook's aim assist and

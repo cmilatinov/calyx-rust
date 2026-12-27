@@ -1210,9 +1210,12 @@ fn paint_flashes(p: &mut Painter, scene: &Scene, projection: &Projection, sight:
         else {
             continue;
         };
-        // A beam has two ends; the others leave the second as the first or unset.
-        let seen = |end: Vec3| sight.visible(ground(end));
-        if !seen(flash.from) && !(flash.kind == FlashKind::Beam && seen(flash.to)) {
+        // Only a beam has a length.
+        let seen = match flash.kind {
+            FlashKind::Beam => sight.sees_any(ground(flash.from), ground(flash.to)),
+            _ => sight.visible(ground(flash.from)),
+        };
+        if !seen || sight.conceals(flash.gives_away) {
             continue;
         }
         let t = (flash.age / flash.duration.max(1e-3)).clamp(0.0, 1.0);

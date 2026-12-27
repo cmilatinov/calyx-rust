@@ -1029,6 +1029,32 @@ fn fog_hides_a_knockout_tank_out_of_range_and_its_mine() {
 }
 
 #[test]
+fn brush_hides_what_its_tank_does_and_a_beam_shows_that_crosses_sight() {
+    let (mut scene, player, enemy) = enemy_in_brush(vec3(0.0, 0.0, 8.0));
+    // Beside the patch, in the open.
+    let at = vec3(3.0, 0.3, 8.0);
+    let dust = crate::combat_vfx::spawn_impact(&mut scene, at, false);
+    let other = crate::combat_vfx::spawn_impact(&mut scene, at, false);
+    give_away(&mut scene, enemy, &[dust]);
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert!(!scene.is_visible(dust), "the hidden tank's dust");
+    assert!(scene.is_visible(other), "dust of nobody's");
+    crate::brush::reveal_shooter(&mut scene, enemy);
+    crate::vision::update_fog(&mut scene, player, 0.1);
+    assert!(scene.is_visible(dust));
+
+    let sight = crate::vision::side_vision(&scene, player);
+    let (from, to) = (
+        nalgebra_glm::vec2(-30.0, 0.0),
+        nalgebra_glm::vec2(30.0, 0.0),
+    );
+    assert!(!sight.visible(from) && !sight.visible(to));
+    assert!(sight.sees_any(from, to), "it goes through the player");
+    let aside = nalgebra_glm::vec2(0.0, 40.0);
+    assert!(!sight.sees_any(from + aside, to + aside));
+}
+
+#[test]
 fn a_bot_neither_picks_nor_fires_at_a_tank_in_brush() {
     let (mut scene, player, hidden) = enemy_in_brush(vec3(0.0, 0.0, 8.0));
     // The hunter is on the player's team, in the open, facing the brush.

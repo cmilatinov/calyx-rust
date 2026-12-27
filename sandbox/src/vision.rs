@@ -32,7 +32,7 @@ use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentParticleSystem, ComponentPointLight,
 };
 use calyx_engine::profile_scope;
-use calyx_engine::scene::{GameObject, Scene};
+use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::utils::Uuid;
 use calyx_engine::water::{ComponentWater, WaterPath};
 use line_of_sight::{clear_line, GroundRect, SightBorder, TOUCHING};
@@ -376,6 +376,18 @@ pub(crate) struct TeamVision {
 }
 
 impl TeamVision {
+    /// Whether brush hides `tank` from the side.
+    pub(crate) fn conceals(&self, tank: Option<GameObjectRef>) -> bool {
+        tank.is_some_and(|tank| self.concealed.contains(&tank.id()))
+    }
+
+    /// Whether the side sees any of the straight line from `from` to `to`.
+    pub(crate) fn sees_any(&self, from: Vec2, to: Vec2) -> bool {
+        // Close enough together that none passes a tank between two.
+        let steps = (to - from).magnitude().ceil().max(1.0) as usize;
+        (0..=steps).any(|step| self.visible(from.lerp(&to, step as f32 / steps as f32)))
+    }
+
     /// The vision of `player`'s side: every live tank on `player`'s team,
     /// `player` included, sees over `cover`.
     #[cfg(test)]
@@ -689,7 +701,7 @@ fn sighting(
                 return sighting(scene, viewer, vision, source).or(Some(Sighting::Seen));
             }
         }
-        return seen(vision.visible(position));
+        return seen(vision.visible(position) && !vision.conceals(effect.gives_away));
     }
     if let Some(owned) = crate::poise::owned(scene, object) {
         // A bomb a tank carries shows exactly while the tank does.

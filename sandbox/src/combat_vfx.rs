@@ -39,6 +39,10 @@ fn signal_color() -> ParticleColorOverLifetime {
 pub struct ComponentCombatEffectLifetime {
     pub remaining: f32,
     pub follow: GameObjectRef,
+    /// The tank it gives away: brush that hides the tank hides it too.
+    #[serde(skip)]
+    #[reflect_skip]
+    pub(crate) gives_away: Option<GameObjectRef>,
 }
 
 impl ComponentUpdate for ComponentCombatEffectLifetime {
@@ -164,6 +168,7 @@ fn emitter(
         ComponentCombatEffectLifetime {
             remaining: lifetime,
             follow,
+            gives_away: None,
         },
     );
     object

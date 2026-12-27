@@ -635,9 +635,11 @@ pub(crate) fn swap(scene: &mut Scene, a: GameObject, b: GameObject) -> bool {
             None => stand(scene, tank, pose.position, level_rotation(&own.rotation)),
         }
     }
-    for pose in [at_a.0, at_b.0] {
+    // Each is where the other was now.
+    for (tank, pose) in [(b, at_a.0), (a, at_b.0)] {
         let at = pose.position + Vec3::y() * 0.5;
-        flash(scene, FlashKind::Perfect, at, at, 2.4, 0.35);
+        let star = flash(scene, FlashKind::Perfect, at, at, 2.4, 0.35);
+        super::give_away(scene, tank, &[star]);
     }
     true
 }

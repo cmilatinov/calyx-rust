@@ -80,8 +80,9 @@ does not see is darkened with near-black ink by the sandbox's fog of war
 (`ComponentFogOfWar` on the arena's global post-process volume, fed by
 `sandbox/src/vision/sight.rs`), under the HUD and health bars: each pixel by
 the ground position of the surface it shows, so cover a tank sees is lit up
-to its top. Only walls and boxes (crates and supply crates) block sight;
-low cover such as barriers, sandbags and rocks does not. The arena's border
+to its top. Walls and tall cover, such as crates, hedgerows, large rocks and
+buildings, block sight. Low cover such as barriers, sandbags and hay bales does
+not. The arena's border
 blocks sight as one wall, from its two faces the arena carries
 (`ComponentArena::border_inner` and `border_outer`, written by
 `remake_arena`, removed since, from the outline it builds the wall along): the wall is seen

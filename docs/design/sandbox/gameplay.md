@@ -210,8 +210,8 @@ The knockout scene's builder places each obstacle as an instance of a kit
 prefab and gives it colliders of its own. `vision.rs` tells walls and cover from other
 colliders by their names, and the minimap outlines both. One of them blocks
 sight when its collider is in `SIGHT_GROUP`. The builder takes cover lower than
-1.5 m, and the water tower on its legs, out of that group (`LOW_COVER`). Lamps,
-trees and the chimney are props: they stop tanks but block no sight.
+1.5 m, and the water tower on its legs, out of that group (`LOW_COVER`). Lamps
+and trees are props: they stop tanks but block no sight.
 
 ## Brush
 
@@ -427,7 +427,8 @@ the lobby.
 - Fog of war and brush hide enemy tanks here as in any arena, with their
   meters, tells, rounds, mines and other gadgets. A tank's team is
   its `ComponentKnockout::team`. Guns, the hook, the boot, the gravity well and the
-  sticky bomb reveal a tank in brush. Dropping a mine does not. The hook, the swap,
+  sticky bomb reveal a tank in brush. Dropping a mine and dodging do not, and the
+  dust and flashes of a hidden tank stay hidden with it (`give_away`). The hook, the swap,
   the tether and the bots pick only enemies their team sees.
 - Bots find their way with `poise/nav.rs`, a grid over the drive surfaces
   sampled when the match starts. How hard they are is in the Dummy Driver's
