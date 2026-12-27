@@ -58,10 +58,10 @@ struct Rejected {
 
 /// The image a prop is made from.
 #[derive(Serialize)]
-pub(crate) struct Concept {
+struct Concept {
     file: String,
     #[serde(flatten)]
-    pub image: Reference,
+    image: Reference,
     /// The `record.json` of the asset's images.
     record: Value,
 }
@@ -129,11 +129,7 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
 /// The concept image to make the prop of the asset file at `path` from, unless
 /// it is outdated. A generated one is when the description, the seed or the look
 /// of the vibe changed, and one that the developer supplied when its file did.
-pub(crate) fn concept_of(
-    project: &Project,
-    path: &Path,
-    asset: &AssetFile,
-) -> Result<Concept, String> {
+fn concept_of(project: &Project, path: &Path, asset: &AssetFile) -> Result<Concept, String> {
     let name = project.name_of(path)?;
     let supplied = asset
         .supplied(path)

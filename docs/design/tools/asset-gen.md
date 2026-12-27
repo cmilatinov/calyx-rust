@@ -238,7 +238,8 @@ A good image:
 Any size and shape works. The 3D generator removes the background, also a busy
 one, but it may keep something that touches the object. Then cut the object out
 yourself: in an image with a transparent background, the generator takes exactly
-what is not transparent.
+what is not transparent. Leave out the ground and the shadow on it too, or the
+prop stands on a slab.
 
 ## Props
 
