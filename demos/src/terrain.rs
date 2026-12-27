@@ -22,10 +22,10 @@ pub struct ComponentTerrainRover {
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub radius: f32,
     /// Turning rate around the circle, in degrees per second.
-    #[reflect_attr(speed = 0.1)]
+    #[reflect_attr(speed = 0.1, unit = "°/s")]
     pub speed: f32,
     /// Starting angle on the circle, in degrees.
-    #[reflect_attr(speed = 1.0)]
+    #[reflect_attr(speed = 1.0, unit = "°")]
     pub phase: f32,
     /// Height of the object's origin above the ground.
     #[reflect_attr(speed = 0.01)]

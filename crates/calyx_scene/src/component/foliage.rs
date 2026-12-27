@@ -27,7 +27,7 @@ pub struct ComponentFoliage {
     #[reflect_attr(min = 0.001, speed = 0.01)]
     pub scale_range: Vec2,
     /// Minimum and maximum rotation around local Y, in degrees.
-    #[reflect_attr(speed = 1.0)]
+    #[reflect_attr(speed = 1.0, unit = "°")]
     pub rotation_range: Vec2,
     /// Whether prefab parts that cast shadows may draw into shadow maps.
     pub cast_shadows: bool,

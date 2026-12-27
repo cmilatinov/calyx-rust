@@ -170,13 +170,14 @@ impl Screen for PanelViewport {
             .range(30.0..=160.0)
             .step(1.0)
             .decimals(0)
+            .unit("°")
             .leading(icon("camera", FIELD_ICON, theme.colors.muted.on))
             .build()
             .width(UiLength::Px(FIELD_OF_VIEW_WIDTH))
             .height(UiLength::Px(CONTROL_HEIGHT))
             .flex_shrink(0.0)
             .tooltip(text(
-                "The camera's field of view in degrees. Hold the right mouse button in the \
+                "The camera's field of view. Hold the right mouse button in the \
                  view to look around and fly",
             ));
         let particles = toggle_tool(theme, "smoke", view.preview_particles)

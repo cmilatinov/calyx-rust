@@ -191,7 +191,11 @@ impl AnimationGraphInspector {
             });
         });
         ui.named("Duration", |ui| {
-            ui.float(&mut transition.duration, Number::step(0.01));
+            let seconds = Number {
+                unit: "s",
+                ..Number::step(0.01)
+            };
+            ui.float(&mut transition.duration, seconds);
         });
         ui.value("conditions", "Conditions", |ui| {
             let new = AnimationParameterCondition::default;

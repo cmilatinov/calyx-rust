@@ -94,6 +94,7 @@ impl Lerp<f32> for AnimationParameters {
 pub struct ComponentAnimator {
     /// Total time in seconds the animator has played. Clips play from the time spent in the
     /// current state instead, so a state entered restarts its clip.
+    #[reflect_attr(unit = "s")]
     pub time: TimeType,
     /// Whether to draw the bone hierarchy as debug gizmos.
     pub draw_debug_skeleton: bool,

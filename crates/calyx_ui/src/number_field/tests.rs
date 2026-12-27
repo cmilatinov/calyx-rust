@@ -53,8 +53,40 @@ fn a_number_shows_only_the_decimals_it_needs() {
         let format = NumberFormat {
             decimals,
             min_decimals,
+            unit: "",
         };
         assert_eq!(format.text(value), shown);
+    }
+}
+
+#[test]
+fn a_unit_shows_after_the_number_but_not_in_what_is_edited() {
+    for (unit, shown) in [("°", "70°"), ("ms", "70 ms"), ("%", "70%")] {
+        let mut hud = hud();
+        let root = built(NumberField::new("speed", 70.0).unit(unit));
+        let frame = hud.point(&root, 50.0, Y, false);
+        assert_eq!(shown_text(&frame, "speed"), shown);
+        let clicked = click(&mut hud, &root);
+        assert_eq!(shown_text(&clicked, "speed"), "70");
+    }
+}
+
+#[test]
+fn a_number_is_typed_with_and_without_its_unit() {
+    let field = |unit| built(NumberField::new("speed", 5.0).unit(unit));
+    for (unit, text, number) in [
+        ("°", "90", Some(90.0)),
+        ("°", "90°", Some(90.0)),
+        ("ms", " 90 ms ", Some(90.0)),
+        ("ms", "90ms", Some(90.0)),
+        ("ms", "90°", None),
+        ("ms", "ms", None),
+    ] {
+        let mut hud = hud();
+        click(&mut hud, &field(unit));
+        hud.frame(&field(unit), typed(text));
+        let entered = hud.frame(&field(unit), key(UiKey::Enter));
+        assert_eq!(entered.number("speed"), number, "{text} in {unit}");
     }
 }
 

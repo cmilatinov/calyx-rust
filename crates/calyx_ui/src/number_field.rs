@@ -49,11 +49,9 @@ pub struct NumberField {
     min: f64,
     max: f64,
     step: Option<f64>,
-    decimals: usize,
-    min_decimals: usize,
+    format: NumberFormat,
     mixed: bool,
     leading: Option<Element>,
-    trailing: Option<Element>,
 }
 
 impl NumberField {
@@ -64,11 +62,13 @@ impl NumberField {
             min: f64::NEG_INFINITY,
             max: f64::INFINITY,
             step: None,
-            decimals: DECIMALS,
-            min_decimals: 0,
+            format: NumberFormat {
+                decimals: DECIMALS,
+                min_decimals: 0,
+                unit: "",
+            },
             mixed: false,
             leading: None,
-            trailing: None,
         }
     }
 
@@ -100,13 +100,20 @@ impl NumberField {
     /// How many decimals the number can have, 2 unless this says otherwise. Zeros at
     /// the end do not show, unless [`min_decimals`](Self::min_decimals) keeps them.
     pub fn decimals(mut self, decimals: usize) -> Self {
-        self.decimals = decimals;
+        self.format.decimals = decimals;
         self
     }
 
     /// How many decimals always show, such as 1 for "2.0".
     pub fn min_decimals(mut self, decimals: usize) -> Self {
-        self.min_decimals = decimals;
+        self.format.min_decimals = decimals;
+        self
+    }
+
+    /// What the number is in, such as "°" or "ms". It shows after the number, with a
+    /// space before a letter, and not while the player types. They can type it too.
+    pub fn unit(mut self, unit: &'static str) -> Self {
+        self.format.unit = unit;
         self
     }
 
@@ -128,24 +135,15 @@ impl NumberField {
         self
     }
 
-    /// Goes inside the box after the number, such as its unit.
-    pub fn trailing(mut self, part: Element) -> Self {
-        self.trailing = Some(part);
-        self
-    }
-
     /// The field as an element. Restyle it with the element's style methods.
     pub fn build(self) -> Element {
         let format = NumberFormat {
-            decimals: self.decimals.max(self.min_decimals),
-            min_decimals: self.min_decimals,
+            decimals: self.format.decimals.max(self.format.min_decimals),
+            ..self.format
         };
         let mut field = TextField::new(self.id, format.text(self.value));
         if let Some(part) = self.leading {
             field = field.leading(part);
-        }
-        if let Some(part) = self.trailing {
-            field = field.trailing(part);
         }
         let (value, min, max, mixed) = (self.value, self.min, self.max, self.mixed);
         let whole = format.decimals == 0;
@@ -164,11 +162,12 @@ impl NumberField {
     }
 }
 
-/// How many decimals a number shows at most and at least.
+/// How many decimals a number shows at most and at least, and its unit.
 #[derive(Clone, Copy, Debug)]
 struct NumberFormat {
     decimals: usize,
     min_decimals: usize,
+    unit: &'static str,
 }
 
 impl NumberFormat {
@@ -189,6 +188,16 @@ impl NumberFormat {
             text.remove(0);
         }
         text
+    }
+
+    /// `value` with its unit.
+    fn text_with_unit(self, value: f64) -> String {
+        let space = if self.unit.starts_with(char::is_alphabetic) {
+            " "
+        } else {
+            ""
+        };
+        format!("{}{space}{}", self.text(value), self.unit)
     }
 }
 
@@ -223,9 +232,12 @@ impl NumberFieldWidget {
         10_f64.powi(self.format.decimals.min(300) as i32)
     }
 
-    /// The number `text` stands for, if it is one, as the field allows it.
+    /// The number `text` stands for, with or without the unit, if it is one, as the
+    /// field allows it.
     pub(super) fn parse(&self, text: &str) -> Option<f64> {
-        let number: f64 = text.trim().parse().ok()?;
+        let text = text.trim();
+        let text = text.strip_suffix(self.format.unit).unwrap_or(text);
+        let number: f64 = text.trim_end().parse().ok()?;
         number.is_finite().then(|| self.allowed(number))
     }
 
@@ -241,9 +253,20 @@ impl NumberFieldWidget {
         self.limited(number + steps * self.step_size(fine))
     }
 
-    /// `number` as the field writes it.
+    /// `number` as the player edits it, without the unit.
     pub(super) fn text(&self, number: f64) -> String {
         self.format.text(number)
+    }
+
+    /// What the field shows while its text is not edited.
+    fn at_rest(&self) -> TextFieldWidget {
+        let mut text = self.text.clone();
+        text.value = if self.mixed {
+            "-".to_owned()
+        } else {
+            self.format.text_with_unit(self.value)
+        };
+        text
     }
 
     fn step_size(&self, fine: bool) -> f64 {
@@ -261,14 +284,12 @@ impl UiWidget for NumberFieldWidget {
     }
 
     fn content_size(&self, ui: &UiContext, style: &Style, max: UiSize) -> UiSize {
-        self.text.content_size(ui, style, max)
+        self.at_rest().content_size(ui, style, max)
     }
 
     fn paint(&self, node: &LayoutNode, commands: &mut Vec<PaintCommand>) {
-        if self.mixed && node.text_edit.is_none() {
-            let mut dash = self.text.clone();
-            dash.value = "-".to_owned();
-            dash.paint(node, commands);
+        if node.text_edit.is_none() {
+            self.at_rest().paint(node, commands);
         } else {
             self.text.paint(node, commands);
         }

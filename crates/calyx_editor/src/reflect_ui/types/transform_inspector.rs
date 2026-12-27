@@ -34,7 +34,7 @@ impl TypeInspector for TransformInspector {
             ui.named("Rotation", |ui| {
                 let (z, y, x) = transform.rotation.euler_angles();
                 let mut degrees = Vec3::new(x, y, z).map(f32::to_degrees);
-                if ui.vector(&mut degrees, Number::step(DEGREES)) {
+                if ui.vector(&mut degrees, Number::degrees(DEGREES)) {
                     let [x, y, z] = degrees.map(f32::to_radians).into();
                     transform.rotation = UnitQuaternion::from_euler_angles(z, y, x);
                 }

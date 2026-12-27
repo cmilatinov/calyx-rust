@@ -37,10 +37,10 @@ pub struct ComponentSpotLight {
     pub range: f32,
     /// Half-angle of the fully lit cone, in degrees. Never wider than
     /// `outer_angle`; a wider value is treated as `outer_angle`.
-    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1)]
+    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1, unit = "°")]
     pub inner_angle: f32,
     /// Half-angle of the cone past which the light is zero, in degrees.
-    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1)]
+    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1, unit = "°")]
     pub outer_angle: f32,
     /// Whether the light casts shadows. At most
     /// `MAX_SPOT_SHADOWS` spot lights get

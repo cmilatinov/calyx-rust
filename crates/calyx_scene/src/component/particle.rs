@@ -76,7 +76,7 @@ pub struct ComponentParticleSystem {
     /// Seconds each particle lives, sampled when it spawns. A curve runs over
     /// the emission's `duration`, again each loop, or once over the first
     /// second when the duration is unbounded.
-    #[reflect_attr(min = 0.0, speed = 0.01)]
+    #[reflect_attr(min = 0.0, speed = 0.01, unit = "s")]
     pub lifetime: ScalarValue,
     /// Spawn velocity.
     pub velocity: ParticleVelocity,

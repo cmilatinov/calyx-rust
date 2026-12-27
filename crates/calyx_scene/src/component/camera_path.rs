@@ -49,7 +49,7 @@ pub struct ComponentCameraPath {
     /// The object whose children, in hierarchy order, are the path's stops.
     pub path: GameObjectRef,
     /// Seconds one pass through every stop takes.
-    #[reflect_attr(speed = 0.1, min = 0.1)]
+    #[reflect_attr(speed = 0.1, min = 0.1, unit = "s")]
     pub duration: f32,
     /// Whether the path closes back to its first stop and repeats.
     pub looping: bool,

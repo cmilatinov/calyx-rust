@@ -44,7 +44,7 @@ pub struct ComponentOutline {
     /// The smallest angle, in degrees, between the normals on either side of
     /// an edge that draws an inner line. Smooth normals that turn more gently
     /// than this from one pixel to the next, as on rounded shapes, draw none.
-    #[reflect_attr(min = 0.0, max = 180.0, speed = 0.5)]
+    #[reflect_attr(min = 0.0, max = 180.0, speed = 0.5, unit = "°")]
     pub normal_threshold: f32,
 }
 
@@ -75,10 +75,10 @@ pub struct OutlineStyle {
     /// Silhouette width in pixels, rounded to a whole number from 1 to 8.
     /// A line straddles its edge; an odd width puts the extra pixel on the
     /// nearer surface.
-    #[reflect_attr(min = 1.0, max = 8.0, speed = 0.05)]
+    #[reflect_attr(min = 1.0, max = 8.0, speed = 0.05, unit = "px")]
     pub width: f32,
     /// Inner line width in pixels, rounded the same way.
-    #[reflect_attr(min = 1.0, max = 8.0, speed = 0.05)]
+    #[reflect_attr(min = 1.0, max = 8.0, speed = 0.05, unit = "px")]
     pub inner_width: f32,
     /// How much of the ink an inner line takes, relative to a silhouette.
     #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]

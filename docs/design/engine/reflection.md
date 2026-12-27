@@ -58,7 +58,9 @@ The inspectors are screens of the UI library (`calyx_editor/src/reflect_ui/`).
   serializes nothing. A debug build panics when a component changed and nothing
   reported it.
 - The attributes of a field set how it edits: `name`, `min`, `max`, `speed` for
-  the step of a drag, and `group` for a section inside the component.
+  the step of a drag, `unit` for the unit after a number, such as `"s"` or
+  `"°"`, and `group` for a section inside the component. A field with `angle`
+  holds radians and shows degrees.
 
 To give a type an inspector of its own, implement `TypeInspector` and register
 it with `#[reflect(Default, TypeInspector)]`. Return true from

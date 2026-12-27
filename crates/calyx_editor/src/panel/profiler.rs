@@ -59,7 +59,7 @@ impl Profiler {
         let window = NumberField::new(WINDOW, self.window as f64)
             .range(1.0..=profiler::HISTORY_FRAMES as f64)
             .decimals(0)
-            .trailing(quiet(theme, "frames"))
+            .unit("frames")
             .build();
         let window = field(theme, window).width(UiLength::Px(theme::SHORT_FIELD_WIDTH));
         row()

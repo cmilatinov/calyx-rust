@@ -16,7 +16,7 @@ use super::InspectorUi;
 use crate::reflect_ui::type_inspector::InspectorResponse;
 use crate::thumbnail::ThumbnailRequest;
 use crate::ui::theme::{
-    self, action, check_box, icon, option_room, quiet, CONTROL_HEIGHT, FIELD_ICON, FIELD_THUMBNAIL,
+    self, action, check_box, icon, option_room, CONTROL_HEIGHT, FIELD_ICON, FIELD_THUMBNAIL,
     FIELD_THUMBNAIL_CORNER, KIND_WIDTH, POPUP_MOTION, VECTOR_PART,
 };
 use crate::ui::OBJECT;
@@ -49,19 +49,35 @@ impl Number {
         }
     }
 
+    /// Steps of `step` degrees.
+    pub fn degrees(step: f64) -> Self {
+        Self {
+            unit: "°",
+            ..Self::step(step)
+        }
+    }
+
     pub fn range(self, min: f64, max: f64) -> Self {
         Self { min, max, ..self }
     }
 
-    /// What the `speed`, `min` and `max` attributes of `field` say, with `step` for a
-    /// field without a speed.
+    /// What the `speed`, `min`, `max` and `unit` attributes of `field` say, with `step`
+    /// for a field without a speed.
     pub fn of_field(field: Option<&NamedField>, step: f64) -> Self {
         let attribute = |name: &str| match field?.attr(name)? {
             AttributeValue::Float(value) => Some(value),
             AttributeValue::Integer(value) => Some(value as f64),
             _ => None,
         };
-        Self::step(attribute("speed").unwrap_or(step)).range(
+        let unit = match field.and_then(|field| field.attr("unit")) {
+            Some(AttributeValue::String(unit)) => unit,
+            _ => "",
+        };
+        Self {
+            unit,
+            ..Self::step(attribute("speed").unwrap_or(step))
+        }
+        .range(
             attribute("min").unwrap_or(f64::NEG_INFINITY),
             attribute("max").unwrap_or(f64::INFINITY),
         )
@@ -163,14 +179,12 @@ impl InspectorUi<'_> {
         let (id, disabled) = (self.id().to_owned(), self.disabled);
         self.add(|ui, _| {
             let theme = ui.theme();
-            let mut field = NumberField::new(&*id, value)
+            let field = NumberField::new(&*id, value)
                 .step(number.step)
                 .min(number.min)
                 .max(number.max)
-                .decimals(number.decimals());
-            if !number.unit.is_empty() {
-                field = field.trailing(quiet(theme, number.unit));
-            }
+                .decimals(number.decimals())
+                .unit(number.unit);
             theme::field(theme, field.build()).disabled(disabled)
         });
         let frame = self.frame()?;
@@ -196,6 +210,7 @@ impl InspectorUi<'_> {
                 .step(number.step)
                 .range(number.min..=number.max)
                 .decimals(number.decimals())
+                .unit(number.unit)
                 .disabled(disabled)
                 .build(ui.theme())
                 .width(UiLength::Fill)
