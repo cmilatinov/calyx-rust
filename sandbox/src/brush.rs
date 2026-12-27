@@ -28,10 +28,7 @@
 //! never tint a tank green and it reads in its own colours. A tank fog hides
 //! neither bends nor fades the grass, which would give it away.
 
-use crate::combat::is_tank_combatant;
-use crate::health::ComponentHealth;
-use crate::hud::ComponentTankHud;
-use crate::spawn::ComponentRespawnState;
+use crate::vision::{is_live_tank, local_player};
 use calyx_engine::component::{
     component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentGrassField,
     ComponentUpdate, GrassBender, HookTarget,
@@ -282,17 +279,6 @@ pub(crate) fn reveal_shooter(scene: &mut Scene, shooter: GameObject) {
     }
 }
 
-/// Whether `object` is a tank alive and in play.
-fn is_live_tank(scene: &Scene, object: GameObject) -> bool {
-    is_tank_combatant(scene, object)
-        && scene
-            .read_component::<ComponentRespawnState, _, _>(object, |state| state.alive)
-            .unwrap_or(true)
-        && !scene
-            .read_component::<ComponentHealth, _, _>(object, |health| health.dead)
-            .unwrap_or(false)
-}
-
 /// How far from a tank, in metres, the grass bends away from it.
 pub(crate) const BEND_RADIUS: f32 = 1.8;
 /// How far from a tank the player sees in brush, in metres, the grass fades
@@ -306,10 +292,7 @@ pub(crate) const REVEAL_RADIUS: f32 = 3.2;
 /// bends the grass and none fades it.
 pub(crate) fn grass_benders(scene: &Scene) -> Vec<GrassBender> {
     let patches = BrushPatches::read(scene);
-    let player = scene
-        .objects_with::<ComponentTankHud>()
-        .next()
-        .filter(|&player| is_live_tank(scene, player));
+    let player = local_player(scene).filter(|&player| is_live_tank(scene, player));
     let player_patch = player.and_then(|player| patches.patch_of(scene, player));
     let mut benders = scene
         .objects_with::<crate::tank::ComponentTankController>()

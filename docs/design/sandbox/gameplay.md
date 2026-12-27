@@ -197,6 +197,8 @@ with the clips.
 - `TANK_BLOCKER` stops the hull alone, for water: rounds, the cursor aim
   (drive surfaces only), sentry rounds, fog of war and the minimap's sight
   cross it.
+- `LOW_COVER` stops the hull and rounds but not sight, for cover a tank sees
+  over.
 - `BRUSH` is a member of `BRUSH_GROUP` only and interacts with nothing, for
   the volumes of brush patches.
 
@@ -205,8 +207,11 @@ The engine side of groups is in [Physics](../engine/physics.md#collision-groups)
 ## Obstacles
 
 The knockout scene's builder places each obstacle as an instance of a kit
-prefab and gives it colliders of its own. `vision.rs` decides by a collider's name whether the minimap outlines
-it and whether it blocks sight.
+prefab and gives it colliders of its own. `vision.rs` tells walls and cover from other
+colliders by their names, and the minimap outlines both. One of them blocks
+sight when its collider is in `SIGHT_GROUP`. The builder takes cover lower than
+1.5 m, and the water tower on its legs, out of that group (`LOW_COVER`). Lamps,
+trees and the chimney are props: they stop tanks but block no sight.
 
 ## Brush
 
@@ -258,6 +263,11 @@ light all trace their lines there, and the fog's shader repeats its rules on
 the GPU. Change both together. A test in `fog_of_war/pass/tests.rs` compares the
 drawn fog with `TeamVision`.
 
+The local player's HUD, `ComponentTankHud` or `ComponentPoiseHud`, keeps the
+fog's state (`PlayerFog`) and runs it once a frame in `update_fog`, which reads the
+arena once. Whatever else asks what a side sees in that frame, the bots included,
+shares that read through `side_vision`.
+
 ### Fog of war
 
 `FogOfWarPass` (`vision/fog_of_war/pass.rs`) is an `Ldr` post-process pass
@@ -271,7 +281,7 @@ one full-screen pass (`sandbox/assets/game/shaders/fog_of_war.wgsl`).
 - **Sight**: what a side sees is game state, not a look. The component's
   `color` and `opacity` are authored on the volume like any effect, while
   `sight` (`FogOfWarSight`) is runtime state, `#[serde(skip)]` and
-  `#[reflect_skip]`, that the tank HUD's update hook writes into the volume's
+  `#[reflect_skip]`, that the player's HUD writes into the volume's
   component every frame (`vision/sight.rs`); settings resolution copies it in
   place with the rest of the effect, reusing its storage.
 - **Viewers and blockers**: a sight is a list of `FogOfWarViewer`s, each a
@@ -414,6 +424,11 @@ the lobby.
   or a zone, or leaves a gap too narrow for a tank.
 - On this map, a tank is out as soon as it touches water. The ground's collider
   is a triangle mesh cut at the shores, so whatever is not ground is water.
+- Fog of war and brush hide enemy tanks here as in any arena, with their
+  meters, tells, rounds, mines and other gadgets. A tank's team is
+  its `ComponentKnockout::team`. Guns, the hook, the boot, the gravity well and the
+  sticky bomb reveal a tank in brush. Dropping a mine does not. The hook, the swap,
+  the tether and the bots pick only enemies their team sees.
 - Bots find their way with `poise/nav.rs`, a grid over the drive surfaces
   sampled when the match starts. How hard they are is in the Dummy Driver's
   fields: `ability_pause`, `burst_time`, `burst_pause`, `aim_error`,

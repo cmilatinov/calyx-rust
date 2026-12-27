@@ -273,10 +273,9 @@ fn engine_presence(scene: &Scene, tank: GameObject) -> f32 {
         return 0.0;
     }
     let id = scene.uuid(tank);
-    scene
-        .query::<ComponentTankHud>()
-        .next()
-        .and_then(|(_, hud)| hud.fog.presence(id))
+    crate::vision::local_player(scene)
+        .and_then(|player| crate::vision::read_fog(scene, player, |fog| fog.state.presence(id)))
+        .flatten()
         .unwrap_or(1.0)
 }
 

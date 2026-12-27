@@ -2,7 +2,7 @@ use super::*;
 use crate::arena::ComponentArena;
 use crate::combat::ComponentCombatStats;
 use crate::projectile::spawn_round;
-use calyx_engine::component::{ComponentRigidBody, RigidBodyType};
+use calyx_engine::component::{CollisionGroups, ComponentRigidBody, RigidBodyType};
 use calyx_engine::math::Transform;
 use calyx_engine::net::Network;
 use calyx_engine::scene::GameObjectRef;
@@ -240,22 +240,34 @@ fn sentry_behind(cover_name: &str) -> (Scene, GameObject, GameObject, GameObject
 }
 
 #[test]
-fn only_walls_boxes_and_hedgerows_block_sight() {
-    for (cover, blocks) in [
-        ("Arena Cover Stack Crate", true),
-        ("Arena Cover Field Hedgerow", true),
-        ("Arena Cover Left Supply", true),
-        ("Arena Wall North 4", true),
-        ("Arena Cover Centre Barrier", false),
-        ("Arena Cover Right Sandbags", false),
-        ("Arena Cover West Boulder", false),
-        ("Arena Cover East Rock", false),
-        ("Arena Cover Farm Hay Bale 0", false),
+fn walls_and_cover_block_sight_but_low_cover_does_not() {
+    use crate::collision::LOW_COVER;
+    for (name, groups, blocks) in [
+        ("Arena Wall North 4", CollisionGroups::ALL, true),
+        (
+            "Arena Cover crate_pile 3 collision 0",
+            CollisionGroups::ALL,
+            true,
+        ),
+        ("Arena Cover hay_bale 7 collision 0", LOW_COVER, false),
     ] {
-        let (mut scene, player, sentry, _) = sentry_behind(cover);
+        let (mut scene, player, sentry, _) = sentry_behind(name);
+        let cover = named(&scene, name);
+        let _ = scene.write_component::<ComponentCollider, _>(cover, |c| c.groups = groups);
         apply_fog(&mut scene, player, &mut FogState::default());
-        assert_eq!(!scene.is_visible(sentry), blocks, "{cover}");
+        assert_eq!(!scene.is_visible(sentry), blocks, "{name}");
+        // The map outlines cover either way; a perimeter wall is its frame.
+        let outlined = arena_geometry(&scene).unwrap().cover.len();
+        assert_eq!(outlined, usize::from(name.contains("Cover")), "{name}");
     }
+}
+
+/// The object called `name`.
+fn named(scene: &Scene, name: &str) -> GameObject {
+    scene
+        .objects()
+        .find(|object| scene.name(*object) == name)
+        .unwrap()
 }
 
 #[test]

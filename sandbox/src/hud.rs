@@ -20,7 +20,6 @@ use calyx_engine::component::{
 };
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::profile_scope;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::ui::{
@@ -63,20 +62,10 @@ pub struct ComponentTankHud {
     #[serde(skip)]
     #[reflect_skip]
     map_boundary: std::sync::Arc<std::sync::Mutex<minimap::BoundaryCache>>,
-    /// What fog of war hid from this HUD's player.
+    /// This HUD's player's fog of war.
     #[serde(skip)]
     #[reflect_skip]
-    pub(crate) fog: crate::vision::FogState,
-    /// The side's sight as the renderer's fog of war shows it, eased from
-    /// one update to the next.
-    #[serde(skip)]
-    #[reflect_skip]
-    fog_sight: crate::vision::sight::FogSight,
-    /// The arena and tanks read at the last update, shared by everything
-    /// that asks what this HUD's player's side sees until the next.
-    #[serde(skip)]
-    #[reflect_skip]
-    pub(crate) vision_frame: Option<crate::vision::VisionFrame>,
+    pub(crate) fog: crate::vision::PlayerFog,
     /// The volumes the menu's sliders show, or `None` until the first update
     /// loads the player's.
     #[serde(skip)]
@@ -96,8 +85,6 @@ impl Default for ComponentTankHud {
             scoreboard_blur: Default::default(),
             map_boundary: Default::default(),
             fog: Default::default(),
-            fog_sight: Default::default(),
-            vision_frame: None,
             volumes: None,
         }
     }
@@ -211,25 +198,7 @@ impl ComponentUpdate for ComponentTankHud {
             previous,
         );
         let _ = this.write(scene, |hud| hud.scoreboard_blur = blur);
-        // Read the arena once this frame; fog, the HUD and every fog refresh
-        // until the next update share it.
-        let frame = {
-            profile_scope!("Read arena");
-            crate::vision::VisionFrame::read(scene)
-        };
-        let vision = frame.vision(scene, this.game_object());
-        if let Some(mut fog) = this.write(scene, |hud| std::mem::take(&mut hud.fog)) {
-            fog.advance(dt);
-            crate::vision::apply_fog_seen(scene, this.game_object(), &mut fog, &vision);
-            let _ = this.write(scene, |hud| hud.fog = fog);
-        }
-        if let Some(sight) = this.write(scene, |hud| {
-            hud.fog_sight.update(&vision, dt);
-            hud.vision_frame = Some(frame);
-            hud.fog_sight.sight().clone()
-        }) {
-            crate::vision::sight::show_sight(scene, &sight);
-        }
+        crate::vision::update_fog(scene, this.game_object(), dt);
     }
 }
 
@@ -389,7 +358,7 @@ impl ComponentTankHud {
         // The arena and tanks the last update read, shared with fog of war;
         // read now only before the first update.
         let read;
-        let frame = match &hud.vision_frame {
+        let frame = match &hud.fog.frame {
             Some(frame) => frame,
             None => {
                 read = crate::vision::VisionFrame::read(scene);
@@ -398,11 +367,11 @@ impl ComponentTankHud {
         };
         let mut map = minimap::minimap_state_from(scene, player, frame);
         for blip in &mut map.blips {
-            blip.presence = hud.fog.presence(blip.id);
+            blip.presence = hud.fog.state.presence(blip.id);
         }
-        if !hud.fog_sight.sight().viewers.is_empty() {
+        if !hud.fog.sight.sight().viewers.is_empty() {
             // The map lights what the main view's fog shows, eased alike.
-            map.sight.clone_from(hud.fog_sight.sight());
+            map.sight.clone_from(hud.fog.sight.sight());
         }
         let mut p = p;
         paint_world(&mut p, scene, player, hud, &map, width, height, u);
@@ -607,6 +576,7 @@ fn paint_world(
                 .vision
                 .sees_unit(scene.uuid(object), vec2(position.x, position.z));
             hud.fog
+                .state
                 .presence(scene.uuid(object))
                 .unwrap_or(if visible { 1.0 } else { 0.0 })
         };

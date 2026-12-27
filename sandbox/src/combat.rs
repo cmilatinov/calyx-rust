@@ -8,6 +8,7 @@
 use crate::combat_events::CombatEvent;
 use crate::game_state::combat_paused;
 use crate::match_rules::{match_mode, MatchMode};
+use crate::poise::ComponentKnockout;
 use crate::sentry::ComponentSentry;
 use crate::spawn::{ComponentRespawnState, SPAWN_TEAM_ANY};
 use crate::tank::ComponentTankController;
@@ -27,10 +28,14 @@ pub(crate) fn is_tank_combatant(scene: &Scene, object: GameObject) -> bool {
 }
 
 /// Explicit tank spawn teams take precedence over stats teams. Unassigned tanks
-/// use the local side; hazards and practice targets have no team allegiance.
+/// use the local side; hazards and practice targets have no team allegiance. A
+/// tank with a knockout meter is on the meter's team, or on none.
 pub fn combat_team(scene: &Scene, object: GameObject) -> Option<u32> {
     if !is_tank_combatant(scene, object) {
         return None;
+    }
+    if scene.has::<ComponentKnockout>(object) {
+        return crate::poise::team_of(scene, object);
     }
     scene
         .read_component::<ComponentRespawnState, _, _>(object, |s| s.team)

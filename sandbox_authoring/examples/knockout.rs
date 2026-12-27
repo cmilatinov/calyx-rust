@@ -32,6 +32,7 @@ use image::{ImageBuffer, Luma, Rgba};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use sandbox::arena::ComponentArena;
+use sandbox::collision::LOW_COVER;
 use sandbox::drive_surface::ComponentDriveSurface;
 use sandbox::poise::domination::{ComponentCaptureZone, ComponentDomination};
 use sandbox::poise::guns::Gun;
@@ -713,6 +714,12 @@ fn solids(model: &str) -> Vec<(Vec3, Vec3)> {
     }
 }
 
+/// Whether a tank sees past a box of `model` that is `top` metres high: over a
+/// low one, and between the legs of the water tower.
+fn seen_past(model: &str, top: f32) -> bool {
+    top < 1.5 || model == "water_tower"
+}
+
 fn turn(degrees: f32) -> UnitQuaternion<f32> {
     UnitQuaternion::from_euler_angles(0.0, degrees.to_radians(), 0.0)
 }
@@ -844,7 +851,11 @@ fn main() {
     }
     author.scene.flush_deletes();
     let post = find(&author, "Post Process");
-    author.scene.remove_component::<ComponentFogOfWar>(post);
+    if !author.scene.has::<ComponentFogOfWar>(post) {
+        author
+            .scene
+            .add_component(post, ComponentFogOfWar::default());
+    }
     author
         .scene
         .write_component::<ComponentArena, _>(arena, |arena| {
@@ -1140,7 +1151,14 @@ fn main() {
             );
         }
         for (part, (center, size)) in solids(model).into_iter().enumerate() {
-            author.solid(root, &format!("{name} collision {part}"), center, size);
+            let solid = author.solid(root, &format!("{name} collision {part}"), center, size);
+            if seen_past(model, center.y + size.y * 0.5) {
+                author
+                    .scene
+                    .write_component::<ComponentCollider, _>(solid, |collider| {
+                        collider.groups = LOW_COVER;
+                    });
+            }
         }
     }
     let house = Transform::from_components(vec3(to.x, 0.0, to.y), turn(facing), Vec3::repeat(1.0));

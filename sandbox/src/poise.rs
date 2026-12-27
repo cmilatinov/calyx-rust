@@ -50,7 +50,7 @@ pub mod tally;
 pub mod well;
 
 use crate::hull::{hull_obstacles, level_rotation, rotation_yaw, sweep_hull};
-use crate::vision::flatten_xz;
+use crate::vision::{flatten_xz, ground, side_vision, Flight};
 use calyx_engine::component::{
     component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentID,
     ComponentRigidBody, ComponentTransform, ComponentUpdate, HookTarget, RigidBodyType,
@@ -638,6 +638,76 @@ pub(crate) fn enemies_of(scene: &Scene, tank: GameObject) -> Vec<GameObject> {
                     .unwrap_or(false)
         })
         .collect()
+}
+
+/// The [`enemies_of`] `tank` that its team sees now, through fog and brush.
+pub(crate) fn seen_enemies_of(scene: &Scene, tank: GameObject) -> Vec<GameObject> {
+    let vision = side_vision(scene, tank);
+    let mut enemies = enemies_of(scene, tank);
+    enemies.retain(|&enemy| {
+        vision.sees_unit(
+            scene.uuid(enemy),
+            ground(scene.world_transform(enemy).position),
+        )
+    });
+    enemies
+}
+
+/// What a tank fired, threw or put down, as fog of war decides on it.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Owned {
+    pub owner: Option<GameObject>,
+    /// The tank that carries it, when one does.
+    pub carrier: Option<GameObject>,
+    /// What is left of its flight, for a round.
+    pub flight: Option<Flight>,
+}
+
+/// Everything in `scene` that a tank fired, threw or put down, but the walls it
+/// raised: those are cover.
+pub(crate) fn owned_objects(scene: &Scene) -> impl Iterator<Item = GameObject> + '_ {
+    scene
+        .objects_with::<guns::ComponentGunRound>()
+        .chain(scene.objects_with::<abilities::ComponentBumperMine>())
+        .chain(scene.objects_with::<well::ComponentGravityWell>())
+        .chain(scene.objects_with::<gadgets::ComponentGadgetShot>())
+        .chain(scene.objects_with::<gadgets::ComponentStickyBomb>())
+        .chain(scene.objects_with::<gadgets::ComponentBouncePad>())
+}
+
+/// Whose `object` is, when it is one of the [`owned_objects`].
+pub(crate) fn owned(scene: &Scene, object: GameObject) -> Option<Owned> {
+    let by = |owner: GameObjectRef| Owned {
+        owner: owner.game_object(scene),
+        ..Default::default()
+    };
+    scene
+        .read_component::<guns::ComponentGunRound, _, _>(object, |round| Owned {
+            flight: Some(Flight {
+                direction: round.direction,
+                radius: round.tuning.radius,
+                reach: round.reach,
+            }),
+            ..by(round.owner)
+        })
+        .or_else(|| {
+            scene.read_component::<gadgets::ComponentStickyBomb, _, _>(object, |bomb| Owned {
+                carrier: bomb.carrier.and_then(|carrier| carrier.game_object(scene)),
+                ..by(bomb.owner)
+            })
+        })
+        .or_else(|| {
+            scene.read_component::<abilities::ComponentBumperMine, _, _>(object, |m| by(m.owner))
+        })
+        .or_else(|| {
+            scene.read_component::<well::ComponentGravityWell, _, _>(object, |w| by(w.owner))
+        })
+        .or_else(|| {
+            scene.read_component::<gadgets::ComponentGadgetShot, _, _>(object, |s| by(s.owner))
+        })
+        .or_else(|| {
+            scene.read_component::<gadgets::ComponentBouncePad, _, _>(object, |p| by(p.owner))
+        })
 }
 
 /// Whether the player's input drives `tank`.

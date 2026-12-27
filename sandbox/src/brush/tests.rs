@@ -1,7 +1,10 @@
 use super::*;
 use crate::combat::ComponentCombatStats;
+use crate::health::ComponentHealth;
+use crate::hud::ComponentTankHud;
 use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::sentry::ComponentSentry;
+use crate::spawn::ComponentRespawnState;
 use crate::tank::ComponentTankController;
 use crate::vision::{apply_fog, FogState, TeamVision, FADE_TIME};
 use calyx_engine::component::{ComponentID, Orientation};
