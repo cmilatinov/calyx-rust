@@ -30,52 +30,19 @@ pub struct PropJob {
     /// Texture pixels per meter.
     pub texture_density: Option<f32>,
     pub lods: u32,
-    /// Only of a person, whose `generated` object is the body. Their GLB has a
-    /// skeleton with the clips of [`CLIPS`].
-    pub person: Option<PersonJob>,
-}
-
-/// The names of a person's clips.
-pub const CLIPS: [&str; 2] = ["idle", "walk"];
-
-/// The head of a person, which is an object of its own, and the photos that both
-/// objects were made from. The colors come from them.
-#[derive(Clone, Debug, Serialize)]
-pub struct PersonJob {
-    /// The generated head.
-    pub head: PathBuf,
-    /// The photo it was made from.
-    pub head_photo: PathBuf,
-    /// The photo the body was made from, with a plain head.
-    pub body_photo: PathBuf,
-    /// The photo of the whole person, with the head where it belongs.
-    pub photo: PathBuf,
 }
 
 /// The prop in a job's folder.
 pub const PROP: &str = "prop.glb";
 
-/// A picture of it from the front, back, side and top, in that order. Below it a
-/// person stands and walks.
+/// A picture of it from the front, back, side and top, in that order.
 pub const REVIEW: &str = "review.png";
 
 /// In the order the GLB has them.
 pub const TEXTURES: [&str; 3] = ["color", "roughness_metalness", "normal"];
 
-/// How a person moves.
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct Motion {
-    /// How far a foot moves over the floor while standing, in meters.
-    pub slide: f64,
-    /// How deep a foot goes into the floor while standing, in meters.
-    pub sink: f64,
-    /// The speed at which the feet do not slide while walking, in meters per
-    /// second.
-    pub walk_speed: f64,
-}
-
 /// The measurements that decide whether a prop is good.
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Report {
     /// Width, height and depth in meters.
     pub size: [f64; 3],
@@ -95,12 +62,6 @@ pub struct Report {
     /// Texture pixels per meter, on average.
     #[serde(default)]
     pub texture_density: f64,
-    /// Why a person could not get a skeleton.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub unfit: Option<String>,
-    /// Only of a person.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub motion: Option<Motion>,
 }
 
 /// Works on meshes.
@@ -135,10 +96,7 @@ impl Report {
                 percent(self.made_up)
             ));
         }
-        // The solid mesh of a person closes the gaps under the hem of a jacket, in the
-        // collar and between the thighs, where the generated surface has nothing to bake.
-        let unpainted = if job.person.is_some() { 0.03 } else { 0.01 };
-        if self.unpainted > unpainted {
+        if self.unpainted > 0.01 {
             faults.push(format!(
                 "{} of its surface has no color",
                 percent(self.unpainted)
@@ -146,15 +104,6 @@ impl Report {
         }
         if self.open_edges > 0 {
             faults.push(format!("it has {} open edges", self.open_edges));
-        }
-        faults.extend(self.unfit.clone());
-        if let Some(motion) = &self.motion {
-            if motion.slide > 0.02 {
-                faults.push(format!("a foot slides {:.3} m standing", motion.slide));
-            }
-            if motion.sink > 0.01 {
-                faults.push(format!("a foot sinks {:.3} m into the floor", motion.sink));
-            }
         }
         let thinnest = self.size.into_iter().fold(f64::INFINITY, f64::min);
         if thinnest < 0.01 * job.size {
@@ -172,7 +121,7 @@ impl Report {
     }
 }
 
-/// `prop.py`, with `rig.py` for people, and `pieces.py` in Blender, on the CPU.
+/// `prop.py` and `pieces.py` in Blender, on the CPU.
 pub struct Blender {
     path: PathBuf,
     version: String,
@@ -181,7 +130,7 @@ pub struct Blender {
 impl Blender {
     const PROP: Script = Script {
         file_name: "prop.py",
-        source: concat!(include_str!("rig.py"), include_str!("prop.py")),
+        source: include_str!("prop.py"),
         done: "finished prop",
     };
     const PIECES: Script = Script {
@@ -204,6 +153,15 @@ impl Blender {
         })
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Its name and version.
+    pub fn name(&self) -> &str {
+        &self.version
+    }
+
     /// Runs `script` on `job` in `folder` and reads the report it writes there.
     fn run<R: DeserializeOwned>(
         &self,
@@ -213,11 +171,16 @@ impl Blender {
     ) -> Result<R, String> {
         let text = serde_json::to_string(job).expect("jobs serialize");
         blender::run(&self.path, folder, script, &text, 1)?;
-        let path = folder.join("report.json");
-        let report =
-            std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
-        serde_json::from_slice(&report).map_err(|err| format!("{}: {err}", path.display()))
+        read_report(folder)
     }
+}
+
+/// Reads the report that a script wrote to `folder`.
+pub(crate) fn read_report<R: DeserializeOwned>(folder: &Path) -> Result<R, String> {
+    let path = folder.join("report.json");
+    let report =
+        std::fs::read(&path).map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+    serde_json::from_slice(&report).map_err(|err| format!("{}: {err}", path.display()))
 }
 
 impl MeshTool for Blender {

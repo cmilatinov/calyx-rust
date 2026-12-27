@@ -1,6 +1,6 @@
 # Asset Generator
 
-`calyx_gen` makes concept images, props, textures and skies from words, with
+`calyx_gen` makes concept images, props, people, textures and skies from words, with
 models that run on the developer's own PC. It works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
@@ -34,6 +34,14 @@ names:
 - openmoss takes minutes to decode a sound with its own `ggml-cuda.dll`.
 - The `ggml-cpu.dll` of acestep.cpp crashes on a processor without AVX-512.
 
+kimodo.cpp has no releases for Windows, so `doctor` compiles it with the `[tool.build]`
+script of its catalog entry. That needs Visual Studio 2022 with "Desktop development
+with C++" and takes about a minute. A changed script compiles it again.
+
+Three licenses are not open source, but allow commercial games: DINOv3's, NVIDIA's for
+Kimodo, and Meta's for its text encoder. MPFB is GPL, which covers the add-on and not
+what it makes.
+
 To replace a model, change its catalog entry and the code that starts it.
 
 ## Asset files
@@ -47,7 +55,6 @@ another folder there.
 description = "old brass oil lantern with a glass chimney"
 seed = 11   # 1 when left out; each further image adds 1
 images = 2  # 1 when left out
-person = false  # true for someone who stands and walks, see People
 
 [model]             # only for a prop
 size = 0.35         # its longest side in meters
@@ -211,8 +218,7 @@ the prop in Blender, on the CPU. It writes three files to the asset's folder:
   triangles of the one before. Compare frame profiles before using
   [levels of detail](../rendering/draw-collection.md#levels-of-detail), since
   such a mesh is left out of the static batches.
-- `<name>_review.png`, the front, back, side and top, and below them a
-  [person](#people) standing and walking. Look at it: the checks
+- `<name>_review.png`, the front, back, side and top. Look at it: the checks
   below find broken geometry, not an ugly or invented back.
 - `model-record.json`, with the tools and licenses, the seed, the measurements,
   the rejected seeds and the record of the concept image.
@@ -259,79 +265,95 @@ that fills the front has a better chance.
 
 `Report::faults` in `mesh.rs` rejects a prop when more than 5% of the generated
 surface is in loose parts, 2% of what can be seen of it from outside is missing from the prop, 2% of the
-prop is not in the generated object, or 1% of the prop has no color, 3% of a person. It also rejects an
+prop is not in the generated object, or 1% of the prop has no color. It also rejects an
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
 
 ## People
 
 ```toml
-# asset_sources/arctic_station/people/keeper.toml, for `concept`, `model` and `import`
-description = """man, a station keeper in a short work jacket of faded orange canvas,
-dark grey trousers and worn brown boots, with short brown hair and a trimmed beard"""
-person = true
-images = 2
+# asset_sources/arctic_station/people/cook.toml, for `person` and `import`
+description = "the station's old cook"  # for the reader
 
-[model]
-size = 1.8        # their height
-triangles = 30000
-texture = 2048
+[person]
+height = 1.65            # in meters, with shoes and hair
+gender = "woman"         # or "man"
+age = 70                 # from 18 to 90
+ethnicity = "caucasian"  # or "african" or "asian"
+weight = 0.5             # from 0, thin, to 1, fat; 0.5 when left out
+muscle = 0.45            # from 0, weak, to 1, strong; 0.5 when left out
+skin = "old_caucasian_female"  # the one for the age, ethnicity and gender when left out
+hair = "rehmanpolanski_hair_bun_brown"  # bald when left out
+hair_color = "#8f8c8a"   # of the hair and eyebrows; its own when left out
+texture = 2048           # the longest side of a texture; 2048 when left out
+idle = "A person stands upright and still with their arms at their sides."
+walk = "A person walks forward slowly with short steps."
+seed = 1                 # of both clips
+
+[[person.clothes]]       # the lower piece first
+wear = "toigo_ankle_boots_male"
+
+[[person.clothes]]
+wear = "toigo_wool_pants"
+color = "#665445"        # its own colors when left out
+over = "toigo_ankle_boots_male"  # the piece whose edge it covers
+
+[[person.clothes]]
+wear = "toigo_fisherman_sweater"
+color = "#738073"
+over = "toigo_wool_pants"
 ```
 
-The commands are those of a prop. Describe a grown person with arms and legs that
-show, and what the clothes are made of and how worn they are. Leave out gloves, since
-the hands get the color of the face. A dress, a long coat, a backpack or something in a
-hand is not tried.
+People are not generated from an image. MakeHuman's body, hair and clothes are modelled
+by people and fit each other. What TRELLIS.2 made of a photo of a person had a melted
+face and fingers grown together. The motions are generated from the two sentences.
 
-- **Three photos** come from each concept image: `concept-<n>.png` with the whole
-  person in a T-pose, `concept-<n>-body.png` with a plain head, and
-  `concept-<n>-head.png`, a portrait. They do not follow the vibe's words or style
-  sheet, which describe things and turn a person into a doll. So the description has
-  to name colors and materials that fit the vibe.
+- **Skins, hair and clothes** are folders in
+  `C:\Program Files\Calyx Tools\tools\makehuman\extensions\.user\user_default\mpfb\data`.
+  A wrong name makes `person` list the right ones. The `.thumb` file in a folder is a PNG
+  of it.
 - **The prefab** has bones, a capsule as collider and an animator. The person
   stands, and walks while the animator's parameter `walking` is true:
   `animator.set_parameter(registries, "walking", AnimationParameterValue::Bool(true))`.
-- **Walking** happens in place, so the game moves the object. At `walk_speed` in
-  `model-record.json`, about 1.2 m/s, the feet do not slide.
+- **Walking** happens in place, so the game moves the object. `person` prints the speed
+  at which the feet do not slide, and `person-record.json` has it as `speed` of `walk`.
 - **In the editor** the person stands as in the first moment of `idle`.
-- `lods` is refused, since the engine draws a skinned mesh at one level, and so is
-  `collider = "box"`.
-- **The face** does not move, and the eyes are painted on.
+- **The parts** are objects of their own, each with a mesh and a material: skin, eyes,
+  brows, lashes, hair and every piece of clothing.
+- **Levels of detail** do not exist for people, since the engine draws a skinned mesh at
+  one level. A person has 35,000 to 45,000 triangles.
+- **The face** does not move.
 
-A person takes three images and two 3D objects. On an RTX 2070 that is about 2 minutes
-for each concept image and 8 for `model`.
+The sentences work best in plain words about the movement. "Old", "hunched" and "relaxed"
+bend the person far over. `person` says when the chest leans more than 20 degrees.
+
+A new motion takes about 2 to 4 minutes on the processor and no GPU memory. It is
+[stored](#stored-stages), so new clothes take only the half minute in Blender.
 
 ### How a person is made
 
-`rig.py` runs in the same Blender run as `prop.py`, on the finished mesh. There are
-no commands of their own for the skeleton and the clips, so a changed body never
-keeps an old skeleton. Blender's Rigify is not used, because its skeleton has to be
-placed by hand.
+`person.py` does all of it in one run of Blender.
 
-1. The head and the body are separate 3D objects. In a photo of a whole person the
-   head has too few pixels, and the generator gave it no face. `prop.py` cuts the plain
-   head off the body at the neck and puts the other one there, as large as in the photo.
-   A smooth piece of neck covers the place where they meet.
-2. The colors move toward those of the photos, because the generator makes them
-   duller. The neck and the hands take their color from the face, because the photos do
-   not agree about it. The vibe's palette changes nothing, since it has no skin. Roughness
-   below 0.7 is raised to that, because the skin and trousers shone like plastic.
-3. The head gets 40% of the triangles, and more texture for its size.
-4. `rig.py` finds the joints from the shape: the crotch where the gap between the legs
-   ends, or higher when wide trousers touch, the wrists where the arms are thinnest, the ankles from the feet, and the
-   fingers from the hand. What does not show, such as a shoulder in a sleeve, gets the
-   usual proportion.
-5. Blender's automatic weights attach the mesh to the bones, and `rig.py` those of the
-   fingers itself.
-6. `stand` and `walk` make the clips `idle` and `walk` from the angles that hips, knees
-   and feet have in studies of the human gait. The foot on the floor rolls from the heel
-   to the toes without sliding, and the hips are as high as the legs allow. Free clips
-   were tried first and dropped, because their knees never got straight.
+1. MPFB, MakeHuman's add-on, shapes the body and fits the hair and clothes to it.
+2. A garment that is `over` another is pushed outside of it, and its lower half moves
+   with that one. Skin and cloth that something covers are removed, except for a strip
+   under the edge.
+3. The engine draws only the front of a face, so hair and the edges of clothes get a
+   second side 2 mm behind the first.
+4. The skeleton gets its joints from MPFB's. Its weights come along, four bones for each
+   point.
+5. Kimodo's motion has 30 bones and no fingers. Every bone of the person takes the turn
+   of the matching one. The fingers are half closed, as in a hand that hangs down. The
+   head is leveled, because many motions look at the ceiling.
+6. A clip is the part of the motion whose ends fit together best: two steps of a walk, or
+   the longest part of an idle. Its end is blended into what comes before its start.
 
-`model` rejects a person whose arms are not stretched out, whose legs are not
-apart, whose neck does not show, or whose feet slide more than 2 cm or sink more than 1 cm while standing.
-Then it uses the next seed. The lower pictures of `<name>_review.png` show the
-person standing and walking.
+A clip is made again with the next seed, twice at most, when the feet slip while they are
+on the floor, a foot sinks more than 3 cm, a foot moves more than 3 cm while standing, or
+a walk stays in its place. The other clip is kept.
+
+`<name>_review.png` shows the person from the front, back and side, the face, and eight
+moments of the walk below.
 
 ## Textures
 
@@ -584,13 +606,13 @@ measured, and only a person can say whether a sound is good.
 
 ## Stored stages
 
-A finished image, sound or 3D object is kept in `stages/<stage>/<hash>/` in the
+A finished image, sound, motion or 3D object is kept in `stages/<stage>/<hash>/` in the
 Calyx Tools folder. The hash covers the prompt, seed, size or length, edges, the
 input image's contents, the tool's arguments and the hashes of its files, which
 `settings.json` there lists. A later run with the same ones uses it again.
 Deleting `stages/` is safe for everything but music, which may come out
-different afterwards, because its plan is made anew. The Blender step of a prop
-takes about a minute and runs every time, as do the maps, the EXR and the
+different afterwards, because its plan is made anew. The Blender step of a prop or person
+takes up to a minute and runs every time, as do the maps, the EXR and the
 finishing of sounds, in a few seconds.
 
 ## Sharing the GPU
@@ -604,6 +626,8 @@ finishing of sounds, in a few seconds.
   measured on an RTX 2070. A 3D object waits for 3300 MiB and takes 2 to 5
   minutes. How much it uses depends on the object: 1851 MiB for a lantern and
   2951 MiB for a barrel.
+- Kimodo runs on the processor and waits for no GPU memory, but holds the lock too, so
+  that it does not slow down another job.
 - Blender does not use the GPU, and the lock is free while it works.
 - `calyx_gen` never closes another program. `photo` stops only the editor that it
   started, and holds the lock until that is closed, so no GPU job runs beside
@@ -620,8 +644,10 @@ a fake `ImageTool` and `GpuProbe`, `tests/sounds.rs` runs `sfx` and `music` with
 fake tools that make tones, and `tests/doctor.rs` downloads from a web server it
 starts itself.
 `tests/model.rs` does the same for `model` and `import` with a fake `ImageTo3d`
-and `MeshTool`. Its tests of `prop.py` and `rig.py` need Blender and are ignored by
+and `MeshTool`. Its tests of `prop.py` need Blender and are ignored by
 default. Run them with `cargo test -p calyx_gen --test model -- --ignored`.
+`tests/person.rs` has the same two kinds of test for `person` and for `import` of a
+person. The one in Blender needs the installed MakeHuman too.
 `tests/pieces.rs` has the same two kinds of test for `pieces`.
 `tests/vibe.rs` tests the style sheets and corrections, and `tests/photo.rs` tests
 `photo` with a fake `calyx_ctl`, which checks whose editor gets closed.

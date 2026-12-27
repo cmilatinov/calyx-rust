@@ -225,3 +225,62 @@ fn the_built_in_catalog_pins_every_file() {
         }
     }
 }
+
+/// Source code in a folder, beside a file that nobody needs.
+#[cfg(windows)]
+fn source_zip() -> Vec<u8> {
+    zip_of(&[("src/deep/main.c", "a program"), ("notes.txt", "")])
+}
+
+/// A tool that comes as source code, which `script` builds.
+#[cfg(windows)]
+fn source_catalog(address: &str, script: &str) -> Catalog {
+    let zip = source_zip();
+    Catalog::parse(&format!(
+        r#"
+        [[tool]]
+        name = "mover"
+        version = "v1"
+        license = "MIT"
+        unpack = "tools/mover"
+        [[tool.file]]
+        path = "downloads/mover.zip"
+        bytes = {}
+        sha256 = "{}"
+        url = "{address}/tool"
+        unpack_only = ["src/"]
+        [tool.build]
+        makes = "bin/mover.exe"
+        script = "{script}"
+        "#,
+        zip.len(),
+        hash::of_bytes(&zip),
+    ))
+    .unwrap()
+}
+
+#[cfg(windows)]
+#[test]
+fn a_tool_that_comes_as_source_code_is_built_once() {
+    let root = tools_folder("source code");
+    let address = serve(MODEL, source_zip());
+    let program = root.join("tools/mover/bin/mover.exe");
+    let log = root.join("tools/mover/log.txt");
+    let script = r"@mkdir bin 2>nul\r\n@copy src\\deep\\main.c bin\\mover.exe\r\n@echo x>>log.txt";
+    let catalog = source_catalog(&address, script);
+    let (result, said) = run(&catalog, &root, "yes\n");
+    result.unwrap();
+    assert!(said.contains("Building mover"), "{said}");
+    assert!(program.is_file());
+    assert!(!root.join("tools/mover/notes.txt").exists());
+    assert!(catalog.installed(&root, "mover").is_ok());
+    run(&catalog, &root, "").0.unwrap();
+    assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1);
+
+    // A new script builds again, and a program is never left from the old one.
+    let broken = source_catalog(&address, "@echo no compiler & exit /b 1");
+    let failed = run(&broken, &root, "").0.unwrap_err();
+    assert!(failed.contains("no compiler"), "{failed}");
+    assert!(!program.exists());
+    assert!(broken.installed(&root, "mover").is_err());
+}

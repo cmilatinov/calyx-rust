@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
 
+use crate::person::PersonSettings;
+
 /// The generated files' folder in a project's assets. `calyx_model_gen`
 /// writes to and cleans `generated`, so it is not that one.
 const OUTPUT: &str = "assets/calyx_gen";
@@ -36,11 +38,11 @@ pub struct AssetFile {
     /// How many concept images to make.
     #[serde(default = "one_image")]
     pub images: NonZeroU32,
-    /// Whether it is a person, who gets a skeleton and can stand and walk.
-    #[serde(default)]
-    pub person: bool,
     /// How `model` makes a prop of it.
     pub model: Option<ModelSettings>,
+    /// How `person` makes a person of it. The description is then only for
+    /// the reader.
+    pub person: Option<PersonSettings>,
 }
 
 /// The `[model]` table of an asset file.
@@ -92,16 +94,7 @@ impl AssetFile {
             .model
             .as_ref()
             .ok_or("it needs a [model] table with the size in meters")
-            .and_then(|settings| settings.check().map(|()| settings))
-            .and_then(|settings| match self.person {
-                true if settings.lods.get() > 1 => {
-                    Err("a person has no levels of detail, so leave out lods")
-                }
-                true if settings.collider == Collider::Box => {
-                    Err("a person's collider is a capsule, so leave out collider")
-                }
-                _ => Ok(settings),
-            });
+            .and_then(|settings| settings.check().map(|()| settings));
         settings.map_err(|err| format!("{}: {err}", path.display()))
     }
 }

@@ -43,6 +43,8 @@ pub fn doctor(
             "NOT INSTALLED"
         } else if !tool.is_unpacked(root) {
             "NOT UNPACKED"
+        } else if !tool.is_built(root) {
+            "NOT BUILT"
         } else {
             "installed"
         };
@@ -88,6 +90,10 @@ pub fn doctor(
         if !tool.is_unpacked(root) {
             say(format!("Unpacking {}", tool.name))?;
             tool.unpack(root)?;
+        }
+        if !tool.is_built(root) {
+            say(format!("Building {}", tool.name))?;
+            tool.build(root)?;
         }
     }
     say("\nEverything is installed.".to_string())

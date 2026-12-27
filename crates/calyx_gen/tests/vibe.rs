@@ -96,47 +96,6 @@ fn the_chosen_sheet_and_its_words_go_into_every_concept() {
     make(&game).unwrap();
 }
 
-/// A person with blue hair, a red body and green arms.
-fn person(x: u32, y: u32) -> [u8; 3] {
-    match (x, y) {
-        (470..570, 60..190) => [20, 20, 200],
-        (420..620, 190..980) => [200, 20, 20],
-        (60..960, 200..260) => [20, 200, 20],
-        _ => [220; 3],
-    }
-}
-
-#[test]
-fn a_person_gets_a_body_and_a_head_but_no_style() {
-    let game = Game::new("person");
-    sheets(&game, VIBE);
-    game.asset("vibe.toml", &with("sheet = 1"));
-    let sailor = game.asset("sailor.toml", "description = \"sailor\"\nperson = true");
-    let requests = game.run(concepts, &[sailor], &person).unwrap();
-    let [whole, body, head] = &requests[..] else {
-        panic!("{requests:?}");
-    };
-    assert!(whole.prompt.contains("one real sailor"));
-    assert!(!whole.prompt.contains("chunky"), "{}", whole.prompt);
-    assert!(whole.reference.is_none());
-
-    let folder = game.output("sailor");
-    let hash = |file: &str| calyx_gen::hash::of_file(&folder.join(file)).unwrap();
-    let seen = |request: &calyx_gen::image::ImageRequest| {
-        request.reference.as_ref().unwrap().sha256.clone()
-    };
-    // The body is the same photo with another head. The portrait sees the head alone.
-    assert_eq!(seen(body), hash("concept-1.png"));
-    assert_ne!(seen(head), seen(body));
-    assert_eq!((head.width, head.height), (1024, 1024));
-    let portrait = image::open(folder.join("concept-1-head.png")).unwrap();
-    assert_eq!((portrait.width(), portrait.height()), (800, 800));
-
-    let photos = &record(&folder)["images"][0]["photos"];
-    assert_eq!(photos[0]["file"], "concept-1-body.png");
-    assert_eq!(photos[1]["file"], "concept-1-head.png");
-}
-
 #[test]
 fn the_reference_shows_every_prop_but_none_whole() {
     let game = Game::new("swatches");

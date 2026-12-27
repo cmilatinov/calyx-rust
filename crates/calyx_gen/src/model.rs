@@ -8,14 +8,14 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::concept::{concept_file, copy_unchanged, prompt, PERSON_PHOTOS};
+use crate::concept::{copy_unchanged, prompt};
 use crate::correct::{correct, Correction};
 use crate::glb::Glb;
 use crate::gpu::Gpu;
 use crate::hash;
 use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
-use crate::mesh::{MeshTool, PersonJob, PropJob, Report, PROP, REVIEW, TEXTURES};
+use crate::mesh::{MeshTool, PropJob, Report, PROP, REVIEW, TEXTURES};
 use crate::project::{AssetFile, ModelSettings, Project};
 use crate::stage::Stages;
 use crate::vibe::{Style, Vibe};
@@ -62,9 +62,6 @@ struct Concept {
     file: String,
     #[serde(flatten)]
     image: Reference,
-    /// Of a person, the body and the head.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    photos: Option<[Reference; 2]>,
     /// The `record.json` of the asset's images.
     record: Value,
 }
@@ -140,8 +137,7 @@ fn concept_of(
     style: Option<&Style>,
 ) -> Result<Concept, String> {
     let folder = project.output(name)?;
-    let number = settings.concept.get() as usize;
-    let file = concept_file(number, None);
+    let file = format!("concept-{}.png", settings.concept);
     let image = folder.join(&file);
     let again = |what: &str| format!("{name}: {file} {what}; run `calyx_gen concept`");
     let record: Value = std::fs::read(folder.join("record.json"))
@@ -149,33 +145,19 @@ fn concept_of(
         .filter(|_| image.is_file())
         .and_then(|text| serde_json::from_slice(&text).ok())
         .ok_or_else(|| again("does not exist"))?;
-    let made = &record["images"][number - 1];
-    let seed = u64::from(asset.seed) + number as u64 - 1;
+    let index = settings.concept.get() - 1;
+    let made = &record["images"][index as usize];
+    let seed = u64::from(asset.seed) + u64::from(index);
     let prompt = prompt(asset, style, !made["reference"].is_null());
     if made["prompt"] != prompt || made["seed"] != seed {
         return Err(again("is not what the asset file and the vibe describe"));
     }
-    let reference = |path: PathBuf| {
-        Ok::<_, String>(Reference {
-            sha256: hash::of_file(&path)?,
-            path,
-        })
-    };
-    let mut photos = None;
-    if asset.person {
-        for (index, (_, prompt)) in PERSON_PHOTOS.iter().enumerate() {
-            if made["photos"][index]["prompt"] != *prompt {
-                return Err(again("has no photos of the body and the head"));
-            }
-        }
-        let [body, head] = PERSON_PHOTOS
-            .map(|(photo, _)| reference(folder.join(concept_file(number, Some(photo)))));
-        photos = Some([body?, head?]);
-    }
     Ok(Concept {
         file,
-        image: reference(image)?,
-        photos,
+        image: Reference {
+            sha256: hash::of_file(&image)?,
+            path: image,
+        },
         record,
     })
 }
@@ -194,20 +176,7 @@ fn prop(
     let mut rejected = Vec::new();
     for seed in (settings.seed..).take(SEEDS as usize) {
         let _ = write!(out, "{name}, seed {seed}: ");
-        let (generated, person) = match &concept.photos {
-            None => (generated(shop, &concept.image, seed, out)?, None),
-            Some([body, head]) => {
-                let object = generated(shop, body, seed, out)?;
-                let _ = write!(out, "  the head: ");
-                let person = PersonJob {
-                    head: generated(shop, head, seed, out)?,
-                    head_photo: head.path.clone(),
-                    body_photo: body.path.clone(),
-                    photo: concept.image.path.clone(),
-                };
-                (object, Some(person))
-            }
-        };
+        let generated = generated(shop, &concept.image, seed, out)?;
         let work = Work::new()?;
         let job = PropJob {
             generated,
@@ -218,7 +187,6 @@ fn prop(
             texture: settings.texture,
             texture_density: vibe.map(|vibe| vibe.texture_density),
             lods: settings.lods.get(),
-            person,
         };
         let _ = writeln!(
             out,
@@ -235,9 +203,7 @@ fn prop(
             rejected.push(Rejected { seed, faults });
             continue;
         };
-        // A palette has no skin, and a person has the colors of the photo.
         let correction = vibe
-            .filter(|_| concept.photos.is_none())
             .map(|vibe| corrected(vibe, &work.0.join(PROP), &files.leaf))
             .transpose()?;
         let record = Record {
@@ -262,9 +228,6 @@ fn prop(
             report.triangles,
             files.review.display()
         );
-        if let Some(motion) = &report.motion {
-            let _ = writeln!(out, "  walks at {:.2} m/s", motion.walk_speed);
-        }
         return Ok(true);
     }
     Ok(false)

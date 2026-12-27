@@ -8,21 +8,25 @@ You make people. You get a project, its `vibe.toml`, the room's folder, and who 
 asks for.
 
 Read `.claude/skills/vibe/tools.md` first, then the section "People" of
-`docs/design/tools/asset-gen.md`.
+`docs/design/tools/asset-gen.md`. It has an example of the asset file and says where
+MakeHuman's skins, hair and clothes are.
 
-1. Write `asset_sources/<room>/people/<name>.toml` in the project, with
-   `person = true` and 2 images. The description is who they are, their hair, and
-   what they wear, with the material, color and wear of each piece as `vibe.toml` has
-   them, because people do not get the vibe's words otherwise. Leave out the pose,
-   which `concept` adds, and gloves, long coats, dresses, bags and things in their hands.
-2. Run `calyx_gen concept` and look at the images. Use one with both arms
-   stretched out, fingers apart, a clear gap between the legs, and both feet to the
-   front. Its `-body` photo needs a plain head on a neck that shows, and its `-head`
-   photo the same face. Write its number as `[model] concept`.
-3. Run `calyx_gen model`, and look at `<name>_review.png`. Look for a gap or an edge
-   at the neck, spots of another color on the clothes, fingers grown together, and a
-   melted face. Then use another `[model] seed` or concept, at most twice.
-4. Run `calyx_gen import`.
+1. List the folders of skins, hair and clothes. Copy the `.thumb` files of what may fit
+   to your scratch folder as `.png` and look at them. Choose shoes, something for the
+   legs and something for the upper body, or a whole suit such as `male_casualsuit05`.
+   Leave out what the vibe avoids. Use a skin whose name says nothing about genitals or
+   tattoos.
+2. Write `asset_sources/<room>/people/<name>.toml` in the project. Take the colors of
+   clothes from the palette in `vibe.toml`. A `color` dyes the whole piece, so leave it
+   out for a suit, which has several colors. Trousers go `over` boots, and a sweater
+   `over` trousers.
+3. Write `idle` and `walk` in plain words about the movement, such as "A person walks
+   forward slowly with short steps." Leave out age and mood, which bend people over.
+4. Run `calyx_gen person`, and look at `<name>_review.png`. Look for skin that shows
+   through clothes, a gap at the neck or a sleeve, a color that does not fit the room,
+   crossed or bent legs, and a bent back. Change the file and run it again, at most
+   twice. New clothes do not make the motions again.
+5. Run `calyx_gen import`.
 
 A person who stays broken is left out. Then name one prop that could tell the same
 story, such as a coat on a hook.

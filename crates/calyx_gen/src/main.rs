@@ -21,8 +21,10 @@ use calyx_gen::image_to_3d::Trellis2;
 use calyx_gen::import::import;
 use calyx_gen::mesh::Blender;
 use calyx_gen::model::{model, Workshop};
+use calyx_gen::motion::Kimodo;
 use calyx_gen::music::music;
 use calyx_gen::music_tool::AceStep;
+use calyx_gen::person::{person, Casting, MakeHuman};
 use calyx_gen::photo::photo;
 use calyx_gen::pieces::pieces;
 use calyx_gen::project::Project;
@@ -101,7 +103,7 @@ enum Action {
         assets: Vec<PathBuf>,
     },
     /// Makes a prop from each asset's concept image, with real size, few
-    /// triangles and baked textures. A person can stand and walk.
+    /// triangles and baked textures.
     Model {
         /// The game's folder, which has a `project.toml`.
         #[arg(long)]
@@ -128,7 +130,22 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
-    /// Adds the props `model` made to the project, as prefabs with a collider.
+    /// Makes people from MakeHuman's bodies and clothes, who stand and walk as
+    /// a sentence says.
+    Person {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which puts them together; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files with a `[person]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Adds what `model` and `person` made to the project, as prefabs with a
+    /// collider.
     Import {
         /// The game's folder, which has a `project.toml`.
         #[arg(long)]
@@ -216,6 +233,21 @@ fn run(cli: Cli) -> Result<(), String> {
             &assets,
             &mut out,
         ),
+        Action::Person {
+            project,
+            blender,
+            assets,
+        } => {
+            let blender = Blender::find(blender)?;
+            let cast = Casting {
+                project: &Project::open(&project)?,
+                body: &MakeHuman::installed(&catalog, &cli.tools, blender)?,
+                motion: &Kimodo::installed(&catalog, &cli.tools)?,
+                gpu: &Gpu::nvidia(),
+                stages: &Stages::new(&cli.tools),
+            };
+            person(&cast, &assets, &mut out)
+        }
         Action::Import { project, assets } => import(&Project::open(&project)?, &assets, &mut out),
         Action::Photo { project, assets } => {
             let ctl = CalyxCtl::build(&project, &mut out)?;

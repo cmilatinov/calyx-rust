@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use serde::Deserialize;
 use zip::ZipArchive;
@@ -35,7 +36,22 @@ pub struct Tool {
     pub unpack: Option<String>,
     #[serde(default)]
     pub unpacked_bytes: u64,
+    /// How to make a program from its files, for a tool that comes as source
+    /// code.
+    pub build: Option<Build>,
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Build {
+    /// A batch file for Windows, which runs in the folder of the unpacked files.
+    pub script: String,
+    /// The program it makes there.
+    pub makes: String,
+}
+
+/// The script in the folder of a tool that was built with it.
+const BUILT_WITH: &str = "build.bat";
 
 /// A file to download, and where it goes in the Calyx Tools folder.
 #[derive(Debug, Deserialize)]
@@ -45,7 +61,8 @@ pub struct RemoteFile {
     pub bytes: u64,
     pub sha256: String,
     pub url: String,
-    /// The files to unpack from this zip, instead of all.
+    /// The files to unpack from this zip, instead of all. A name that ends with
+    /// `/` is a folder.
     #[serde(default)]
     pub unpack_only: Vec<String>,
 }
@@ -88,7 +105,7 @@ impl Catalog {
             .files
             .iter()
             .all(|file| file.state(root, Check::Size) == Ok(FileState::Intact));
-        if intact && tool.is_unpacked(root) {
+        if intact && tool.is_unpacked(root) && tool.is_built(root) {
             Ok(tool)
         } else {
             Err(format!(
@@ -123,6 +140,51 @@ impl Tool {
         })
     }
 
+    /// Whether its program was made by the script it has now. True for a tool that
+    /// is not built.
+    pub fn is_built(&self, root: &Path) -> bool {
+        let Some(build) = &self.build else {
+            return true;
+        };
+        let folder = self.folder(root);
+        // Git may check the catalog out with either kind of line end.
+        let same = std::fs::read_to_string(folder.join(BUILT_WITH))
+            .is_ok_and(|script| script.lines().eq(build.script.lines()));
+        same && folder.join(&build.makes).is_file()
+    }
+
+    /// Makes its program.
+    pub fn build(&self, root: &Path) -> Result<(), String> {
+        let Some(build) = &self.build else {
+            return Ok(());
+        };
+        let folder = self.folder(root);
+        let failed = |err: String| format!("cannot build {}: {err}", self.name);
+        // A script that fails must not leave the program of an older one.
+        let program = folder.join(&build.makes);
+        if program.exists() {
+            std::fs::remove_file(&program).map_err(|err| failed(err.to_string()))?;
+        }
+        let script = folder.join(BUILT_WITH);
+        std::fs::write(&script, &build.script).map_err(|err| failed(err.to_string()))?;
+        let output = Command::new(&script)
+            .current_dir(&folder)
+            .output()
+            .map_err(|err| failed(err.to_string()))?;
+        if output.status.success() && program.is_file() {
+            return Ok(());
+        }
+        let said =
+            String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+        let lines: Vec<_> = said.lines().collect();
+        let last = lines[lines.len().saturating_sub(15)..].join("\n");
+        Err(failed(last))
+    }
+
+    fn folder(&self, root: &Path) -> PathBuf {
+        root.join(self.unpack.as_deref().unwrap_or_default())
+    }
+
     /// The files it unpacks and their sizes.
     fn unpacked_files(&self, root: &Path) -> Result<BTreeMap<PathBuf, u64>, String> {
         let mut files = BTreeMap::new();
@@ -151,7 +213,7 @@ impl Tool {
                 zip.extract(&folder).map_err(|err| err.to_string())
             } else {
                 let mut names = file.unpack_only.iter();
-                names.try_for_each(|name| unpack_one(&mut zip, name, &folder))
+                names.try_for_each(|name| unpack_some(&mut zip, name, &folder))
             };
             unpacked.map_err(|err| {
                 format!("cannot unpack {} to {}: {err}", file.path, folder.display())
@@ -177,16 +239,38 @@ impl RemoteFile {
     }
 
     fn unpacks(&self, name: &str) -> bool {
-        self.unpack_only.is_empty() || self.unpack_only.iter().any(|only| only == name)
+        self.unpack_only.is_empty() || self.unpack_only.iter().any(|only| is_in(only, name))
     }
 }
 
-fn unpack_one(zip: &mut ZipArchive<File>, name: &str, folder: &Path) -> Result<(), String> {
-    let mut entry = zip.by_name(name).map_err(|err| err.to_string())?;
-    File::create(folder.join(name))
-        .and_then(|mut file| std::io::copy(&mut entry, &mut file))
-        .map(|_| ())
-        .map_err(|err| err.to_string())
+/// Whether `name` is the file `only`, or in it when that is a folder.
+fn is_in(only: &str, name: &str) -> bool {
+    only == name || (only.ends_with('/') && name.starts_with(only))
+}
+
+/// Unpacks the file or folder `only`.
+fn unpack_some(zip: &mut ZipArchive<File>, only: &str, folder: &Path) -> Result<(), String> {
+    let mut found = false;
+    for index in 0..zip.len() {
+        let mut entry = zip.by_index(index).map_err(|err| err.to_string())?;
+        if entry.is_dir() || !is_in(only, entry.name()) {
+            continue;
+        }
+        found = true;
+        let name = entry
+            .enclosed_name()
+            .ok_or_else(|| format!("{} is outside", entry.name()))?;
+        let path = folder.join(name);
+        std::fs::create_dir_all(path.parent().unwrap_or(folder))
+            .and_then(|()| File::create(&path))
+            .and_then(|mut file| std::io::copy(&mut entry, &mut file))
+            .map_err(|err| err.to_string())?;
+    }
+    if found {
+        Ok(())
+    } else {
+        Err(format!("it has no {only}"))
+    }
 }
 
 fn open_zip(path: &Path) -> Result<ZipArchive<File>, String> {
