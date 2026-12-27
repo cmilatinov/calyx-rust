@@ -266,55 +266,69 @@ empty object, a flat one, and an open edge or too many triangles at any level.
 
 ```toml
 # asset_sources/arctic_station/people/keeper.toml, for `concept`, `model` and `import`
-description = "man, a station keeper in a short orange work jacket, with a beard"
+description = """man, a station keeper in a short work jacket of faded orange canvas,
+dark grey trousers and worn brown boots, with short brown hair and a trimmed beard"""
 person = true
-images = 3
+images = 2
 
 [model]
-size = 1.8        # their height, or the width of their arms if that is more
-triangles = 8000
+size = 1.8        # their height
+triangles = 30000
 texture = 2048
 ```
 
-The commands are those of a prop. `concept` asks for a T-pose from the front,
-and `model` also gives the person a skeleton, with the clips `idle` and `walk`.
-Describe a grown person with arms and legs that show. A dress, a long coat, a
+The commands are those of a prop. Describe a grown person with arms and legs that
+show, and what the clothes are made of and how worn they are. A dress, a long coat, a
 backpack or something in a hand is not tried.
 
+- **Three photos** come from each concept image: `concept-<n>.png` with the whole
+  person in a T-pose, `concept-<n>-body.png` with a plain head, and
+  `concept-<n>-head.png`, a portrait. They do not follow the vibe's words or style
+  sheet, which describe things and turn a person into a doll. So the description has
+  to name colors and materials that fit the vibe.
 - **The prefab** has bones, a capsule as collider and an animator. The person
   stands, and walks while the animator's parameter `walking` is true:
   `animator.set_parameter(registries, "walking", AnimationParameterValue::Bool(true))`.
 - **Walking** happens in place, so the game moves the object. At `walk_speed` in
-  `model-record.json`, about 0.7 m/s, the feet do not slide.
+  `model-record.json`, about 1.2 m/s, the feet do not slide.
 - **In the editor** the person stands as in the first moment of `idle`.
 - `lods` is not possible, since the engine draws a skinned mesh at one level.
-- **Up close** the face is a blur without real eyes. Keep people 2 m or more from
-  the camera.
+- **The face** does not move, and the eyes are painted on.
+
+A person takes three images and two 3D objects. On an RTX 2070 that is about 2 minutes
+for each concept image and 8 for `model`.
 
 ### How a person is made
 
 `rig.py` runs in the same Blender run as `prop.py`, on the finished mesh. There are
 no commands of their own for the skeleton and the clips, so a changed body never
 keeps an old skeleton. Blender's Rigify is not used, because its skeleton has to be
-placed by hand and differs from that of the clips.
+placed by hand.
 
-1. It finds the joints from the shape: the crotch where the gap between the legs
-   ends, the wrists where the arms are thinnest, the ankles from the feet. What
-   does not show, such as a shoulder in a sleeve, gets the usual proportion.
-2. It builds 23 of the bones of the Mesh2Motion skeleton, without fingers.
-   Blender's automatic weights attach the mesh to them.
-3. It copies the rotations of the clips. The arms and legs take the direction that
-   the clip gives them, and the other bones keep their angle to it.
-4. It bends each leg so that the foot goes where the clip has it, and raises a
-   foot that would go into the floor.
+1. The head and the body are separate 3D objects. In a photo of a whole person the
+   head has too few pixels, and the generator gave it no face. `prop.py` cuts the plain
+   head off the body at the neck and puts the other one there, as large as in the photo.
+   A smooth piece of neck covers the place where they meet.
+2. The colors move toward those of the photos, because the generator makes them
+   duller. The neck and the hands take their color from the face, because the photos do
+   not agree about it. The vibe's palette changes nothing, since it has no skin. Roughness
+   below 0.7 is raised to that, because the skin and trousers shone like plastic.
+3. The head gets 40% of the triangles, and more texture for its size.
+4. `rig.py` finds the joints from the shape: the crotch where the gap between the legs
+   ends, or higher when wide trousers touch, the wrists where the arms are thinnest, the ankles from the feet, and the
+   fingers from the hand. What does not show, such as a shoulder in a sleeve, gets the
+   usual proportion.
+5. Blender's automatic weights attach the mesh to the bones, and `rig.py` those of the
+   fingers itself.
+6. `stand` and `walk` make the clips `idle` and `walk` from the angles that hips, knees
+   and feet have in studies of the human gait. The foot on the floor rolls from the heel
+   to the toes without sliding, and the hips are as high as the legs allow. Free clips
+   were tried first and dropped, because their knees never got straight.
 
 `model` rejects a person whose arms are not stretched out, whose legs are not
-apart, or whose feet slide more than 2 cm or sink more than 1 cm while standing.
+apart, whose neck does not show, or whose feet slide more than 2 cm or sink more than 1 cm while standing.
 Then it uses the next seed. The lower pictures of `<name>_review.png` show the
 person standing and walking.
-
-Roughness below 0.7 is raised to that, because the generated skin and trousers
-shone like plastic. The clips are CC0 and in `catalog.toml`.
 
 ## Textures
 
@@ -610,8 +624,7 @@ fake tools that make tones, and `tests/doctor.rs` downloads from a web server it
 starts itself.
 `tests/model.rs` does the same for `model` and `import` with a fake `ImageTo3d`
 and `MeshTool`. Its tests of `prop.py` and `rig.py` need Blender and are ignored by
-default. The one of `rig.py` also needs the clips, which `doctor` installs. Run them
-with `cargo test -p calyx_gen --test model -- --ignored`.
+default. Run them with `cargo test -p calyx_gen --test model -- --ignored`.
 `tests/pieces.rs` has the same two kinds of test for `pieces`.
 `tests/vibe.rs` tests the style sheets and corrections, and `tests/photo.rs` tests
 `photo` with a fake `calyx_ctl`, which checks whose editor gets closed.

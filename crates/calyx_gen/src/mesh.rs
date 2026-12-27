@@ -8,8 +8,6 @@ use calyx_authoring::blender::{self, Script};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::Catalog;
-use crate::image::ToolInfo;
 use crate::pieces::{PiecesJob, PiecesReport};
 
 /// What to make of a generated object.
@@ -32,35 +30,26 @@ pub struct PropJob {
     /// Texture pixels per meter.
     pub texture_density: Option<f32>,
     pub lods: u32,
-    /// What a person can do. Their GLB has a skeleton with the clips of
-    /// [`CLIPS`].
-    pub clips: Option<Clips>,
+    /// Only of a person, whose `generated` object is the body. Their GLB has a
+    /// skeleton with the clips of [`CLIPS`].
+    pub person: Option<PersonJob>,
 }
 
 /// The names of a person's clips.
 pub const CLIPS: [&str; 2] = ["idle", "walk"];
 
-/// Files of motions that a person takes over, GLBs with the Mesh2Motion
-/// skeleton.
+/// The head of a person, which is an object of its own, and the photos that both
+/// objects were made from. The colors come from them.
 #[derive(Clone, Debug, Serialize)]
-pub struct Clips {
-    pub idle: PathBuf,
-    pub walk: PathBuf,
-    /// Where they come from.
-    #[serde(skip)]
-    pub info: ToolInfo,
-}
-
-impl Clips {
-    /// The clips as `catalog` pins them, once they are installed in `root`.
-    pub fn installed(catalog: &Catalog, root: &Path) -> Result<Self, String> {
-        let clip = |file: &str| root.join("models/mesh2motion").join(file);
-        Ok(Self {
-            idle: clip("idle-a.glb"),
-            walk: clip("walk.glb"),
-            info: ToolInfo::installed(catalog, root, "Mesh2Motion clips", &[], &[])?,
-        })
-    }
+pub struct PersonJob {
+    /// The generated head.
+    pub head: PathBuf,
+    /// The photo it was made from.
+    pub head_photo: PathBuf,
+    /// The photo the body was made from, with a plain head.
+    pub body_photo: PathBuf,
+    /// The photo of the whole person, with the head where it belongs.
+    pub photo: PathBuf,
 }
 
 /// The prop in a job's folder.

@@ -19,7 +19,7 @@ use calyx_gen::gpu::Gpu;
 use calyx_gen::image::Flux2Klein;
 use calyx_gen::image_to_3d::Trellis2;
 use calyx_gen::import::import;
-use calyx_gen::mesh::{Blender, Clips};
+use calyx_gen::mesh::Blender;
 use calyx_gen::model::{model, Workshop};
 use calyx_gen::music::music;
 use calyx_gen::music_tool::AceStep;
@@ -203,7 +203,6 @@ fn run(cli: Cli) -> Result<(), String> {
                 mesh: &Blender::find(blender)?,
                 gpu: &Gpu::nvidia(),
                 stages: &Stages::new(&cli.tools),
-                clips: Clips::installed(&catalog, &cli.tools),
             };
             model(&shop, &assets, &mut out)
         }

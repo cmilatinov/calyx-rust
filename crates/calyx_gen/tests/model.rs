@@ -12,13 +12,12 @@ use std::time::Duration;
 use calyx_engine::assets::animation_graph::{AnimationGraph, AnimationMotion};
 use calyx_engine::component::{ComponentAnimator, ComponentBone, ComponentSkinnedMesh};
 use calyx_engine::utils::{uuid_from_str, TypeUuid};
-use calyx_gen::catalog::{Catalog, DEFAULT_ROOT};
-use calyx_gen::concept::{concept, Studio};
+use calyx_gen::concept::{concept, Studio, PERSON_PHOTOS};
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{Part, ToolInfo};
 use calyx_gen::image_to_3d::ImageTo3d;
 use calyx_gen::import::import;
-use calyx_gen::mesh::{Blender, Clips, MeshTool, Motion, PropJob, Report, PROP, REVIEW};
+use calyx_gen::mesh::{Blender, MeshTool, Motion, PropJob, Report, PROP, REVIEW};
 use calyx_gen::model::{model, Workshop};
 use calyx_gen::pieces::{PiecesJob, PiecesReport};
 use calyx_gen::project::Project;
@@ -94,7 +93,7 @@ fn good_report(job: &PropJob) -> Report {
         unpainted: 0.0,
         texture_density: 512.0,
         unfit: None,
-        motion: job.clips.as_ref().map(|_| Motion {
+        motion: job.person.as_ref().map(|_| Motion {
             slide: 0.001,
             sink: 0.0,
             walk_speed: 0.7,
@@ -112,7 +111,7 @@ impl MeshTool for FakeMesher {
             .write(true)
             .open(&self.lock_file)
             .expect("no GPU job holds the lock");
-        if job.clips.is_some() {
+        if job.person.is_some() {
             std::fs::write(job.folder.join(PROP), two_bones()).unwrap();
         } else {
             std::fs::copy(&job.generated, job.folder.join(PROP)).unwrap();
@@ -192,15 +191,21 @@ impl Setup {
         ))
     }
 
-    /// The asset file of a sailor, with a concept image from an earlier run.
+    /// The asset file of a sailor, with the photos from an earlier run.
     fn sailor(&self, model: &str) -> PathBuf {
         let lamp = self.lamp(model);
-        let prompt = "A single sailor, standing upright in a T-pose, both arms stretched straight \
-                      out to the sides at shoulder height, open hands, legs apart, video game \
-                      character concept, whole body fully visible and centered, seen exactly from \
-                      the front, plain light grey background, flat even diffuse lighting, no \
-                      shadows, no text";
-        let record = json!({ "images": [{ "prompt": prompt, "seed": 1 }] });
+        let prompt = "Full-body studio photograph of one real sailor. Natural human proportions, \
+                      average build, realistic skin, matte cloth with soft folds. The person \
+                      stands upright in a T-pose, both arms raised to shoulder height and \
+                      stretched out straight and level to the sides, fingers spread apart, feet a \
+                      little apart, whole body visible and centered, seen exactly from the front. \
+                      Plain light grey background, flat even diffuse lighting, no shadows, no \
+                      text";
+        let photos = PERSON_PHOTOS.map(|(name, prompt)| {
+            std::fs::write(self.output().join(format!("concept-1-{name}.png")), name).unwrap();
+            json!({ "prompt": prompt })
+        });
+        let record = json!({ "images": [{ "prompt": prompt, "seed": 1, "photos": photos }] });
         std::fs::write(self.output().join("record.json"), record.to_string()).unwrap();
         let text = format!("description = \"sailor\"\nperson = true\n[model]\n{model}");
         std::fs::write(&lamp, text).unwrap();
@@ -245,25 +250,9 @@ impl Setup {
             mesh,
             gpu: &self.gpu(),
             stages: &Stages::new(&self.root.join("tools")),
-            clips: Ok(self.clips()),
         };
         model(&shop, &[asset.to_path_buf()], &mut out)?;
         Ok(String::from_utf8(out).unwrap())
-    }
-
-    /// The real clips, which the fake tools do not open.
-    fn clips(&self) -> Clips {
-        let folder = Path::new(DEFAULT_ROOT).join("models/mesh2motion");
-        Clips {
-            idle: folder.join("idle-a.glb"),
-            walk: folder.join("walk.glb"),
-            info: ToolInfo {
-                model: "motions".into(),
-                license: "CC0-1.0".into(),
-                arguments: Vec::new(),
-                parts: Vec::new(),
-            },
-        }
     }
 
     fn import(&self, asset: &Path) -> Result<(), String> {
@@ -419,12 +408,13 @@ type Block = ([f32; 3], [f32; 3]);
 fn a_person_stands_and_walks_on_their_bones() {
     let setup = Setup::new("person");
     let sailor = setup.sailor("size = 1.8");
-    let said = setup
-        .model(&FakeSculptor::new(), &setup.mesher(0), &sailor)
-        .unwrap();
+    let sculptor = FakeSculptor::new();
+    let said = setup.model(&sculptor, &setup.mesher(0), &sailor).unwrap();
     assert!(said.contains("walks at 0.70 m/s"), "{said}");
     let record = setup.json("model-record.json");
-    assert_eq!(record["clips"]["license"], "CC0-1.0");
+    // The body and the head are objects of their own.
+    assert_eq!(sculptor.made(), [1, 1]);
+    assert_eq!(record["concept"]["photos"].as_array().unwrap().len(), 2);
 
     setup.import(&sailor).unwrap();
     let model = "calyx_gen/props/lamp/lamp_mesh";
@@ -490,20 +480,25 @@ fn write_boxes(path: &Path, boxes: &[Block]) {
     for (center, half) in boxes {
         for axis in 0..3 {
             for side in [-1.0, 1.0] {
-                let first = points.len() as u32;
-                for (u, v) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                    let mut point = *center;
-                    point[axis] += side * half[axis];
-                    point[(axis + 1) % 3] += u * half[(axis + 1) % 3];
-                    point[(axis + 2) % 3] += v * half[(axis + 2) % 3];
-                    points.push(point);
+                let (across, up) = ((axis + 1) % 3, (axis + 2) % 3);
+                // A generated object has many small triangles.
+                let [wide, high] = [across, up].map(|axis| (half[axis] / 0.01).ceil() as u32);
+                for (i, j) in (0..wide).flat_map(|i| (0..high).map(move |j| (i, j))) {
+                    let first = points.len() as u32;
+                    for (u, v) in [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)] {
+                        let mut point = *center;
+                        point[axis] += side * half[axis];
+                        point[across] += (2.0 * u as f32 / wide as f32 - 1.0) * half[across];
+                        point[up] += (2.0 * v as f32 / high as f32 - 1.0) * half[up];
+                        points.push(point);
+                    }
+                    let order = if side > 0.0 {
+                        [0, 1, 2, 0, 2, 3]
+                    } else {
+                        [0, 2, 1, 0, 3, 2]
+                    };
+                    corners.extend(order.map(|corner| first + corner));
                 }
-                let order = if side > 0.0 {
-                    [0, 1, 2, 0, 2, 3]
-                } else {
-                    [0, 2, 1, 0, 3, 2]
-                };
-                corners.extend(order.map(|corner| first + corner));
             }
         }
     }
@@ -513,6 +508,22 @@ fn write_boxes(path: &Path, boxes: &[Block]) {
         .flat_map(|v| v.to_le_bytes())
         .collect();
     let split = bin.len();
+    // Every piece of a side shows the whole texture, which has one color.
+    let corner = |k: usize| [[0.0f32, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]][k % 4];
+    bin.extend(
+        (0..points.len())
+            .flat_map(corner)
+            .flat_map(|v| v.to_le_bytes()),
+    );
+    let places = bin.len();
+    let mut texture = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(64, 64, image::Rgb([231, 124, 89]))
+        .write_to(&mut texture, image::ImageFormat::Png)
+        .unwrap();
+    let mut texture = texture.into_inner();
+    texture.resize(texture.len().next_multiple_of(4), 0);
+    bin.extend(&texture);
+    let pixels = bin.len();
     bin.extend(corners.iter().flat_map(|v| v.to_le_bytes()));
     let bound = |pick: fn(f32, f32) -> f32| {
         points
@@ -527,19 +538,24 @@ fn write_boxes(path: &Path, boxes: &[Block]) {
         "scenes": [{ "nodes": [0] }],
         "nodes": [{ "mesh": 0 }],
         "materials": [{ "pbrMetallicRoughness": {
-            "baseColorFactor": [0.8, 0.2, 0.1, 1.0], "roughnessFactor": 0.7, "metallicFactor": 0.0,
+            "baseColorTexture": { "index": 0 }, "roughnessFactor": 0.7, "metallicFactor": 0.0,
         }}],
+        "textures": [{ "source": 0 }],
+        "images": [{ "bufferView": 2, "mimeType": "image/png" }],
         "meshes": [{ "primitives": [{
-            "attributes": { "POSITION": 0 }, "indices": 1, "material": 0,
+            "attributes": { "POSITION": 0, "TEXCOORD_0": 2 }, "indices": 1, "material": 0,
         }]}],
         "accessors": [
             { "bufferView": 0, "componentType": 5126, "count": points.len(), "type": "VEC3",
               "min": bound(f32::min), "max": bound(f32::max) },
-            { "bufferView": 1, "componentType": 5125, "count": corners.len(), "type": "SCALAR" },
+            { "bufferView": 3, "componentType": 5125, "count": corners.len(), "type": "SCALAR" },
+            { "bufferView": 1, "componentType": 5126, "count": points.len(), "type": "VEC2" },
         ],
         "bufferViews": [
             { "buffer": 0, "byteOffset": 0, "byteLength": split },
-            { "buffer": 0, "byteOffset": split, "byteLength": bin.len() - split },
+            { "buffer": 0, "byteOffset": split, "byteLength": places - split },
+            { "buffer": 0, "byteOffset": places, "byteLength": pixels - places },
+            { "buffer": 0, "byteOffset": pixels, "byteLength": bin.len() - pixels },
         ],
         "buffers": [{ "byteLength": bin.len() }],
     })
@@ -563,6 +579,8 @@ fn write_boxes(path: &Path, boxes: &[Block]) {
 
 /// Makes two halves lying apart with seed 1, and its object with later seeds.
 struct Carpenter {
+    /// Made of a photo as small as [`HEAD_PHOTO`].
+    head: Vec<Block>,
     info: ToolInfo,
     object: Vec<Block>,
 }
@@ -572,6 +590,7 @@ impl Carpenter {
         Self {
             info: FakeSculptor::new().info,
             object,
+            head: head_boxes(),
         }
     }
 }
@@ -585,8 +604,11 @@ impl ImageTo3d for Carpenter {
         0
     }
 
-    fn generate(&self, _: &Path, seed: u32, output: &Path, _: &GpuLock) -> Result<(), String> {
-        if seed == 1 {
+    fn generate(&self, photo: &Path, seed: u32, output: &Path, _: &GpuLock) -> Result<(), String> {
+        let is_head = image::image_dimensions(photo).is_ok_and(|(width, _)| width == HEAD_PHOTO);
+        if is_head {
+            write_boxes(output, &self.head);
+        } else if seed == 1 {
             let half = |y| ([0.0, y, 0.0], [0.5, 0.05, 0.3]);
             write_boxes(output, &[half(0.7), half(0.1)]);
         } else {
@@ -594,6 +616,35 @@ impl ImageTo3d for Carpenter {
         }
         Ok(())
     }
+}
+
+/// The width of the photo of a head.
+const HEAD_PHOTO: u32 = 256;
+
+/// A head on a neck that ends in shoulders.
+fn head_boxes() -> Vec<Block> {
+    vec![
+        ([0.0, 0.7, 0.0], [0.25, 0.3, 0.27]),
+        ([0.0, 0.25, 0.0], [0.14, 0.2, 0.14]),
+        ([0.0, 0.03, 0.0], [0.4, 0.03, 0.2]),
+    ]
+}
+
+/// The photo `size` pixels wide of `boxes` from the front, which fills it to `high`
+/// meters.
+fn photo(boxes: &[Block], size: u32, high: f32) -> image::RgbImage {
+    let meters = 1.1 * high / size as f32;
+    image::RgbImage::from_fn(size, size, |x, y| {
+        let x = (x as f32 - size as f32 / 2.0) * meters;
+        let y = 1.05 * high - y as f32 * meters;
+        let hit = |(middle, half): &Block| {
+            (x - middle[0]).abs() < half[0] && (y - middle[1]).abs() < half[1]
+        };
+        image::Rgb(match boxes.iter().any(hit) {
+            true => [200, 40, 40],
+            false => [220; 3],
+        })
+    })
 }
 
 /// A table with a box on its front right corner, for who looks at its front.
@@ -642,7 +693,6 @@ fn a_prop_from_blender_follows_the_vibe() {
         mesh: &Blender::find(None).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
-        clips: Err("a lamp has no clips".into()),
     };
     model(&shop, &[table], &mut Vec::new()).unwrap();
 
@@ -759,13 +809,19 @@ fn person_boxes(hands: Option<f32>) -> Vec<Block> {
 
 /// Run with `cargo test -p calyx_gen --test model -- --ignored`.
 #[test]
-#[ignore = "needs an installed Blender and the clips"]
+#[ignore = "needs an installed Blender"]
 fn blender_gives_a_person_a_skeleton_that_moves() {
-    Clips::installed(&Catalog::built_in(), Path::new(DEFAULT_ROOT)).unwrap();
     let setup = Setup::new("blender person");
     let settings = "size = 1.8\ntriangles = 2000\ntexture = 256\nseed = 2";
     let blender = Blender::find(None).unwrap();
     let sailor = setup.sailor(settings);
+    let save = |file: &str, photo: image::RgbImage| {
+        photo.save(setup.output().join(file)).unwrap();
+    };
+    for file in ["concept-1.png", "concept-1-body.png"] {
+        save(file, photo(&person_boxes(None), 1024, 1.8));
+    }
+    save("concept-1-head.png", photo(&head_boxes(), HEAD_PHOTO, 1.0));
     setup
         .model(&Carpenter::new(person_boxes(None)), &blender, &sailor)
         .unwrap();
@@ -781,11 +837,10 @@ fn blender_gives_a_person_a_skeleton_that_moves() {
     let names: Vec<_> = clips.iter().map(|clip| &clip["name"]).collect();
     assert_eq!(names, ["idle", "walk"]);
     // The engine moves at most 100 bones and mixes four for a point.
-    assert_eq!(gltf["skins"][0]["joints"].as_array().unwrap().len(), 23);
+    assert_eq!(gltf["skins"][0]["joints"].as_array().unwrap().len(), 53);
     let mesh = &gltf["meshes"][0]["primitives"][0]["attributes"];
     assert!(mesh["JOINTS_1"].is_null() && !mesh["JOINTS_0"].is_null());
 
-    let sailor = setup.sailor(settings);
     let hanging = Carpenter::new(person_boxes(Some(1.05)));
     let mut shown = Vec::new();
     let shop = Workshop {
@@ -794,7 +849,6 @@ fn blender_gives_a_person_a_skeleton_that_moves() {
         mesh: &blender,
         gpu: &setup.gpu(),
         stages: &Stages::new(&setup.root.join("other tools")),
-        clips: Ok(setup.clips()),
     };
     assert!(model(&shop, &[sailor], &mut shown).is_err());
     let shown = String::from_utf8(shown).unwrap();
