@@ -1,0 +1,500 @@
+{
+  "data": {
+    "components": {
+      "c5871400-8c81-533d-b681-9d916d219f92": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "c5871400-8c81-533d-b681-9d916d219f92",
+          "name": "greenhouse",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "1ba451d9-9335-552b-84c6-482d64ebd33f": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "1ba451d9-9335-552b-84c6-482d64ebd33f",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "e4f91bf4-dc93-5de3-8763-60a5cee06c86": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "e4f91bf4-dc93-5de3-8763-60a5cee06c86",
+          "name": "greenhouse_door",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "3fa23112-bd16-2a7d-2e24-ff36bc5cce46",
+          "material": "6dedbe5b-99e0-55e0-908f-f7d521a18280",
+          "cast_shadows": true
+        }
+      },
+      "a8601db8-e653-51bc-bd2b-e80f1be432eb": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "a8601db8-e653-51bc-bd2b-e80f1be432eb",
+          "name": "greenhouse_door2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "aaa1e4f1-4e21-fdb6-4c44-9e8cd90643cb",
+          "material": "9c9471c6-311a-58cc-a0a7-d8cf1941cfc3",
+          "cast_shadows": true
+        }
+      },
+      "9477812e-02b0-59ec-b41f-1a1c2fbf9b5e": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "9477812e-02b0-59ec-b41f-1a1c2fbf9b5e",
+          "name": "greenhouse_floor",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "c9fad89a-1970-0744-502f-d08388204bed",
+          "material": "ed59a12d-8802-5085-af14-75575832009c",
+          "cast_shadows": true
+        }
+      },
+      "f352ca41-dd5e-5041-913a-72d20472af64": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "f352ca41-dd5e-5041-913a-72d20472af64",
+          "name": "greenhouse_glass",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "6f8efe7a-4678-0c60-d1f9-127b7683c2ea",
+          "material": "1df23b57-0245-5420-b1eb-6953f8bddbcb",
+          "cast_shadows": true
+        }
+      },
+      "65dbe46d-dcbd-5753-a618-5bb02ec90728": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "65dbe46d-dcbd-5753-a618-5bb02ec90728",
+          "name": "greenhouse_green",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "0d61e131-244a-efac-8f13-7b20cf315290",
+          "material": "4e865f4d-0b86-5143-937b-4902f2492934",
+          "cast_shadows": true
+        }
+      },
+      "90f1aeca-c729-5dbd-a402-fe1287c9c04b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "90f1aeca-c729-5dbd-a402-fe1287c9c04b",
+          "name": "greenhouse_iron",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "ed691c61-ac6d-9a02-178f-ebb673b28e40",
+          "material": "b4eb9fd6-c0e1-5d2c-bfbc-07734c6bfa37",
+          "cast_shadows": true
+        }
+      },
+      "8d604ffc-7191-536a-84dd-c07b5c746f15": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "8d604ffc-7191-536a-84dd-c07b5c746f15",
+          "name": "greenhouse_leaf",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "83b3930e-3cdd-dd8a-ad34-f1ddbf5aad4f",
+          "material": "54ed9879-00e4-5f48-8708-36a0e6087e6b",
+          "cast_shadows": true
+        }
+      },
+      "2689cfd4-9fef-5764-af08-78100d168bd6": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "2689cfd4-9fef-5764-af08-78100d168bd6",
+          "name": "greenhouse_leaf2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "5cb85bd6-f1ec-8a62-62ad-3f330cfe3b49",
+          "material": "fe70e33d-302b-5da8-a63e-50dedff65102",
+          "cast_shadows": true
+        }
+      },
+      "5093f10b-23ef-55e4-8cf9-8dca42a2fa18": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5093f10b-23ef-55e4-8cf9-8dca42a2fa18",
+          "name": "greenhouse_pot",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "8be640e0-a28e-4265-22a9-b7751cc9b640",
+          "material": "6acaf0e4-54ab-5261-8f40-9bda9d70e92f",
+          "cast_shadows": true
+        }
+      },
+      "975ccee0-9e75-5a5b-b8c1-9b2433f189c5": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "975ccee0-9e75-5a5b-b8c1-9b2433f189c5",
+          "name": "greenhouse_soil",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "c0254cb9-391c-fa05-6bc7-93bcd1018c71",
+          "material": "507b83c1-9430-5dc7-987b-e1ec707ba62f",
+          "cast_shadows": true
+        }
+      },
+      "53dcc038-e20c-540d-b192-8e4314ca4fab": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "53dcc038-e20c-540d-b192-8e4314ca4fab",
+          "name": "greenhouse_tomato",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "ff67c0f9-7487-6880-cf65-89796d5c79d7",
+          "material": "becc23fe-d340-53bf-aaec-6b81549f6ced",
+          "cast_shadows": true
+        }
+      },
+      "f3572435-d6b0-555f-889f-e9cf809d3083": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "f3572435-d6b0-555f-889f-e9cf809d3083",
+          "name": "greenhouse_w1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "dd295c36-3a1c-8924-16c1-c9e7c0553c1d",
+          "material": "1a819137-763c-5dd7-a81a-842b9cd3bb0b",
+          "cast_shadows": true
+        }
+      },
+      "ada54f6d-5026-534e-bed7-769afd3eb371": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ada54f6d-5026-534e-bed7-769afd3eb371",
+          "name": "greenhouse_white",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "548b9874-7dbe-54f3-48f8-c8119bc5045c",
+          "material": "6c740ee3-2a5a-5ed5-8683-aed4c4a0cd6e",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "c5871400-8c81-533d-b681-9d916d219f92": [
+        "1ba451d9-9335-552b-84c6-482d64ebd33f"
+      ],
+      "1ba451d9-9335-552b-84c6-482d64ebd33f": [
+        "e4f91bf4-dc93-5de3-8763-60a5cee06c86",
+        "a8601db8-e653-51bc-bd2b-e80f1be432eb",
+        "9477812e-02b0-59ec-b41f-1a1c2fbf9b5e",
+        "f352ca41-dd5e-5041-913a-72d20472af64",
+        "65dbe46d-dcbd-5753-a618-5bb02ec90728",
+        "90f1aeca-c729-5dbd-a402-fe1287c9c04b",
+        "8d604ffc-7191-536a-84dd-c07b5c746f15",
+        "2689cfd4-9fef-5764-af08-78100d168bd6",
+        "5093f10b-23ef-55e4-8cf9-8dca42a2fa18",
+        "975ccee0-9e75-5a5b-b8c1-9b2433f189c5",
+        "53dcc038-e20c-540d-b192-8e4314ca4fab",
+        "f3572435-d6b0-555f-889f-e9cf809d3083",
+        "ada54f6d-5026-534e-bed7-769afd3eb371"
+      ]
+    },
+    "roots": [
+      "c5871400-8c81-533d-b681-9d916d219f92"
+    ]
+  },
+  "root": "c5871400-8c81-533d-b681-9d916d219f92"
+}

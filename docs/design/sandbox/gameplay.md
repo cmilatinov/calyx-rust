@@ -418,10 +418,14 @@ the lobby.
   its own: four islands of about one size, each with a theme. The west team's is
   a farm, the east team's a depot, the north one a barnyard and the middle one a
   windmill in an orchard. It starts from the scene it wrote last: it
-  keeps its sky, light, farmhouse and tall grass, and makes the rest anew.
+  keeps its sky, light and tall grass, and makes the rest anew.
+- Its props are the prefabs in `assets/game/prefabs/props`. How their models are
+  made is in [Arena kit](../../../sandbox/asset_sources/arena-kit.md). The
+  windmill's sails turn with `ComponentSpin` (`sandbox/src/spin.rs`).
 - One set of outlines makes the ground's collider and height, the banks and the
   water's `land`, so they cannot drift apart. Every prop has a box as big as it
-  is drawn. The generator stops when a prop hangs over the water, stands in a lane
+  is drawn, except the crane's arm and the windmill's sails, which are over the
+  tanks and stop nothing. The generator stops when a prop hangs over the water, stands in a lane
   or a zone, or leaves a gap too narrow for a tank.
 - On this map, a tank is out as soon as it touches water. The ground's collider
   is a triangle mesh cut at the shores, so whatever is not ground is water.

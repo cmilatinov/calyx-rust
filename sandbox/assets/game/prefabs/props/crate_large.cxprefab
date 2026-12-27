@@ -1,0 +1,302 @@
+{
+  "data": {
+    "components": {
+      "4fbafc0e-92d8-5640-b1cf-493fd19060b1": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4fbafc0e-92d8-5640-b1cf-493fd19060b1",
+          "name": "crate_large",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "797fa095-74f5-5ac4-bac4-8815b19fee77": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "797fa095-74f5-5ac4-bac4-8815b19fee77",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              0.9,
+              0.9,
+              0.9
+            ]
+          }
+        }
+      },
+      "016ba62d-26d3-574c-abbf-b86afd2b5726": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "016ba62d-26d3-574c-abbf-b86afd2b5726",
+          "name": "crate_large_board",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "1cb6e043-a043-9ca6-8616-afc21f18ebd2",
+          "material": "99e68239-28d4-587e-b167-39e8dc6b85d3",
+          "cast_shadows": true
+        }
+      },
+      "afd09849-84b4-5603-9043-87783a32aeba": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "afd09849-84b4-5603-9043-87783a32aeba",
+          "name": "crate_large_board_b",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "f1bca7e2-d08d-06e0-fec4-ad7fc9d66176",
+          "material": "94a4042f-14b3-595f-8906-483456cca641",
+          "cast_shadows": true
+        }
+      },
+      "9640b2c1-bbb0-507d-8700-2bebf62f5982": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "9640b2c1-bbb0-507d-8700-2bebf62f5982",
+          "name": "crate_large_bolt",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "b4efffb3-2127-3075-048b-f448203538b4",
+          "material": "5f56ae00-3565-555b-9332-f778d57441d7",
+          "cast_shadows": true
+        }
+      },
+      "b2d728c1-2e8b-592f-a0f5-82be2a83fe67": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "b2d728c1-2e8b-592f-a0f5-82be2a83fe67",
+          "name": "crate_large_brace",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "24cd4a30-6dcd-5b33-1f32-3033cee7e3fa",
+          "material": "e461b38e-a7fd-54ca-9562-0213f67e479f",
+          "cast_shadows": true
+        }
+      },
+      "91427d3e-54e8-5b4c-8f18-7f716fde4d12": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "91427d3e-54e8-5b4c-8f18-7f716fde4d12",
+          "name": "crate_large_frame",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "1cc03913-1a81-9cf7-5047-badd8b98c3d3",
+          "material": "83b78106-b2f7-5e7f-b172-ca5e8aa0414e",
+          "cast_shadows": true
+        }
+      },
+      "f8497a6b-46a3-5f31-ba80-7a39dcf47071": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "f8497a6b-46a3-5f31-ba80-7a39dcf47071",
+          "name": "crate_large_gap",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "7a22ede5-69bb-0a5a-ab1b-c3d66a6520a5",
+          "material": "e88f0e78-2bfc-57be-a4b1-588cbb66760e",
+          "cast_shadows": true
+        }
+      },
+      "04a8b0cb-dab6-5502-8c37-ba8abbf631e3": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "04a8b0cb-dab6-5502-8c37-ba8abbf631e3",
+          "name": "crate_large_metal",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "09c12fef-286e-df53-309a-3e4d4143877f",
+          "material": "cefa1a62-340d-5327-a1f3-2908c19d367c",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "4fbafc0e-92d8-5640-b1cf-493fd19060b1": [
+        "797fa095-74f5-5ac4-bac4-8815b19fee77"
+      ],
+      "797fa095-74f5-5ac4-bac4-8815b19fee77": [
+        "016ba62d-26d3-574c-abbf-b86afd2b5726",
+        "afd09849-84b4-5603-9043-87783a32aeba",
+        "9640b2c1-bbb0-507d-8700-2bebf62f5982",
+        "b2d728c1-2e8b-592f-a0f5-82be2a83fe67",
+        "91427d3e-54e8-5b4c-8f18-7f716fde4d12",
+        "f8497a6b-46a3-5f31-ba80-7a39dcf47071",
+        "04a8b0cb-dab6-5502-8c37-ba8abbf631e3"
+      ]
+    },
+    "roots": [
+      "4fbafc0e-92d8-5640-b1cf-493fd19060b1"
+    ]
+  },
+  "root": "4fbafc0e-92d8-5640-b1cf-493fd19060b1"
+}

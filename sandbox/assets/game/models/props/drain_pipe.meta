@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "f34d8cff-51c1-7909-a0eb-71d1e61bf1d2",
+    "name": "game/models/props/drain_pipe",
+    "display_name": "drain_pipe",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "ffab6e9e-5aa1-2828-8f9b-d88aecd71a36",
+      "name": "drain_pipe",
+      "display_name": "drain_pipe",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "d13da47c-83a1-c6ed-ece5-7d9e88fc8a6c",
+      "name": "drain_pipe_1",
+      "display_name": "drain_pipe_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "86341128-beff-ede4-fb47-e2ce8703cefa",
+      "name": "drain_pipe_color",
+      "display_name": "drain_pipe_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "acaa362a-2eef-d1ec-ecbf-bdae0cc309b1",
+      "name": "drain_pipe_normal",
+      "display_name": "drain_pipe_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

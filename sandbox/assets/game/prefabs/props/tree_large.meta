@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "0da4e306-d6d9-590a-92c1-19c08a500011",
+    "name": "game/prefabs/props/tree_large",
+    "display_name": "tree_large",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

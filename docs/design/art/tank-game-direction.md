@@ -184,7 +184,9 @@ Adding a player colour, or changing one:
 - Clay, everywhere: metalness 0; roughness 0.95–1.0 for the ground, walls
   and props, 0.9 for tank bodies. Only signal emissives and the sample
   "glazed" sphere are glossy (roughness 0.4).
-- Flat colour, no textures, except the ground's toon detail (see Ground).
+- Flat colour, no textures, except the ground's toon detail (see Ground) and the
+  knockout map's generated props, whose textures hold flat colours with a little
+  of the generated shading, and a normal map.
   Ambient occlusion multiplier 1.
 - Emissive only for gameplay signals: projectiles, muzzle flashes, lamps.
   Strength 30–40 on the day maps, the map's emissive colour.
@@ -272,8 +274,8 @@ the game view is very wide and the vignette is round.
 The concept sheet controls kit construction as well as colour: timber crates
 have visible slats, diagonal braces and silver corner hardware on all three maps;
 Jersey barriers have lifting loops, a plain concrete roof and diagonal paint
-on both sloped side panels; trees have irregular scalloped dark/middle/light foliage
-tiers and a broad organic root flare. Close-ups cannot substitute for the Far
+on both sloped side panels; trees have a rounded, layered crown in two
+close greens and a brown forked trunk. Close-ups cannot substitute for the Far
 camera check. The auxiliary generated roles (`crate_plank`, `crate_brace`,
 `metal`, `metal_caps`, `kerbs`, `flag_red`, `berries`, `sandbags`, `sandbag_seams`,
 `pickup_yellow`, `pickup_blue`) are defined alongside these roles in
@@ -407,27 +409,32 @@ the arena before and after, in play in all three palettes, under
   spikes. Silhouettes must read as their kind (tank, rock, tree, crate,
   barrier) at the Far framing.
 - Today's tank model and scale (0.45) stay. Cover is waist to hip high on a
-  tank: barriers 2.4 × 0.9 × 1.0 m on a wider foot, crates 1.1 m, rocks
-  about 1–1.3 m, so tanks behind cover stay visible from above.
-- Lollipop or blob trees about 2.9 m tall; perimeter walls 1.2 m thick and
+  tank: barriers 2.0 × 0.65 × 0.8 m, crates 1 m and 1.6 m, rocks
+  about 1.2 m, so tanks behind cover stay visible from above.
+- Blob trees 3.9 m tall, and large ones 6.4 m; perimeter walls 1.2 m thick and
   1.6 m high with rounded tops.
-- Orchard fruit trees are lower and broader, about 2.7 m tall, a two-tier
-  crown hung with red fruit (the `berries` role), so their rows read apart
+- Orchard fruit trees are lower, about 3.1 m tall, with a
+  crown hung with red fruit, so their rows read apart
   from the woodland trees; the orchard's windmill, about 11.9 m to its top
-  sail, is the arena's tallest landmark.
+  sail, was the tallest landmark until the lighthouse, about 15.8 m.
 - Lay arenas out with open lanes and a central cover line, as in the
   [match scenario's captures](https://github.com/cmilatinov/calyx-rust/tree/pr-assets/et-492/final).
 
 ## Sourcing
 
-- Models are generated: low-poly meshes built in headless Blender by
+- The knockout map's props are made with `calyx_gen` or with Blender scripts, as
+  [Arena kit](../../../sandbox/asset_sources/arena-kit.md) says. The grass and the
+  aim reticle are low-poly meshes built in headless Blender by
   `calyx_model_gen` from one parameter file per model in
   `sandbox/asset_sources/models/`, into `sandbox/assets/generated/`. Smooth
   shading for the clay look; `shading = "flat"` for a faceted prop.
-- The generator writes each palette role's material from the table above,
+- `calyx_model_gen` writes each palette role's material from the table above,
   sRGB-decoded, for the palettes a map uses, now Sunny alone. A new map adds
-  its palette to `MapPalette::WRITTEN`. So props take their colour from their
-  role, never from a hand-typed colour.
+  its palette to `MapPalette::WRITTEN`. So its models take their colour from
+  their role, never from a hand-typed colour.
+- The knockout map's props have their colours in the scripts in
+  `sandbox/asset_sources/built/`. Stone and concrete come from the constants in
+  `kit.py`, so they match on every prop. A new prop reuses colours of the others.
 - Bought or downloaded assets must be CC0 or CC-BY (credited in
   `sandbox/THIRD_PARTY_ASSETS.md`); Unity Asset Store packs cannot be
   committed. They come in as `import` models, restyled in a palette role
@@ -461,7 +468,7 @@ the arena before and after, in play in all three palettes, under
   ground, road, signals, reticle marks and legacy hull ink use 0. The ramp and
   platform kerbs use `kerbs`, the barriers' colours on the terrain's layer. New parts need no inverted hull.
 - [Arena kit](../../../sandbox/asset_sources/arena-kit.md) lists the models
-  in use and the one-metre grid of the wall modules.
+  in use and how each is made.
 - Tall-grass brush (`tall_grass`) is generated like the kit, and reads as a
   field of tall grass, not one plant: seven thin blades to a clump, straps
   0.28 to 0.38 m wide at the foot tapering gently to a rounded end, 3.2 to
@@ -483,7 +490,8 @@ the arena before and after, in play in all three palettes, under
   with no ink and no dither. Only the nearest faded blade over each pixel
   is blended, so stacked blades never tint a tank green: it reads in its
   own colours, and anti-aliasing has nothing to flicker.
-- No textures are needed for the style itself. The ground's toon detail
+- No textures are needed for the style itself. The generated props' textures are
+  painted by `built/regen.py`. The ground's toon detail
   textures are ours, drawn by `sandbox/asset_sources/ground/ground_detail.py`
   (see Ground); no third-party texture is used.
 - Combat rounds are a sphere in the `ember` signal material: a 0.4 m

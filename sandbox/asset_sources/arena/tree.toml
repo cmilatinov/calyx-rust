@@ -1,0 +1,10 @@
+description = "leafy green deciduous tree with a rounded layered crown and a brown forked trunk"
+seed = 1
+images = 2
+
+[model]
+size = 5
+triangles = 4000
+texture = 1024
+concept = 2
+collider = "box"

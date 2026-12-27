@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "d5e0ae6a-80a3-2597-3460-8a4461568504",
+    "name": "game/models/props/woodpile",
+    "display_name": "woodpile",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "cb7f2510-af7d-09ff-63b6-44bb1c6728a5",
+      "name": "woodpile",
+      "display_name": "woodpile",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "bc137c9d-bdc2-045b-5f2f-0fd32d3b8bb9",
+      "name": "woodpile_1",
+      "display_name": "woodpile_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "92f8848f-ffad-4df5-cdbc-b7eca96c760f",
+      "name": "woodpile_color",
+      "display_name": "woodpile_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "d9aec58e-9e9c-666d-b33c-bbbe5f17c8be",
+      "name": "woodpile_normal",
+      "display_name": "woodpile_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

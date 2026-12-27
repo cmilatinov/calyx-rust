@@ -1,0 +1,58 @@
+{
+  "main": {
+    "id": "a22a289b-e94e-f6ad-f251-a2d50a6158ff",
+    "name": "game/models/props/wall_long",
+    "display_name": "wall_long",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "b9492e10-ff34-eed7-3330-bb5a7a7f32b8",
+      "name": "wall_long_cap",
+      "display_name": "wall_long_cap",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "87b21348-e1b3-ec89-6bea-b4a048a6be42",
+      "name": "wall_long_mortar",
+      "display_name": "wall_long_mortar",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "bdf0a482-87f5-2823-b537-1552ccb6b2fb",
+      "name": "wall_long_t1",
+      "display_name": "wall_long_t1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "cebc2d04-9f9e-da7a-b249-c5636189a6f4",
+      "name": "wall_long_t2",
+      "display_name": "wall_long_t2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "561a4fbd-eb08-785a-ce67-f219c68b585f",
+      "name": "cap",
+      "display_name": "cap",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "a9baea18-e693-6fa4-745c-fb79bce67a16",
+      "name": "mortar",
+      "display_name": "mortar",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "a19ae252-f0be-1691-46a7-4dd7bd549155",
+      "name": "t1",
+      "display_name": "t1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "1a4e984a-561b-ef35-8976-4ff05824feb2",
+      "name": "t2",
+      "display_name": "t2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

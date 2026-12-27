@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "abccbcea-7b8f-5b2c-8a1f-a00387afa34c",
+    "name": "game/prefabs/props/hay_bale",
+    "display_name": "hay_bale",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

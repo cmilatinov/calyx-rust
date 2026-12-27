@@ -1,0 +1,11 @@
+description = "wooden farm cart with four thick brown wooden wheels, loaded with a neat stack of chunky rectangular golden straw bales, each bale tied with two brown ropes"
+seed = 21
+images = 3
+
+[model]
+size = 4.0
+triangles = 4000
+texture = 1024
+concept = 2
+seed = 2
+collider = "box"

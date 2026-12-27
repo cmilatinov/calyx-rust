@@ -31,7 +31,7 @@ fn props_frame(context: &Registries) -> image::RgbaImage {
         .enumerate()
     {
         let prefab = assets
-            .load::<Prefab>(&format!("generated/prefabs/sunny/{name}"))
+            .load::<Prefab>(&format!("game/prefabs/props/{name}"))
             .expect("the prop loads");
         let prop = scene.instantiate_prefab(&prefab.read(), None).unwrap();
         let mut place = scene.world_transform(prop);

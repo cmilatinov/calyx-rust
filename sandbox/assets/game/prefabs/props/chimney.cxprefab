@@ -1,0 +1,500 @@
+{
+  "data": {
+    "components": {
+      "42414f8d-a894-57c0-92b8-30f44df8c4cf": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "42414f8d-a894-57c0-92b8-30f44df8c4cf",
+          "name": "chimney",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "a9101a69-30d8-53ce-800b-1ec3f6b03f6b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "a9101a69-30d8-53ce-800b-1ec3f6b03f6b",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "3beca921-165b-5367-a92e-ed35ff110d18": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "3beca921-165b-5367-a92e-ed35ff110d18",
+          "name": "chimney_cap",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "9e0d799b-c3e5-e982-9f66-264a6eab7137",
+          "material": "4ed40535-f514-57e3-85d5-1f78928ed978",
+          "cast_shadows": true
+        }
+      },
+      "5ac34b97-0b14-597d-a134-56e9bd89dbfb": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5ac34b97-0b14-597d-a134-56e9bd89dbfb",
+          "name": "chimney_dark",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "7f566e27-18a6-faf1-18e3-1f8f5d1962e9",
+          "material": "18458c9f-8372-5a61-a058-835add580a54",
+          "cast_shadows": true
+        }
+      },
+      "dc01a4b8-3830-5dc8-86ce-1b6e527a59c7": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "dc01a4b8-3830-5dc8-86ce-1b6e527a59c7",
+          "name": "chimney_glass",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "40b57e97-3836-78e0-32dc-b9ff48096ba9",
+          "material": "f82a1f34-6582-5f22-b7d8-e26f39fcf540",
+          "cast_shadows": true
+        }
+      },
+      "e7425d6c-a589-5e3f-9ddb-d2cca6564af7": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "e7425d6c-a589-5e3f-9ddb-d2cca6564af7",
+          "name": "chimney_hole",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "1a05b793-2820-edb6-e83a-169b1544a878",
+          "material": "d915aea2-5ef6-5698-843e-60be28209c9c",
+          "cast_shadows": true
+        }
+      },
+      "fe94e09a-f091-5e41-8722-615397931d1d": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fe94e09a-f091-5e41-8722-615397931d1d",
+          "name": "chimney_iron",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "1a7d8ab4-a24e-915f-89ed-e737dfa31ea5",
+          "material": "b4eb9fd6-c0e1-5d2c-bfbc-07734c6bfa37",
+          "cast_shadows": true
+        }
+      },
+      "ca33664c-d503-5766-8659-d22999f1feca": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ca33664c-d503-5766-8659-d22999f1feca",
+          "name": "chimney_mortar",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "8ca4bfbd-007a-66e6-5832-c1a770139a4c",
+          "material": "9159c67c-0e63-5b61-9fd9-e31eef5207f3",
+          "cast_shadows": true
+        }
+      },
+      "9fb7c967-1230-5b59-98f5-2afaf030823f": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "9fb7c967-1230-5b59-98f5-2afaf030823f",
+          "name": "chimney_s1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "fef65d28-a596-db8e-4e86-3d1b953637f9",
+          "material": "0ad63ccc-c676-51fc-9046-2ec4cf613181",
+          "cast_shadows": true
+        }
+      },
+      "154cfc8a-b712-5080-8237-9910766a557b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "154cfc8a-b712-5080-8237-9910766a557b",
+          "name": "chimney_s2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "f4db8abd-b0c5-eb39-cf4d-81db447b6a83",
+          "material": "3eac1fa0-1290-5001-95e4-2996eda1641c",
+          "cast_shadows": true
+        }
+      },
+      "acd6f1d1-a06e-51b7-8768-0f9cc3c28974": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "acd6f1d1-a06e-51b7-8768-0f9cc3c28974",
+          "name": "chimney_s3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "2d308683-d7f0-6460-73ea-301f3d868cd4",
+          "material": "93d7bb3e-4fc3-553f-b7e4-8c966fffcf24",
+          "cast_shadows": true
+        }
+      },
+      "1d9637bd-c115-5d55-bd49-31615a57f817": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "1d9637bd-c115-5d55-bd49-31615a57f817",
+          "name": "chimney_slate",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "40838f16-b17c-ca87-8aa0-db66549d06d2",
+          "material": "978363a7-70c9-5cfb-85a5-65086614a386",
+          "cast_shadows": true
+        }
+      },
+      "72f1f46a-4005-51ea-88e8-579069292112": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "72f1f46a-4005-51ea-88e8-579069292112",
+          "name": "chimney_slate2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "8ad5652b-1926-6731-8c20-a40311d07620",
+          "material": "0c3f61bf-ceab-5de8-9957-ab7c54a5c209",
+          "cast_shadows": true
+        }
+      },
+      "b4bd5861-a833-585b-808f-c34056af18bd": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "b4bd5861-a833-585b-808f-c34056af18bd",
+          "name": "chimney_w1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "b1a473f9-497f-abb1-056f-f2f0de58f2ef",
+          "material": "1a819137-763c-5dd7-a81a-842b9cd3bb0b",
+          "cast_shadows": true
+        }
+      },
+      "6ac37d5d-b810-5101-8a92-2caa448c5723": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "6ac37d5d-b810-5101-8a92-2caa448c5723",
+          "name": "chimney_w2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "236b62e7-9f44-c820-e30f-44d6fa51657f",
+          "material": "6f751a91-9617-5e60-bc2b-dc5c2302e650",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "42414f8d-a894-57c0-92b8-30f44df8c4cf": [
+        "a9101a69-30d8-53ce-800b-1ec3f6b03f6b"
+      ],
+      "a9101a69-30d8-53ce-800b-1ec3f6b03f6b": [
+        "3beca921-165b-5367-a92e-ed35ff110d18",
+        "5ac34b97-0b14-597d-a134-56e9bd89dbfb",
+        "dc01a4b8-3830-5dc8-86ce-1b6e527a59c7",
+        "e7425d6c-a589-5e3f-9ddb-d2cca6564af7",
+        "fe94e09a-f091-5e41-8722-615397931d1d",
+        "ca33664c-d503-5766-8659-d22999f1feca",
+        "9fb7c967-1230-5b59-98f5-2afaf030823f",
+        "154cfc8a-b712-5080-8237-9910766a557b",
+        "acd6f1d1-a06e-51b7-8768-0f9cc3c28974",
+        "1d9637bd-c115-5d55-bd49-31615a57f817",
+        "72f1f46a-4005-51ea-88e8-579069292112",
+        "b4bd5861-a833-585b-808f-c34056af18bd",
+        "6ac37d5d-b810-5101-8a92-2caa448c5723"
+      ]
+    },
+    "roots": [
+      "42414f8d-a894-57c0-92b8-30f44df8c4cf"
+    ]
+  },
+  "root": "42414f8d-a894-57c0-92b8-30f44df8c4cf"
+}

@@ -1,0 +1,70 @@
+{
+  "main": {
+    "id": "545c1084-f6fc-2707-7c7b-fa1f5eadd685",
+    "name": "game/models/props/wall_short",
+    "display_name": "wall_short",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "027c6832-cfa9-4574-7275-42017e38f8fa",
+      "name": "wall_short_cap",
+      "display_name": "wall_short_cap",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a67114e0-680e-488a-0490-0e21943c11ec",
+      "name": "wall_short_mortar",
+      "display_name": "wall_short_mortar",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "017184c3-d328-8d55-6cd2-c659de0ef5f4",
+      "name": "wall_short_t1",
+      "display_name": "wall_short_t1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ecfa0e9f-f258-d0ee-2ff9-6d80a41dcd19",
+      "name": "wall_short_t2",
+      "display_name": "wall_short_t2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "bb506217-c092-63a9-884b-494c8ebd161e",
+      "name": "wall_short_t3",
+      "display_name": "wall_short_t3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "1de121f4-c48b-f08c-ad55-9503acad4fb6",
+      "name": "cap",
+      "display_name": "cap",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "ad71a485-7b62-0b2e-a1c4-bb531708b643",
+      "name": "mortar",
+      "display_name": "mortar",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "d15dda06-3c01-7aa3-f588-9de812359c21",
+      "name": "t1",
+      "display_name": "t1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "e465388d-737d-4091-1b04-39ae7cdadd09",
+      "name": "t2",
+      "display_name": "t2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "0daa6250-24c6-819e-0f81-4fc4876ae025",
+      "name": "t3",
+      "display_name": "t3",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "d2932da6-b5dd-5afe-9035-39232b6833c8",
+    "name": "game/prefabs/props/woodpile",
+    "display_name": "woodpile",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

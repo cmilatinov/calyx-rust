@@ -1,0 +1,10 @@
+description = "farm water tower, a round wooden tank with steel hoops on four tall cross-braced timber legs, with a conical red roof"
+seed = 1
+images = 2
+
+[model]
+size = 9.7
+triangles = 6000
+texture = 1024
+concept = 1
+collider = "box"

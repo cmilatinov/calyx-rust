@@ -1,0 +1,368 @@
+{
+  "data": {
+    "components": {
+      "5de09619-607a-538a-a333-adccaa4451a0": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5de09619-607a-538a-a333-adccaa4451a0",
+          "name": "depot_shed",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "088075c5-95fd-57bc-aec2-7f3f927d40c6": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "088075c5-95fd-57bc-aec2-7f3f927d40c6",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "a3053d65-a561-5568-8bf4-e86f8dbaf2e9": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "a3053d65-a561-5568-8bf4-e86f8dbaf2e9",
+          "name": "depot_shed_concrete",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "05eb054e-8f3c-679b-4da1-e59b58328d06",
+          "material": "20e580e4-0145-5e65-bb2a-3183aa3bac1a",
+          "cast_shadows": true
+        }
+      },
+      "ddedca30-9fa3-55e2-84e0-75e50f7df851": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ddedca30-9fa3-55e2-84e0-75e50f7df851",
+          "name": "depot_shed_dark",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "3fc5232d-8048-c99e-33aa-cd0b6cfc09e0",
+          "material": "18458c9f-8372-5a61-a058-835add580a54",
+          "cast_shadows": true
+        }
+      },
+      "8a71e762-67e7-5bff-9101-af0e4bbcf6a0": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "8a71e762-67e7-5bff-9101-af0e4bbcf6a0",
+          "name": "depot_shed_glass",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "4f9414ba-0293-e092-3557-cf7eaec4c0e8",
+          "material": "f82a1f34-6582-5f22-b7d8-e26f39fcf540",
+          "cast_shadows": true
+        }
+      },
+      "a5aadc82-32f8-5b62-93cc-07333287e87f": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "a5aadc82-32f8-5b62-93cc-07333287e87f",
+          "name": "depot_shed_iron",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "f86aad5f-7b1f-1c21-f349-b2216b95968b",
+          "material": "b4eb9fd6-c0e1-5d2c-bfbc-07734c6bfa37",
+          "cast_shadows": true
+        }
+      },
+      "97cc3df5-35e0-5ebf-8d45-cebe9a70dc91": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "97cc3df5-35e0-5ebf-8d45-cebe9a70dc91",
+          "name": "depot_shed_slate",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "0f5f3513-86b0-7ed8-097e-a7edb42250c1",
+          "material": "978363a7-70c9-5cfb-85a5-65086614a386",
+          "cast_shadows": true
+        }
+      },
+      "be803a96-2560-5d57-8deb-edc28c8a2782": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "be803a96-2560-5d57-8deb-edc28c8a2782",
+          "name": "depot_shed_slate2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "72069a99-825b-04de-ee87-363a8e3084eb",
+          "material": "0c3f61bf-ceab-5de8-9957-ab7c54a5c209",
+          "cast_shadows": true
+        }
+      },
+      "fc2a65f7-f284-5fda-b08e-2b76d3025d9b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fc2a65f7-f284-5fda-b08e-2b76d3025d9b",
+          "name": "depot_shed_w1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "de08c73a-940d-aa95-d779-ce8b911acce7",
+          "material": "1a819137-763c-5dd7-a81a-842b9cd3bb0b",
+          "cast_shadows": true
+        }
+      },
+      "1d051c07-1f9a-594a-97f8-f8560738cd18": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "1d051c07-1f9a-594a-97f8-f8560738cd18",
+          "name": "depot_shed_w2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "422153dd-97f1-5d18-1e04-432c8618470c",
+          "material": "6f751a91-9617-5e60-bc2b-dc5c2302e650",
+          "cast_shadows": true
+        }
+      },
+      "4e343f76-9689-5043-9166-93542e841db7": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4e343f76-9689-5043-9166-93542e841db7",
+          "name": "depot_shed_w3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "5b8da881-a3f9-fd16-bdcd-73b9041fbed2",
+          "material": "1eb95a1f-1ffa-5b29-b97a-3bc2045fc291",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "5de09619-607a-538a-a333-adccaa4451a0": [
+        "088075c5-95fd-57bc-aec2-7f3f927d40c6"
+      ],
+      "088075c5-95fd-57bc-aec2-7f3f927d40c6": [
+        "a3053d65-a561-5568-8bf4-e86f8dbaf2e9",
+        "ddedca30-9fa3-55e2-84e0-75e50f7df851",
+        "8a71e762-67e7-5bff-9101-af0e4bbcf6a0",
+        "a5aadc82-32f8-5b62-93cc-07333287e87f",
+        "97cc3df5-35e0-5ebf-8d45-cebe9a70dc91",
+        "be803a96-2560-5d57-8deb-edc28c8a2782",
+        "fc2a65f7-f284-5fda-b08e-2b76d3025d9b",
+        "1d051c07-1f9a-594a-97f8-f8560738cd18",
+        "4e343f76-9689-5043-9166-93542e841db7"
+      ]
+    },
+    "roots": [
+      "5de09619-607a-538a-a333-adccaa4451a0"
+    ]
+  },
+  "root": "5de09619-607a-538a-a333-adccaa4451a0"
+}

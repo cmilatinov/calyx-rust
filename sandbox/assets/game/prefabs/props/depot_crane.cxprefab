@@ -1,0 +1,269 @@
+{
+  "data": {
+    "components": {
+      "145b95e2-ac49-5622-a95a-8c34c7afd978": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "145b95e2-ac49-5622-a95a-8c34c7afd978",
+          "name": "depot_crane",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "b226c32f-b448-5008-a279-5c9a8903fb8f": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "b226c32f-b448-5008-a279-5c9a8903fb8f",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "5465e6e9-8a4b-5fd9-a7d8-56c6090188cd": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5465e6e9-8a4b-5fd9-a7d8-56c6090188cd",
+          "name": "depot_crane_concrete",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "4375e489-7bad-a7a8-bc35-744c440fd5c9",
+          "material": "20e580e4-0145-5e65-bb2a-3183aa3bac1a",
+          "cast_shadows": true
+        }
+      },
+      "83d85c5a-53ea-515e-80e6-e42a4cecd8bd": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "83d85c5a-53ea-515e-80e6-e42a4cecd8bd",
+          "name": "depot_crane_dark",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "07abfabb-6af5-e336-2d9e-4e96a723332b",
+          "material": "b4eb9fd6-c0e1-5d2c-bfbc-07734c6bfa37",
+          "cast_shadows": true
+        }
+      },
+      "df67b4df-4ac8-581d-b641-0757a0ebc1de": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "df67b4df-4ac8-581d-b641-0757a0ebc1de",
+          "name": "depot_crane_glass",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "c35762b1-3a0a-106d-d0da-51cd85a7ed0d",
+          "material": "d4160be9-5773-5417-a244-0d372b8fe20c",
+          "cast_shadows": true
+        }
+      },
+      "903d6469-ea4d-5d16-b3fd-f844a2af2012": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "903d6469-ea4d-5d16-b3fd-f844a2af2012",
+          "name": "depot_crane_red",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "2ee29c69-45d0-2fa6-6a4f-bc04566a8bd7",
+          "material": "97bc744b-b62c-5fcd-a0dd-89a8dcb80be1",
+          "cast_shadows": true
+        }
+      },
+      "1a2b0453-1a8b-570c-bfee-e740910925b5": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "1a2b0453-1a8b-570c-bfee-e740910925b5",
+          "name": "depot_crane_yellow",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "595df58e-ae81-5f20-1a22-9f98da8985d8",
+          "material": "cba8c8fd-e73f-547a-bf4b-d5d2aa08e126",
+          "cast_shadows": true
+        }
+      },
+      "e07b8f53-8ca3-5867-afd9-d346a4e1df1a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "e07b8f53-8ca3-5867-afd9-d346a4e1df1a",
+          "name": "depot_crane_yellow2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "3ded9be8-9810-90da-044e-be90c7436aea",
+          "material": "047e3e8c-3ce3-5a6f-a97b-faf6c727be6f",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "145b95e2-ac49-5622-a95a-8c34c7afd978": [
+        "b226c32f-b448-5008-a279-5c9a8903fb8f"
+      ],
+      "b226c32f-b448-5008-a279-5c9a8903fb8f": [
+        "5465e6e9-8a4b-5fd9-a7d8-56c6090188cd",
+        "83d85c5a-53ea-515e-80e6-e42a4cecd8bd",
+        "df67b4df-4ac8-581d-b641-0757a0ebc1de",
+        "903d6469-ea4d-5d16-b3fd-f844a2af2012",
+        "1a2b0453-1a8b-570c-bfee-e740910925b5",
+        "e07b8f53-8ca3-5867-afd9-d346a4e1df1a"
+      ]
+    },
+    "roots": [
+      "145b95e2-ac49-5622-a95a-8c34c7afd978"
+    ]
+  },
+  "root": "145b95e2-ac49-5622-a95a-8c34c7afd978"
+}

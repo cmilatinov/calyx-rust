@@ -1,0 +1,50 @@
+{
+  "shader": "869cbd32-a789-f19d-3e24-5207f558d1c2",
+  "variables": [
+    {
+      "group": 3,
+      "binding": 2,
+      "name": "metallic",
+      "offset": 0,
+      "span": 4,
+      "value": {
+        "Float": 0.0
+      }
+    },
+    {
+      "group": 3,
+      "binding": 2,
+      "name": "roughness",
+      "offset": 4,
+      "span": 4,
+      "value": {
+        "Float": 0.95
+      }
+    },
+    {
+      "group": 3,
+      "binding": 2,
+      "name": "base_color_factor",
+      "offset": 32,
+      "span": 16,
+      "value": {
+        "Color": [
+          0.5149176716804504,
+          0.46207699179649353,
+          0.3613067865371704,
+          1
+        ]
+      }
+    },
+    {
+      "group": 3,
+      "binding": 2,
+      "name": "outline_style",
+      "offset": 60,
+      "span": 4,
+      "value": {
+        "Uint": 1
+      }
+    }
+  ]
+}

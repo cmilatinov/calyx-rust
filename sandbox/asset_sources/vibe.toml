@@ -1,0 +1,23 @@
+# The sandbox's look, from docs/design/art/tank-game-direction.md, Sunny Battlefield,
+# with less cartoon in it: believable proportions, calmer colors, light surface detail.
+feeling = "a sunny battlefield on farm islands, a carefully built scale model"
+avoid = "photorealism, gore, heavy grime, thin spikes, small lettering, toy proportions"
+palette = ["#8A6238", "#B08A4E", "#8E4A3A", "#DDD4BE", "#A9AB9F", "#D9B24E", "#77A046", "#66666D"]
+light = "bright soft midday sun"
+shapes = "simplified shapes with natural proportions, sturdy parts and slightly rounded edges"
+materials = "smooth matte painted surfaces, mostly flat muted natural colors with only a hint of grain"
+wear = 0.05
+detail = "a few clear construction details such as planks and hoops, no small parts"
+roughness = [0.9, 1.0]
+texture_density = 128
+sound = "bright and close, wood knocks and thuds"
+music = "light, bouncy and playful"
+props = ["a wooden supply crate", "a round hay bale", "a small red barn", "a grey fuel tank", "a yellow tractor"]
+looks = [
+    "stylized low-detail 3D game asset with natural proportions, smooth matte surfaces and muted colors",
+    "matte clay miniature with natural proportions, clean smooth surfaces and muted plain colors",
+    "stylized strategy game prop with natural proportions, simple smooth surfaces and soft muted colors",
+    "painted wooden scale model with natural proportions, clean edges and muted plain colors",
+]
+seed = 1
+sheet = 3

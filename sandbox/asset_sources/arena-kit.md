@@ -1,69 +1,62 @@
 # Arena kit
 
-The 30 models the knockout map is built from. They follow
-[the concept sheet](../../docs/design/art/concept-sheet.png). Each has one
-parameter file in `models/`, a mesh per part in `assets/generated/models/` and
-a prefab in `assets/generated/prefabs/sunny/`. Regenerate them from the
-repository root with `cargo run -p calyx_model_gen --`, which finds the newest
-installed Blender. Palette roles and construction rules are in
-[the direction guide](../../docs/design/art/tank-game-direction.md).
+The models the knockout map is built from. The map's builder is
+`sandbox_authoring/examples/knockout.rs`. Its `solids` gives each placed prop its
+collider, since the prefabs have none.
 
-A model that no map uses is deleted with its parameter file. Git history has the
-models of the first arena, such as the sentry, the explosive barrel, the ramp
-and the platform.
+A model that no map uses is deleted with its source. Git history has the
+models of the first arenas, such as the sentry, the explosive barrel, the ramp
+and the clay props that `calyx_model_gen` made.
 
-## Wall modules
+## Props
 
-Walls stand on a **1 metre** grid. Their pivots are at ground level, and they
-are 1.6 m high and 1.2 m thick. Open connection faces share one rounded profile
-with a 0.12 m bevel, which
-`every_tileable_wall_open_end_has_the_same_exported_contact_profile` checks. The
-bevel leaves a narrow seam where two pieces meet, as in the concept sheet.
+The models are in `assets/game/models/props`, their materials in
+`assets/game/materials/props` and their prefabs in `assets/game/prefabs/props`.
+Opaque materials have `outline_style = 3`, the props' outline layer. The walls'
+have 1, the terrain's, so a prop keeps its outline in front of a wall.
 
-Coordinates are `(x,z)` relative to the root, before yaw rotation.
-
-| Model | Open connection centres | Collider |
-| --- | --- | --- |
-| `wall_short` | `(-1,0)`, `(1,0)` | Box, 2 x 1.6 x 1.2 m |
-| `wall_long` | `(-2,0)`, `(2,0)` | Box, 4 x 1.6 x 1.2 m |
-| `wall_corner` | `(3,0)`, `(0,3)` | Two arm boxes; keep the inner corner open |
-
-Rotate a module by multiples of 90 degrees and place the next one so that their
-connection centres coincide. A long module replaces two short ones without
-moving either outer connection.
-
-## Other models
-
-The kit's prefabs have no colliders. The knockout scene's builder
-(`sandbox_authoring/examples/knockout.rs`, `solids`) gives each placed piece its
-own.
-
-| Models | Construction |
+| Made by | Models |
 | --- | --- |
-| `barrier_hazard` | Rounded Jersey body, wide foot, two lifting loops, clipped diagonal stripes on both sloping sides and a plain roof |
-| `crate_framed`, `crate_large` | 1.1 m and 1.65 m slatted timber boxes with diagonal braces and silver corners |
-| `rock_medium`, `rock_large` | Faceted rocks, 1.45 and 2.05 m wide, with grass at the base |
-| `tree`, `tree_large` | A layered crown, and a large uneven crown over visible branch forks |
-| `orchard_tree` | A low, broad fruit tree about 2.7 m high, hung with red fruit |
-| `hedgerow`, `hay_bale`, `fence`, `feed_trough` | Farm cover and furniture |
-| `barn`, `silo`, `windmill`, `water_tower` | Farm landmarks, 6.5, 11.8, 11.9 and 9.7 m high |
-| `chimney`, `roof_ruin` | The ruined farmhouse, with two `wall_corner`s |
-| `depot_shed`, `fuel_tank`, `tractor` | The supply depot |
-| `bridge` | A timber bridge whose rails stop tanks |
-| `lamp` | A post and a framed warm lantern with a pyramidal cap |
-| `sandbag_stack` | Three staggered rows of soft bags, 1.27 m high |
+| `calyx_gen`, then repainted | `barn`, `barrier_hazard`, `chicken_coop`, `drain_pipe`, `feed_trough`, `fence`, `fuel_tank`, `hand_cart`, `hay_cart`, `lamp`, `lighthouse`, `market_stall`, `orchard_tree`, `sandbag_stack`, `shipping_container`, `silo`, `tool_shed`, `tractor`, `tree`, `tree_large`, `water_tower`, `well`, `windmill`, `woodpile` |
+| Blender scripts | `bridge`, `chimney`, `crate_framed`, `crate_large`, `depot_crane`, `depot_shed`, `farmhouse`, `greenhouse`, `hay_bale`, `hedgerow`, `rock_large`, `rock_medium`, `wall_long`, `wall_short`, and the windmill's sails |
+
+`calyx_gen` makes a model from its file in `arena/` or `destructibles/`, in the
+look of `vibe.toml`. `built/regen.py` gives it the map's colours and its size. The
+three trees all come from `tree.toml`. The windmill's tower comes from
+`windmill_tower.toml`, without sails, so that the sails can turn.
+
+To change a prop, from the repository root:
+
+1. Make its `.glb` in `<folder>`, with `blender -b
+   --factory-startup -P sandbox/asset_sources/built/regen.py -- sandbox/assets/calyx_gen
+   <folder> <name>` or with its own script in `built/`. The folder must hold every
+   model of the kit, so copy the others from `assets/game/models/props` first.
+2. Run `python sandbox/asset_sources/built/publish.py copy <folder> sandbox/assets`.
+3. Start the editor and instantiate the changed models, which imports them.
+4. Run `publish.py prefabs <folder> sandbox/assets`. It takes the sizes from
+   `built/scales.json`.
+5. Run the map's builder. It stops when a prop's collider leaves a gap too narrow
+   for a tank.
+
+## Models of the model generator
+
+`cargo run -p calyx_model_gen --` makes these from the parameter files in
+`models/`, into `assets/generated/`:
+
+| Model | Construction |
+| --- | --- |
 | `grass_tuft` | Five tapered leaves in a fan |
 | `tall_grass` | A brush clump: seven thin blades, 3.2 to 3.8 m long, drooped by the grass shader |
 | `aim_reticle` | A flat open ring and four ticks, light marks over a dark border, 1.66 m wide |
 
-Every opaque prop material has `outline_style = 3`, the props' outline layer.
-Walls use 1, the terrain's, and both reticle materials use 0.
+Both reticle materials have `outline_style = 0`.
 
 ## Materials outside the kit
 
 `assets/game/materials/` has the materials that no model of the kit uses:
 `creek_bank` on the island's banks, `pickup_yellow` and `pickup_blue` on the gun
-pads, and `ember` on rounds.
+pads, `ember` on rounds, `metal_caps` on the pads' posts, and `hazard_yellow`,
+`hazard_black` and `metal` on the abilities' gadgets.
 
 ## Ground
 

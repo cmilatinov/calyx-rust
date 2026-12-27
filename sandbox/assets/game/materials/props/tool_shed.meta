@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "e12d1e4b-f556-5529-8b04-a52749e1265e",
+    "name": "game/materials/props/tool_shed",
+    "display_name": "tool_shed",
+    "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+  },
+  "inner": []
+}

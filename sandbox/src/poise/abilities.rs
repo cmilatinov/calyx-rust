@@ -54,7 +54,7 @@ const BOOT_HOLD: f32 = 0.12;
 const BOOT_TARGET_RADIUS: f32 = 1.2;
 /// `game/meshes/arena_cube`, a unit cube.
 const CUBE_MESH: &str = "4d2d87eb-60b4-4dcc-b3d4-67bc444396c9";
-/// Sunny Battlefield's `hazard_yellow`, `hazard_black` and `metal`.
+/// `hazard_yellow`, `hazard_black` and `metal` in `game/materials`.
 pub(super) const YELLOW_MATERIAL: &str = "d7c59bc7-72c8-5803-b4d2-f957fedbd2a6";
 pub(super) const BLACK_MATERIAL: &str = "38294ccb-6ce1-55d1-a7cd-758e8daccc2f";
 pub(super) const METAL_MATERIAL: &str = "b5d9e6ac-69d2-5093-8e43-58e4d0a1c6c2";
