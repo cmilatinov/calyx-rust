@@ -108,14 +108,12 @@ pub(crate) struct Approved {
 
 /// The chosen concept images of `assets`.
 pub(crate) fn approved(project: &Project, assets: &[PathBuf]) -> Result<Vec<Approved>, String> {
-    let style = Style::of(project)?;
     let approved = |path: &PathBuf| {
         let (name, asset) = project.asset::<AssetFile>(path)?;
-        let settings = asset.model_settings(path)?;
-        let concept = concept_of(project, &name, &asset, settings, style.as_ref())?;
+        let concept = concept_of(project, path, &asset)?;
         Ok(Approved {
             name,
-            seed: settings.seed,
+            seed: asset.model_settings(path)?.seed,
             concept: serde_json::to_value(&concept).expect("records serialize"),
             image: concept.image,
         })

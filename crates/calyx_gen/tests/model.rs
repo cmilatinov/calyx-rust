@@ -413,6 +413,7 @@ fn a_supplied_image_counts_until_its_file_changes() {
             mesh: &mesher,
             gpu: &game.gpu(),
             stages: &Stages::new(&game.sources().join("tools")),
+            colab: &colab_prop::info(&Catalog::built_in()).unwrap(),
         };
         model(&shop, &[lamp], &mut Vec::new())
     };

@@ -327,7 +327,7 @@ cargo run --release -p calyx_gen -- queue status
   `colab usage`, which asks you to sign in to Google. The queue needs a paid Colab
   plan or units.
 - **Approval.** Add an asset only once the developer approved its concept image.
-  `queue add prop` copies the image that `[model] concept` chooses and the `seed`, so
+  `queue add prop` copies the concept image that `model` would use and the `seed`, so
   later changes to the files do not matter. Adding an asset again replaces its
   waiting or failed item.
 - **Running.** `queue run` makes the items in the order they were added, also those

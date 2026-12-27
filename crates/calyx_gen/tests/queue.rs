@@ -239,6 +239,31 @@ fn the_approved_image_is_used_whatever_happens_to_the_file() {
 }
 
 #[test]
+fn an_image_that_the_developer_supplied_is_made_too() {
+    let setup = Setup::new("supplied");
+    let lamp = setup.prop("lamp");
+    let photo = setup.root.join("game/asset_sources/lamp.jpg");
+    std::fs::write(&photo, "a photo").unwrap();
+    std::fs::write(
+        &lamp,
+        "description = \"lamp\"\nimage = \"lamp.jpg\"\n[model]\nsize = 1\n",
+    )
+    .unwrap();
+    // The concept image was made before the asset file named a photo.
+    let err = setup.add(std::slice::from_ref(&lamp)).unwrap_err();
+    assert!(err.contains("calyx_gen concept"), "{err}");
+
+    let sha256 = calyx_gen::hash::of_file(&photo).unwrap();
+    let record = json!({ "images": [{ "supplied_by": "the developer", "sha256": sha256 }] });
+    std::fs::write(setup.output("lamp").join("record.json"), record.to_string()).unwrap();
+    setup.add(&[lamp]).unwrap();
+    setup.run(&FakeColab::new(&[]));
+    assert_eq!(setup.object("lamp").unwrap(), "lamp");
+    let record = std::fs::read_to_string(setup.output("lamp").join("colab-record.json")).unwrap();
+    assert!(record.contains("the developer"), "{record}");
+}
+
+#[test]
 fn props_added_during_a_run_are_made_too() {
     let setup = Setup::new("meanwhile");
     setup.add(&[setup.prop("lamp")]).unwrap();
