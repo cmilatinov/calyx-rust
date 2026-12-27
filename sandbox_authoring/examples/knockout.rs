@@ -688,7 +688,8 @@ fn paint(p: Vec2, inland: f32) -> [f32; 8] {
 }
 
 /// The boxes that `model` stops things with, each its middle and its size: as
-/// big as it is drawn, so nothing passes through what it sees.
+/// big as it is drawn, so nothing passes through what it sees. Only the crane's arm
+/// and the windmill's sails, over the tanks, stop nothing.
 fn solids(model: &str) -> Vec<(Vec3, Vec3)> {
     let block = |w: f32, h: f32, d: f32| vec![(vec3(0.0, h * 0.5, 0.0), vec3(w, h, d))];
     // A trunk with a crown over the tanks that drive past it.

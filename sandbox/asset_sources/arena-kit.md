@@ -26,10 +26,10 @@ three trees all come from `tree.toml`. The windmill's tower comes from
 
 To change a prop, from the repository root:
 
-1. Make its `.glb` in `<folder>/<name>/<name>.glb`, with `blender -b
+1. Make its `.glb` in `<folder>`, with `blender -b
    --factory-startup -P sandbox/asset_sources/built/regen.py -- sandbox/assets/calyx_gen
-   <out> <name>` or with its own script in `built/`. Keep a folder with every model
-   of the kit, since `publish.py` writes the windmill's prefab each time.
+   <folder> <name>` or with its own script in `built/`. The folder must hold every
+   model of the kit, so copy the others from `assets/game/models/props` first.
 2. Run `python sandbox/asset_sources/built/publish.py copy <folder> sandbox/assets`.
 3. Start the editor and instantiate the changed models, which imports them.
 4. Run `publish.py prefabs <folder> sandbox/assets`. It takes the sizes from

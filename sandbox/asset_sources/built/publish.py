@@ -18,11 +18,11 @@ def paint(m):
     vs=[v('metallic',0,4,{"Float":0.0}),v('roughness',4,4,{"Float":.95}),v('base_color_factor',32,16,{"Color":c}),v('blend_mode',64,4,{"Uint":1}) if glass else v('outline_style',60,4,{"Uint":3})]
     if glow: vs+=[v('emission_strength',12,4,{"Float":1.0}),v('emission_color',16,16,{"Color":glow+[1]})]
     return 'ink_'+''.join('%02x'%srgb(x) for x in c[:3])+('_glass' if glass else '')+('_glow' if glow else ''),vs
-names=sorted(os.path.basename(g)[:-4] for g in glob.glob(src+'/*/*.glb'))
+names=sorted(os.path.basename(g)[:-4] for g in glob.glob(src+'/*.glb'))
 if mode=='copy':
     for n in names:
-        os.makedirs(f'{A}/{MODELS}',exist_ok=True); shutil.copy(f'{src}/{n}/{n}.glb',f'{A}/{MODELS}/{n}.glb')
-        for m in gltf(f'{src}/{n}/{n}.glb')['materials']:
+        os.makedirs(f'{A}/{MODELS}',exist_ok=True); shutil.copy(f'{src}/{n}.glb',f'{A}/{MODELS}/{n}.glb')
+        for m in gltf(f'{src}/{n}.glb')['materials']:
             if 'baseColorTexture' in m['pbrMetallicRoughness']: continue
             name,vs=paint(m); dump(f'{A}/{MATS}/{name}.cxmat',{"shader":PBR,"variables":vs}); meta(f'{MATS}/{name}','f98a7f41-84d4-482d-b7af-a670b07035ae')
     print(len(names),'models',len(glob.glob(f'{A}/{MATS}/*.cxmat')),'materials'); sys.exit()
