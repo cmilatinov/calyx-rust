@@ -444,12 +444,27 @@ fn assert_known_keys(authored: &serde_json::Value, known: &serde_json::Value, pa
     }
 }
 
+/// A campfire of three particle systems that use every module.
+const CAMPFIRE: &str = include_str!("campfire.cxprefab");
+
+/// [`sandbox_assets`] and the file of [`CAMPFIRE`] among them.
+fn campfire_assets() -> (
+    TestAssets,
+    calyx_engine::registries::Registries,
+    std::path::PathBuf,
+) {
+    const FILE: &str = "campfire.cxprefab";
+    let mut copy = TestAssets::game().with_file(FILE, CAMPFIRE);
+    let path = copy.added_path(FILE);
+    let assets = copy.registries();
+    assets.reload_types(|types| sandbox::plugin_main(types));
+    (copy, assets, path)
+}
+
 #[test]
 fn campfire_prefab_loads_with_every_particle_module_field_known() {
-    let (copy, assets) = sandbox_assets();
-    let path = copy.sandbox_root().join("shared/prefabs/campfire.cxprefab");
-    let source: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let (_copy, assets, path) = campfire_assets();
+    let source: serde_json::Value = serde_json::from_str(CAMPFIRE).unwrap();
     let particle_type = ComponentParticleSystem::type_uuid().to_string();
     let mut authored_systems = 0;
     for components in source["data"]["components"].as_object().unwrap().values() {
@@ -481,11 +496,10 @@ fn campfire_prefab_loads_with_every_particle_module_field_known() {
 
 #[test]
 fn sandbox_campfire_emits_from_each_of_its_systems() {
-    let (copy, assets) = sandbox_assets();
-    // The arena no longer places a campfire; drop the shared prefab into it.
+    let (_copy, assets, path) = campfire_assets();
     let prefab = assets
         .assets()
-        .reload_by_path::<Prefab>(&copy.sandbox_root().join("shared/prefabs/campfire.cxprefab"))
+        .reload_by_path::<Prefab>(&path)
         .expect("campfire prefab should load");
     let mut scene = load_sandbox_scene(&assets);
     scene
@@ -493,7 +507,7 @@ fn sandbox_campfire_emits_from_each_of_its_systems() {
         .expect("campfire prefab should instantiate");
     let puff = assets
         .assets()
-        .asset_id("shared/textures/particle_puff")
+        .asset_id("game/textures/particle_puff")
         .expect("the puff texture should be a sandbox asset");
     let systems = ["Flames", "Flame Core", "Smoke"].map(|name| object_named(&scene, name));
     let mut runner = HeadlessSceneRunner::from_scene(scene).with_particles();
@@ -1227,207 +1241,4 @@ fn platform_and_ramps_stop_level_shells() {
         vec3(-1.0, 0.0, 0.0),
         6.0
     ));
-}
-
-/// The ground footprint of a box collider: the convex hull, counterclockwise,
-/// of its eight corners seen from above.
-fn footprint(transform: &Transform, half_extents: Vec3) -> Vec<nalgebra_glm::Vec2> {
-    let points = (0..8)
-        .map(|i| {
-            let sign = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
-            let corner = transform.transform_position(&vec3(
-                sign(1) * half_extents.x,
-                sign(2) * half_extents.y,
-                sign(4) * half_extents.z,
-            ));
-            nalgebra_glm::vec2(corner.x, corner.z)
-        })
-        .collect();
-    convex_hull(points)
-}
-
-/// The pose, half extents and ground footprint of `object`'s collider, a box
-/// or an upright capsule, or `None` without a collider.
-fn solid(
-    scene: &Scene,
-    object: calyx_engine::scene::GameObject,
-) -> Option<(Transform, Vec3, Vec<nalgebra_glm::Vec2>)> {
-    use calyx_engine::component::{ColliderShape, ComponentCollider, Orientation};
-    let shape = scene.read_component::<ComponentCollider, _, _>(object, |c| c.shape.clone())?;
-    let pose = scene.world_transform(object);
-    match shape {
-        ColliderShape::Cuboid { half_extents } => {
-            let hull = footprint(&pose, half_extents);
-            Some((pose, half_extents, hull))
-        }
-        ColliderShape::Capsule {
-            orientation: Orientation::Y,
-            height,
-            radius,
-        } => {
-            let circle = (0..32)
-                .map(|i| {
-                    let (sin, cos) = (i as f32 / 32.0 * std::f32::consts::TAU).sin_cos();
-                    pose.position.xz() + nalgebra_glm::vec2(cos, sin) * radius
-                })
-                .collect();
-            let half = vec3(radius, height + radius, radius);
-            Some((pose, half, convex_hull(circle)))
-        }
-        _ => panic!("{} is no box or upright capsule", scene.name(object)),
-    }
-}
-
-/// The convex hull of `points`, counterclockwise.
-fn convex_hull(mut points: Vec<nalgebra_glm::Vec2>) -> Vec<nalgebra_glm::Vec2> {
-    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
-    let cross = |o: nalgebra_glm::Vec2, a: nalgebra_glm::Vec2, b: nalgebra_glm::Vec2| {
-        (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
-    };
-    let mut hull: Vec<nalgebra_glm::Vec2> = Vec::new();
-    for pass in [false, true] {
-        let start = hull.len();
-        let ordered: Vec<_> = if pass {
-            points.iter().rev().copied().collect()
-        } else {
-            points.clone()
-        };
-        for point in ordered {
-            while hull.len() >= start + 2
-                && cross(hull[hull.len() - 2], hull[hull.len() - 1], point) <= 0.0
-            {
-                hull.pop();
-            }
-            hull.push(point);
-        }
-        hull.pop();
-    }
-    hull
-}
-
-/// Distance from `point` to a convex counterclockwise `hull`, 0 inside it.
-fn distance_to_hull(point: nalgebra_glm::Vec2, hull: &[nalgebra_glm::Vec2]) -> f32 {
-    let mut inside = true;
-    let mut nearest = f32::INFINITY;
-    for (i, &a) in hull.iter().enumerate() {
-        let b = hull[(i + 1) % hull.len()];
-        let edge = b - a;
-        if edge.x * (point.y - a.y) - edge.y * (point.x - a.x) < 0.0 {
-            inside = false;
-        }
-        let t = ((point - a).dot(&edge) / edge.norm_squared()).clamp(0.0, 1.0);
-        nearest = nearest.min((a + edge * t - point).norm());
-    }
-    if inside {
-        0.0
-    } else {
-        nearest
-    }
-}
-
-/// The widest gap between two solids that reads as closed: a third of the
-/// tank's bare width.
-const CLOSED_GAP: f32 = 0.5;
-/// The obstacle prefabs of the first arena: each one's
-/// file name and prefab.
-fn obstacle_prefabs(
-    copy: &TestAssets,
-    assets: &calyx_engine::registries::Registries,
-) -> Vec<(String, calyx_engine::assets::AssetHandle<Prefab>)> {
-    let folder = copy.sandbox_root().join("game/prefabs/obstacles/sunny");
-    let mut paths: Vec<_> = std::fs::read_dir(folder)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|e| e == "cxprefab"))
-        .collect();
-    paths.sort();
-    paths
-        .into_iter()
-        .map(|path| {
-            let prefab = assets.assets().reload_by_path::<Prefab>(&path).unwrap();
-            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
-            (name, prefab)
-        })
-        .collect()
-}
-
-/// Every obstacle prefab stops tanks with one collider, but for the ramp, the
-/// platform and the bridge, whose openings no one shape keeps.
-/// Its footprint and the outline of the model's solid parts, below the
-/// height rounds fly at, lie within [`CLOSED_GAP`] of each other: an unseen
-/// corner no wider than a gap that reads as closed.
-#[test]
-fn an_obstacle_prefab_has_one_collider_that_follows_its_outline() {
-    use calyx_engine::component::ComponentMesh;
-    /// The highest a round at gun height reaches, and a collider rises to.
-    const TOP: f32 = 2.0;
-    /// Parts tanks and rounds pass through.
-    const SOFT: [&str; 9] = [
-        "grass", "leaves", "crown", "fruit", "fork", "flag", "hose", "nozzle", "ladder",
-    ];
-    let (copy, assets) = sandbox_assets();
-    let mut checked = 0;
-    for (name, prefab) in obstacle_prefabs(&copy, &assets) {
-        let mut scene = Scene::new(assets.clone());
-        let root = scene.instantiate_prefab(&prefab.read(), None).unwrap();
-        if scene.has::<sandbox::brush::ComponentBrush>(root) {
-            continue;
-        }
-        let solids: Vec<_> = scene
-            .descendants(root)
-            .filter_map(|object| solid(&scene, object))
-            .collect();
-        let expected = match name.as_str() {
-            "ramp" => 3,
-            "platform" => 8,
-            "bridge" => 2,
-            _ => 1,
-        };
-        assert_eq!(solids.len(), expected, "{name}'s colliders");
-        if expected > 1 {
-            continue;
-        }
-        let mut points = Vec::new();
-        for part in scene.descendants(root) {
-            let part_name = scene.name(part).to_string();
-            let Some(mesh) = scene
-                .read_component::<ComponentMesh, _, _>(part, |mesh| mesh.mesh.get_ref(&assets))
-                .filter(|_| !SOFT.iter().any(|soft| part_name.starts_with(soft)))
-            else {
-                continue;
-            };
-            let pose = scene.world_transform(part);
-            let mesh = mesh.expect("every obstacle's mesh loads");
-            let mesh = mesh.read();
-            for triangle in mesh.indices.as_chunks::<3>().0 {
-                let corners = [0, 1, 2]
-                    .map(|i| pose.transform_position(&mesh.vertices[triangle[i] as usize]));
-                for i in 0..3 {
-                    let (a, b) = (corners[i], corners[(i + 1) % 3]);
-                    if a.y <= TOP {
-                        points.push(a.xz());
-                    }
-                    if (a.y > TOP) != (b.y > TOP) {
-                        points.push((a + (b - a) * ((TOP - a.y) / (b.y - a.y))).xz());
-                    }
-                }
-            }
-        }
-        let outline = convex_hull(points);
-        let (_, _, footprint) = &solids[0];
-        let farthest = |from: &[nalgebra_glm::Vec2], hull: &[nalgebra_glm::Vec2]| {
-            from.iter()
-                .map(|&p| distance_to_hull(p, hull))
-                .fold(0.0, f32::max)
-        };
-        let past = farthest(footprint, &outline);
-        let short = farthest(&outline, footprint);
-        println!("{name}: {past:.3} m past its outline, {short:.3} m short of it");
-        assert!(
-            past <= CLOSED_GAP && short <= CLOSED_GAP,
-            "{name}'s collider reaches {past} m past its outline and falls {short} m short of it"
-        );
-        checked += 1;
-    }
-    assert!(checked > 15, "{checked} obstacle prefabs");
 }

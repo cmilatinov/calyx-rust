@@ -8,7 +8,7 @@ use super::tally::{Attack, Cause};
 use super::{
     are_enemies, enemies_of, evade, flash, perfect_dodge, strike, ComponentKnockout, FlashKind, Hit,
 };
-use crate::combat_vfx::{shell_visual, spawn_impact, spawn_shot, ComponentCombatPalette};
+use crate::combat_vfx::{shell_visual, spawn_impact, spawn_shot};
 use crate::projectile::first_obstacle_time;
 use crate::tank::ComponentTankController;
 use crate::vision::flatten_xz;
@@ -528,7 +528,6 @@ pub(crate) fn spawn_gun_round(
     );
     // Each gun's round has its own shape: a slug and tail, a short streak,
     // a fat rocket.
-    let palette = ComponentCombatPalette::in_scene(scene);
     let parts: &[(f32, f32, f32)] = match gun {
         Gun::MachineGun => &[(0.0, 0.07, 0.5)],
         Gun::RocketLauncher => &[(0.2, 0.42, 0.75), (-0.7, 0.26, 0.6)],
@@ -551,7 +550,7 @@ pub(crate) fn spawn_gun_round(
             )
             .matrix(),
         );
-        scene.add_component(part, shell_visual(palette));
+        scene.add_component(part, shell_visual());
     }
     // The machine gun's stream would drown the view in smoke.
     if gun != Gun::MachineGun {

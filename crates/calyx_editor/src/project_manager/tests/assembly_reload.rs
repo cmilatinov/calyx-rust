@@ -36,7 +36,7 @@ const TRACK_MARKS: &str = "6a3e9c1d-5b27-4f80-8d41-c2f7a9e05b63";
 const FOG_OF_WAR: &str = "0592aa8e-ecd0-4aa4-9509-b4c030e7794c";
 
 /// The arena's ground material, which track marks can draw on.
-const GROUND_MATERIAL: &str = "aee596fc-b294-0364-b6f9-5f40f4976543";
+const GROUND_MATERIAL: &str = "cdd339e7-dc07-a404-9d4c-3127e8965513";
 
 /// Builds the sandbox assembly the way the editor does, with the test
 /// build's engine features, and returns its library.

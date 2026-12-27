@@ -43,10 +43,11 @@ Shapes:
 - The generator checks every OBJ (`obj.rs`: facing out, normals matching the
   shading, standing on y = 0, spanning its size) before writing its `.meta`.
 - Materials are written per map for each role the models use (`palette.rs`,
-  the direction's palette sRGB-decoded; the maps are the sandbox's
-  `MapPalette`, so the generator depends on the `sandbox` crate) into
+  the direction's palette sRGB-decoded) into
   `sandbox/assets/generated/materials/<map>/<role>.cxmat`, meshes into
   `sandbox/assets/generated/models/`.
+- Only the palettes in `MapPalette::WRITTEN` get materials and prefabs, now
+  Sunny alone. The palette table keeps the colours of all three.
 - Ids are version 5 UUIDs of the asset names (`layout.rs`, through
   `calyx_authoring::ids`), so regenerating keeps them. Files an earlier run wrote and this one does not
   are removed.

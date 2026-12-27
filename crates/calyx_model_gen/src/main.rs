@@ -16,7 +16,7 @@ use clap::Parser;
 
 /// Builds every model in the parameter folder with headless Blender into
 /// the output folder, with its outline hull and the palette materials of
-/// all three maps, keeping every asset id across runs.
+/// the game's maps, keeping every asset id across runs.
 #[derive(Parser)]
 #[command(name = "calyx_model_gen")]
 struct Cli {

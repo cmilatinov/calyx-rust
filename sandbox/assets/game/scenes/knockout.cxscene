@@ -1462,7 +1462,7 @@
         "bank_depth": 0.6000000238418579,
         "bank_height": 0.6200000047683716,
         "bank_lip": 0.5,
-        "bank_material": "cf92f24e-f5da-57bc-b2d6-8e1fcd936b0b",
+        "bank_material": "f9cf74e9-c74d-42b2-85b4-abf223f6ba2d",
         "bank_run": 0.4000000059604645,
         "cell_size": 1.2999999523162842,
         "deep_color": [
@@ -66359,7 +66359,7 @@
       },
       "93fd32b1-7127-4c88-8e89-893512af58de": {
         "cast_shadows": false,
-        "material": "947cfbb4-3a4d-5fcf-8245-bc1246182e24",
+        "material": "5b49eafa-99fe-45e4-bb5a-bfde72f329ea",
         "mesh": "4d2d87eb-60b4-4dcc-b3d4-67bc444396c9"
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
@@ -71477,7 +71477,7 @@
       },
       "93fd32b1-7127-4c88-8e89-893512af58de": {
         "cast_shadows": true,
-        "material": "cf92f24e-f5da-57bc-b2d6-8e1fcd936b0b",
+        "material": "f9cf74e9-c74d-42b2-85b4-abf223f6ba2d",
         "mesh": "70cdffa5-c182-2f95-d91b-b25edd28e1a5"
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
@@ -96703,7 +96703,7 @@
       },
       "93fd32b1-7127-4c88-8e89-893512af58de": {
         "cast_shadows": false,
-        "material": "558d5ea3-afee-5fd4-8127-16bb2700d18b",
+        "material": "7b182d51-21ff-4e78-93ee-1012f4cbbcfc",
         "mesh": "4d2d87eb-60b4-4dcc-b3d4-67bc444396c9"
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {

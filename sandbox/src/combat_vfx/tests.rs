@@ -1,7 +1,6 @@
 use super::*;
 use crate::projectile::{spawn_round, ComponentProjectile};
 use calyx_engine::assets::AssetAccess;
-use calyx_engine::reflect::Reflect;
 use calyx_engine::test_support::{HeadlessSceneRunner, TestAssets};
 
 fn effect_scene() -> (TestAssets, Scene) {
@@ -16,108 +15,43 @@ fn effect_scene() -> (TestAssets, Scene) {
 fn shell_mesh_and_signal_material_resolve_from_the_project_assets() {
     let copy = calyx_engine::test_support::TestAssets::game();
     let assets = copy.registries();
-    for palette in [MapPalette::Sunny, MapPalette::Sunbaked, MapPalette::Moonlit] {
-        let visual = shell_visual(ComponentCombatPalette { palette });
-        assert!(visual.mesh.get_ref(&assets).is_some());
-        assert!(visual.material.get_ref(&assets).is_some());
-        assert!(!visual.cast_shadows);
-    }
+    let visual = shell_visual();
+    assert!(visual.mesh.get_ref(&assets).is_some());
+    assert!(visual.material.get_ref(&assets).is_some());
+    assert!(!visual.cast_shadows);
+    assert!(puff_texture().get_ref(&assets).is_some());
 }
 
 #[test]
-fn scene_palette_selects_its_authored_signal_and_local_lights() {
-    for (palette, material, flash_intensity, rgb, shell_light, muzzle_light) in [
-        (
-            MapPalette::Sunny,
-            "38769fe0-eb3a-543a-bfc5-9ad1ce971c3d",
-            30.0,
-            [255, 176, 0],
-            (1.5, 3.0),
-            (3.0, 4.0),
-        ),
-        (
-            MapPalette::Sunbaked,
-            "b8f3abdd-57c2-56a0-8178-3aae785d9351",
-            40.0,
-            [255, 181, 71],
-            (1.5, 3.0),
-            (3.0, 4.0),
-        ),
-        (
-            MapPalette::Moonlit,
-            "8b8c4290-d872-482d-a9c1-a4e3167496e8",
-            2.0,
-            [255, 166, 64],
-            (0.3, 2.0),
-            (1.0, 2.5),
-        ),
-    ] {
-        let (_assets, mut scene) = effect_scene();
-        let palette_object = scene.create(None, None);
-        scene.add_component(palette_object, ComponentCombatPalette { palette });
-        shot(&mut scene);
-        let round = named(&scene, "Round");
-        let projectile = named(&scene, "Projectile");
-        let flash = named(&scene, "Muzzle Flash");
-        assert_eq!(
-            scene.read_component::<ComponentMesh, _, _>(round, |mesh| mesh.material.id()),
-            Some(material.parse().unwrap())
-        );
-        assert_eq!(
-            scene.read_component::<ComponentParticleSystem, _, _>(flash, |system| system
-                .rendering
-                .intensity),
-            Some(flash_intensity)
-        );
-        for (object, (intensity, radius)) in [(projectile, shell_light), (flash, muzzle_light)] {
-            assert_eq!(
-                scene.read_component::<ComponentPointLight, _, _>(object, |light| (
-                    light.color,
-                    light.intensity,
-                    light.radius
-                )),
-                Some((Color::from_rgb(rgb[0], rgb[1], rgb[2]), intensity, radius))
-            );
-        }
-        spawn_impact(&mut scene, Vec3::zeros(), true);
-        let sparks = named(&scene, "Tank Impact Sparks");
-        assert_eq!(
-            scene.read_component::<ComponentParticleSystem, _, _>(sparks, |system| system
-                .rendering
-                .intensity),
-            Some(if palette == MapPalette::Moonlit {
-                4.0
-            } else {
-                30.0
-            })
-        );
-    }
-}
-
-#[test]
-fn combat_palette_round_trips_all_three_reflected_variants_and_defaults_to_sunny() {
+fn rounds_flashes_and_sparks_glow_amber_with_their_own_lights() {
+    let (_assets, mut scene) = effect_scene();
+    shot(&mut scene);
+    let intensity = |scene: &Scene, object| {
+        scene.read_component::<ComponentParticleSystem, _, _>(object, |system| {
+            system.rendering.intensity
+        })
+    };
+    let round = named(&scene, "Round");
     assert_eq!(
-        serde_json::from_str::<ComponentCombatPalette>("{}")
-            .unwrap()
-            .palette,
-        MapPalette::Sunny
+        scene.read_component::<ComponentMesh, _, _>(round, |mesh| mesh.material.id()),
+        Some(SIGNAL_MATERIAL.parse().unwrap())
     );
-    for palette in [MapPalette::Sunny, MapPalette::Sunbaked, MapPalette::Moonlit] {
-        let encoded = serde_json::to_string(&ComponentCombatPalette { palette }).unwrap();
+    let flash = named(&scene, "Muzzle Flash");
+    assert_eq!(intensity(&scene, flash), Some(SIGNAL_INTENSITY));
+    let projectile = named(&scene, "Projectile");
+    for (object, brightness, radius) in [(projectile, 1.5, 3.0), (flash, 3.0, 4.0)] {
         assert_eq!(
-            serde_json::from_str::<ComponentCombatPalette>(&encoded)
-                .unwrap()
-                .palette,
-            palette
+            scene.read_component::<ComponentPointLight, _, _>(object, |light| (
+                light.color,
+                light.intensity,
+                light.radius
+            )),
+            Some((Color::from_rgb(255, 176, 0), brightness, radius))
         );
-        let mut reflected = palette;
-        assert_eq!(
-            reflected.as_enum().unwrap().variant_name(),
-            format!("{palette:?}")
-        );
-        assert!(reflected.as_enum_mut().unwrap().set_unit_variant("Moonlit"));
-        assert_eq!(reflected, MapPalette::Moonlit);
     }
+    spawn_impact(&mut scene, Vec3::zeros(), true);
+    let sparks = named(&scene, "Tank Impact Sparks");
+    assert_eq!(intensity(&scene, sparks), Some(SIGNAL_INTENSITY));
 }
 
 #[test]

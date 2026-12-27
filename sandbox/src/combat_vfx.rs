@@ -15,71 +15,19 @@ use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 
 use crate::combat_sounds::{self, CombatSound};
-use crate::map_palette::MapPalette;
 
 const SMOKE_LIFETIME: f32 = 0.45;
 
-/// The map's combat signals use the same palette as its look-dev rig.
-#[component(uuid = "0c190930-9a40-49c8-84a0-c35a48c57c0e")]
-#[derive(Clone, Copy, Default)]
-#[reflect_attr(name = "Combat Palette")]
-#[serde(default)]
-pub struct ComponentCombatPalette {
-    pub palette: MapPalette,
-}
+/// `game/materials/ember`, the glowing amber of rounds.
+const SIGNAL_MATERIAL: &str = "38769fe0-eb3a-543a-bfc5-9ad1ce971c3d";
+/// How bright the particles of flashes and sparks glow.
+const SIGNAL_INTENSITY: f32 = 30.0;
 
-impl ComponentCombatPalette {
-    pub(crate) fn in_scene(scene: &Scene) -> Self {
-        scene
-            .objects_with::<Self>()
-            .find_map(|object| scene.read_component::<Self, _, _>(object, |palette| *palette))
-            .unwrap_or_default()
-    }
-
-    fn material(self) -> &'static str {
-        match self.palette {
-            MapPalette::Sunny => "38769fe0-eb3a-543a-bfc5-9ad1ce971c3d",
-            MapPalette::Sunbaked => "b8f3abdd-57c2-56a0-8178-3aae785d9351",
-            MapPalette::Moonlit => "8b8c4290-d872-482d-a9c1-a4e3167496e8",
-        }
-    }
-
-    fn intensity(self) -> f32 {
-        match self.palette {
-            MapPalette::Sunny => 30.0,
-            MapPalette::Sunbaked => 40.0,
-            MapPalette::Moonlit => 2.0,
-        }
-    }
-
-    fn color(self) -> ParticleColorOverLifetime {
-        let rgb = match self.palette {
-            MapPalette::Sunny => [1.0, 0.43415, 0.0],
-            MapPalette::Sunbaked => [1.0, 0.46208, 0.06301],
-            MapPalette::Moonlit => [1.0, 0.38133, 0.05127],
-        };
-        ParticleColorOverLifetime {
-            gradient: Gradient::linear(
-                [rgb[0], rgb[1], rgb[2], 1.0],
-                [rgb[0], rgb[1], rgb[2], 0.0],
-            ),
-        }
-    }
-
-    fn shell_light(self) -> ComponentPointLight {
-        if self.palette == MapPalette::Moonlit {
-            signal_light(self, 0.3, 2.0)
-        } else {
-            signal_light(self, 1.5, 3.0)
-        }
-    }
-
-    fn muzzle_light(self) -> ComponentPointLight {
-        if self.palette == MapPalette::Moonlit {
-            signal_light(self, 1.0, 2.5)
-        } else {
-            signal_light(self, 3.0, 4.0)
-        }
+/// The amber of flashes and sparks, which fades out.
+fn signal_color() -> ParticleColorOverLifetime {
+    const RGB: [f32; 3] = [1.0, 0.43415, 0.0];
+    ParticleColorOverLifetime {
+        gradient: Gradient::linear([RGB[0], RGB[1], RGB[2], 1.0], [RGB[0], RGB[1], RGB[2], 0.0]),
     }
 }
 
@@ -134,15 +82,14 @@ fn update_effect(scene: &mut Scene, object: GameObject, dt: f32) {
     }
 }
 
-pub(crate) fn shell_visual(palette: ComponentCombatPalette) -> ComponentMesh {
-    // The same sphere and emissive material as the approved look-dev rounds.
+pub(crate) fn shell_visual() -> ComponentMesh {
     ComponentMesh {
         mesh: AssetRef::from_id(
             "52c056b4-6dfb-1859-6023-23693f3ff263"
                 .parse()
                 .expect("shell mesh id"),
         ),
-        material: AssetRef::from_id(palette.material().parse().expect("shell material id")),
+        material: AssetRef::from_id(SIGNAL_MATERIAL.parse().expect("shell material id")),
         cast_shadows: false,
     }
 }
@@ -151,7 +98,6 @@ pub(crate) fn spawn_round_visual(scene: &mut Scene, projectile: GameObject) {
     // Keep the physics transform and radius untouched. Visual dimensions are
     // in metres, independently of the firing tank's collision radius.
     let parent_scale = scene.world_transform(projectile).scale.x.max(f32::EPSILON);
-    let palette = ComponentCombatPalette::in_scene(scene);
     for (name, position, scale) in [
         ("Round", Vec3::zeros(), vec3(0.2, 0.2, 0.2)),
         ("Luminous Tail", vec3(0.0, 0.0, -0.8), vec3(0.09, 0.09, 0.8)),
@@ -172,22 +118,14 @@ pub(crate) fn spawn_round_visual(scene: &mut Scene, projectile: GameObject) {
             )
             .matrix(),
         );
-        scene.add_component(part, shell_visual(palette));
+        scene.add_component(part, shell_visual());
     }
-    scene.add_component(projectile, palette.shell_light());
+    scene.add_component(projectile, signal_light(1.5, 3.0));
 }
 
-fn signal_light(
-    palette: ComponentCombatPalette,
-    intensity: f32,
-    radius: f32,
-) -> ComponentPointLight {
+fn signal_light(intensity: f32, radius: f32) -> ComponentPointLight {
     ComponentPointLight {
-        color: match palette.palette {
-            MapPalette::Sunny => Color::from_rgb(255, 176, 0),
-            MapPalette::Sunbaked => Color::from_rgb(255, 181, 71),
-            MapPalette::Moonlit => Color::from_rgb(255, 166, 64),
-        },
+        color: Color::from_rgb(255, 176, 0),
         intensity,
         radius,
     }
@@ -260,7 +198,6 @@ pub(crate) fn spawn_shot(
     flight_time: f32,
 ) -> [GameObject; 2] {
     combat_sounds::note(scene, CombatSound::Shot, position);
-    let palette = ComponentCombatPalette::in_scene(scene);
     let mut flash = burst(1, 0.1);
     flash.shape = ParticleSpawnShape::Sphere { radius: 0.0 };
     flash.lifetime = ScalarValue::RandomBetween { min: 0.1, max: 0.1 };
@@ -269,9 +206,9 @@ pub(crate) fn spawn_shot(
         randomness: Vec3::zeros(),
     };
     flash.size = ParticleSizeOverLifetime::linear(0.64, 0.32, 0.0);
-    flash.color = palette.color();
+    flash.color = signal_color();
     flash.rendering.texture = Default::default();
-    flash.rendering.intensity = palette.intensity();
+    flash.rendering.intensity = SIGNAL_INTENSITY;
     flash.rendering.min_screen_size = 0.0;
     flash.rendering.billboard = ParticleBillboard::Directional {
         direction: rotation * vec3(0.0, 0.0, 1.0),
@@ -285,7 +222,7 @@ pub(crate) fn spawn_shot(
         0.1,
         Default::default(),
     );
-    scene.add_component(muzzle, palette.muzzle_light());
+    scene.add_component(muzzle, signal_light(3.0, 4.0));
 
     let mut smoke = burst(1, SMOKE_LIFETIME);
     smoke.emission = ParticleEmission {
@@ -362,13 +299,8 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
     };
     system.rendering.min_screen_size = 0.0;
     if tank {
-        let palette = ComponentCombatPalette::in_scene(scene);
         system.rendering.texture = Default::default();
-        system.rendering.intensity = if palette.palette == MapPalette::Moonlit {
-            4.0
-        } else {
-            30.0
-        };
+        system.rendering.intensity = SIGNAL_INTENSITY;
         system.rendering.min_screen_size = 1.5;
         system.rendering.billboard = ParticleBillboard::VelocityAligned { length_scale: 5.5 };
         // Hold a readable streak through the initial outward burst, then fade.
@@ -380,7 +312,7 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
             ])),
             randomness: 0.035,
         };
-        system.color = palette.color();
+        system.color = signal_color();
         let color = system.color.gradient.keys[0].color;
         system.color.gradient.insert(GradientKey::new(0.35, color));
     }

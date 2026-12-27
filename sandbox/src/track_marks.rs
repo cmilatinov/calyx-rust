@@ -24,8 +24,6 @@
 //! tank fog of war hides leaves no marks, so the ground never gives an unseen
 //! enemy away.
 
-use crate::combat_vfx::ComponentCombatPalette;
-use crate::map_palette::MapPalette;
 use crate::tank::ComponentTankController;
 use calyx_engine::assets::material::{Material, MaterialTexture, ShaderVariableValue};
 use calyx_engine::assets::texture::Texture;
@@ -169,20 +167,13 @@ pub(crate) fn attach(scene: &mut Scene) {
 /// How dark a full-strength print makes each channel of the ground, as the
 /// share of it taken off: a little more green than red, so grass reads
 /// trodden into the soil, and dry ground reads pressed and shaded.
-fn track_tint(palette: MapPalette) -> [f32; 3] {
-    match palette {
-        MapPalette::Sunny => [0.28, 0.36, 0.34],
-        MapPalette::Sunbaked => [0.26, 0.31, 0.34],
-        MapPalette::Moonlit => [0.36, 0.36, 0.34],
-    }
-}
+const TRACK_TINT: [f32; 3] = [0.28, 0.36, 0.34];
 
 /// The marks of one terrain while the scene plays: the field, the texture
 /// its tiles are written to, and where each tank's treads last were.
 struct MarksRuntime {
     field: MarksField,
     texture: AssetHandle<Texture>,
-    tint: [f32; 3],
     treads: HashMap<Uuid, TreadState>,
     /// The texel bytes of one tile, reused for every upload.
     texels: Vec<u8>,
@@ -276,7 +267,6 @@ impl MarksRuntime {
         Some(Self {
             field,
             texture,
-            tint: track_tint(ComponentCombatPalette::in_scene(scene).palette),
             treads: HashMap::new(),
             texels: Vec::new(),
             intensities: Vec::new(),
@@ -325,7 +315,7 @@ impl MarksRuntime {
     /// Writes every tile stamped or faded since the last upload to the
     /// texture.
     fn upload(&mut self) {
-        let lut = encode_table(self.tint);
+        let lut = encode_table(TRACK_TINT);
         let texture = self.texture.read();
         for tile in self.field.take_dirty() {
             self.field.read_tile(tile, &mut self.intensities);

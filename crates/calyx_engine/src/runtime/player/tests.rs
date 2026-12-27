@@ -42,8 +42,11 @@ fn player_opens_the_scene_the_environment_names_over_the_startup_scene() {
         settings.startup_scene_path()
     );
     assert_eq!(
-        player_scene(&settings, Some(OsStr::new("assets/lookdev/other.cxscene"))),
-        Some(project_directory().join("assets/lookdev/other.cxscene"))
+        player_scene(
+            &settings,
+            Some(OsStr::new("assets/game/scenes/other.cxscene"))
+        ),
+        Some(project_directory().join("assets/game/scenes/other.cxscene"))
     );
 }
 
