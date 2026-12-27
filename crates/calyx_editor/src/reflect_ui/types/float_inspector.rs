@@ -7,7 +7,7 @@ use crate::reflect_ui::inspector_ui::{InspectorUi, Number};
 use crate::reflect_ui::slot::Slot;
 use crate::reflect_ui::type_inspector::{InspectorContext, ReflectTypeInspector, TypeInspector};
 
-/// Shows a number with the `min`, `max` and `speed` attributes of its field. One with the
+/// Shows a number with the `min`, `max`, `speed` and `unit` attributes of its field. One with the
 /// `angle` attribute holds radians and shows degrees.
 #[derive(Default, Clone, TypeUuid, Reflect)]
 #[reflect(Default, TypeInspector)]

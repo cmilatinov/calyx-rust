@@ -1,7 +1,7 @@
 use crate as calyx_engine;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
 use crate::math::Color;
-use crate::render::{GizmoIcon, Gizmos};
+use crate::render::{GizmoCategory, GizmoIcon, Gizmos};
 use nalgebra_glm::{Vec3, Vec4};
 
 /// The widest cone half-angle, in degrees, a spot light accepts.
@@ -37,10 +37,10 @@ pub struct ComponentSpotLight {
     pub range: f32,
     /// Half-angle of the fully lit cone, in degrees. Never wider than
     /// `outer_angle`; a wider value is treated as `outer_angle`.
-    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1)]
+    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1, unit = "°")]
     pub inner_angle: f32,
     /// Half-angle of the cone past which the light is zero, in degrees.
-    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1)]
+    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1, unit = "°")]
     pub outer_angle: f32,
     /// Whether the light casts shadows. At most
     /// `MAX_SPOT_SHADOWS` spot lights get
@@ -102,6 +102,8 @@ fn finite_or_zero(value: f32) -> f32 {
 }
 
 impl ComponentGizmos for ComponentSpotLight {
+    const CATEGORY: GizmoCategory = GizmoCategory::Lights;
+
     fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
         let ComponentReadContext {
             scene, game_object, ..

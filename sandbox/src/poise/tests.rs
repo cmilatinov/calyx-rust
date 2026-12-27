@@ -238,7 +238,6 @@ fn the_sandbox_binds_every_prototype_ability() {
         abilities::LEAVE_ACTION,
         abilities::RESET_ACTION,
         abilities::RESPAWN_ACTION,
-        drive::DRIVE_ACTION,
     ]
     .into_iter()
     .chain(guns::GUN_ACTIONS)
@@ -510,12 +509,12 @@ fn a_round_hits_an_enemy_and_passes_a_teammate_and_a_dodging_tank() {
 fn a_dodge_moves_the_way_the_keys_drive() {
     let east = UnitQuaternion::from_euler_angles(0.0, std::f32::consts::FRAC_PI_2, 0.0);
     let close = |a: Vec3, b: Vec3| (a - b).magnitude() < 1e-5;
-    // Facing east: forward is east, right is south, and none is forward.
+    // The keys point on the screen, whichever way the hull faces. Without
+    // them it dodges forward.
     let dodge = abilities::dodge_direction;
-    assert!(close(dodge(east, 1.0, 0.0), Vec3::x()));
-    assert!(close(dodge(east, -1.0, 0.0), -Vec3::x()));
-    assert!(close(dodge(east, 0.0, 1.0), -Vec3::z()));
-    assert!(close(dodge(east, 0.0, 0.0), Vec3::x()));
+    assert!(close(dodge(east, Vec3::z()), Vec3::z()));
+    assert!(close(dodge(east, -Vec3::x()), -Vec3::x()));
+    assert!(close(dodge(east, Vec3::zeros()), Vec3::x()));
 }
 
 #[test]
@@ -575,13 +574,11 @@ fn a_tank_off_the_ground_does_not_right_itself_and_is_knocked_out() {
     assert!(matches!(stances.last(), Some(Stance::KnockedOut { .. })));
 }
 
-/// The prototype's scene `name`, from a copy of the sandbox's assets.
-fn game_scene(copy: &calyx_engine::test_support::TestAssets, name: &str) -> Scene {
+/// The prototype's scene, from a copy of the sandbox's assets.
+fn game_scene(copy: &calyx_engine::test_support::TestAssets) -> Scene {
     let registries = copy.registries();
     registries.reload_types(|types| crate::plugin_main(types));
-    let path = copy
-        .sandbox_root()
-        .join(format!("game/scenes/{name}.cxscene"));
+    let path = copy.sandbox_root().join("game/scenes/knockout.cxscene");
     let scene = registries.assets().reload_by_path::<Scene>(&path);
     scene.expect("the scene loads").read().clone()
 }
@@ -592,10 +589,10 @@ fn game_scene(copy: &calyx_engine::test_support::TestAssets, name: &str) -> Scen
 fn the_hud_fits_the_view_in_a_match_and_after_it() {
     use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
     let copy = calyx_engine::test_support::TestAssets::game();
-    let mut scene = game_scene(&copy, "poise_domination");
+    let mut scene = game_scene(&copy);
     let mut ended = false;
     for expected in [
-        &["A", "B", "C", "5:00", "Dash", "Hook", "Boot", "Block"][..],
+        &["A", "B", "C", "D", "5:00", "Dash", "Hook", "Boot", "Block"][..],
         &["Defeat", "KOs", "Damage", "You", "Play again", "Leave"][..],
     ] {
         for (width, height) in [(1920.0, 1080.0), (1024.0, 768.0)] {
@@ -636,13 +633,14 @@ fn the_hud_fits_the_view_in_a_match_and_after_it() {
 #[test]
 fn bots_play_a_match_to_a_winner_and_a_reset_starts_another() {
     let copy = calyx_engine::test_support::TestAssets::game();
-    let mut scene = game_scene(&copy, "poise_domination");
+    let mut scene = game_scene(&copy);
     let game = scene
         .objects_with::<domination::ComponentDomination>()
         .next()
         .unwrap();
     scene.write_component::<domination::ComponentDomination, _>(game, |game| {
-        game.target_score = 4.0;
+        // Enough for the teams to meet on the way.
+        game.target_score = 30.0;
     });
     let mut runner = HeadlessSceneRunner::from_scene(scene);
     let mut steps = 0;
@@ -673,7 +671,7 @@ fn bots_play_a_match_to_a_winner_and_a_reset_starts_another() {
 #[test]
 fn the_arena_match_joins_every_island_and_water_kills_from_anywhere() {
     let copy = calyx_engine::test_support::TestAssets::game();
-    let mut scene = game_scene(&copy, "poise_arena");
+    let mut scene = game_scene(&copy);
     let drivers: Vec<_> = scene.objects_with::<ComponentDummyDriver>().collect();
     for driver in drivers {
         scene.write_component::<ComponentDummyDriver, _>(driver, |driver| {
@@ -917,10 +915,6 @@ fn quick_driving_goes_any_way_at_once_and_stops_at_walls() {
     let end = go(&mut scene, vec3(1.0, 0.0, 1.0).normalize(), 60);
     assert!((1.5..3.0).contains(&end.position.x), "{:?}", end.position);
     assert!(end.position.z > 5.0, "{:?}", end.position);
-    // Tanks switched back drive the old way.
-    drive::switch(&mut scene, quick);
-    assert!(drive::drive(&mut scene, quick, Vec3::x(), 0.1, &mut controller).is_none());
-    assert_eq!(drive::dodges(&scene, quick), 1);
 }
 
 #[test]

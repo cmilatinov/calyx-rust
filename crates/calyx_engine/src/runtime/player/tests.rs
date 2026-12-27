@@ -44,9 +44,9 @@ fn player_opens_the_scene_the_environment_names_over_the_startup_scene() {
     assert_eq!(
         player_scene(
             &settings,
-            Some(OsStr::new("assets/game/scenes/arena.cxscene"))
+            Some(OsStr::new("assets/game/scenes/other.cxscene"))
         ),
-        Some(project_directory().join("assets/game/scenes/arena.cxscene"))
+        Some(project_directory().join("assets/game/scenes/other.cxscene"))
     );
 }
 
@@ -103,7 +103,7 @@ fn player_reads_startup_scene_and_window_from_sandbox_project() {
     let startup_scene = settings.startup_scene_path().unwrap();
     assert_eq!(
         startup_scene,
-        project_directory().join("assets/showcase/main/showcase.cxscene")
+        project_directory().join("assets/game/scenes/knockout.cxscene")
     );
     assert!(startup_scene.is_file(), "{}", startup_scene.display());
     let files = asset_files(&settings, None).unwrap();

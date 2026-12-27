@@ -110,8 +110,8 @@ fn assembly_prefabs_reference_each_parts_mesh_material_and_transform() {
     let layout = Layout::new(Path::new("sandbox/assets/generated")).unwrap();
     let plan = layout.plan(&[model]);
     assert_eq!(plan.meshes.len(), 2);
-    assert_eq!(plan.prefabs.len(), 3);
-    assert_eq!(plan.materials.len(), 6);
+    assert_eq!(plan.prefabs.len(), 1);
+    assert_eq!(plan.materials.len(), 2);
     let sunny = &plan.prefabs[0];
     let data = sunny.data(&layout);
     let root = data["root"].as_str().unwrap();
@@ -159,7 +159,7 @@ fn every_new_role_has_three_clay_materials_and_screen_space_ink() {
         "tall_grass_light",
     ] {
         let role = palette::find(name).unwrap();
-        for map in sandbox::map_palette::MapPalette::ALL {
+        for map in palette::MapPalette::ALL {
             let material = role.material(map);
             let ink = material["variables"]
                 .as_array()

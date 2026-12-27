@@ -20,7 +20,7 @@ pub struct ComponentDepthOfField {
     #[reflect_attr(min = 0.01, speed = 0.05)]
     pub focus_range: f32,
     /// Largest blur radius, in pixels.
-    #[reflect_attr(min = 0.0, max = 32.0, speed = 0.1)]
+    #[reflect_attr(min = 0.0, max = 32.0, speed = 0.1, unit = "px")]
     pub max_blur: f32,
 }
 

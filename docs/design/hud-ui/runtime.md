@@ -593,7 +593,9 @@ if input.hud_close_requested("tint-picker") {
   - `mixed(true)` shows a dash, for a field that stands for the numbers of several
     selected objects. `UiFrame::number_change` then tells whether to add an amount to
     each of them, after a drag or a step, or to set them all to what was typed.
-  - `leading` and `trailing` put a letter or a unit in the box, as in a
+  - `unit("°")` shows "70°", and a unit of letters has a space before it, as in "20 ms".
+    The player edits only the number, and can type the unit with it or leave it out.
+  - `leading` puts a letter or an icon in the box, as in a
     [text field](#parts-in-the-box-of-a-field).
 - **A vector field** is a row of up to four number fields, with the ids `position-x`,
   `position-y`, `position-z` and `position-w`. Each has its letter in the box, in one

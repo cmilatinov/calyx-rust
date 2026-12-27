@@ -1,7 +1,7 @@
 //! Generates the tank game's low-poly clay models: one TOML parameter file
 //! per model ([`params`]) becomes an OBJ built by headless Blender
 //! ([`blender`]), an optional ink outline hull, and the palette materials
-//! of all three maps ([`palette`]), all with stable ids ([`layout`]).
+//! of the maps the game has ([`palette`]), all with stable ids ([`layout`]).
 //!
 //! Sourced models (CC0 or CC-BY) come through the same path as an `import`
 //! kind: Blender reads the source, the generator restyles it in a palette
@@ -208,8 +208,8 @@ pub fn generate(
         }
     }
     let before = files_in(&layout.owned_dirs());
-    for dir in layout.owned_dirs() {
-        std::fs::create_dir_all(&dir)
+    for dir in plan.files().iter().filter_map(|file| file.parent()) {
+        std::fs::create_dir_all(dir)
             .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
     }
     let jobs = jobs(&plan);

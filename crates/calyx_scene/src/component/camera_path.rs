@@ -8,7 +8,7 @@ use crate::component::{
 };
 use crate::input::Input;
 use crate::math::{self, Transform};
-use crate::render::Gizmos;
+use crate::render::{GizmoCategory, Gizmos};
 use crate::resource::Resources;
 use crate::scene::{GameObject, GameObjectRef, Scene};
 use nalgebra_glm::{Vec3, Vec4};
@@ -49,7 +49,7 @@ pub struct ComponentCameraPath {
     /// The object whose children, in hierarchy order, are the path's stops.
     pub path: GameObjectRef,
     /// Seconds one pass through every stop takes.
-    #[reflect_attr(speed = 0.1, min = 0.1)]
+    #[reflect_attr(speed = 0.1, min = 0.1, unit = "s")]
     pub duration: f32,
     /// Whether the path closes back to its first stop and repeats.
     pub looping: bool,
@@ -92,6 +92,8 @@ impl ComponentCameraPath {
 }
 
 impl ComponentGizmos for ComponentCameraPath {
+    const CATEGORY: GizmoCategory = GizmoCategory::Cameras;
+
     /// While the follower, the path object or one of its stops is selected:
     /// the curve the follower flies, a marker at each stop, and a line
     /// showing which way each stop points.

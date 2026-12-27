@@ -10,19 +10,19 @@ use crate::scene_document::SceneDocument;
 use crate::scene_edit::{write_untracked, SceneEdit, UntrackedScene};
 use crate::selection::SelectionType;
 use crate::ui::theme::{
-    icon, name_list, picker, strong, toggle_tool, toolbar, CONTROL_HEIGHT, FIELD_ICON,
-    FIELD_OF_VIEW_WIDTH,
+    check_box, hairline, icon, name_list, option_room, picker, quiet_look, strong, toggle_tool,
+    tool_group, wrapping_toolbar, CONTROL_HEIGHT, FIELD_ICON, FIELD_OF_VIEW_WIDTH, POPUP_MOTION,
 };
 use crate::ui::{has_focus, Screen};
 use crate::EditorAppState;
 use calyx_engine::context::GameContext;
 use calyx_engine::input::Input;
 use calyx_engine::math::Transform;
-use calyx_engine::render::GBufferView;
+use calyx_engine::render::{GBufferView, GizmoCategories, GizmoCategory};
 use calyx_engine::scene::GameObject;
 use calyx_engine::ui::{
-    column, image, stack, text, Anchor, EdgeInsets, Element, NumberField, Theme, UiContext,
-    UiFrame, UiImage, UiLength,
+    column, image, row, stack, text, AlignItems, Anchor, CornerRadius, EdgeInsets, Element,
+    NumberField, Popover, Theme, UiContext, UiCursor, UiFrame, UiImage, UiLength,
 };
 use egui::epaint::Vertex;
 use egui::Ui;
@@ -34,7 +34,8 @@ use transform_gizmo_egui::config::DEFAULT_SNAP_ANGLE;
 use transform_gizmo_egui::math::Transform as GizmoTransform;
 use transform_gizmo_egui::mint::RowMatrix4;
 use transform_gizmo_egui::{
-    Gizmo, GizmoConfig, GizmoInteraction, GizmoMode, GizmoOrientation, GizmoResult, GizmoVisuals,
+    EnumSet, Gizmo, GizmoConfig, GizmoInteraction, GizmoMode, GizmoOrientation, GizmoResult,
+    GizmoVisuals,
 };
 use uuid::Uuid;
 
@@ -44,12 +45,35 @@ const SHOWN: &str = "scene/shown";
 const SHOWN_LIST: &str = "scene/shown-list";
 const FIELD_OF_VIEW: &str = "scene/field-of-view";
 const PARTICLES: &str = "scene/particles";
-const NAV_AGENTS: &str = "scene/nav-agents";
+const GIZMOS: &str = "scene/gizmos";
+const GIZMO_LIST: &str = "scene/gizmo-list";
+const ALL_GIZMOS: &str = "scene/gizmos/all";
 const GIZMO_STATUS: &str = "scene/gizmo-status";
+const MOVE: &str = "scene/move";
+const ROTATE: &str = "scene/rotate";
+const SCALE: &str = "scene/scale";
+const AXES: &str = "scene/axes";
+const SNAP: &str = "scene/snap";
+const FLY_HELP: &str = "scene/fly-help";
+/// The keys that fly the camera, as [`EditorCamera::action_map`] binds them.
+///
+/// [`EditorCamera::action_map`]: crate::camera::EditorCamera::action_map
+const FLY_KEYS: &str = "WASD to fly, Space up, Shift down, Ctrl faster";
+/// As wide as the longer name of the axes needs, so that the toolbar does not move.
+const AXES_WIDTH: f32 = 68.0;
+/// The ways the handle changes the selected object: the button, its icon, what it does,
+/// its key and the parts of the handle.
+const HANDLES: [(&str, &str, &str, Key, fn() -> EnumSet<GizmoMode>); 3] = [
+    (MOVE, "move", "Move", Key::Q, GizmoMode::all_translate),
+    (ROTATE, "rotate", "Rotate", Key::E, GizmoMode::all_rotate),
+    (SCALE, "scale", "Scale", Key::R, GizmoMode::all_scale),
+];
 
 pub struct PanelViewport {
     /// Whether the list of what the view can show is open.
     choosing_shown: bool,
+    /// Whether the list of gizmo categories is open.
+    choosing_gizmos: bool,
     gizmo: Gizmo,
     /// The gizmo drag in progress, from its first move to the pointer's
     /// release.
@@ -60,6 +84,8 @@ pub struct PanelViewport {
     drag_suspended: bool,
     /// How far the gizmo has moved the object in the drag in progress.
     gizmo_status: Option<String>,
+    /// Whether the user flies the camera.
+    flying: bool,
     last_viewport_pass: Option<u64>,
 }
 
@@ -67,10 +93,12 @@ impl Default for PanelViewport {
     fn default() -> Self {
         Self {
             choosing_shown: false,
+            choosing_gizmos: false,
             gizmo: Gizmo::new(GizmoConfig::default()),
             transform_edit: None,
             drag_suspended: false,
             gizmo_status: None,
+            flying: false,
             last_viewport_pass: None,
         }
     }
@@ -103,6 +131,7 @@ impl Panel for PanelViewport {
 
     fn show_view(&mut self, ui: &mut Ui, state: &mut EditorAppState) {
         let response = self.viewport(ui, state);
+        self.flying = response.dragged_by(PointerButton::Secondary);
         self.gizmo(ui, state, &response);
     }
 }
@@ -110,6 +139,21 @@ impl Panel for PanelViewport {
 impl Screen for PanelViewport {
     fn build(&self, ui: &UiContext, theme: &Theme, state: &EditorAppState) -> Element {
         let view = &state.view;
+        let handles = HANDLES.map(|(id, icon, name, key, modes)| {
+            toggle_tool(theme, icon, view.gizmo_modes == modes())
+                .id(id)
+                .tooltip(text(format!("{name} ({})", key.name())))
+        });
+        let snap = toggle_tool(theme, "magnet", view.snaps)
+            .id(SNAP)
+            .tooltip(text(format!(
+                "Snap to steps of 1 unit or {:.1}°. Shift takes longer steps. Hold Ctrl to \
+                 snap while this is off",
+                (DEFAULT_SNAP_ANGLE / 2.0).to_degrees()
+            )));
+        let handle = handles
+            .into_iter()
+            .chain([axes(theme, view.gizmo_orientation), snap]);
         let list = self.choosing_shown.then(|| {
             let shown = std::iter::once(None).chain(GBufferView::ALL.map(Some));
             let chosen = shown_name(view.gbuffer_view);
@@ -126,18 +170,24 @@ impl Screen for PanelViewport {
             .range(30.0..=160.0)
             .step(1.0)
             .decimals(0)
+            .unit("°")
             .leading(icon("camera", FIELD_ICON, theme.colors.muted.on))
             .build()
             .width(UiLength::Px(FIELD_OF_VIEW_WIDTH))
             .height(UiLength::Px(CONTROL_HEIGHT))
             .flex_shrink(0.0)
-            .tooltip(text("The camera's field of view in degrees"));
+            .tooltip(text(
+                "The camera's field of view. Hold the right mouse button in the \
+                 view to look around and fly",
+            ));
         let particles = toggle_tool(theme, "smoke", view.preview_particles)
             .id(PARTICLES)
             .tooltip(text("Simulate particles in edit mode"));
-        let nav_agents = toggle_tool(theme, "target", view.show_nav_agents)
-            .id(NAV_AGENTS)
-            .tooltip(text("Show where navigation agents are going"));
+        let list = self.choosing_gizmos.then(|| gizmo_list(theme, view.gizmos));
+        let gizmos = picker(theme, "Gizmos", &shown_gizmos(view.gizmos))
+            .id(GIZMOS)
+            .tooltip(text("The lines and icons drawn over the scene"))
+            .children(list);
         let image = image(IMAGE)
             .id(VIEW)
             .tab_stop(false)
@@ -149,16 +199,32 @@ impl Screen for PanelViewport {
                 .anchor(Anchor::BottomLeft)
                 .margin(EdgeInsets::all(theme.spacing.sm))
         });
+        let fly_help = self.flying.then(|| {
+            row()
+                .id(FLY_HELP)
+                .anchor(Anchor::BottomCenter)
+                .margin(EdgeInsets::all(theme.spacing.md))
+                .padding(EdgeInsets::symmetric(theme.spacing.md, theme.spacing.xs))
+                .background(theme.tooltip.background)
+                .radius(CornerRadius::all(theme.corners.sm))
+                .child(text(FLY_KEYS))
+        });
         let view = stack()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .child(image)
-            .children(status);
+            .children(status)
+            .children(fly_help);
         column()
             .width(UiLength::Fill)
             .height(UiLength::Fill)
             .children([
-                toolbar(theme).children([shown, field_of_view, particles, nav_agents]),
+                wrapping_toolbar(theme).children([
+                    tool_group(theme, handle),
+                    tool_group(theme, [particles, gizmos]),
+                    shown,
+                    field_of_view,
+                ]),
                 view,
             ])
     }
@@ -177,11 +243,36 @@ impl Screen for PanelViewport {
         if let Some(degrees) = frame.number(FIELD_OF_VIEW) {
             view.camera.camera.fov_x = (degrees as f32).to_radians();
         }
+        for (id, .., modes) in HANDLES {
+            if frame.clicked(id) {
+                view.gizmo_modes = modes();
+            }
+        }
+        if frame.clicked(AXES) {
+            view.gizmo_orientation = other_axes(view.gizmo_orientation);
+        }
+        if frame.clicked(SNAP) {
+            view.snaps = !view.snaps;
+        }
         if frame.clicked(PARTICLES) {
             view.preview_particles = !view.preview_particles;
         }
-        if frame.clicked(NAV_AGENTS) {
-            view.show_nav_agents = !view.show_nav_agents;
+        if frame.clicked(GIZMOS) {
+            self.choosing_gizmos = true;
+        }
+        if frame.clicked(ALL_GIZMOS) {
+            view.gizmos = match view.gizmos {
+                GizmoCategories::ALL => GizmoCategories::NONE,
+                _ => GizmoCategories::ALL,
+            };
+        }
+        for category in GizmoCategory::ALL {
+            if frame.clicked(gizmos_id(category)) {
+                view.gizmos.toggle(category);
+            }
+        }
+        if frame.close_requested(GIZMO_LIST) {
+            self.choosing_gizmos = false;
         }
     }
 
@@ -194,6 +285,70 @@ impl Screen for PanelViewport {
 /// What the view shows: the lit image, or one G-buffer target in its place.
 fn shown_name(shown: Option<GBufferView>) -> &'static str {
     shown.map_or("Lit", GBufferView::label)
+}
+
+/// The id of the check box of `category`.
+fn gizmos_id(category: GizmoCategory) -> String {
+    format!("scene/gizmos/{}", category.label())
+}
+
+/// How many of the gizmo categories show.
+fn shown_gizmos(shown: GizmoCategories) -> String {
+    let all = GizmoCategory::ALL;
+    match all.iter().filter(|it| shown.contains(**it)).count() {
+        0 => "None".into(),
+        count if count == all.len() => "All".into(),
+        count => format!("{count} of {}", all.len()),
+    }
+}
+
+/// The gizmo categories to choose from. It stays open while the user does.
+fn gizmo_list(theme: &Theme, shown: GizmoCategories) -> Element {
+    let option = |id: &str, name: &str, is_on: bool| {
+        option_room(theme, check_box(name, is_on).id(id))
+            .height(UiLength::Px(CONTROL_HEIGHT))
+            .width(UiLength::Fill)
+    };
+    let categories = GizmoCategory::ALL.map(|category| {
+        let is_on = shown.contains(category);
+        option(&gizmos_id(category), category.label(), is_on)
+    });
+    Popover::new(GIZMO_LIST)
+        .build()
+        .padding(EdgeInsets::symmetric(theme.spacing.lg, theme.spacing.sm))
+        .child(option(ALL_GIZMOS, "All", shown == GizmoCategories::ALL))
+        .child(hairline(theme))
+        .children(categories)
+        .enter(POPUP_MOTION)
+        .leave(POPUP_MOTION)
+}
+
+/// The button that names the axes the handle follows and changes them.
+fn axes(theme: &Theme, orientation: GizmoOrientation) -> Element {
+    let (name, picture, hint) = match orientation {
+        GizmoOrientation::Global => ("World", "world", "The handle follows the world's axes (Z)"),
+        GizmoOrientation::Local => ("Local", "cube", "The handle follows the object's axes (Z)"),
+    };
+    row()
+        .id(AXES)
+        .cursor(UiCursor::Hand)
+        .flex_shrink(0.0)
+        .width(UiLength::Px(AXES_WIDTH))
+        .height(UiLength::Px(CONTROL_HEIGHT))
+        .padding(EdgeInsets::symmetric(theme.spacing.sm, 0.0))
+        .gap(theme.spacing.sm)
+        .align_items(AlignItems::Center)
+        .look(quiet_look(theme))
+        .radius(CornerRadius::all(theme.corners.sm))
+        .tooltip(text(hint))
+        .children([icon(picture, FIELD_ICON, theme.colors.muted.on), text(name)])
+}
+
+fn other_axes(orientation: GizmoOrientation) -> GizmoOrientation {
+    match orientation {
+        GizmoOrientation::Global => GizmoOrientation::Local,
+        GizmoOrientation::Local => GizmoOrientation::Global,
+    }
 }
 
 impl PanelViewport {
@@ -224,7 +379,7 @@ impl PanelViewport {
             Self::viewport_pass_is_continuous(self.last_viewport_pass, pass);
         self.last_viewport_pass = Some(pass);
         ui.set_clip_rect(viewport_response.rect);
-        let snap = ui.input(|input| input.modifiers.ctrl);
+        let snap = app_state.view.snaps || ui.input(|input| input.modifiers.ctrl);
         let snap_coarse = ui.input(|input| input.modifiers.shift);
         let snap_distance = if snap_coarse { 10.0 } else { 1.0 };
         let snap_angle = if snap_coarse {
@@ -345,22 +500,13 @@ impl PanelViewport {
         ) {
             return;
         }
-        if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Q)) {
-            app_state.view.gizmo_modes = GizmoMode::all_translate();
-        }
-        if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::E)) {
-            app_state.view.gizmo_modes = GizmoMode::all_rotate();
-        }
-        if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::R)) {
-            app_state.view.gizmo_modes = GizmoMode::all_scale();
+        for (.., key, modes) in HANDLES {
+            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, key)) {
+                app_state.view.gizmo_modes = modes();
+            }
         }
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Z)) {
-            app_state.view.gizmo_orientation =
-                if app_state.view.gizmo_orientation == GizmoOrientation::Global {
-                    GizmoOrientation::Local
-                } else {
-                    GizmoOrientation::Global
-                };
+            app_state.view.gizmo_orientation = other_axes(app_state.view.gizmo_orientation);
         }
     }
 

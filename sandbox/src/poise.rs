@@ -1,8 +1,7 @@
 //! PROTOTYPE (#610): a Smash-style knockout meter, physics knockdowns and
-//! ring-outs, abilities and guns, played as team domination on the arena in
-//! `assets/game/scenes/poise_arena.cxscene` and on a small deck in
-//! `poise_domination.cxscene`, or against one bot in `poise_poc.cxscene`, to
-//! judge whether knocking tanks around is fun.
+//! ring-outs, abilities and guns, played as team domination in
+//! `assets/game/scenes/knockout.cxscene`, to judge whether knocking tanks
+//! around is fun.
 //! Nothing here is production code: remove it, or rebuild it properly, once
 //! play-testing has decided.
 //!
@@ -26,8 +25,7 @@
 //!   a swap orb, a bounce pad, a ground slam, a wall, a tether and a sticky
 //!   bomb.
 //! - [`ComponentQuickDrive`](drive::ComponentQuickDrive) moves it the way the
-//!   keys point on the screen, and gives it a second dodge. A key switches
-//!   back to the old driving.
+//!   keys point on the screen, and gives it a second dodge.
 //! - [`ComponentDummyDriver`] drives a tank without input: a loop, not at
 //!   all, or a [`bot`] that fights and captures.
 //! - [`domination`] holds the capture zones and the score. [`nav`] is where

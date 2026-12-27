@@ -27,8 +27,7 @@ Shapes:
 - An assembly uses named `[[parts]]` tables, each with its own shape, palette
   role, offset and XYZ degree rotation. The generator emits one OBJ per part
   and a stable-id prefab per map in `generated/prefabs/<map>/`, keeping each
-  part's mesh, material and transform under one root (`prefab.rs`). The arena's
-  obstacle prefabs copy these parts, so run `remake_arena` after changing them.
+  part's mesh, material and transform under one root (`prefab.rs`).
   Single-shape files keep their output paths and ids.
 
 ## Output
@@ -44,10 +43,11 @@ Shapes:
 - The generator checks every OBJ (`obj.rs`: facing out, normals matching the
   shading, standing on y = 0, spanning its size) before writing its `.meta`.
 - Materials are written per map for each role the models use (`palette.rs`,
-  the direction's palette sRGB-decoded; the maps are the sandbox's
-  `MapPalette`, so the generator depends on the `sandbox` crate) into
+  the direction's palette sRGB-decoded) into
   `sandbox/assets/generated/materials/<map>/<role>.cxmat`, meshes into
   `sandbox/assets/generated/models/`.
+- Only the palettes in `MapPalette::WRITTEN` get materials and prefabs, now
+  Sunny alone. The palette table keeps the colours of all three.
 - Ids are version 5 UUIDs of the asset names (`layout.rs`, through
   `calyx_authoring::ids`), so regenerating keeps them. Files an earlier run wrote and this one does not
   are removed.

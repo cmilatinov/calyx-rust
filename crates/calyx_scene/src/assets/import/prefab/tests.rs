@@ -107,12 +107,12 @@ fn malformed_model_file_returns_load_error_naming_the_file() {
     }
 }
 
-/// Imports the sandbox tank, whose left and right parts share node names.
+/// Imports the tank model, whose left and right parts share node names.
 fn import_tank() -> Prefab {
     let assets = crate::test_support::TestAssets::models();
     let context = assets.registries();
     let context = context;
-    let path = assets.sandbox_root().join("game/models/Tank_002.fbx");
+    let path = assets.fixtures_root().join("fbx/Tank_002.fbx");
     Prefab::from_file(&context, &path)
         .unwrap_or_else(|e| panic!("failed to import the tank: {e}"))
         .asset

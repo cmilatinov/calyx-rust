@@ -142,10 +142,13 @@ struct ShadowReceiver {
     slope: vec2f,
 };
 
-// The depth of `receiver`'s plane at `uv`. A wide kernel compares against it, so a surface tilted
-// towards the light does not shadow itself.
-fn receiver_depth(receiver: ShadowReceiver, uv: vec2f) -> f32 {
-    return min(receiver.depth + dot(receiver.slope, uv - receiver.uv), 1.0);
+// The depth of `receiver`'s plane at `uv`, at most `rise` nearer to the light than the receiver. A
+// wide kernel compares against it, so a surface tilted towards the light does not shadow itself.
+// The plane of a surface nearly edge on to the light rises past every caster within a texel, but
+// the light behind that part of the plane is below the surface's horizon, so `rise` leaves it out.
+fn receiver_depth(receiver: ShadowReceiver, uv: vec2f, rise: f32) -> f32 {
+    let plane = receiver.depth + dot(receiver.slope, uv - receiver.uv);
+    return clamp(plane, receiver.depth - rise, 1.0);
 }
 
 // The depth slope, per unit of UV, of the plane through the points `coords`, `x` and `y`, each
@@ -198,15 +201,16 @@ fn spiral_direction(index: u32, turn: f32) -> vec2f {
     return vec2f(cos(angle), sin(angle));
 }
 
-// The radius of the penumbra on `receiver`, in UV, from the mean depth between it and the
-// casters within `search_radius`, or 0 with no caster found. A caster counts when the cone from
+// The mean depth between `receiver` and the casters within `search_radius`, and the depth to the
+// nearest of them. Both are 0 with no caster found. A caster counts when the cone from
 // the receiver to the light, `penumbra_scale` wide per unit of depth, holds it, so a tall
 // caster's top does not soften the shadow at its foot.
-fn penumbra_radius(
+fn caster_gaps(
     map: ShadowMap, receiver: ShadowReceiver, penumbra_scale: f32, search_radius: f32, turn: f32
-) -> f32 {
+) -> vec2f {
     var casters = 0.0;
     var gap_sum = 0.0;
+    var nearest = 1.0;
     for (var i = 0u; i < SOFT_BLOCKER_TAPS; i++) {
         // The radius grows with the square, so the taps crowd towards the center: the first lands
         // on the receiver's own texel, and a point the hard filter darkens finds its caster.
@@ -214,13 +218,23 @@ fn penumbra_radius(
         let radius = search_radius * fraction * fraction;
         let tap = clamp(receiver.uv + spiral_direction(i, turn) * radius, map.uv_min, map.uv_max);
         let texel_center = (floor(tap / map.texel) + 0.5) * map.texel;
-        let gap = receiver_depth(receiver, texel_center) - shadow_map_depth(map, tap);
-        if gap > 0.0 && radius <= gap * penumbra_scale + SOFT_MIN_TEXELS * map.texel {
+        let caster = shadow_map_depth(map, tap);
+        let gap = receiver.depth - caster;
+        // The light's cone is `radius` wide this far above the receiver.
+        let rise = radius / penumbra_scale;
+        if gap > 0.0
+            && caster < receiver_depth(receiver, texel_center, rise)
+            && radius <= gap * penumbra_scale + SOFT_MIN_TEXELS * map.texel
+        {
             casters += 1.0;
             gap_sum += gap;
+            nearest = min(nearest, gap);
         }
     }
-    return gap_sum * penumbra_scale / max(casters, 1.0);
+    if casters == 0.0 {
+        return vec2f(0.0);
+    }
+    return vec2f(gap_sum / casters, nearest);
 }
 
 // How lit `receiver` is by a light with a size: 1 fully lit, 0 fully in shadow. This is PCSS:
@@ -231,16 +245,18 @@ fn soft_shadow(
 ) -> f32 {
     let min_radius = SOFT_MIN_TEXELS * map.texel;
     let max_radius = SOFT_MAX_RADIUS * (map.uv_max.x - map.uv_min.x);
-    let penumbra = penumbra_radius(
+    let gaps = caster_gaps(
         map, receiver, penumbra_scale, clamp(search_radius, min_radius, max_radius), turn
     );
-    let radius = clamp(penumbra, min_radius, max_radius);
-    let taps = select(SOFT_FILTER_TAPS, SOFT_FILTER_TAPS / 4u, penumbra == 0.0);
+    let radius = clamp(gaps.x * penumbra_scale, min_radius, max_radius);
+    let taps = select(SOFT_FILTER_TAPS, SOFT_FILTER_TAPS / 4u, gaps.x == 0.0);
+    // Halfway to the nearest caster, which tells it apart from the surface.
+    let rise = 0.5 * gaps.y;
     var lit = 0.0;
     for (var i = 0u; i < taps; i++) {
         let offset = spiral_direction(i, turn) * radius * sqrt((f32(i) + 0.5) / f32(taps));
         let tap = clamp(receiver.uv + offset, map.uv_min, map.uv_max);
-        lit += shadow_map_lit(map, tap, receiver_depth(receiver, tap));
+        lit += shadow_map_lit(map, tap, receiver_depth(receiver, tap, rise));
     }
     return lit / f32(taps);
 }

@@ -315,7 +315,7 @@ pub struct ParticleRendering {
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub intensity: f32,
     /// Smallest billboard width in physical pixels. Zero disables the screen-size floor.
-    #[reflect_attr(min = 0.0, speed = 0.1)]
+    #[reflect_attr(min = 0.0, speed = 0.1, unit = "px")]
     pub min_screen_size: f32,
     /// Orientation and length of the camera-facing quad. The colour and depth passes
     /// use the same shape, including the texture and elliptical silhouette.

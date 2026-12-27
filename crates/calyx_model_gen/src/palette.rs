@@ -1,10 +1,34 @@
 //! The tank game's palette roles for its three maps, as
 //! `docs/design/art/tank-game-direction.md` lists them, and the clay
-//! materials made from them. The maps themselves are the sandbox's
-//! [`MapPalette`].
+//! materials made from them.
 
-use sandbox::map_palette::MapPalette;
 use serde_json::{json, Value};
+
+/// A map's palette, as the direction lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapPalette {
+    /// Sunny Battlefield.
+    Sunny,
+    Sunbaked,
+    Moonlit,
+}
+
+impl MapPalette {
+    pub const ALL: [MapPalette; 3] = [MapPalette::Sunny, MapPalette::Sunbaked, MapPalette::Moonlit];
+
+    /// The palettes of the maps the game has, the only ones a run writes
+    /// materials and prefabs for.
+    pub const WRITTEN: [MapPalette; 1] = [MapPalette::Sunny];
+
+    /// The folder the palette's generated materials and prefabs go in.
+    pub fn folder(self) -> &'static str {
+        match self {
+            MapPalette::Sunny => "sunny",
+            MapPalette::Sunbaked => "sunbaked",
+            MapPalette::Moonlit => "moonlit",
+        }
+    }
+}
 
 /// Calyx's PBR shader (`engine/shaders/mesh/pbr`).
 pub const PBR_SHADER: &str = "869cbd32-a789-f19d-3e24-5207f558d1c2";

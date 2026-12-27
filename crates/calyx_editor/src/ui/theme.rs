@@ -12,11 +12,11 @@
 //!   the answers of the settings are a little higher, [`ANSWER_HEIGHT`].
 
 use calyx_engine::ui::{
-    button, checkbox, fitted_text, icon_button, image, row, sized_box, text, AlignItems, Border,
-    Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets, Element, ListOption,
-    Motion, OptionList, PointerEventKind, Spacing, StateLook, TextField, TextStyle, Theme,
-    Transition, UiColor, UiContext, UiCursor, UiFont, UiFrame, UiLength, UiPoint, UiSize,
-    WidgetLook,
+    button, checkbox, fitted_text, icon_button, image, row, sized_box, text, wrapping_row,
+    AlignItems, Border, Borders, ColorRole, ColorRoles, CornerRadius, Corners, Easing, EdgeInsets,
+    Element, ListOption, Motion, OptionList, PointerEventKind, Spacing, StateLook, TextField,
+    TextStyle, Theme, Transition, UiColor, UiContext, UiCursor, UiFont, UiFrame, UiLength, UiPoint,
+    UiSize, WidgetLook,
 };
 
 use super::icons::LARGE;
@@ -554,6 +554,26 @@ pub fn toolbar(theme: &Theme) -> Element {
         .gap(theme.spacing.xs)
         .align_items(AlignItems::Center)
         .clip(true)
+}
+
+/// The [`toolbar`] of a panel whose controls take several lines when it is narrow.
+pub fn wrapping_toolbar(theme: &Theme) -> Element {
+    wrapping_row()
+        .width(UiLength::Fill)
+        .flex_shrink(0.0)
+        .padding(EdgeInsets::all(theme.spacing.xs))
+        .gap(theme.spacing.md)
+        .line_gap(theme.spacing.xs)
+        .align_items(AlignItems::Center)
+}
+
+/// Controls of a toolbar that belong together, in one box.
+pub fn tool_group(theme: &Theme, tools: impl IntoIterator<Item = Element>) -> Element {
+    row()
+        .flex_shrink(0.0)
+        .background(theme.text_field.resting.background)
+        .radius(CornerRadius::all(theme.corners.sm))
+        .children(tools)
 }
 
 /// A line across the parent.

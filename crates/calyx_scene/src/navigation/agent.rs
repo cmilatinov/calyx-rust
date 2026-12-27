@@ -15,7 +15,7 @@ use crate::math::Transform;
 use crate::navigation::build::is_still;
 use crate::navigation::{ComponentNavMeshSurface, NavMesh};
 use crate::physics::PhysicsQuery;
-use crate::render::Gizmos;
+use crate::render::{GizmoCategory, Gizmos};
 use crate::resource::Resources;
 use crate::scene::{GameObject, GameObjectRef, Scene};
 
@@ -70,7 +70,7 @@ pub struct ComponentNavMeshAgent {
     #[reflect_attr(min = 0.01, speed = 0.1)]
     pub acceleration: f32,
     /// How fast it turns to face where it goes, in degrees per second.
-    #[reflect_attr(min = 0.0, speed = 1.0)]
+    #[reflect_attr(min = 0.0, speed = 1.0, unit = "°/s")]
     pub turn_speed: f32,
     /// How far from the end of its path it stops, measured along the path.
     #[reflect_attr(min = 0.0, speed = 0.1)]
@@ -459,13 +459,15 @@ impl ComponentUpdate for ComponentNavMeshAgent {
 }
 
 impl ComponentGizmos for ComponentNavMeshAgent {
+    const CATEGORY: GizmoCategory = GizmoCategory::Navigation;
+
     /// The target, the remaining path, the desired velocity and the actual
     /// one. A velocity's arrow is as long as the way it covers in a second.
     fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
         let ComponentReadContext {
             scene, game_object, ..
         } = ctx;
-        if !gizmos.shows_nav_agents() || !scene.is_component_enabled::<Self>(game_object) {
+        if !scene.is_component_enabled::<Self>(game_object) {
             return;
         }
         let position = scene.world_transform(game_object).position;

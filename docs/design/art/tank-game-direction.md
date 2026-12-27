@@ -2,11 +2,10 @@
 
 The style guide for the sandbox tank game's tanks, arena and effects. The HUD
 follows its [visual direction and concepts](../hud-ui/visual-direction.md).
-The look-dev scene
-`sandbox/assets/lookdev/tank_direction.cxscene` shows it: one group per map
-palette, each with its rig (sun, sky, post-process volume), a Far camera, a
-showcase corner (palette swatches, sample materials, the four player tanks)
-and a match scenario.
+The scene
+`sandbox/assets/game/scenes/knockout.cxscene` shows it in Sunny Battlefield.
+What this guide says about the arena's own map describes the first arena, which
+was removed with the look-dev scenes.
 
 The [concept sheet](concept-sheet.png) defines the modular props, trees and cover.
 Palette A Green maps to Sunny Battlefield; Palette B Sand maps to Sunbaked.
@@ -53,9 +52,7 @@ The tank's `Camera` object carries it as a Tank Camera component
 (`sandbox/src/tank_camera.rs`), which also leads the view towards the aim
 point and zooms in with the scroll wheel to 0.6 of the Far framing.
 
-Kit prop scales stay the same as the showcase; the playable arena sits
-inside an irregular border about 82 by 81 m across, a dry-stone wall that
-turns every few metres, with a larger visible ground apron beyond it.
+Kit props keep their scales on every map.
 
 ## Colour convention
 
@@ -282,7 +279,9 @@ camera check. The auxiliary generated roles (`crate_plank`, `crate_brace`,
 `pickup_yellow`, `pickup_blue`) are defined alongside these roles in
 `calyx_model_gen::palette`.
 
-Combat props use the same broad shape language. Explosive barrels are red
+Combat props use the same broad shape language. The sentry and the explosive
+barrel are in no map now, so their models are only in git history. Explosive
+barrels are red
 drums with a centered yellow lid badge and a black flame silhouette, including
 a yellow inner lick. The lid warning must read at the Far camera; side
 diamonds repeat it without relying on text. Narrow hazard hoops and rolled
@@ -305,10 +304,7 @@ downstream, shallow colour at the banks running to deep in the
 middle, and hard-edged foam along the shores, around rocks and drifting with
 the flow. Never a straight channel: a river bends, and its width changes. The arena's creek is one,
 and it forks: a branch joins it as a second water whose shores open into
-the creek's where they meet, with no bank or foam line across the mouth
-(`sandbox/asset_sources/arena-kit.md`, Farmland front). The
-creek in `sandbox/assets/lookdev/water_test.cxscene` (built by `cargo run -p
-sandbox_authoring --example water_test`) shows it in each palette.
+the creek's where they meet, with no bank or foam line across the mouth.
 
 - Colours: the Water rows of the palette table, as the component's
   `deep_color`, `shallow_color` and `foam_color`. Deep is clearly darker than
@@ -346,8 +342,6 @@ sandbox_authoring --example water_test`) shows it in each palette.
   run, then a 0.5 m earth lip, inked on the terrain's outline layer (style
   1). The ink line falls where the bank meets the water on both shores,
   since the bank is the nearer surface there; the water itself uses style 0.
-  The look-dev ground around the creek is inked on the same layer so the lip
-  meets it without a line.
 
 ## Ground
 
@@ -363,7 +357,7 @@ the rest of the scene. It draws no ink outline (style 0).
   the palette's ground role (the farmland roles above; the lanes take the
   road role, mud is the creek bank's colour at 0.6). One set of textures
   serves all three maps.
-- **Masks.** `remake_arena` paints two masks at 4 px a metre: the ground
+- **Masks.** `remake_arena`, removed since, painted two masks at 4 px a metre: the ground
   kinds of the layout, grass broken into darker and lighter patches of mixed
   sizes (a few metres to twenty), worn dirt in the pen, the farmhouse yard,
   gravel under the water tower and around the spawn's paving, and mud
@@ -394,7 +388,7 @@ the rest of the scene. It draws no ink outline (style 0).
   half metre make a print 30 % lighter between them. A fresh print takes
   off about a third of the ground's colour, a little more of its green
   than its red, so grass reads trodden into the soil and the lanes read
-  pressed, and Moonlit's darker ground takes a little more; then it fades
+  pressed; then it fades
   evenly to nothing over 25 s. Prints are part of the ground, so they never
   flicker or show on bridges, water or props, and a tank fog of war hides
   prints nothing.
@@ -420,10 +414,9 @@ the arena before and after, in play in all three palettes, under
 - Orchard fruit trees are lower and broader, about 2.7 m tall, a two-tier
   crown hung with red fruit (the `berries` role), so their rows read apart
   from the woodland trees; the orchard's windmill, about 11.9 m to its top
-  sail, is the arena's tallest landmark (`sandbox/asset_sources/arena-kit.md`,
-  Orchard).
+  sail, is the arena's tallest landmark.
 - Lay arenas out with open lanes and a central cover line, as in the
-  look-dev scenario.
+  [match scenario's captures](https://github.com/cmilatinov/calyx-rust/tree/pr-assets/et-492/final).
 
 ## Sourcing
 
@@ -431,8 +424,9 @@ the arena before and after, in play in all three palettes, under
   `calyx_model_gen` from one parameter file per model in
   `sandbox/asset_sources/models/`, into `sandbox/assets/generated/`. Smooth
   shading for the clay look; `shading = "flat"` for a faceted prop.
-- The generator writes each palette role's material for all three maps from
-  the table above, sRGB-decoded, so props take their colour from their
+- The generator writes each palette role's material from the table above,
+  sRGB-decoded, for the palettes a map uses, now Sunny alone. A new map adds
+  its palette to `MapPalette::WRITTEN`. So props take their colour from their
   role, never from a hand-typed colour.
 - Bought or downloaded assets must be CC0 or CC-BY (credited in
   `sandbox/THIRD_PARTY_ASSETS.md`); Unity Asset Store packs cannot be
@@ -466,12 +460,8 @@ the arena before and after, in play in all three palettes, under
   (`Role::outline_style`): 1 for `walls` and `kerbs`, 3 for every prop role;
   ground, road, signals, reticle marks and legacy hull ink use 0. The ramp and
   platform kerbs use `kerbs`, the barriers' colours on the terrain's layer. New parts need no inverted hull.
-- The complete 23-piece concept-sheet kit is shown on all three maps in the
-  look-dev scene: six tileable wall modules, two barriers, two crates, three
-  tree sizes, three rock sizes and seven props. The Scenario camera shows a
-  pen with repeated wall joins, cover clusters and the existing player tanks.
-  [Arena kit layout and collider handoff](../../../sandbox/asset_sources/arena-kit.md)
-  records the one-metre root placement grid and collider choices.
+- [Arena kit](../../../sandbox/asset_sources/arena-kit.md) lists the models
+  in use and the one-metre grid of the wall modules.
 - Tall-grass brush (`tall_grass`) is generated like the kit, and reads as a
   field of tall grass, not one plant: seven thin blades to a clump, straps
   0.28 to 0.38 m wide at the foot tapering gently to a rounded end, 3.2 to
@@ -496,25 +486,18 @@ the arena before and after, in play in all three palettes, under
 - No textures are needed for the style itself. The ground's toon detail
   textures are ours, drawn by `sandbox/asset_sources/ground/ground_detail.py`
   (see Ground); no third-party texture is used.
-- Combat rounds reuse the showcase sphere and signal material: a 0.4 m
+- Combat rounds are a sphere in the `ember` signal material: a 0.4 m
   round head and a 0.18 m wide, 1.6 m long ellipsoid tail, centred 0.8 m
   behind the head. They have no shadow or outline. Their warm point light
-  uses intensity 1.5 and radius 3 m by day, or 0.3 within 2 m for Moonlit.
+  uses intensity 1.5 and radius 3 m.
   Visual dimensions are independent of the collision radius.
 - The muzzle flash is a single directional HDR particle: 0.64 m wide and
   1 m long initially, centred 0.25 m ahead of the muzzle, lasting 0.1 s.
-  It uses the map's linear signal colour and emission strength, with a
-  short point light (intensity 3, radius 4 m by day; 1 within 2.5 m for
-  Moonlit). Smoke is a quiet alpha-blended wake behind the luminous tail.
+  It uses the signal's linear colour and emission strength, with a short
+  point light (intensity 3, radius 4 m). Smoke is a quiet alpha-blended wake behind the luminous tail.
   Tank impacts burst 24 HDR spark streaks lasting up to 0.5 s, with size
-  and opacity held briefly before fading. Their intensity is 30 by day and
-  4 for Moonlit, independently of the weaker night shell and muzzle signal.
+  and opacity held briefly before fading. Their intensity is 30.
   Cover impacts use expanding dust.
-- Sunny Battlefield is the default combat palette. Add one **Combat Palette**
-  component to a scene and select **Sunny**, **Sunbaked** or **Moonlit**.
-  Each choice uses its actual look-dev signal material, colour and emission
-  strength; Moonlit uses the shell amber, separately from its sodium lamps.
-  Changes to the approved signal material also update gameplay.
 
 ## Evidence
 

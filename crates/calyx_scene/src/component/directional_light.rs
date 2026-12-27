@@ -37,7 +37,7 @@ pub struct ComponentDirectionalLight {
     /// spans about 0.5. A shadow's edge softens with the size and with the
     /// distance from the caster to the surface. 0 gives every shadow the same
     /// hard edge.
-    #[reflect_attr(min = 0.0, max = 45.0, speed = 0.05)]
+    #[reflect_attr(min = 0.0, max = 45.0, speed = 0.05, unit = "°")]
     pub light_size: f32,
 }
 

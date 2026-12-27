@@ -109,7 +109,6 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   Calyx project; see [Unity Import](../design/tools/unity-import.md).
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
   in headless Blender; see [Model Generator](../design/tools/model-gen.md).
-  It takes the map palettes from the `sandbox` crate.
 - **`calyx_gen`** (binary): generates assets from words with models that run
   on the developer's PC, for any project; see
   [Asset Generator](../design/tools/asset-gen.md).
@@ -123,9 +122,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`sandbox`** (cdylib + rlib + binary `game`): the tank game project; see
   below.
 - **`sandbox_authoring`** (examples only): the programs that write the
-  sandbox's committed content: `remake_arena` (the arena scene, its
-  obstacle prefabs, ground, border and masks) and `water_test` (the water
-  look-dev scene). They are examples because they need the engine's
+  sandbox's committed content: `knockout` (the scene, its ground, masks and
+  the tank prefab). They are examples because they need the engine's
   `test-support` registries, which a binary's dependency would add to every
   `cargo build --workspace`.
 - **`demos`** (cdylib + rlib + binary `demos_game`): a project of standalone
@@ -518,7 +516,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
     `Panel::view` names the image's element, and `Panel::show_view` runs after
     the elements are painted. An egui response over the image takes the input
     for the camera, picking, the gizmo and the game, so the pointer of a drag
-    from another panel never reaches them.
+    from another panel never reaches them. Every key that changes the gizmo has
+    a button in the Scene toolbar, whose tooltip names the key.
   - `animator.rs`: the graph of an animator beside its parameters.
     `graph_view.rs` draws the states and transitions and finds the transition
     at a place. `parameters.rs` has the column of parameters.
@@ -533,7 +532,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   - `profiler.rs`: `Profiler`, the engine's `ProfileView` under the controls that
     switch recording and set how many frames count.
   - `inspector.rs`: `PanelInspector`, the components of the selected object, or
-    the fields of the selected asset, animation state or transition.
+    the fields of the selected asset, animation state or transition. The head
+    of an object edits its `ComponentID`, which has no section: a box that
+    shows and hides the object, its name, and a button that copies its id.
     `add_component.rs` is the list of components to add.
 - **`dock/`**: how the panels share the window. `dock.rs` has the
   `Dock`, a tree of splits with groups of tabs at its ends, and the rules
@@ -641,11 +642,12 @@ entry point that registers its types and post-process passes, and as an
   `match_rules`, `game_state`, `match_sounds` and `restart`, `vision` (what a side sees, its
   lines of sight, the fog of war effect with its pass, and the ground-plane
   helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
-  `collision` (its collision groups and static obstacles), `map_palette`
-  (`MapPalette`, the map palettes, which model generation shares),
+  `collision` (its collision groups and static obstacles),
   `player_volumes` (the file with the player's volumes) and the `hud`.
-  `poise` is the knockout prototype, off outside its own scenes.
-  `sandbox_authoring` holds the arena and water scene builders. See
+  `poise` is the knockout prototype, the only scene there is. The first
+  arena was removed, so the menu, the lobby, the sessions and the first HUD
+  run only in the tests' match scene (`sandbox/tests/match_scene/`) for now.
+  `sandbox_authoring` holds the knockout scene's builder. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
 - **`demos`**: demo scenes, with the terrain demo's rover as its only code.

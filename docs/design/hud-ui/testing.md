@@ -73,7 +73,7 @@ Widget behavior:
 - Menus (`ui/menu/tests.rs`): items, marks, shortcuts, disabled items, submenus with the pointer, the keys and a gamepad, and a menu higher than the view. `scene/lifecycle/hud/tests/menus.rs` covers a menu that a right click opens in a game that binds the same keys.
 - Right clicks: their path, disabled elements, and a release elsewhere (`ui/runtime/pointer/tests.rs`).
 - Tooltips (`ui/runtime/tooltips/tests.rs`): the delay, visible focus, the place at every edge of the view, and covered, nested and disabled elements.
-- Number and vector fields (`ui/number_field/tests.rs`, `ui/vector_field/tests.rs`): the drag and its threshold, Shift, Up and Down, the right stick, limits, decimals, a field for several numbers, typing, text that is no number, Escape, the end of an edit, one focus mark around the box, and the cursor.
+- Number and vector fields (`ui/number_field/tests.rs`, `ui/vector_field/tests.rs`): the drag and its threshold, Shift, Up and Down, the right stick, limits, decimals, a unit, a field for several numbers, typing, text that is no number, Escape, the end of an edit, one focus mark around the box, and the cursor.
 - Color fields (`ui/color_field/tests.rs`, `ui/color_picker/tests.rs`, `ui/gradient/tests.rs`): hue and back, hex values, each part with the pointer and the arrows, the hue of a grey, Escape, and the shape of the gradients.
 - Comboboxes (`ui/option_list/tests.rs`): matching, the marked and the chosen options, keys, a gamepad and the pointer, several keys in one frame, multiple choices, groups, long labels, the width, the side the list opens on, scrolling to an option, and reaching every one of 5,000 options. `scene/lifecycle/hud/tests/value_fields.rs` covers these fields and a combobox in a component.
 - Sliders: dragging, also off the track and in a scaled HUD, steps, limits, Left and Right, and disabled ones (`ui/slider/tests.rs`).
@@ -168,3 +168,16 @@ in the next frame, which shows them again.
 - Run it before and after a change on the same machine, with no build running, and compare the two.
 - `hud` in `crates/calyx_ui_egui/examples/hud_benchmark.rs` describes the tree. When the API it is
   written with changes, port it to the same tree. A different tree makes earlier numbers useless.
+- On Windows, run it with the segment heap. The default heap can return the memory of a freed frame
+  to Windows and take it back in the next frame. At 500 elements that is about 130 page faults a frame.
+  They can double its time, and whether they happen depends on where the allocations lie. The segment
+  heap has no such faults. Build the benchmark, then run these before the first run:
+
+  ```text
+  cp crates/calyx_ui_egui/examples/hud_benchmark.exe.manifest target/release/examples/
+  touch target/release/examples/hud_benchmark.exe
+  ```
+
+  Without the `touch`, Windows may still use what it remembers of a program that ran without the manifest.
+- The editor and the player keep the default heap. The segment heap did not make the knockout map's
+  frames faster.

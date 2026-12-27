@@ -14,7 +14,6 @@ pub mod game_state;
 pub mod health;
 pub mod hud;
 pub mod hull;
-pub mod map_palette;
 pub mod match_rules;
 mod match_snapshot;
 pub mod match_sounds;
@@ -48,5 +47,8 @@ pub extern "C" fn plugin_main(registry: &mut TypeRegistry) {
     registry.register_post_process_pass(|context| Ok(Box::new(FogOfWarPass::new(context)?)));
 }
 
+#[cfg(test)]
+#[path = "../tests/match_scene/mod.rs"]
+mod match_scene;
 #[cfg(test)]
 mod tests;

@@ -724,11 +724,7 @@ fn tank_turret_head_obj_matches_snapshot() {
 
 #[test]
 fn tank_fbx_matches_snapshot() {
-    prefab_snapshot(
-        TestAssets::sandbox_root,
-        "game/models/Tank_002.fbx",
-        "tank_fbx",
-    );
+    prefab_snapshot(TestAssets::fixtures_root, "fbx/Tank_002.fbx", "tank_fbx");
 }
 
 #[test]

@@ -14,8 +14,8 @@ use calyx_engine::profile_scope;
 use calyx_engine::registries::Registries;
 use calyx_engine::remote::{RemoteConfig, RemoteRuntime, RemoteServer};
 use calyx_engine::render::{
-    DrawCollection, GizmoOptions, ParticleSimulation, RenderContext, SceneRenderer,
-    SceneRendererError, SceneRendererOptions, SceneView,
+    DrawCollection, GizmoCategories, GizmoOptions, ParticleSimulation, RenderContext,
+    SceneRenderer, SceneRendererError, SceneRendererOptions, SceneView,
 };
 use calyx_engine::runtime::{record_frame_counters, HostCommand};
 use calyx_engine::scene::{Scene, SceneManager};
@@ -190,8 +190,9 @@ impl EditorAppState {
                 game_size: Default::default(),
                 gizmo_modes: GizmoMode::all_translate(),
                 gizmo_orientation: GizmoOrientation::Global,
+                snaps: false,
                 preview_particles: true,
-                show_nav_agents: true,
+                gizmos: GizmoCategories::ALL,
                 audio_preview: None,
                 inspector_rect: None,
                 active_scene: Default::default(),
@@ -433,7 +434,7 @@ impl EditorAppState {
             physics_debug_pipeline,
             game_size,
             gbuffer_view,
-            show_nav_agents,
+            gizmos: gizmo_categories,
             camera: EditorCamera {
                 camera, transform, ..
             },
@@ -455,7 +456,7 @@ impl EditorAppState {
             game_view_aspect: Self::has_renderable_size(game_view_size.0, game_view_size.1)
                 .then(|| game_view_size.0 as f32 / game_view_size.1 as f32),
             selected,
-            nav_agents: *show_nav_agents,
+            categories: *gizmo_categories,
         };
         scene_renderer.set_hovered_game_object(*hovered_game_object);
         scene_renderer.set_selected_game_object(selected);
@@ -474,7 +475,7 @@ impl EditorAppState {
             draws,
             &SceneView {
                 environment: prefab_mode.scene_view_environment(),
-                gizmos: Some(gizmos),
+                gizmos: (gizmos.categories != GizmoCategories::NONE).then_some(gizmos),
                 gbuffer_view: *gbuffer_view,
                 ..SceneView::new(camera, transform)
             },

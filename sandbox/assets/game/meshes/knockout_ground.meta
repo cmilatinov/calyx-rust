@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "f626f937-83bd-f7c3-a022-3968a77a4570",
+    "name": "game/meshes/knockout_ground",
+    "display_name": "knockout_ground",
+    "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+  },
+  "inner": []
+}

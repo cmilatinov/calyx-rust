@@ -1,7 +1,7 @@
 use crate as calyx_engine;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, GroupMask, HookTarget};
 use crate::navigation::{Agent, WalkBox};
-use crate::render::Gizmos;
+use crate::render::{GizmoCategory, Gizmos};
 use nalgebra_glm::{vec3, vec4, Vec3};
 
 /// How far above the ground the gizmo draws the mesh.
@@ -42,7 +42,7 @@ pub struct ComponentNavMeshSurface {
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub step_height: f32,
     /// The steepest ground the agent walks on, in degrees from level.
-    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1)]
+    #[reflect_attr(min = 0.0, max = 89.0, speed = 0.1, unit = "°")]
     pub max_slope: f32,
     /// The collision groups that count: a collider counts when it belongs to
     /// one of them.
@@ -90,6 +90,8 @@ impl ComponentNavMeshSurface {
 }
 
 impl ComponentGizmos for ComponentNavMeshSurface {
+    const CATEGORY: GizmoCategory = GizmoCategory::Navigation;
+
     /// While the object is selected: the box and the mesh.
     fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
         let ComponentReadContext {
