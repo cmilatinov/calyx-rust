@@ -1,0 +1,70 @@
+{
+  "main": {
+    "id": "80029de2-8182-a560-5e09-774737694457",
+    "name": "game/models/props/broken/tractor",
+    "display_name": "tractor",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "3868c36b-113c-7645-7875-1df24f48e171",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "fbc89e99-9d68-2d3b-acc9-2a484c48bf73",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e4d8ebfa-7c76-fc0e-b1e4-ff5f16203521",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "1b3f9919-8bbe-1109-6b04-db4075d3e209",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "4505c355-e8e9-48f0-1dac-e784a9bc3f80",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "00cb47ac-8ee2-94a0-fff2-20f78fb3ca44",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "853a7ddd-cdb3-9980-dc20-ef808ddd6278",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "3ab881bc-dbe9-24d8-b340-07a355d2bd9e",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "09f29b16-1f12-8520-63c9-81ba90f2477c",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "26bd092c-96b5-01b2-3d66-a22528b5466c",
+      "name": "tractor",
+      "display_name": "tractor",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 pub(crate) use asset_render_state::*;
 pub use calyx_scene::render::*;
 pub(crate) use deferred_lighting::DeferredLightingRenderer;
-pub(crate) use draw_collection::static_batch::touched_mesh_objects;
+pub(crate) use draw_collection::static_batch::{moves_with_a_body, touched_mesh_objects};
 pub use draw_collection::wait_for_skies;
 pub use draw_collection::DrawCollection;
 pub use error::SceneRendererError;

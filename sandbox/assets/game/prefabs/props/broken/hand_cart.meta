@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "7de0517d-4961-5258-8f74-af334df3fb45",
+    "name": "game/prefabs/props/broken/hand_cart",
+    "display_name": "hand_cart",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

@@ -1,0 +1,52 @@
+{
+  "main": {
+    "id": "54e04530-42dc-5102-64a5-c4f30cd24f7b",
+    "name": "game/models/props/broken/barrier_hazard",
+    "display_name": "barrier_hazard",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "8ed47657-9dcc-bd92-ef17-23dc7b752e10",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c62405d5-186f-60af-b774-b1f7c78cb681",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7cc7d3c4-4ff5-a51e-21c5-bf14be2259c4",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "be472157-a27b-420a-3104-629c2a46c227",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e0ae43e3-8f98-05df-5782-ff4252843d4c",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "f5add35b-19a1-c9cd-20c0-9d0e20772e29",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "79bb486b-4e4b-8f25-2162-a3d559864d91",
+      "name": "barrier_hazard",
+      "display_name": "barrier_hazard",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

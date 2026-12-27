@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "e0451899-725f-5f19-80d3-f591e65a3daa",
+    "name": "game/prefabs/props/broken/hay_cart",
+    "display_name": "hay_cart",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

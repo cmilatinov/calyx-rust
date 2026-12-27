@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "fa5cce7e-01e8-5c14-b8ae-8ca0142a4a61",
+    "name": "game/prefabs/props/broken/crate_pile",
+    "display_name": "crate_pile",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

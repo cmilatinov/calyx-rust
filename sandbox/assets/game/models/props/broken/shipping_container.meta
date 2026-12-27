@@ -1,0 +1,70 @@
+{
+  "main": {
+    "id": "ef2471df-04aa-b03b-497b-92f45d539d3f",
+    "name": "game/models/props/broken/shipping_container",
+    "display_name": "shipping_container",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "2354a292-5466-f6f6-ade8-d82b27caf337",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "24c198a7-e073-adf8-f916-92f4f9719992",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e6987d7d-e0ea-c4c0-c252-32e4ad8c6336",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "6b315311-87db-529b-c968-e81db4907fec",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "75c446f0-4cbb-b932-5dd6-a43b2bcd0d34",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "db72a83d-0855-5fe5-093c-a34da4bf1d78",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "f8b65857-a1a9-c70c-6539-ac332c72f2fe",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2640d5b1-8301-ff8d-8b31-b402011fbe00",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "65eb3660-7c9a-069e-238d-ae0766a101e9",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2718b2b9-4da0-737d-b7ca-ce06ca358ec0",
+      "name": "shipping_container",
+      "display_name": "shipping_container",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

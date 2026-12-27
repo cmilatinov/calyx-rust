@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "f436046c-5bdb-52f2-ae12-6fefc54ea562",
+    "name": "game/prefabs/props/broken/hedgerow",
+    "display_name": "hedgerow",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

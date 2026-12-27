@@ -510,6 +510,19 @@ fn draw_inputs(
     Some((inputs, mesh_ref, material_ref))
 }
 
+/// Whether `game_object` is, or hangs under, a rigid body that moves. A
+/// disabled body counts: it is only resting.
+pub(crate) fn moves_with_a_body(scene: &Scene, game_object: GameObject) -> bool {
+    let moves = |object: GameObject| {
+        scene
+            .read_component::<ComponentRigidBody, _, _>(object, |body| {
+                body.ty != RigidBodyType::Fixed
+            })
+            .unwrap_or(false)
+    };
+    moves(game_object) || scene.ancestors(game_object).any(moves)
+}
+
 /// How `game_object` draws, when it can merge into a static batch.
 fn batchable(
     scene: &Scene,
@@ -518,14 +531,7 @@ fn batchable(
     context: &mut BatchContext,
 ) -> Option<(DrawInputs, AssetHandle<Mesh>, AssetHandle<Material>)> {
     let batched_shader = context.batched_shader?;
-    let moves = |object: GameObject| {
-        scene
-            .read_component::<ComponentRigidBody, _, _>(object, |body| {
-                body.ty != RigidBodyType::Fixed
-            })
-            .unwrap_or(false)
-    };
-    if moves(game_object) || scene.ancestors(game_object).any(moves) {
+    if moves_with_a_body(scene, game_object) {
         return None;
     }
     let (inputs, mesh, material) = draw_inputs(scene, game_object, visibility, context)?;

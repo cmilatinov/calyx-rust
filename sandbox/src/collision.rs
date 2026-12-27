@@ -24,6 +24,9 @@ pub const SIGHT_GROUP: u32 = 1 << 2;
 /// Group 4: the volumes of brush patches, which stop nothing.
 pub const BRUSH_GROUP: u32 = 1 << 3;
 
+/// Group 5: the pieces of broken props.
+pub const PIECES_GROUP: u32 = 1 << 4;
+
 /// What the hull's sweep and turn ask with: only colliders in
 /// [`HULL_GROUP`] stop it.
 pub const HULL: CollisionGroups = CollisionGroups::new(HULL_GROUP, HULL_GROUP);
@@ -45,6 +48,10 @@ pub const LOW_COVER: CollisionGroups = CollisionGroups::new(HULL_GROUP | ROUNDS_
 /// [`BRUSH_GROUP`] only, interacting with nothing, so they stop no tank,
 /// round or sight and take part in no contact.
 pub const BRUSH: CollisionGroups = CollisionGroups::new(BRUSH_GROUP, 0);
+
+/// The groups of a broken prop's pieces: they land on what stands still, and
+/// meet no tank and no other piece.
+pub const PIECES: CollisionGroups = CollisionGroups::new(PIECES_GROUP, 0xff & !PIECES_GROUP);
 
 /// The groups of a tank on `team`: it runs into everything but the tanks on
 /// its own team, which would lock together in the air. Team 0 is nobody's.

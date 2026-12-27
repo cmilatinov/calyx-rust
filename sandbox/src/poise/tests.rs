@@ -252,7 +252,7 @@ fn the_sandbox_binds_every_prototype_ability() {
 }
 
 /// A fixed box collider of `size` centred at `center`, like a wall.
-fn wall(scene: &mut Scene, center: Vec3, size: Vec3) -> GameObject {
+pub(super) fn wall(scene: &mut Scene, center: Vec3, size: Vec3) -> GameObject {
     let wall = scene.create(None, None);
     scene.set_world_transform(
         wall,
@@ -575,7 +575,7 @@ fn a_tank_off_the_ground_does_not_right_itself_and_is_knocked_out() {
 }
 
 /// The prototype's scene, from a copy of the sandbox's assets.
-fn game_scene(copy: &calyx_engine::test_support::TestAssets) -> Scene {
+pub(super) fn game_scene(copy: &calyx_engine::test_support::TestAssets) -> Scene {
     let registries = copy.registries();
     registries.reload_types(|types| crate::plugin_main(types));
     let path = copy.sandbox_root().join("game/scenes/knockout.cxscene");

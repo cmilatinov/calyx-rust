@@ -1068,6 +1068,7 @@ pub(crate) fn update_slam(
         k.shake = k.shake.max(0.5);
     });
     let at = vec3(center.x, ground.unwrap_or(center.y) + 0.2, center.z);
+    super::breakable::blast(scene, at, gadgets.slam_radius, gadgets.slam_damage * share);
     burst(scene, at, gadgets.slam_radius);
 }
 

@@ -23,8 +23,8 @@ use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{
     ColliderShape, ComponentCollider, ComponentID, ComponentMesh, ComponentRigidBody, RigidBodyType,
 };
-use calyx_engine::math::Transform;
-use calyx_engine::scene::GameObject;
+use calyx_engine::math::{Color, Transform};
+use calyx_engine::scene::{GameObject, GameObjectRef};
 use calyx_engine::terrain::ComponentTerrain;
 use calyx_engine::utils::Uuid;
 use calyx_engine::water::{ComponentWater, WaterLand, WaterPath, WaterPoint};
@@ -34,6 +34,7 @@ use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use sandbox::arena::ComponentArena;
 use sandbox::collision::LOW_COVER;
 use sandbox::drive_surface::ComponentDriveSurface;
+use sandbox::poise::breakable::ComponentBreakable;
 use sandbox::poise::domination::{ComponentCaptureZone, ComponentDomination};
 use sandbox::poise::guns::Gun;
 use sandbox::poise::pickups::ComponentGunPickup;
@@ -749,6 +750,35 @@ fn solids(model: &str) -> Vec<(Vec3, Vec3)> {
     }
 }
 
+/// How much damage `model` takes before it breaks, and the colour of its dust.
+/// `None` for what never does. A rifle round does 6, the rail gun 38 and a
+/// rocket from 11 to 22.
+fn breaks(model: &str) -> Option<(f32, Color)> {
+    let wood = Color::from_rgb(150, 118, 82);
+    let hay = Color::from_rgb(214, 184, 104);
+    let leaves = Color::from_rgb(112, 152, 66);
+    let stone = Color::from_rgb(178, 172, 158);
+    let metal = Color::from_rgb(130, 134, 136);
+    Some(match model {
+        "fence" | "hand_cart" | "crate_framed" => (6.0, wood),
+        "feed_trough" | "hay_bale" => (6.0, hay),
+        "lamp" => (6.0, metal),
+        "barrier_hazard" => (12.0, stone),
+        "crate_large" | "chicken_coop" | "market_stall" | "woodpile" => (12.0, wood),
+        "hay_cart" => (12.0, hay),
+        "sandbag_stack" => (12.0, Color::from_rgb(190, 168, 126)),
+        "tree" | "orchard_tree" | "hedgerow" => (12.0, leaves),
+        "crate_pile" => (18.0, wood),
+        "tree_large" => (18.0, leaves),
+        "tool_shed" => (24.0, wood),
+        "greenhouse" => (18.0, Color::from_rgb(214, 226, 226)),
+        "well" | "drain_pipe" => (24.0, stone),
+        "tractor" => (24.0, metal),
+        "shipping_container" => (36.0, metal),
+        _ => return None,
+    })
+}
+
 /// Whether a tank sees past a box of `model` that is `top` metres high: over a
 /// low one, and between the legs of the water tower.
 fn seen_past(model: &str, top: f32) -> bool {
@@ -1156,6 +1186,15 @@ fn main() {
             ],
             _ => &[(model, vec3(0.0, 0.0, 0.0), 0.0)],
         };
+        if let Some((strength, dust)) = breaks(model) {
+            let mut breakable = ComponentBreakable::default();
+            breakable.strength = strength;
+            breakable.look = GameObjectRef::new(author.scene.uuid(look));
+            breakable.pieces =
+                AssetRef::from_id(asset_id(&author.assets, &format!("{PROPS}/broken/{model}")));
+            breakable.dust = dust;
+            author.scene.add_component(root, breakable);
+        }
         for (piece, at, turned) in pieces {
             let prefab = format!("{PROPS}/{piece}");
             author.instance(

@@ -64,6 +64,8 @@ river, with the ground's heightmap from the same outlines.
   each piece that lies over the water and is at most 8 m across, merged with
   the authored `obstacles` circles where they overlap.
 - A bridge deck clear of the surface cuts nothing; its piers do.
+- A mesh on or under a rigid body that moves cuts nothing. Its outline would
+  change every frame, and each change builds the whole surface again.
 - A footprint is the right tool here rather than depth-based intersection
   foam, because the water draws opaque into the G-buffer pass and cannot read
   the depth of the scene it is drawn with.
