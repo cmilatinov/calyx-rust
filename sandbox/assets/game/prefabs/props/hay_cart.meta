@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "081e3be0-0cc0-59fa-a5b1-562243958fdd",
+    "name": "game/prefabs/props/hay_cart",
+    "display_name": "hay_cart",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

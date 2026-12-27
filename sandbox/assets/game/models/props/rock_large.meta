@@ -1,0 +1,22 @@
+{
+  "main": {
+    "id": "6f650cb9-f968-ead3-02e3-7941292042f4",
+    "name": "game/models/props/rock_large",
+    "display_name": "rock_large",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "dc2d31de-0711-cda1-7835-75b9d66ee2bb",
+      "name": "rock_large_r1",
+      "display_name": "rock_large_r1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a41e10e8-7290-b755-44e6-28488a8579b0",
+      "name": "r1",
+      "display_name": "r1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

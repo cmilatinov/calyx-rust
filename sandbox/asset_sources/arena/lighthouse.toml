@@ -1,0 +1,10 @@
+description = "tall round lighthouse tower with wide red and white bands, a stone base with a brown door, a railed gallery and a yellow lamp room under a red domed cap"
+seed = 1
+images = 2
+
+[model]
+size = 16
+triangles = 6000
+texture = 1024
+concept = 2
+collider = "box"

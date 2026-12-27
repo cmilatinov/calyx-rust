@@ -1,0 +1,10 @@
+description = "straight wooden field fence with three square posts and two horizontal rails"
+seed = 1
+images = 2
+
+[model]
+size = 4
+triangles = 1500
+texture = 1024
+concept = 1
+collider = "box"

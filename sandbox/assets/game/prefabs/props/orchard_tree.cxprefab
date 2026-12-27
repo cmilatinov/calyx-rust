@@ -1,0 +1,137 @@
+{
+  "data": {
+    "components": {
+      "02f0c9bc-25da-5aa2-9cca-094cd9d19ea3": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "02f0c9bc-25da-5aa2-9cca-094cd9d19ea3",
+          "name": "orchard_tree",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ec666695-b6a5-5727-8087-2afb800e5bbc": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ec666695-b6a5-5727-8087-2afb800e5bbc",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "ced822fd-20d5-563d-a602-dcc335302007": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "ced822fd-20d5-563d-a602-dcc335302007",
+          "name": "orchard_tree",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "34bbf39d-87b9-6b20-0f7f-069d8831bb53",
+          "material": "6bbf5bfc-60fb-5184-92d6-047f59c5bf94",
+          "cast_shadows": true
+        }
+      },
+      "20b61658-1110-5bac-898f-be3cf612e10c": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "20b61658-1110-5bac-898f-be3cf612e10c",
+          "name": "orchard_tree_apple",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "7ce3de15-26c1-0bc3-9375-3a5d96c86566",
+          "material": "91ede13a-f363-5476-8545-9798eda9a005",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "02f0c9bc-25da-5aa2-9cca-094cd9d19ea3": [
+        "ec666695-b6a5-5727-8087-2afb800e5bbc"
+      ],
+      "ec666695-b6a5-5727-8087-2afb800e5bbc": [
+        "ced822fd-20d5-563d-a602-dcc335302007",
+        "20b61658-1110-5bac-898f-be3cf612e10c"
+      ]
+    },
+    "roots": [
+      "02f0c9bc-25da-5aa2-9cca-094cd9d19ea3"
+    ]
+  },
+  "root": "02f0c9bc-25da-5aa2-9cca-094cd9d19ea3"
+}

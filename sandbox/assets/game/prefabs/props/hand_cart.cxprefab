@@ -1,0 +1,104 @@
+{
+  "data": {
+    "components": {
+      "17ae5c2f-a5e3-5241-8f17-05d6be0f9017": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "17ae5c2f-a5e3-5241-8f17-05d6be0f9017",
+          "name": "hand_cart",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "fe84b4ef-02db-5b63-aef9-20715465a0d7": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "fe84b4ef-02db-5b63-aef9-20715465a0d7",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "24a25130-f0b4-56c0-b9c1-51190ca79816": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "24a25130-f0b4-56c0-b9c1-51190ca79816",
+          "name": "hand_cart",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "45a916a8-3c96-a113-a86b-7d3b7ad47df2",
+          "material": "c38b5a19-bd1a-563d-9a24-5d8845caac8c",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "17ae5c2f-a5e3-5241-8f17-05d6be0f9017": [
+        "fe84b4ef-02db-5b63-aef9-20715465a0d7"
+      ],
+      "fe84b4ef-02db-5b63-aef9-20715465a0d7": [
+        "24a25130-f0b4-56c0-b9c1-51190ca79816"
+      ]
+    },
+    "roots": [
+      "17ae5c2f-a5e3-5241-8f17-05d6be0f9017"
+    ]
+  },
+  "root": "17ae5c2f-a5e3-5241-8f17-05d6be0f9017"
+}

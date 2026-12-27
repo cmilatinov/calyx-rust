@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "58a7b47c-ee0b-541d-be84-dc9b0c475064",
+    "name": "game/prefabs/props/hand_cart",
+    "display_name": "hand_cart",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "e7e99c1a-0c35-504f-8d70-624dcf6274f7",
+    "name": "game/prefabs/props/tractor",
+    "display_name": "tractor",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

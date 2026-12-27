@@ -1,0 +1,10 @@
+description = "wooden market stall with a thick solid plain red cloth awning in one color without stripes, and a plain wooden counter with two big crates each filled with large round golden yellow apples"
+seed = 31
+images = 3
+
+[model]
+size = 3.4
+triangles = 4000
+texture = 1024
+concept = 2
+collider = "box"

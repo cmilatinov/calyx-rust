@@ -1,0 +1,59 @@
+{
+  "shader": "869cbd32-a789-f19d-3e24-5207f558d1c2",
+  "variables": [
+    {
+      "group": 3,
+      "binding": 0,
+      "name": "base_color_texture",
+      "offset": null,
+      "span": null,
+      "value": {
+        "Texture2D": {
+          "Asset": "4536a83b-70e2-d57b-4e0f-0c846392bb5e"
+        }
+      }
+    },
+    {
+      "group": 3,
+      "binding": 2,
+      "name": "metallic",
+      "offset": 0,
+      "span": 4,
+      "value": {
+        "Float": 0.0
+      }
+    },
+    {
+      "group": 3,
+      "binding": 2,
+      "name": "roughness",
+      "offset": 4,
+      "span": 4,
+      "value": {
+        "Float": 0.95
+      }
+    },
+    {
+      "group": 3,
+      "binding": 2,
+      "name": "outline_style",
+      "offset": 60,
+      "span": 4,
+      "value": {
+        "Uint": 3
+      }
+    },
+    {
+      "group": 3,
+      "binding": 5,
+      "name": "normal_texture",
+      "offset": null,
+      "span": null,
+      "value": {
+        "Texture2D": {
+          "Asset": "7dd899d7-2656-6869-b281-769929f555fa"
+        }
+      }
+    }
+  ]
+}

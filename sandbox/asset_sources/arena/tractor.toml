@@ -1,0 +1,10 @@
+description = "yellow farm tractor with big dark rear wheels with yellow hubs, small front wheels, an exhaust stack and an open cab under a yellow roof"
+seed = 1
+images = 2
+
+[model]
+size = 4
+triangles = 5000
+texture = 1024
+concept = 1
+collider = "box"

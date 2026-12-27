@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "fd565582-2271-553e-8226-32fc794ee0c6",
+    "name": "game/prefabs/props/market_stall",
+    "display_name": "market_stall",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

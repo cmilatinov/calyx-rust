@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "12bbf0fb-231b-5662-af7b-f9113afdd8c0",
+    "name": "game/prefabs/props/drain_pipe",
+    "display_name": "drain_pipe",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

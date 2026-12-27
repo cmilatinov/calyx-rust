@@ -1,0 +1,82 @@
+{
+  "main": {
+    "id": "87fe0afe-2137-49d8-6c92-6cbe5ead6532",
+    "name": "game/models/props/depot_crane",
+    "display_name": "depot_crane",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "4375e489-7bad-a7a8-bc35-744c440fd5c9",
+      "name": "depot_crane_concrete",
+      "display_name": "depot_crane_concrete",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "07abfabb-6af5-e336-2d9e-4e96a723332b",
+      "name": "depot_crane_dark",
+      "display_name": "depot_crane_dark",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c35762b1-3a0a-106d-d0da-51cd85a7ed0d",
+      "name": "depot_crane_glass",
+      "display_name": "depot_crane_glass",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2ee29c69-45d0-2fa6-6a4f-bc04566a8bd7",
+      "name": "depot_crane_red",
+      "display_name": "depot_crane_red",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "595df58e-ae81-5f20-1a22-9f98da8985d8",
+      "name": "depot_crane_yellow",
+      "display_name": "depot_crane_yellow",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "3ded9be8-9810-90da-044e-be90c7436aea",
+      "name": "depot_crane_yellow2",
+      "display_name": "depot_crane_yellow2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0f453691-82e7-d67d-2c4c-dd318d6858a1",
+      "name": "concrete",
+      "display_name": "concrete",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "4391543f-a25d-dee1-a49c-a3fa493fcc6d",
+      "name": "dark",
+      "display_name": "dark",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "6132023b-4224-7fb8-14ac-4080d4600022",
+      "name": "glass",
+      "display_name": "glass",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "d54b12e8-7f8a-1be0-f9f0-d1d9643d6ece",
+      "name": "red",
+      "display_name": "red",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "54e170eb-9621-b508-7b9b-d03b1f7435a0",
+      "name": "yellow",
+      "display_name": "yellow",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "751d59a8-e774-394c-8fa9-15f781c9167d",
+      "name": "yellow2",
+      "display_name": "yellow2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

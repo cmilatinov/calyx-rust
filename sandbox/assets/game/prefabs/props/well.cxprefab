@@ -1,0 +1,137 @@
+{
+  "data": {
+    "components": {
+      "7d44a681-e6e7-58a3-85f7-778e27fa1467": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "7d44a681-e6e7-58a3-85f7-778e27fa1467",
+          "name": "well",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "708c394c-9d95-5ce5-a26f-c2737c3ed868": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "708c394c-9d95-5ce5-a26f-c2737c3ed868",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "5c8b4d70-8cbc-53f4-a68c-02c396a6fb1b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5c8b4d70-8cbc-53f4-a68c-02c396a6fb1b",
+          "name": "well",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "23e055b6-6464-cdf3-004e-20dcfccc3201",
+          "material": "cee772b9-4224-5d76-8bea-b06f818b4b19",
+          "cast_shadows": true
+        }
+      },
+      "60efafdf-559d-5991-b7f0-aee1d644100a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "60efafdf-559d-5991-b7f0-aee1d644100a",
+          "name": "well_water",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "ab24641e-25db-9a87-df3c-00f40a6d02cf",
+          "material": "e6d47191-12b6-5f41-ae76-4fda72af3965",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "7d44a681-e6e7-58a3-85f7-778e27fa1467": [
+        "708c394c-9d95-5ce5-a26f-c2737c3ed868"
+      ],
+      "708c394c-9d95-5ce5-a26f-c2737c3ed868": [
+        "5c8b4d70-8cbc-53f4-a68c-02c396a6fb1b",
+        "60efafdf-559d-5991-b7f0-aee1d644100a"
+      ]
+    },
+    "roots": [
+      "7d44a681-e6e7-58a3-85f7-778e27fa1467"
+    ]
+  },
+  "root": "7d44a681-e6e7-58a3-85f7-778e27fa1467"
+}

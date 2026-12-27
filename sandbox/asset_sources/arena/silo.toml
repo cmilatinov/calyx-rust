@@ -1,0 +1,10 @@
+description = "tall round pale concrete grain silo bound by five steel hoops, with a grey metal dome roof, a small vent cap and a ladder up the side"
+seed = 1
+images = 2
+
+[model]
+size = 11.8
+triangles = 6000
+texture = 1024
+concept = 2
+collider = "box"

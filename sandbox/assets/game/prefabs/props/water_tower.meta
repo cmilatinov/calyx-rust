@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "91633db1-1cac-5f99-8048-25b6c61292ad",
+    "name": "game/prefabs/props/water_tower",
+    "display_name": "water_tower",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

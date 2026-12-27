@@ -1,0 +1,10 @@
+description = "short straight low wall of plump beige sandbags stacked like bricks in three rows, every bag the same beige color"
+seed = 61
+images = 2
+
+[model]
+size = 2.4
+triangles = 3500
+texture = 1024
+concept = 2
+collider = "box"
