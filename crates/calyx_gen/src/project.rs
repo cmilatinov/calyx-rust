@@ -38,6 +38,9 @@ pub struct AssetFile {
     /// How many concept images to make.
     #[serde(default = "one_image")]
     pub images: NonZeroU32,
+    /// The developer's own concept image, a PNG or JPEG file whose path starts
+    /// at the asset file. No image is generated then.
+    pub image: Option<PathBuf>,
     /// How `model` makes a prop of it.
     pub model: Option<ModelSettings>,
     /// How `person` makes a person of it. The description is then only for
@@ -87,6 +90,13 @@ fn three_thousand() -> u32 {
 }
 
 impl AssetFile {
+    /// Where the developer's own concept image is, if there is one. `path` is
+    /// the asset file.
+    pub fn supplied(&self, path: &Path) -> Option<PathBuf> {
+        let image = self.image.as_ref()?;
+        Some(path.parent().unwrap_or(path).join(image))
+    }
+
     /// The `[model]` table, once its values make sense. `path` is the asset
     /// file, for the error.
     pub fn model_settings(&self, path: &Path) -> Result<&ModelSettings, String> {

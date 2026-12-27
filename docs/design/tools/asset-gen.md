@@ -55,6 +55,7 @@ another folder there.
 description = "old brass oil lantern with a glass chimney"
 seed = 11   # 1 when left out; each further image adds 1
 images = 2  # 1 when left out
+image = "lantern.jpg"  # your own concept image, only if you have one
 
 [model]             # only for a prop
 size = 0.35         # its longest side in meters
@@ -127,7 +128,8 @@ after "no".
    texture is made.
 3. From then on `concept`, `texture`, `model` and `pieces` follow the vibe. When
    a changed field makes the chosen sheet outdated, the first three ask for new
-   sheets. `pieces` needs no sheet, since it only takes the texture density.
+   sheets. `pieces` needs no sheet, since it only takes the texture density, and
+   neither does a prop from [your own image](#your-own-image).
 
 ### What carries the style
 
@@ -200,6 +202,44 @@ follows the words "A single", so it needs no article. `-r <image>` gives the
 model that image in place of the vibe's [swatches](#what-carries-the-style). Use
 a crop of a surface, since the model copies whole objects.
 
+### Your own image
+
+A prop can start from your own drawing, photo or render. Save it as a PNG or JPEG
+file beside the asset file and name it there:
+
+```toml
+description = "cast iron parlor stove"
+image = "parlor_stove.jpg"  # the path starts at the asset file
+
+[model]
+size = 1.2
+```
+
+`concept` then makes it the asset's only concept image, `concept-1.png`, and
+generates nothing. `seed`, `images` and the `concept` of the `[model]` table do
+nothing. `record.json` says `"supplied_by": "the developer"` and holds the
+SHA-256 of your file.
+
+The vibe's words do not change the image, so it needs no style sheet. The vibe
+still [corrects](#corrections) the textures of the finished prop. Run `concept`
+again after you change the file. `model` asks for it.
+
+A good image:
+
+- shows one whole object, sharp, with nothing in front of it and no edge cut off
+- shows it from the front and slightly above, turned a little, so that its front,
+  a side and its top are visible. The 3D generator invents what it cannot see
+- has even light. Shadows and reflections end up in the color texture
+- shows the object large. The 3D generator cuts it out and shrinks it to 512
+  pixels
+- has no thin wires, glass or small letters, which [become thick, opaque or
+  garbled](#how-the-mesh-is-made)
+
+Any size and shape works. The 3D generator removes the background, also a busy
+one, but it may keep something that touches the object. Then cut the object out
+yourself: in an image with a transparent background, the generator takes exactly
+what is not transparent.
+
 ## Props
 
 ```sh
@@ -209,7 +249,8 @@ cargo run --release -p calyx_gen -- import --project sandbox sandbox/asset_sourc
 
 `model` needs a `[model]` table and the concept image, and refuses an image made
 from another description, seed or [vibe](#one-style) than there is now, so run
-`concept` again after a change to the vibe's words or palette. TRELLIS.2 in
+`concept` again after a change to the vibe's words or palette. An image
+[of your own](#your-own-image) is refused only after its file changed. TRELLIS.2 in
 trellis.cpp makes a dense object from the image, and `prop.py` turns that into
 the prop in Blender, on the CPU. It writes three files to the asset's folder:
 
