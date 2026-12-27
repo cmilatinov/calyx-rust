@@ -1109,7 +1109,7 @@ fn brush_hides_what_its_tank_does_and_a_beam_shows_that_crosses_sight() {
     crate::vision::update_fog(&mut scene, player, 0.1);
     assert!(scene.is_visible(dust));
 
-    let sight = crate::vision::side_vision(&scene, player);
+    let sight = crate::vision::tank_vision(&scene, player);
     let (from, to) = (
         nalgebra_glm::vec2(-30.0, 0.0),
         nalgebra_glm::vec2(30.0, 0.0),

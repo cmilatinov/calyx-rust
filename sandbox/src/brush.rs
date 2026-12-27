@@ -10,8 +10,8 @@
 //! by the scene's [`ComponentGrassField`]: every frame the brush hands the
 //! field the tanks the local player sees as benders ([`grass_benders`]).
 //!
-//! The rules, which [`crate::vision::TeamVision`] applies for every side,
-//! the local player's and the sentries' alike:
+//! The rules, which [`crate::vision::TankVision`] applies for every tank,
+//! and [`hides_from`] for the sentries:
 //!
 //! - a tank inside a patch is hidden from every viewer outside that patch:
 //!   fog hides its model, and the HUD its health bar, minimap blip and damage
@@ -219,16 +219,12 @@ impl BrushPatches {
     }
 }
 
-/// Whether brush hides a unit standing in `patch` from viewers standing in
-/// `viewer_patches`: it does when the unit is in a patch, is not revealed,
-/// and none of the viewers shares its patch.
-pub(crate) fn conceals(
-    patch: Option<Uuid>,
-    revealed: bool,
-    mut viewer_patches: impl Iterator<Item = Option<Uuid>>,
-) -> bool {
+/// Whether brush hides a unit standing in `patch` from a viewer standing in
+/// `viewer_patch`: it does when the unit is in a patch, is not revealed,
+/// and the viewer does not share its patch.
+pub(crate) fn conceals(patch: Option<Uuid>, revealed: bool, viewer_patch: Option<Uuid>) -> bool {
     match patch {
-        Some(patch) => !revealed && !viewer_patches.any(|viewer| viewer == Some(patch)),
+        Some(patch) => !revealed && viewer_patch != Some(patch),
         None => false,
     }
 }
@@ -251,7 +247,7 @@ pub(crate) fn hides_from(scene: &Scene, viewer_position: Vec3, target: GameObjec
     conceals(
         patches.patch_of(scene, target),
         is_revealed(scene, target),
-        std::iter::once(viewer),
+        viewer,
     )
 }
 

@@ -44,7 +44,7 @@ pub(crate) fn target(scene: &Scene, tank: GameObject) -> Option<(GameObject, f32
 }
 
 /// The enemy `tank` should fight: the nearest it has a clear shot at, or just
-/// the nearest, of those its team sees.
+/// the nearest, of those it sees.
 pub(crate) fn pick_target(scene: &Scene, tank: GameObject) -> Option<GameObject> {
     let from = hull_center(scene, tank);
     seen_enemies_of(scene, tank)

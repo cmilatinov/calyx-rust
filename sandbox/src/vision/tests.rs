@@ -19,7 +19,7 @@ fn viewer(x: f32, z: f32, range: f32) -> Viewer {
 
 #[test]
 fn points_see_what_the_side_sees() {
-    let vision = TeamVision {
+    let vision = TankVision {
         viewers: vec![viewer(0.0, 0.0, 10.0), viewer(12.0, 0.0, 6.0)],
         cover: vec![
             GroundRect::axis_aligned(vec2(4.0, 0.0), vec2(1.0, 1.0)),
@@ -42,7 +42,7 @@ fn points_see_what_the_side_sees() {
 #[test]
 fn visibility_needs_range_and_a_clear_line_from_any_viewer() {
     let wall = GroundRect::axis_aligned(vec2(4.0, 0.0), vec2(2.0, 4.0));
-    let vision = TeamVision {
+    let vision = TankVision {
         viewers: vec![viewer(0.0, 0.0, 10.0)],
         cover: vec![wall],
         ..Default::default()
@@ -53,7 +53,7 @@ fn visibility_needs_range_and_a_clear_line_from_any_viewer() {
     assert!(!vision.visible(vec2(0.0, 11.0)), "beyond range");
 
     // A second tank on the side sees behind the wall from the far side.
-    let vision = TeamVision {
+    let vision = TankVision {
         viewers: vec![viewer(0.0, 0.0, 10.0), viewer(12.0, 0.0, 10.0)],
         cover: vec![wall],
         ..Default::default()
@@ -61,7 +61,7 @@ fn visibility_needs_range_and_a_clear_line_from_any_viewer() {
     assert!(vision.visible(vec2(6.0, 0.0)));
     assert!(!vision.visible(vec2(6.0, 30.0)));
     assert!(
-        !TeamVision::default().visible(Vec2::zeros()),
+        !TankVision::default().visible(Vec2::zeros()),
         "no tank, no sight"
     );
 }
@@ -69,7 +69,7 @@ fn visibility_needs_range_and_a_clear_line_from_any_viewer() {
 #[test]
 fn units_on_touching_cover_are_seen_as_the_fog_lights_them() {
     // Two touching crates in a row, then a gap and a third.
-    let vision = TeamVision {
+    let vision = TankVision {
         viewers: vec![viewer(0.0, 0.0, 10.0)],
         cover: vec![
             GroundRect::axis_aligned(vec2(4.0, 0.0), vec2(1.0, 1.0)),
@@ -146,22 +146,23 @@ fn tank(scene: &mut Scene, name: &str, x: f32, z: f32, team: u32) -> GameObject 
 }
 
 #[test]
-fn team_vision_comes_from_every_live_friendly_tank_only() {
+fn a_tank_sees_only_by_itself_and_only_while_alive() {
     let mut scene = calyx_engine::test_support::test_scene();
     let player = tank(&mut scene, "Player", 0.0, 0.0, 1);
     let ally = tank(&mut scene, "Ally", 30.0, 0.0, 1);
     let enemy = tank(&mut scene, "Enemy", 0.0, 30.0, 2);
 
-    let vision = TeamVision::of_player(&scene, player, Vec::new());
-    assert_eq!(vision.viewers.len(), 2);
-    assert!(vision.visible(vec2(35.0, 0.0)), "the ally lends its sight");
+    let vision = TankVision::of_player(&scene, player, Vec::new());
+    assert_eq!(vision.viewers.len(), 1);
+    assert!(vision.visible(vec2(5.0, 0.0)));
+    assert!(!vision.visible(vec2(35.0, 0.0)), "the ally lends no sight");
     assert!(!vision.visible(vec2(0.0, 35.0)), "the enemy does not");
     assert!(is_friendly(&scene, player, ally));
     assert!(!is_friendly(&scene, player, enemy));
 
-    let _ = scene.write_component::<ComponentRespawnState, _>(ally, |state| state.alive = false);
-    let vision = TeamVision::of_player(&scene, player, Vec::new());
-    assert!(!vision.visible(vec2(35.0, 0.0)), "a dead ally sees nothing");
+    let _ = scene.write_component::<ComponentRespawnState, _>(player, |state| state.alive = false);
+    let vision = TankVision::of_player(&scene, player, Vec::new());
+    assert!(!vision.visible(vec2(5.0, 0.0)), "a dead tank sees nothing");
 }
 
 /// An authored arena with one wall-height crate across +X at x = 4, a player

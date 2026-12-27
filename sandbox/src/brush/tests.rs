@@ -6,7 +6,7 @@ use crate::projectile::{ComponentProjectile, ComponentProjectileTarget};
 use crate::sentry::ComponentSentry;
 use crate::spawn::ComponentRespawnState;
 use crate::tank::ComponentTankController;
-use crate::vision::{apply_fog, FogState, TeamVision, FADE_TIME};
+use crate::vision::{apply_fog, FogState, TankVision, FADE_TIME};
 use calyx_engine::component::{ComponentID, Orientation};
 use calyx_engine::scene::GameObjectRef;
 use calyx_engine::test_support::{test_scene, HeadlessSceneRunner};
@@ -84,7 +84,7 @@ fn patch(scene: &mut Scene, x: f32, z: f32) -> GameObject {
 
 fn sees(scene: &Scene, viewer: GameObject, target: GameObject) -> bool {
     let position = crate::vision::ground(scene.world_transform(target).position);
-    TeamVision::in_scene(scene, viewer).sees_unit(scene.uuid(target), position)
+    TankVision::in_scene(scene, viewer).sees_unit(scene.uuid(target), position)
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn a_tank_in_brush_is_hidden_from_tanks_outside_it() {
     patch(&mut scene, 8.0, 0.0);
     assert!(!sees(&scene, player, enemy), "hidden in brush");
     assert!(
-        TeamVision::in_scene(&scene, player).visible(vec2(8.0, 1.0)),
+        TankVision::in_scene(&scene, player).visible(vec2(8.0, 1.0)),
         "the ground under it stays in sight"
     );
     assert!(sees(&scene, enemy, player), "tanks in brush see out of it");
@@ -265,12 +265,11 @@ fn tanks_in_the_same_patch_see_each_other() {
     assert!(sees(&scene, player, enemy), "from the same patch");
     assert!(sees(&scene, enemy, player), "and the other way round");
 
-    // An ally in the patch lends the side its sight of it.
+    // An ally in the patch sees it, and does not share that.
     scene.set_world_transform(player, Transform::from_xyz(0.0, 0.0, 0.0).matrix());
     let ally = tank(&mut scene, "Ally", 9.0, -1.0, 1);
-    assert!(sees(&scene, player, enemy), "an ally shares the patch");
-    let _ = scene.write_component::<ComponentRespawnState, _>(ally, |state| state.alive = false);
-    assert!(!sees(&scene, player, enemy), "a dead ally sees nothing");
+    assert!(sees(&scene, ally, enemy), "the ally shares the patch");
+    assert!(!sees(&scene, player, enemy), "the player does not");
 }
 
 #[test]
@@ -382,7 +381,7 @@ fn brush_volumes_neither_block_sight_nor_count_as_arena_cover() {
     let mut scene = test_scene();
     let player = tank(&mut scene, "Player", 0.0, 0.0, 1);
     patch(&mut scene, 5.0, 0.0);
-    let vision = TeamVision::in_scene(&scene, player);
+    let vision = TankVision::in_scene(&scene, player);
     assert!(vision.cover.is_empty());
     assert!(vision.visible(vec2(9.0, 0.0)), "sight crosses the patch");
 }

@@ -1,21 +1,21 @@
-//! Hands what the player's side sees to the fog of war effect.
+//! Hands what the player sees to the fog of war effect.
 //!
 //! The [fog of war pass](super::fog_of_war::pass) darkens every pixel by the
 //! ground position of the surface it shows ([`ComponentFogOfWar`]), so cover a tank sees is lit up to its top
 //! while the ground in its shadow stays dark wherever it lands on screen.
-//! This module hands it the side's tanks and the arena's sight blockers; the
+//! This module hands it the player's tank and the arena's sight blockers; the
 //! pass traces each pixel's lines of sight past the blockers itself, so
 //! shadow sides are exact and stay crisp while tanks move, and each tank's
-//! sight fades with distance round its vision range. A tank that joins the
-//! side fades its sight in over [`FADE_TIME`], and one that leaves fades it
-//! out where it last stood, rather than popping.
+//! sight fades with distance round its vision range. The sight fades out over
+//! [`FADE_TIME`] where the tank last stood when it dies, and back in when it
+//! returns, rather than popping.
 //!
-//! The minimap lights the same sight, from rays traced past the same
+//! The minimap shows the same sight, from rays traced past the same
 //! blockers.
 
 use super::fog_of_war::{ComponentFogOfWar, FogOfWarSight, FogOfWarViewer};
 use super::line_of_sight::{self, GroundRect, TOUCHING};
-use super::{TeamVision, Viewer, FADE_TIME};
+use super::{TankVision, Viewer, FADE_TIME};
 use calyx_engine::scene::Scene;
 use calyx_engine::utils::Uuid;
 use nalgebra_glm::vec2;
@@ -86,8 +86,8 @@ fn near_blockers(cover: &[GroundRect], viewers: &[FogOfWarViewer], blockers: &mu
     }));
 }
 
-/// What the side `vision` describes sees right now, with no easing.
-pub(crate) fn side_sight(vision: &TeamVision) -> FogOfWarSight {
+/// What the tank `vision` describes sees right now, with no easing.
+pub(crate) fn tank_sight(vision: &TankVision) -> FogOfWarSight {
     let viewers = vision
         .viewers
         .iter()
@@ -102,26 +102,25 @@ pub(crate) fn side_sight(vision: &TeamVision) -> FogOfWarSight {
     }
 }
 
-/// The side's sight as fog shows it, with tanks joining and leaving the
-/// side eased in and out over time.
+/// The player's sight as fog shows it, eased in and out over time as its tank
+/// returns and dies.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FogSight {
-    /// The tank behind each viewer of `sight`: the side's tanks in the
-    /// order the side lists them, then the ones that left the side and are
-    /// still fading their sight out.
+    /// The tank behind each viewer of `sight`: the player's own, then
+    /// any that sees no more and is still fading its sight out.
     ids: Vec<Uuid>,
     sight: FogOfWarSight,
     /// Whether fog has shown anything yet; the first update shows the
-    /// side's sight in full.
+    /// player's sight in full.
     started: bool,
 }
 
 impl FogSight {
     /// Moves the shown sight `dt` seconds towards what `vision` sees: each
-    /// tank's sight follows it at once, while the weight of a tank joining
-    /// the side rises from 0 to 1, and that of one leaving it falls to 0,
+    /// tank's sight follows it at once, while the weight of a tank that
+    /// starts to see rises from 0 to 1, and that of one that stops falls to 0,
     /// over [`FADE_TIME`].
-    pub fn update(&mut self, vision: &TeamVision, dt: f32) {
+    pub fn update(&mut self, vision: &TankVision, dt: f32) {
         let dt = if dt.is_finite() {
             dt.clamp(0.0, MAX_STEP)
         } else {
@@ -141,7 +140,7 @@ impl FogSight {
             self.ids.push(viewer.id);
             self.sight.viewers.push(fog_viewer(viewer, weight));
         }
-        // Tanks that left the side fade their sight out where they last
+        // Tanks that stopped seeing fade their sight out where they last
         // stood.
         let mut leaving = previous.into_iter().collect::<Vec<_>>();
         leaving.sort_by_key(|(id, _)| *id);

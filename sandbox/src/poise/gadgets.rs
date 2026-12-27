@@ -523,7 +523,7 @@ fn can_swap(scene: &Scene, tank: GameObject) -> bool {
     is_upright(scene, tank) || is_tumbling(scene, tank)
 }
 
-/// The enemy a swap by `tank` takes: the one its team sees nearest the cursor within its
+/// The enemy a swap by `tank` takes: the one it sees nearest the cursor within its
 /// range that can trade places.
 fn swap_target(scene: &Scene, tank: GameObject, range: f32) -> Option<GameObject> {
     let from = scene.world_transform(tank).position;

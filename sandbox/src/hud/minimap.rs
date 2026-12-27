@@ -10,10 +10,10 @@ use crate::spawn::ComponentRespawnState;
 use crate::tank::ComponentTankController;
 #[cfg(test)]
 use crate::vision::arena_geometry;
-use crate::vision::fog_of_war::FogOfWarSight;
+use crate::vision::fog_of_war::{FogOfWarSight, FogOfWarViewer};
 use crate::vision::line_of_sight::{ring_contains, GroundRect};
-use crate::vision::sight::{side_sight, sight_rays};
-use crate::vision::{ground, TeamVision, VisionFrame};
+use crate::vision::sight::{sight_rays, tank_sight};
+use crate::vision::{ground, TankVision, VisionFrame};
 use calyx_engine::scene::{GameObject, Scene};
 use calyx_engine::ui::{
     container, Border, CornerRadius, EdgeInsets, Element, PaintCommand, UiColor, UiPoint, UiRect,
@@ -31,10 +31,16 @@ const UNBOUNDED_HALF_EXTENT: f32 = 25.0;
 /// vision range: far enough to show the arena past what the main view
 /// already shows.
 const MAP_REACH: f32 = 3.0;
-/// The ground out of sight.
-const LAND: UiColor = UiColor::rgba(190, 194, 166, 255);
+/// The ground, before the dark over what is out of sight.
+const LAND: UiColor = UiColor::rgba(174, 196, 138, 255);
 /// What lies past the arena's edge.
-const OUTSIDE: UiColor = UiColor::rgba(160, 165, 141, 255);
+const OUTSIDE: UiColor = UiColor::rgba(146, 163, 116, 255);
+/// How dark the ground out of sight is: enough to tell, while a route over it
+/// still reads.
+const FOG_OPACITY: f32 = 0.5;
+/// How many sight rays the map traces, and how many rings shade each.
+const RAYS: usize = 240;
+const RINGS: usize = 12;
 const WATER: UiColor = UiColor::rgba(127, 180, 204, 255);
 const BANK: UiColor = UiColor::rgba(86, 137, 161, 255);
 const BRIDGE_DECK: UiColor = UiColor::rgba(192, 138, 62, 255);
@@ -143,10 +149,10 @@ pub(crate) struct MinimapState {
     pub player_position: Vec2,
     /// How far the player sees, which sets how far the map reaches.
     pub vision_range: f32,
-    /// What the player's side sees; the main view hides and darkens by the
+    /// What the player sees; the main view hides and darkens by the
     /// same vision.
-    pub vision: TeamVision,
-    /// The side's sight as the main view's fog of war shows it, which the
+    pub vision: TankVision,
+    /// The player's sight as the main view's fog of war shows it, which the
     /// map lights.
     pub sight: FogOfWarSight,
 }
@@ -159,7 +165,7 @@ pub(crate) fn minimap_state(scene: &Scene, player: GameObject) -> MinimapState {
 
 /// Reads the map of the scene `player`'s HUD shows: the arena of `frame`,
 /// facing the way `player`'s camera does, and every tank, sentry and live
-/// target, with what `player`'s side sees now over `frame`'s arena.
+/// target, with what `player` sees now over `frame`'s arena.
 pub(crate) fn minimap_state_from(
     scene: &Scene,
     player: GameObject,
@@ -202,7 +208,7 @@ pub(crate) fn minimap_state_from(
             })
             .unwrap_or(0.0)
             .max(0.0),
-        sight: side_sight(&vision),
+        sight: tank_sight(&vision),
         vision,
         view,
         edge,
@@ -285,7 +291,7 @@ fn rect_center(rect: UiRect) -> UiPoint {
 ///
 /// It also keeps the sight rays last cast, with the sight they were cast
 /// for: casting every ray against the cover is most of what the map costs,
-/// and the sight holds still while the side's tanks do.
+/// and the sight holds still while the player's tank does.
 #[derive(Default)]
 pub(crate) struct BoundaryCache {
     edge: Vec<Vec2>,
@@ -554,6 +560,56 @@ fn fill_water(p: &mut Painter, path: &WaterPath, placed: &impl Fn(&Vec2) -> UiPo
     });
 }
 
+/// The dark over the ground the player does not see, as ground points with a
+/// colour each and the triangles between them: rings out along each of the
+/// player's sight rays, clear near the tank and darkening with
+/// distance as the main view's fog does, then full dark from where the ray
+/// stops to past the map's corners, `extent` from its middle at `center`. All of the map
+/// is dark while the player sees nothing.
+fn fog_mesh(
+    sight: Option<(&FogOfWarViewer, &Vec<f32>)>,
+    center: Vec2,
+    extent: f32,
+) -> (Vec<Vec2>, Vec<UiColor>, Vec<u32>) {
+    let dark = |light: f32| INK.with_alpha(FOG_OPACITY * (1.0 - light.clamp(0.0, 1.0)));
+    let Some((viewer, rays)) = sight else {
+        let points = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .map(|(x, y)| center + vec2(x, y) * extent * 1.5);
+        return (points.to_vec(), vec![dark(0.0); 4], vec![0, 1, 2, 0, 2, 3]);
+    };
+    // The viewer may stand off the map's middle while its sight fades out.
+    let past = (viewer.position - center).norm() + extent * 1.5;
+    let count = rays.len();
+    let mut points = Vec::new();
+    let mut colors = Vec::new();
+    let mut indices = Vec::new();
+    // The rings in sight, the same end again in the dark, and the far end.
+    let row = RINGS + 3;
+    for i in 0..=count {
+        let ray = i % count;
+        let angle = ray as f32 * std::f32::consts::TAU / count as f32;
+        let direction = vec2(angle.cos(), angle.sin());
+        let length = rays[ray].min(viewer.fade_end).max(0.0);
+        for ring in 0..=RINGS {
+            let distance = length * ring as f32 / RINGS as f32;
+            points.push(viewer.position + direction * distance);
+            colors.push(dark(viewer.sight(distance)));
+        }
+        for distance in [length, past.max(length)] {
+            points.push(viewer.position + direction * distance);
+            colors.push(dark(0.0));
+        }
+        if i > 0 {
+            for ring in 1..row {
+                let b = (i * row + ring) as u32;
+                let a = b - row as u32;
+                indices.extend([a - 1, a, b, a - 1, b, b - 1]);
+            }
+        }
+    }
+    (points, colors, indices)
+}
+
 /// The map itself, `side` points across.
 fn paint_map(
     p: &mut Painter,
@@ -629,41 +685,13 @@ fn paint_map(
             p.line(mapped(from + side), mapped(to + side), BRIDGE_RAIL, 1.5 * u);
         }
     }
-    // Rays light the ground every tank lending its sight sees, as the main
-    // view's fog of war shows it: out along its sight rays to where the
-    // fog's blockers stop them, fading with distance and with the tank's
-    // weight as the main view's fog does.
-    let mut points = Vec::new();
-    let mut colors = Vec::new();
-    let mut indices = Vec::new();
-    const RAYS: usize = 240;
-    const RINGS: usize = 12;
-    for (viewer, rays) in state
-        .sight
-        .viewers
-        .iter()
-        .zip(cache.sight_rays(&state.sight, RAYS))
-    {
-        let count = rays.len();
-        let first = points.len() as u32;
-        for i in 0..=count {
-            let ray = i % count;
-            let angle = ray as f32 * std::f32::consts::TAU / count as f32;
-            let length = rays[ray].min(viewer.fade_end).max(0.0);
-            let direction = vec2(angle.cos(), angle.sin());
-            for ring in 0..=RINGS {
-                let distance = length * ring as f32 / RINGS as f32;
-                points.push(mapped(viewer.position + direction * distance));
-                let light = viewer.sight(distance);
-                colors.push(UiColor::rgba(255, 255, 240, (light * 110.0) as u8));
-                if i > 0 && ring > 0 {
-                    let b = first + (i * (RINGS + 1) + ring) as u32;
-                    let a = b - (RINGS + 1) as u32;
-                    indices.extend([a - 1, a, b, a - 1, b, b - 1]);
-                }
-            }
-        }
-    }
+    let rays = cache.sight_rays(&state.sight, RAYS);
+    let (points, colors, indices) = fog_mesh(
+        state.sight.viewers.first().zip(rays.first()),
+        state.player_position,
+        extent,
+    );
+    let points = points.into_iter().map(mapped).collect::<Vec<_>>();
     p.gradient(&points, &colors, &indices);
     for ring in rings {
         let (x, y) = mapped(ring.center);

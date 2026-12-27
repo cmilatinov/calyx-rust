@@ -51,7 +51,7 @@ pub mod well;
 
 use crate::combat_vfx::ComponentCombatEffectLifetime;
 use crate::hull::{hull_obstacles, level_rotation, rotation_yaw, sweep_hull};
-use crate::vision::{flatten_xz, ground, side_vision, Flight};
+use crate::vision::{flatten_xz, ground, tank_vision, Flight};
 use calyx_engine::component::{
     component, ColliderShape, ComponentCollider, ComponentEventContext, ComponentID,
     ComponentRigidBody, ComponentTransform, ComponentUpdate, HookTarget, RigidBodyType,
@@ -641,9 +641,9 @@ pub(crate) fn enemies_of(scene: &Scene, tank: GameObject) -> Vec<GameObject> {
         .collect()
 }
 
-/// The [`enemies_of`] `tank` that its team sees now, through fog and brush.
+/// The [`enemies_of`] `tank` that it sees now itself, through fog and brush.
 pub(crate) fn seen_enemies_of(scene: &Scene, tank: GameObject) -> Vec<GameObject> {
-    let vision = side_vision(scene, tank);
+    let vision = tank_vision(scene, tank);
     let mut enemies = enemies_of(scene, tank);
     enemies.retain(|&enemy| {
         vision.sees_unit(

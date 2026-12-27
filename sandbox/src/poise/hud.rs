@@ -26,7 +26,7 @@ use crate::hud::pieces::{
 };
 use crate::hud::{finish_hud, hit_point, match_layout, Projection};
 use crate::tank::ComponentTankController;
-use crate::vision::{self, ground, PlayerFog, TeamVision, VisionFrame};
+use crate::vision::{self, ground, PlayerFog, TankVision, VisionFrame};
 use calyx_engine::component::{
     component, ComponentEventContext, ComponentHud, ComponentReadContext, ComponentUpdate,
     HookTarget,
@@ -162,7 +162,7 @@ impl ComponentPoiseHud {
         Some(finish_hud(p, viewport, parts))
     }
 
-    /// The map, with the tanks the player's team sees by their meters and their
+    /// The map, with the tanks the player sees by their meters and their
     /// teams.
     fn map_state(&self, scene: &Scene, player: GameObject) -> MinimapState {
         // Read now only before the first update.
@@ -176,7 +176,7 @@ impl ComponentPoiseHud {
         };
         let mut state = minimap_state_from(scene, player, frame);
         if !self.fog.sight.sight().viewers.is_empty() {
-            // The map lights what the main view's fog shows, eased alike.
+            // The map clears what the main view's fog shows, eased alike.
             state.sight.clone_from(self.fog.sight.sight());
         }
         state.blips = scene
@@ -206,15 +206,15 @@ impl ComponentPoiseHud {
     }
 }
 
-/// Everything over the world that the player's team sees, from the ground up.
-/// Fog hides the objects the team does not see; `sight` says which places it
+/// Everything over the world that the player sees, from the ground up.
+/// Fog hides the objects the player does not see; `sight` says which places it
 /// sees.
 fn paint_world(
     p: &mut Painter,
     scene: &Scene,
     projection: &Projection,
     player: GameObject,
-    sight: &TeamVision,
+    sight: &TankVision,
     u: f32,
 ) {
     let tanks: Vec<_> = scene
@@ -895,7 +895,7 @@ fn paint_marks(
             .target
             .game_object(scene)
             .filter(|_| mark.kind != MarkKind::Knockout);
-        // A hit on a tank the team does not see would give away where it is.
+        // A hit on a tank the player does not see would give away where it is.
         if target.is_some_and(|target| !scene.is_visible(target)) {
             continue;
         }
@@ -942,7 +942,7 @@ fn paint_swap(p: &mut Painter, scene: &Scene, projection: &Projection, player: G
         _ => return,
     };
     let target = GameObjectRef::new(target).game_object(scene);
-    // A locked one can get out of the team's sight before the swap.
+    // A locked one can get out of the player's sight before the swap.
     let Some(target) = target.filter(|&target| scene.is_visible(target)) else {
         return;
     };
@@ -1209,7 +1209,7 @@ fn world_line(
 }
 
 /// Rail shots and blasts, fading out.
-fn paint_flashes(p: &mut Painter, scene: &Scene, projection: &Projection, sight: &TeamVision) {
+fn paint_flashes(p: &mut Painter, scene: &Scene, projection: &Projection, sight: &TankVision) {
     for object in scene.objects_with::<ComponentFlash>() {
         let Some(flash) = scene.read_component::<ComponentFlash, _, _>(object, |flash| *flash)
         else {

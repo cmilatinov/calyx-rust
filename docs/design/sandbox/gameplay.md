@@ -220,7 +220,7 @@ primitive colliders on it and its descendants, in the `BRUSH` collision
 group, which stops no tank, round or sight.
 
 - A tank in a patch is hidden from every side and sentry outside it,
-  `TeamVision::concealed` and `sees_unit` carrying the rule to fog, health
+  `TankVision::concealed` and `sees_unit` carrying the rule to fog, health
   bars, damage numbers and minimap blips. Tanks in the same patch see each
   other.
 - Firing from a patch reveals the shooter for the patch's `reveal_time`
@@ -254,19 +254,20 @@ component when play starts.
 
 ## Vision
 
-`vision.rs` decides what a side sees (`TeamVision`) and hides the units, rounds
-and effects it does not. `vision/line_of_sight.rs` holds the one
+`vision.rs` decides what a tank sees (`TankVision`) and hides the units, rounds
+and effects the player's tank does not. Teammates share no sight: each tank, bots
+included, sees only by itself. The player's teammates are always drawn. `vision/line_of_sight.rs` holds the one
 implementation of sight over the ground: the blocks (`GroundRect`), the
 arena's border (`SightBorder`), whether a line is clear (`clear_line`) and how
-far a ray reaches (`reach`). `TeamVision`, the drawn fog and the minimap's
+far a ray reaches (`reach`). `TankVision`, the drawn fog and the minimap's
 light all trace their lines there, and the fog's shader repeats its rules on
 the GPU. Change both together. A test in `fog_of_war/pass/tests.rs` compares the
-drawn fog with `TeamVision`.
+drawn fog with `TankVision`.
 
 The local player's HUD, `ComponentTankHud` or `ComponentPoiseHud`, keeps the
 fog's state (`PlayerFog`) and runs it once a frame in `update_fog`, which reads the
-arena once. Whatever else asks what a side sees in that frame, the bots included,
-shares that read through `side_vision`.
+arena once. Whatever else asks what a tank sees in that frame, the bots included,
+shares that read through `tank_vision`.
 
 ### Fog of war
 
@@ -278,7 +279,7 @@ settings hold a `ComponentFogOfWar` (`vision/fog_of_war.rs`) whose `sight` is
 set, which it never is in edit mode. It reads `SceneInput::Depth` and records
 one full-screen pass (`sandbox/assets/game/shaders/fog_of_war.wgsl`).
 
-- **Sight**: what a side sees is game state, not a look. The component's
+- **Sight**: what the player sees is game state, not a look. The component's
   `color` and `opacity` are authored on the volume like any effect, while
   `sight` (`FogOfWarSight`) is runtime state, `#[serde(skip)]` and
   `#[reflect_skip]`, that the player's HUD writes into the volume's
@@ -380,7 +381,7 @@ one full-screen pass (`sandbox/assets/game/shaders/fog_of_war.wgsl`).
   the sight is game state, so it switches to the volume's at 0.5 and a volume
   without one keeps the sight below.
 - **Tests**: `fog_of_war/pass/tests.rs` draws depth it knows and checks each
-  pixel against the CPU rules and against `TeamVision`, and checks the packing
+  pixel against the CPU rules and against `TankVision`, and checks the packing
   and the shader's layout. `fog_of_war/tests.rs` checks the CPU rules, what is
   saved and the blending.
 
@@ -429,7 +430,7 @@ the lobby.
   its `ComponentKnockout::team`. Guns, the hook, the boot, the gravity well, the
   sticky bomb and the ground slam reveal a tank in brush. Dropping a mine and dodging do not, and the
   dust and flashes of a hidden tank stay hidden with it (`give_away`). The hook, the swap,
-  the tether and the bots pick only enemies their team sees.
+  the tether and the bots pick only enemies the tank itself sees.
 - Bots find their way with `poise/nav.rs`, a grid over the drive surfaces
   sampled when the match starts. How hard they are is in the Dummy Driver's
   fields: `ability_pause`, `burst_time`, `burst_pause`, `aim_error`,

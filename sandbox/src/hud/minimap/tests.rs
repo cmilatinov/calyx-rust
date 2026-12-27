@@ -319,3 +319,35 @@ fn sight_rays_are_cast_again_only_when_the_sight_changes() {
     assert_eq!(cache.sight_rays(&sight, 32).len(), 1);
     assert_eq!(cache.sight_rays(&sight, 32)[0].len(), 32);
 }
+
+#[test]
+fn the_map_is_clear_in_sight_and_dark_past_it() {
+    use crate::vision::fog_of_war::FogOfWarViewer;
+    let viewer = FogOfWarViewer {
+        position: vec2(5.0, 0.0),
+        fade_start: 10.0,
+        fade_end: 10.0,
+        fade_curve: 0.0,
+        weight: 1.0,
+    };
+    let rays = vec![8.0; 32];
+    let (points, colors, indices) = fog_mesh(Some((&viewer, &rays)), vec2(5.0, 0.0), 30.0);
+    assert_eq!(points.len(), colors.len());
+    assert!(indices.iter().all(|&i| (i as usize) < points.len()));
+    let dark = INK.with_alpha(FOG_OPACITY);
+    for (point, color) in points.iter().zip(&colors) {
+        let distance = (point - viewer.position).norm();
+        if distance < 7.9 {
+            assert_eq!(*color, INK.with_alpha(0.0), "clear at {distance}");
+        } else if distance > 8.1 {
+            assert_eq!(*color, dark, "dark at {distance}");
+            assert!(distance > 30.0 * 2f32.sqrt(), "past the map's corners");
+        }
+    }
+    let (points, colors, _) = fog_mesh(None, vec2(5.0, 0.0), 30.0);
+    assert_eq!(points.len(), 4);
+    assert!(
+        colors.iter().all(|color| *color == dark),
+        "nothing in sight"
+    );
+}
