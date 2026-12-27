@@ -3,12 +3,12 @@
 //! A project pins components to the top through `[inspector] pinned` in its
 //! `project.toml`. Pinned components come first, in list order, and every
 //! other component follows alphabetically by display name. Without a list,
-//! Game Object then Transform are pinned. The list lives in the project
+//! the Transform is pinned. The list lives in the project
 //! manager's [`Project`], and each pin edit writes it back to the file.
 
 use std::collections::HashSet;
 
-use calyx_engine::component::{ComponentID, ComponentTransform};
+use calyx_engine::component::ComponentTransform;
 use calyx_engine::core::Shared;
 use calyx_engine::reflect::type_registry::TypeRegistry;
 use calyx_engine::utils::TypeUuid;
@@ -51,7 +51,7 @@ impl PinnedComponents {
     pub fn pinned(&self) -> Vec<Uuid> {
         match &self.project.read().inspector().pinned {
             Some(entries) => entries.iter().map(|entry| entry.uuid).collect(),
-            None => vec![ComponentID::type_uuid(), ComponentTransform::type_uuid()],
+            None => vec![ComponentTransform::type_uuid()],
         }
     }
 

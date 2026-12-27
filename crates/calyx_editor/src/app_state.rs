@@ -190,6 +190,7 @@ impl EditorAppState {
                 game_size: Default::default(),
                 gizmo_modes: GizmoMode::all_translate(),
                 gizmo_orientation: GizmoOrientation::Global,
+                snaps: false,
                 preview_particles: true,
                 show_gizmos: true,
                 show_nav_agents: true,
