@@ -1,0 +1,10 @@
+description = "concrete jersey barrier with diagonal yellow and black hazard stripes"
+seed = 1
+images = 2
+
+[model]
+size = 2.5
+triangles = 1500
+texture = 1024
+concept = 1
+collider = "box"

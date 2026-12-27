@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "21e1e810-4607-5390-9e70-2f9e91749f2f",
+    "name": "game/prefabs/props/crate_framed",
+    "display_name": "crate_framed",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

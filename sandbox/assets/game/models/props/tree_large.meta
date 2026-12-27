@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "06c3bdb6-218b-7ce3-7ae6-c0135e81c6b1",
+    "name": "game/models/props/tree_large",
+    "display_name": "tree_large",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "11d71f53-5642-5098-ad9c-112bff15189e",
+      "name": "tree_large",
+      "display_name": "tree_large",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a632dfe2-b9a3-2d1f-5f93-8e649a7ce52d",
+      "name": "tree_large_1",
+      "display_name": "tree_large_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "6c5a88cd-f783-bdd5-f7ac-504fb676e3ee",
+      "name": "tree_large_color",
+      "display_name": "tree_large_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "7154a387-3ebf-22cc-94cd-bd5e8d4bdadf",
+      "name": "tree_normal",
+      "display_name": "tree_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

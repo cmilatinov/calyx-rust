@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "f7887b9a-3c75-819a-2e52-c81d4994285c",
+    "name": "game/models/props/water_tower",
+    "display_name": "water_tower",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "8a8986ec-e2e6-f3d1-c6ba-e2891989b8e5",
+      "name": "water_tower",
+      "display_name": "water_tower",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ccd38469-9511-d3af-11d2-83b12d04774f",
+      "name": "water_tower_1",
+      "display_name": "water_tower_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "2485407d-f6b3-ce4d-073a-b569dd9fc7f4",
+      "name": "water_tower_color",
+      "display_name": "water_tower_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "3980f709-06e6-e7aa-26aa-dfa85bfb6926",
+      "name": "water_tower_normal",
+      "display_name": "water_tower_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

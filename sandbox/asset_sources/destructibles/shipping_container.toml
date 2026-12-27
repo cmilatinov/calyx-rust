@@ -1,0 +1,10 @@
+description = "closed blue-grey steel shipping container with wide corrugated ribs and double doors at one end"
+seed = 1
+images = 2
+
+[model]
+size = 5.0
+triangles = 4000
+texture = 1024
+concept = 1
+collider = "box"

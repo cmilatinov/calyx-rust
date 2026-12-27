@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "973e7566-b1a2-5798-923f-ae61630309d9",
+    "name": "game/prefabs/props/lighthouse",
+    "display_name": "lighthouse",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

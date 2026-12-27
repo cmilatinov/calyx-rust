@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "7b57d727-f1c3-5c17-9536-cbb48fa88a0f",
+    "name": "game/prefabs/props/well",
+    "display_name": "well",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

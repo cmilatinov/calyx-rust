@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "3d482231-33ce-5b7f-a8da-3f131344331e",
+    "name": "game/prefabs/props/lamp",
+    "display_name": "lamp",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

@@ -1,0 +1,46 @@
+{
+  "main": {
+    "id": "71ddc663-5b79-6129-d74e-96259be88706",
+    "name": "game/models/props/orchard_tree",
+    "display_name": "orchard_tree",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "34bbf39d-87b9-6b20-0f7f-069d8831bb53",
+      "name": "orchard_tree",
+      "display_name": "orchard_tree",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7ce3de15-26c1-0bc3-9375-3a5d96c86566",
+      "name": "orchard_tree_apple",
+      "display_name": "orchard_tree_apple",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "fe829bda-7868-d746-05c9-148901891620",
+      "name": "orchard_tree_1",
+      "display_name": "orchard_tree_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "6c6b0a82-fc72-2de9-dc0d-f4f34ad409f6",
+      "name": "apple",
+      "display_name": "apple",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "f1922224-03de-633f-b5cd-10955b1e3847",
+      "name": "orchard_tree_color",
+      "display_name": "orchard_tree_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "936b591a-3988-4fec-a124-4fdfd685852d",
+      "name": "tree_normal",
+      "display_name": "tree_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

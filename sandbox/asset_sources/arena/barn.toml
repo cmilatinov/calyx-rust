@@ -1,0 +1,10 @@
+description = "red wooden plank barn with cream white corner boards, a long brown shingle gable roof, a braced sliding door, a hayloft door and a small vented cupola on the ridge"
+seed = 1
+images = 2
+
+[model]
+size = 6.6
+triangles = 6000
+texture = 1024
+concept = 2
+collider = "box"

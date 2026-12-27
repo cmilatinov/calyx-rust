@@ -1,0 +1,10 @@
+description = "thick round concrete drain pipe lying on its side, a plain straight hollow cylinder open at both ends, one light grey color"
+seed = 31
+images = 3
+
+[model]
+size = 4.0
+triangles = 1500
+texture = 1024
+concept = 2
+collider = "box"

@@ -1,0 +1,10 @@
+description = "small wooden garden tool shed with a red tiled gable roof and one thick plank door"
+seed = 1
+images = 2
+
+[model]
+size = 3.2
+triangles = 4000
+texture = 1024
+concept = 2
+collider = "box"

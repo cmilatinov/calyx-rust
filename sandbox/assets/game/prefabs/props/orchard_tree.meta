@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "72171677-f2af-5653-a666-014fa6fe4b90",
+    "name": "game/prefabs/props/orchard_tree",
+    "display_name": "orchard_tree",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

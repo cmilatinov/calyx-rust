@@ -641,7 +641,8 @@ entry point that registers its types and post-process passes, and as an
   clients), `spawn`, `combat`, `combat_vfx` and `combat_sounds`,
   `match_rules`, `game_state`, `match_sounds` and `restart`, `vision` (what a side sees, its
   lines of sight, the fog of war effect with its pass, and the ground-plane
-  helpers), `brush`, `track_marks`, `drive_surface` (`ComponentDriveSurface`),
+  helpers), `brush`, `spin` (things that turn on their own),
+  `track_marks`, `drive_surface` (`ComponentDriveSurface`),
   `collision` (its collision groups and static obstacles),
   `player_volumes` (the file with the player's volumes) and the `hud`.
   `poise` is the knockout prototype, the only scene there is. The first

@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "3bb3c833-83b2-8f67-a50d-cf7fb801cae4",
+    "name": "game/models/props/sandbag_stack",
+    "display_name": "sandbag_stack",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "85937e49-14ff-9983-cefe-4dec3e85a0a8",
+      "name": "sandbag_stack",
+      "display_name": "sandbag_stack",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e643f023-1227-6a0c-282c-3fd535398845",
+      "name": "sandbag_stack_1",
+      "display_name": "sandbag_stack_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "6ed255c4-6fdc-a12c-2034-beab7e2ef1e4",
+      "name": "sandbag_stack_color",
+      "display_name": "sandbag_stack_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "34fccf17-0262-2577-deea-7191681b2a68",
+      "name": "sandbag_stack_normal",
+      "display_name": "sandbag_stack_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

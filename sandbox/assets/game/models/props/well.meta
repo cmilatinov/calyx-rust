@@ -1,0 +1,46 @@
+{
+  "main": {
+    "id": "8420a276-31cd-f532-91cb-3e2587026e35",
+    "name": "game/models/props/well",
+    "display_name": "well",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "23e055b6-6464-cdf3-004e-20dcfccc3201",
+      "name": "well",
+      "display_name": "well",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ab24641e-25db-9a87-df3c-00f40a6d02cf",
+      "name": "well_water",
+      "display_name": "well_water",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "1df0f6f3-402b-9e75-5741-bbe6755c7b26",
+      "name": "well_1",
+      "display_name": "well_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "650399a2-0573-fb0d-113e-9143f4775e37",
+      "name": "water",
+      "display_name": "water",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "417651cb-f84a-7cbf-577f-cfe0dfb68ccf",
+      "name": "well_color",
+      "display_name": "well_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "973427be-103c-e9e1-1902-a063628708b3",
+      "name": "well_normal",
+      "display_name": "well_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

@@ -1,0 +1,269 @@
+{
+  "data": {
+    "components": {
+      "7460c9e9-6552-53b0-bf17-01c8b3b3b29e": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "7460c9e9-6552-53b0-bf17-01c8b3b3b29e",
+          "name": "hay_bale",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "b8d54a9f-9665-5aaf-ad43-c13e7e008516": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "b8d54a9f-9665-5aaf-ad43-c13e7e008516",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              0.85,
+              0.85,
+              0.85
+            ]
+          }
+        }
+      },
+      "43e5eb49-bd74-58a3-8ff1-97105b5de662": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "43e5eb49-bd74-58a3-8ff1-97105b5de662",
+          "name": "hay_bale_core",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "b65354fe-f882-0a72-1ec0-30eb1a9fe800",
+          "material": "231a8806-fb89-53fd-8670-c66abc32c3b5",
+          "cast_shadows": true
+        }
+      },
+      "70188d8c-d962-5567-a37b-b27ee9e7dfd9": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "70188d8c-d962-5567-a37b-b27ee9e7dfd9",
+          "name": "hay_bale_s1",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "8c2d90c1-5251-c2a5-3820-0c3a34cc673f",
+          "material": "daa2c057-d178-503d-912c-be6ff31315d4",
+          "cast_shadows": true
+        }
+      },
+      "b05bb08d-acc8-555f-85f7-df53c64ec1e4": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "b05bb08d-acc8-555f-85f7-df53c64ec1e4",
+          "name": "hay_bale_s2",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "015e5399-be1b-b1ee-b81b-00643f972a6f",
+          "material": "819ad8a9-6576-50b2-a039-55930cd04617",
+          "cast_shadows": true
+        }
+      },
+      "c1ba5c00-7107-5c27-8ea0-b2b5debb2082": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "c1ba5c00-7107-5c27-8ea0-b2b5debb2082",
+          "name": "hay_bale_s3",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "267558b5-9fb0-cbdb-bfe2-78e1adb0dfae",
+          "material": "d927e31e-d4f3-582e-924b-54398ef3601a",
+          "cast_shadows": true
+        }
+      },
+      "dd71c48b-763f-5621-8ebb-9bda04e3f86b": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "dd71c48b-763f-5621-8ebb-9bda04e3f86b",
+          "name": "hay_bale_s4",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "cbcfd065-cc8c-6f4f-5996-3b06c0781c4d",
+          "material": "7600dc18-d8ce-5358-9ba5-7c2f2c70e143",
+          "cast_shadows": true
+        }
+      },
+      "471dc4c1-8318-5068-b981-a3f7c299bcd3": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "471dc4c1-8318-5068-b981-a3f7c299bcd3",
+          "name": "hay_bale_twine",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "e6f5a89b-d290-1e04-2366-3bb56bfc7675",
+          "material": "39381c75-bc2c-5400-925a-662fe317cdee",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "7460c9e9-6552-53b0-bf17-01c8b3b3b29e": [
+        "b8d54a9f-9665-5aaf-ad43-c13e7e008516"
+      ],
+      "b8d54a9f-9665-5aaf-ad43-c13e7e008516": [
+        "43e5eb49-bd74-58a3-8ff1-97105b5de662",
+        "70188d8c-d962-5567-a37b-b27ee9e7dfd9",
+        "b05bb08d-acc8-555f-85f7-df53c64ec1e4",
+        "c1ba5c00-7107-5c27-8ea0-b2b5debb2082",
+        "dd71c48b-763f-5621-8ebb-9bda04e3f86b",
+        "471dc4c1-8318-5068-b981-a3f7c299bcd3"
+      ]
+    },
+    "roots": [
+      "7460c9e9-6552-53b0-bf17-01c8b3b3b29e"
+    ]
+  },
+  "root": "7460c9e9-6552-53b0-bf17-01c8b3b3b29e"
+}

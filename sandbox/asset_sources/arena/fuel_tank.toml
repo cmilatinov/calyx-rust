@@ -1,0 +1,10 @@
+description = "large horizontal cylindrical grey steel fuel tank with two red bands, raised on four braced dark steel legs with a ladder at one end"
+seed = 1
+images = 2
+
+[model]
+size = 6.3
+triangles = 6000
+texture = 1024
+concept = 2
+collider = "box"

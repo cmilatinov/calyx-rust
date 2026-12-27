@@ -1,0 +1,166 @@
+{
+  "main": {
+    "id": "03cc508b-e3fc-7fda-b69b-c25407495de7",
+    "name": "game/models/props/chimney",
+    "display_name": "chimney",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "9e0d799b-c3e5-e982-9f66-264a6eab7137",
+      "name": "chimney_cap",
+      "display_name": "chimney_cap",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7f566e27-18a6-faf1-18e3-1f8f5d1962e9",
+      "name": "chimney_dark",
+      "display_name": "chimney_dark",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "40b57e97-3836-78e0-32dc-b9ff48096ba9",
+      "name": "chimney_glass",
+      "display_name": "chimney_glass",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "1a05b793-2820-edb6-e83a-169b1544a878",
+      "name": "chimney_hole",
+      "display_name": "chimney_hole",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "1a7d8ab4-a24e-915f-89ed-e737dfa31ea5",
+      "name": "chimney_iron",
+      "display_name": "chimney_iron",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8ca4bfbd-007a-66e6-5832-c1a770139a4c",
+      "name": "chimney_mortar",
+      "display_name": "chimney_mortar",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "fef65d28-a596-db8e-4e86-3d1b953637f9",
+      "name": "chimney_s1",
+      "display_name": "chimney_s1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "f4db8abd-b0c5-eb39-cf4d-81db447b6a83",
+      "name": "chimney_s2",
+      "display_name": "chimney_s2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2d308683-d7f0-6460-73ea-301f3d868cd4",
+      "name": "chimney_s3",
+      "display_name": "chimney_s3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "40838f16-b17c-ca87-8aa0-db66549d06d2",
+      "name": "chimney_slate",
+      "display_name": "chimney_slate",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8ad5652b-1926-6731-8c20-a40311d07620",
+      "name": "chimney_slate2",
+      "display_name": "chimney_slate2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "b1a473f9-497f-abb1-056f-f2f0de58f2ef",
+      "name": "chimney_w1",
+      "display_name": "chimney_w1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "236b62e7-9f44-c820-e30f-44d6fa51657f",
+      "name": "chimney_w2",
+      "display_name": "chimney_w2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8ce9c368-3d04-72b2-4ab9-2b7c4f4872e6",
+      "name": "cap",
+      "display_name": "cap",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "ccdc18b4-2f71-eedd-5207-cd3e11d13bc6",
+      "name": "dark",
+      "display_name": "dark",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "d348893c-0e86-9573-e9fe-c490108b2fda",
+      "name": "glass",
+      "display_name": "glass",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "2cbf7ff1-55e2-7e71-d9e3-91a618f22141",
+      "name": "hole",
+      "display_name": "hole",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "cda3a31a-7027-d5c8-2c65-34e535b99f3c",
+      "name": "iron",
+      "display_name": "iron",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "8eb52320-d873-9d78-71a1-92a59f4ade77",
+      "name": "mortar",
+      "display_name": "mortar",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "120ee17a-d0e3-b71a-3d3e-769e7df0dd58",
+      "name": "s1",
+      "display_name": "s1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "175b8773-05ce-5d92-ba98-6c9e160f9496",
+      "name": "s2",
+      "display_name": "s2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "58664b89-1da3-673f-9050-d0cfae3f29ef",
+      "name": "s3",
+      "display_name": "s3",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "ea70423d-60b9-0928-8f1c-0c6d22806d8f",
+      "name": "slate",
+      "display_name": "slate",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "fb49d632-29d6-dfe0-6519-3561c1da0a75",
+      "name": "slate2",
+      "display_name": "slate2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "671f45ee-74ab-b942-9bc3-43317033fb00",
+      "name": "w1",
+      "display_name": "w1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "b2db547b-92b9-c71e-7e5f-752a8f57eda4",
+      "name": "w2",
+      "display_name": "w2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "data": {
+    "components": {
+      "d671a74a-4b59-50e5-8787-c450c990fdec": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "d671a74a-4b59-50e5-8787-c450c990fdec",
+          "name": "water_tower",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "249e6f61-59b5-5ec8-afcf-17441495cba3": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "249e6f61-59b5-5ec8-afcf-17441495cba3",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "bfd9c8df-6af3-5b00-aa73-1bb8cd853637": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "bfd9c8df-6af3-5b00-aa73-1bb8cd853637",
+          "name": "water_tower",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "8a8986ec-e2e6-f3d1-c6ba-e2891989b8e5",
+          "material": "9fee1f28-3060-5847-b7c6-52eac98c28cc",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "d671a74a-4b59-50e5-8787-c450c990fdec": [
+        "249e6f61-59b5-5ec8-afcf-17441495cba3"
+      ],
+      "249e6f61-59b5-5ec8-afcf-17441495cba3": [
+        "bfd9c8df-6af3-5b00-aa73-1bb8cd853637"
+      ]
+    },
+    "roots": [
+      "d671a74a-4b59-50e5-8787-c450c990fdec"
+    ]
+  },
+  "root": "d671a74a-4b59-50e5-8787-c450c990fdec"
+}

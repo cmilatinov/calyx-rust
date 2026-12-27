@@ -1,0 +1,10 @@
+description = "small raised wooden chicken coop with a red roof, four thick legs, a round door hole and a wide ramp"
+seed = 1
+images = 2
+
+[model]
+size = 2.8
+triangles = 4000
+texture = 1024
+concept = 2
+collider = "box"

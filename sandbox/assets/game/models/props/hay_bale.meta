@@ -1,0 +1,82 @@
+{
+  "main": {
+    "id": "c39316be-f69c-8305-7030-a84556df016e",
+    "name": "game/models/props/hay_bale",
+    "display_name": "hay_bale",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "b65354fe-f882-0a72-1ec0-30eb1a9fe800",
+      "name": "hay_bale_core",
+      "display_name": "hay_bale_core",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8c2d90c1-5251-c2a5-3820-0c3a34cc673f",
+      "name": "hay_bale_s1",
+      "display_name": "hay_bale_s1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "015e5399-be1b-b1ee-b81b-00643f972a6f",
+      "name": "hay_bale_s2",
+      "display_name": "hay_bale_s2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "267558b5-9fb0-cbdb-bfe2-78e1adb0dfae",
+      "name": "hay_bale_s3",
+      "display_name": "hay_bale_s3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "cbcfd065-cc8c-6f4f-5996-3b06c0781c4d",
+      "name": "hay_bale_s4",
+      "display_name": "hay_bale_s4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e6f5a89b-d290-1e04-2366-3bb56bfc7675",
+      "name": "hay_bale_twine",
+      "display_name": "hay_bale_twine",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "d4b1ccb1-3eaf-0c52-c445-54eba1ded3d4",
+      "name": "core",
+      "display_name": "core",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "ba635a66-48b2-f7bb-2f8b-b3ac304d3f54",
+      "name": "s1",
+      "display_name": "s1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "73e1df31-304a-ee9a-ef28-13ff4ad531f9",
+      "name": "s2",
+      "display_name": "s2",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "6b760485-467e-7045-d647-1a0228102f08",
+      "name": "s3",
+      "display_name": "s3",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "91026ccf-ca59-025a-97d0-220c651ae2f3",
+      "name": "s4",
+      "display_name": "s4",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "69c96f12-1012-1bf0-8cb1-c7d4c4168d74",
+      "name": "twine",
+      "display_name": "twine",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

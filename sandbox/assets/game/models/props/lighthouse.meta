@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "4933691e-74f4-b0c8-4db8-9ff34187a0da",
+    "name": "game/models/props/lighthouse",
+    "display_name": "lighthouse",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "c1ce1183-8942-493b-fb89-77cdc47971a0",
+      "name": "lighthouse",
+      "display_name": "lighthouse",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9a7152b5-d97f-de90-2816-04b01e19907d",
+      "name": "lighthouse_1",
+      "display_name": "lighthouse_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "ec09442b-ac2b-7894-50a4-611f03bb5644",
+      "name": "lighthouse_color",
+      "display_name": "lighthouse_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "2239e585-3e93-246f-415d-c366bf622195",
+      "name": "lighthouse_normal",
+      "display_name": "lighthouse_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

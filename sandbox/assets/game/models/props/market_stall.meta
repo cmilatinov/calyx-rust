@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "f2c26b14-5839-ed2f-fc90-15308cb685fb",
+    "name": "game/models/props/market_stall",
+    "display_name": "market_stall",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "358ca2af-0444-0b44-41dd-9eca4b2fa36c",
+      "name": "market_stall",
+      "display_name": "market_stall",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "4e030edb-7c52-8004-883f-a222c4f37880",
+      "name": "market_stall_1",
+      "display_name": "market_stall_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "70ea9c4a-8b2c-aaa5-4c00-0f6af4f2185e",
+      "name": "market_stall_color",
+      "display_name": "market_stall_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "0d6ee889-d684-fd2c-c0bf-efce13480d22",
+      "name": "market_stall_normal",
+      "display_name": "market_stall_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}

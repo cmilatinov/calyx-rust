@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "fffbc844-f0d3-4744-ecf9-f4a1944bf7d7",
+    "name": "game/models/props/fuel_tank",
+    "display_name": "fuel_tank",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "b86e26d6-da81-17ef-7f97-29cfa19bed57",
+      "name": "fuel_tank",
+      "display_name": "fuel_tank",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "18bbc2c4-1640-93d8-c821-ab8ebd4e1fdc",
+      "name": "fuel_tank_1",
+      "display_name": "fuel_tank_1",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "b61f88c6-5ef9-82c2-e494-1e0e88c34bf0",
+      "name": "fuel_tank_color",
+      "display_name": "fuel_tank_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "9ddaa059-8f91-bff8-42a4-8c5c7995bc14",
+      "name": "fuel_tank_normal",
+      "display_name": "fuel_tank_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}
