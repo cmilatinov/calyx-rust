@@ -168,3 +168,16 @@ in the next frame, which shows them again.
 - Run it before and after a change on the same machine, with no build running, and compare the two.
 - `hud` in `crates/calyx_ui_egui/examples/hud_benchmark.rs` describes the tree. When the API it is
   written with changes, port it to the same tree. A different tree makes earlier numbers useless.
+- On Windows, run it with the segment heap. The default heap can return the memory of a freed frame
+  to Windows and take it back in the next frame. At 500 elements that is about 130 page faults a frame.
+  They can double its time, and whether they happen depends on where the allocations lie. The segment
+  heap has no such faults. Build the benchmark, then run these before the first run:
+
+  ```text
+  cp crates/calyx_ui_egui/examples/hud_benchmark.exe.manifest target/release/examples/
+  touch target/release/examples/hud_benchmark.exe
+  ```
+
+  Without the `touch`, Windows may still use what it remembers of a program that ran without the manifest.
+- The editor and the player keep the default heap. The segment heap did not make the knockout map's
+  frames faster.
