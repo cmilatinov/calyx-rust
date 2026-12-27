@@ -630,6 +630,72 @@ fn the_hud_fits_the_view_in_a_match_and_after_it() {
     }
 }
 
+/// A hit's number and a tether show where a tank is, so neither is drawn for
+/// one the player's team does not see.
+#[test]
+fn a_hidden_tank_has_no_hit_number_and_no_tether() {
+    use calyx_engine::ui::{PaintCommand, UiInput, UiPoint, UiRect, UiSize};
+    let copy = calyx_engine::test_support::TestAssets::game();
+    let mut scene = game_scene(&copy);
+    let player = crate::vision::local_player(&scene).expect("a player");
+    let enemies = enemies_of(&scene, player);
+    let at = scene.world_transform(player).position;
+    for (enemy, x) in [(enemies[0], 3.0), (enemies[1], -3.0)] {
+        place(
+            &mut scene,
+            enemy,
+            at + vec3(x, 0.0, 0.0),
+            Default::default(),
+        );
+    }
+    let attack = tally::Attack::new(
+        &scene,
+        player,
+        tally::Cause::Ability(loadout::Ability::Boot),
+    );
+    tally::record_hit(
+        &mut scene,
+        enemies[0],
+        attack,
+        37.0,
+        logic::Reaction::Shove(3.0),
+    );
+    let ends = [enemies[0], enemies[1]].map(|enemy| GameObjectRef::new(scene.uuid(enemy)));
+    let mut drawn = |tied: bool, hidden: bool| {
+        let _ = scene.write_component::<ComponentID, _>(enemies[0], |id| id.visible = !hidden);
+        let tether = scene.create(None, None);
+        if tied {
+            scene.add_component(
+                tether,
+                gadgets::ComponentTether {
+                    a: ends[0],
+                    b: ends[1],
+                    ..Default::default()
+                },
+            );
+        }
+        let view = UiRect::from_min_size(UiPoint::ZERO, UiSize::new(1920.0, 1080.0));
+        let frame = calyx_engine::scene::SceneHud::default()
+            .frame(&scene, view, UiInput::default())
+            .expect("the scene draws a HUD");
+        scene.delete(tether);
+        let number = frame.paint_commands.iter().any(|command| match command {
+            PaintCommand::Text(text) => text.text.contains("37"),
+            _ => false,
+        });
+        (number, frame.paint_commands.len())
+    };
+    let (number, untied) = drawn(false, false);
+    assert!(number, "a hit in sight shows its number");
+    let shown = drawn(true, false).1 - untied;
+    let (number, untied) = drawn(false, true);
+    assert!(!number, "a hit on a hidden tank does not");
+    // What is left is the sign over the tied tank in sight. With both in sight
+    // there are two of them, and the line.
+    let sign = drawn(true, true).1 - untied;
+    assert!(shown > 2 * sign, "{shown} drawn for both, {sign} for one");
+}
+
 #[test]
 fn bots_play_a_match_to_a_winner_and_a_reset_starts_another() {
     let copy = calyx_engine::test_support::TestAssets::game();

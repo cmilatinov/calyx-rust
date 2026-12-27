@@ -890,12 +890,15 @@ fn paint_marks(
     };
     for (i, mark) in marks.iter().enumerate() {
         let same = |other: &&Mark| other.target.id() == mark.target.id();
-        // A knocked out tank is gone from where it was hit, and fog hides where
-        // one goes that the team no longer sees.
+        // A knocked out tank is gone from where it was hit.
         let target = mark
             .target
             .game_object(scene)
-            .filter(|&target| mark.kind != MarkKind::Knockout && scene.is_visible(target));
+            .filter(|_| mark.kind != MarkKind::Knockout);
+        // A hit on a tank the team does not see would give away where it is.
+        if target.is_some_and(|target| !scene.is_visible(target)) {
+            continue;
+        }
         let bounds = target.and_then(|target| projection.visual_bounds(scene, target));
         let Some((x, y)) = hit_point(bounds, projection.point(mark.position)) else {
             continue;
@@ -1128,7 +1131,7 @@ fn paint_gadgets(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32
         let ends = scene
             .read_component::<ComponentTether, _, _>(object, |tether| (tether.a, tether.b))
             .and_then(|(a, b)| a.game_object(scene).zip(b.game_object(scene)));
-        if let Some((a, b)) = ends.filter(|(a, b)| seen(a) || seen(b)) {
+        if let Some((a, b)) = ends.filter(|(a, b)| seen(a) && seen(b)) {
             let (a, b) = (hull_center(scene, a), hull_center(scene, b));
             world_line(p, projection, a, b, INK, 9.0);
             world_line(p, projection, a, b, WELL, 5.0);
