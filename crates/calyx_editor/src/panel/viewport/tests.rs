@@ -1,6 +1,6 @@
 use super::{
-    gizmos_id, has_pointer, GizmoDrag, PanelViewport, ALL_GIZMOS, FIELD_OF_VIEW, GIZMOS,
-    GIZMO_LIST, PARTICLES, SHOWN,
+    gizmos_id, has_pointer, GizmoDrag, PanelViewport, ALL_GIZMOS, AXES, FIELD_OF_VIEW, FLY_KEYS,
+    GIZMOS, GIZMO_LIST, MOVE, PARTICLES, ROTATE, SCALE, SHOWN, SNAP,
 };
 use crate::panel::Panel;
 use crate::scene_document::SceneDocument;
@@ -17,7 +17,7 @@ use calyx_engine::ui::UiKey;
 use egui::{pos2, vec2, Event, Pos2, Rect, Sense};
 use nalgebra_glm::{translation, vec3, Mat4};
 use std::path::{Path, PathBuf};
-use transform_gizmo_egui::GizmoMode;
+use transform_gizmo_egui::{GizmoMode, GizmoOrientation};
 use uuid::Uuid;
 
 fn document() -> SceneDocument {
@@ -302,6 +302,58 @@ fn the_gizmo_list_stays_open_while_categories_are_chosen() {
 }
 
 #[test]
+fn the_toolbar_changes_the_handle() {
+    let (_project, mut state) = empty_project();
+    let (mut screen, mut panel) = (TestScreen::new(600.0, 400.0), PanelViewport::default());
+    for (button, modes) in [
+        (ROTATE, GizmoMode::all_rotate()),
+        (SCALE, GizmoMode::all_scale()),
+        (MOVE, GizmoMode::all_translate()),
+    ] {
+        screen.click(&mut panel, &mut state, button);
+        assert_eq!(state.view.gizmo_modes, modes, "{button}");
+    }
+    for (name, orientation) in [
+        ("Local", GizmoOrientation::Local),
+        ("World", GizmoOrientation::Global),
+    ] {
+        screen.click(&mut panel, &mut state, AXES);
+        assert!(state.view.gizmo_orientation == orientation, "{name}");
+        let frame = screen.show(&mut panel, &mut state);
+        assert_eq!(texts_in(&frame, AXES), [name]);
+    }
+    screen.click(&mut panel, &mut state, SNAP);
+    assert!(state.view.snaps);
+    screen.click(&mut panel, &mut state, SNAP);
+    assert!(!state.view.snaps);
+}
+
+#[test]
+fn a_narrow_toolbar_shows_every_control() {
+    let (_project, mut state) = empty_project();
+    let width = 260.0;
+    let (mut screen, mut panel) = (TestScreen::new(width, 400.0), PanelViewport::default());
+    let frame = screen.show(&mut panel, &mut state);
+    for control in [
+        MOVE,
+        ROTATE,
+        SCALE,
+        AXES,
+        SNAP,
+        PARTICLES,
+        GIZMOS,
+        SHOWN,
+        FIELD_OF_VIEW,
+    ] {
+        let place = rect(&frame, control).unwrap();
+        assert!(
+            place.min.x >= 0.0 && place.max.x <= width,
+            "{control}: {place:?}"
+        );
+    }
+}
+
+#[test]
 fn a_field_of_view_out_of_range_stays_until_it_is_edited() {
     let (_project, mut state) = empty_project();
     let (mut screen, mut panel) = (TestScreen::new(500.0, 400.0), PanelViewport::default());
@@ -454,9 +506,13 @@ impl ViewTest {
 
     /// Whether the view says how far the gizmo has moved the object.
     fn shows_gizmo_status(&mut self) -> bool {
+        self.shows("dX: ")
+    }
+
+    fn shows(&mut self, start: &str) -> bool {
         let mut screen = TestScreen::new(400.0, 300.0);
         let frame = screen.show(&mut self.panel, &mut self.state);
-        texts(&frame).iter().any(|text| text.starts_with("dX: "))
+        texts(&frame).iter().any(|text| text.starts_with(start))
     }
 
     fn is_selected(&self) -> bool {
@@ -532,6 +588,7 @@ fn a_drag_with_the_secondary_button_turns_and_flies_the_camera() {
     test.key(egui::Key::W, true);
     test.frame(Vec::new());
     assert_eq!(camera(&test), before, "keys alone do not move it");
+    assert!(!test.shows(FLY_KEYS));
 
     let secondary = egui::PointerButton::Secondary;
     test.button(MIDDLE, secondary, true);
@@ -543,4 +600,7 @@ fn a_drag_with_the_secondary_button_turns_and_flies_the_camera() {
     let after = camera(&test);
     assert!((after.column(2) - before.column(2)).norm() > 0.001, "turns");
     assert!((after.column(3) - before.column(3)).norm() > 0.001, "flies");
+    assert!(test.shows(FLY_KEYS));
+    test.button(MIDDLE, secondary, false);
+    assert!(!test.shows(FLY_KEYS));
 }
