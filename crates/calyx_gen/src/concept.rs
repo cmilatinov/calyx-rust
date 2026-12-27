@@ -1,10 +1,12 @@
 //! The `concept` command: images of one whole object on a plain background,
 //! which later steps turn into models.
 
-use std::io::Write;
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 
+use image::{DynamicImage, ImageDecoder, ImageReader};
 use serde::Serialize;
+use serde_json::json;
 
 use crate::gpu::Gpu;
 use crate::hash;
@@ -45,10 +47,47 @@ struct ImageRecord<'a> {
     request: &'a ImageRequest,
 }
 
+/// A concept image that the developer made.
+struct Supplied {
+    image: DynamicImage,
+    path: PathBuf,
+    sha256: String,
+}
+
+impl Supplied {
+    fn read(path: PathBuf) -> Result<Self, String> {
+        let file = std::fs::read(&path)
+            .map_err(|err| format!("cannot read the image {}: {err}", path.display()))?;
+        let image = upright(&file).map_err(|err| {
+            format!(
+                "{} is no PNG or JPEG image that can be read: {err}",
+                path.display()
+            )
+        })?;
+        Ok(Self {
+            image,
+            sha256: hash::of_bytes(&file),
+            path,
+        })
+    }
+}
+
+/// The image in `file`, turned as a camera says it was held.
+fn upright(file: &[u8]) -> image::ImageResult<DynamicImage> {
+    let mut decoder = ImageReader::new(Cursor::new(file))
+        .with_guessed_format()?
+        .into_decoder()?;
+    let orientation = decoder.orientation()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    Ok(image.into_rgba8().into())
+}
+
 /// Makes the concept images of every asset file in `assets`, in the style of the
 /// project's vibe when it has one. The model sees the image `reference` beside
-/// each prompt, or else pieces of the vibe's chosen style sheet. Writes
-/// `concept-<n>.png` and `record.json` to each asset's output folder. For
+/// each prompt, or else pieces of the vibe's chosen style sheet. An image that an
+/// asset file names becomes its only concept image, and nothing is generated.
+/// Writes `concept-<n>.png` and `record.json` to each asset's output folder. For
 /// `vibe.toml` alone it makes the style sheets.
 pub fn concept(
     studio: &Studio,
@@ -64,8 +103,12 @@ pub fn concept(
     // A mistake in any file shows before the first image takes its time.
     let assets = assets
         .iter()
-        .map(|path| studio.project.asset::<AssetFile>(path))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|path| {
+            let (name, asset) = studio.project.asset::<AssetFile>(path)?;
+            let supplied = asset.supplied(path).map(Supplied::read).transpose()?;
+            Ok((name, asset, supplied))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
     let reference = reference
         .map(|path| {
             Ok::<_, String>(Reference {
@@ -74,9 +117,20 @@ pub fn concept(
             })
         })
         .transpose()?;
-    let style = Style::of(studio.project)?;
+    // The vibe does not change a supplied image, so its sheets do not matter then.
+    let generates = assets.iter().any(|(_, _, supplied)| supplied.is_none());
+    let style = match generates {
+        true => Style::of(studio.project)?,
+        false => None,
+    };
     let reference = reference.or_else(|| style.as_ref().map(|style| style.swatches.clone()));
-    for (name, asset) in &assets {
+    for (name, asset, supplied) in &assets {
+        if let Some(supplied) = supplied {
+            write_supplied(studio.project, name, supplied)
+                .map_err(|err| format!("cannot write the image of {name}: {err}"))?;
+            let _ = writeln!(out, "{name}: using {}", supplied.path.display());
+            continue;
+        }
         let mut images = Vec::new();
         for index in 0..asset.images.get() {
             let request = ImageRequest {
@@ -176,31 +230,56 @@ pub(crate) fn copy_unchanged(reference: &Reference, folder: &Path) -> Result<Pat
     Ok(copy)
 }
 
+/// Writes `supplied` as the only concept image of the asset called `name`.
+fn write_supplied(project: &Project, name: &str, supplied: &Supplied) -> Result<(), String> {
+    let folder = project.output(name)?;
+    let file = concept_file(1);
+    let failed = |err: image::ImageError| err.to_string();
+    supplied.image.save(folder.join(&file)).map_err(failed)?;
+    remove_after(&folder, 1);
+    let record = json!({
+        "asset": name,
+        "images": [{
+            "file": file,
+            "supplied_by": "the developer",
+            "source": supplied.path.file_name().unwrap_or_default().to_string_lossy(),
+            "sha256": supplied.sha256,
+        }],
+    });
+    write_record(&folder, &record)
+}
+
+/// The name of an asset's concept image with `number`.
+pub(crate) fn concept_file(number: usize) -> String {
+    format!("concept-{number}.png")
+}
+
+/// Removes the concept images after the `last`, which an earlier run made.
+fn remove_after(folder: &Path, last: usize) {
+    for number in last + 1.. {
+        if std::fs::remove_file(folder.join(concept_file(number))).is_err() {
+            break;
+        }
+    }
+}
+
 fn write_output(
     studio: &Studio,
     name: &str,
     images: &[(PathBuf, ImageRequest)],
 ) -> Result<(), String> {
     let folder = studio.project.output(name)?;
-    let concept = |number: usize| folder.join(format!("concept-{number}.png"));
     let mut record = Record {
         asset: name,
         tool: studio.tool.info(),
         images: Vec::new(),
     };
     for (index, (image, request)) in images.iter().enumerate() {
-        std::fs::copy(image, concept(index + 1)).map_err(|err| err.to_string())?;
-        record.images.push(ImageRecord {
-            file: format!("concept-{}.png", index + 1),
-            request,
-        });
+        let file = concept_file(index + 1);
+        std::fs::copy(image, folder.join(&file)).map_err(|err| err.to_string())?;
+        record.images.push(ImageRecord { file, request });
     }
-    // An earlier run may have made more.
-    for number in images.len() + 1.. {
-        if std::fs::remove_file(concept(number)).is_err() {
-            break;
-        }
-    }
+    remove_after(&folder, images.len());
     write_record(&folder, &record)
 }
 

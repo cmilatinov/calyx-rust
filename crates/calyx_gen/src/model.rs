@@ -8,7 +8,7 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::concept::{copy_unchanged, prompt};
+use crate::concept::{concept_file, copy_unchanged, prompt};
 use crate::correct::{correct, Correction};
 use crate::glb::Glb;
 use crate::gpu::Gpu;
@@ -99,21 +99,20 @@ impl Files {
 /// broken prop is made again with the next seed, and one that stays broken
 /// does not stop the others.
 pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result<(), String> {
-    let style = Style::of(shop.project)?;
+    let vibe = Vibe::of(shop.project)?;
     // A mistake in any file shows before the first prop takes its time.
     let assets = assets
         .iter()
         .map(|path| {
             let (name, asset) = shop.project.asset::<AssetFile>(path)?;
             let settings = asset.model_settings(path)?.clone();
-            let concept = concept_of(shop.project, &name, &asset, &settings, style.as_ref())?;
+            let concept = concept_of(shop.project, path, &asset)?;
             Ok((name, settings, concept))
         })
         .collect::<Result<Vec<_>, String>>()?;
     let mut broken = Vec::new();
     for (name, settings, concept) in &assets {
-        let vibe = style.as_ref().map(|style| &style.vibe);
-        if !prop(shop, name, settings, vibe, concept, out)? {
+        if !prop(shop, name, settings, vibe.as_ref(), concept, out)? {
             broken.push(name.as_str());
         }
     }
@@ -127,17 +126,21 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
     }
 }
 
-/// The chosen concept image of an asset, unless it was made from another
-/// description, seed or look than the asset file and the vibe have now.
-fn concept_of(
-    project: &Project,
-    name: &str,
-    asset: &AssetFile,
-    settings: &ModelSettings,
-    style: Option<&Style>,
-) -> Result<Concept, String> {
-    let folder = project.output(name)?;
-    let file = format!("concept-{}.png", settings.concept);
+/// The concept image to make the prop of the asset file at `path` from, unless
+/// it is outdated. A generated one is when the description, the seed or the look
+/// of the vibe changed, and one that the developer supplied when its file did.
+fn concept_of(project: &Project, path: &Path, asset: &AssetFile) -> Result<Concept, String> {
+    let name = project.name_of(path)?;
+    let supplied = asset
+        .supplied(path)
+        .map(|image| hash::of_file(&image))
+        .transpose()?;
+    let index = match supplied {
+        Some(_) => 0,
+        None => asset.model_settings(path)?.concept.get() - 1,
+    };
+    let folder = project.output(&name)?;
+    let file = concept_file(index as usize + 1);
     let image = folder.join(&file);
     let again = |what: &str| format!("{name}: {file} {what}; run `calyx_gen concept`");
     let record: Value = std::fs::read(folder.join("record.json"))
@@ -145,12 +148,18 @@ fn concept_of(
         .filter(|_| image.is_file())
         .and_then(|text| serde_json::from_slice(&text).ok())
         .ok_or_else(|| again("does not exist"))?;
-    let index = settings.concept.get() - 1;
     let made = &record["images"][index as usize];
-    let seed = u64::from(asset.seed) + u64::from(index);
-    let prompt = prompt(asset, style, !made["reference"].is_null());
-    if made["prompt"] != prompt || made["seed"] != seed {
-        return Err(again("is not what the asset file and the vibe describe"));
+    if let Some(sha256) = supplied {
+        if made["sha256"] != sha256 {
+            return Err(again("is not the image that the asset file names"));
+        }
+    } else {
+        let style = Style::of(project)?;
+        let seed = u64::from(asset.seed) + u64::from(index);
+        let prompt = prompt(asset, style.as_ref(), !made["reference"].is_null());
+        if made["prompt"] != prompt || made["seed"] != seed {
+            return Err(again("is not what the asset file and the vibe describe"));
+        }
     }
     Ok(Concept {
         file,
