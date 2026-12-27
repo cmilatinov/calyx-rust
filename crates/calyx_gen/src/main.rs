@@ -15,7 +15,7 @@ use calyx_gen::catalog::{Catalog, DEFAULT_ROOT};
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
 use calyx_gen::editor::CalyxCtl;
-use calyx_gen::gpu::Gpu;
+use calyx_gen::gpu::{self, Gpu};
 use calyx_gen::image::Flux2Klein;
 use calyx_gen::image_to_3d::Trellis2;
 use calyx_gen::import::import;
@@ -243,7 +243,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 project: &Project::open(&project)?,
                 body: &MakeHuman::installed(&catalog, &cli.tools, blender)?,
                 motion: &Kimodo::installed(&catalog, &cli.tools)?,
-                gpu: &Gpu::nvidia(),
+                lock_file: gpu::lock_file("motion"),
                 stages: &Stages::new(&cli.tools),
             };
             person(&cast, &assets, &mut out)

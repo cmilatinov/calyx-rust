@@ -2,7 +2,8 @@
 //! walks.
 
 use std::collections::BTreeSet;
-use std::io::Write;
+use std::fs::File;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -10,7 +11,7 @@ use calyx_authoring::blender::{self, Script};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::catalog::Catalog;
-use crate::gpu::Gpu;
+use crate::gpu::{self, POLL};
 use crate::image::ToolInfo;
 use crate::mesh::Blender;
 use crate::model::Work;
@@ -282,6 +283,7 @@ pub trait BodyTool {
     fn version(&self) -> &str;
 
     /// The names of what a person can have of `kind`: `skins`, `hair` or `clothes`.
+    /// All of it may be used in a commercial game.
     fn choices(&self, kind: &str) -> Result<Vec<String>, String>;
 
     fn make(&self, job: &PersonJob) -> Result<PersonReport, String>;
@@ -312,6 +314,28 @@ impl MakeHuman {
     }
 }
 
+/// Whether every file of the asset in `folder` allows any use. MakeHuman's packs are
+/// listed as CC0, but some files in them name the AGPL or CC BY.
+fn is_free(folder: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return false;
+    };
+    entries.flatten().all(|entry| {
+        let path = entry.path();
+        let kind = path.extension().and_then(|kind| kind.to_str());
+        if !matches!(kind, Some("mhclo" | "mhmat" | "obj")) {
+            return true;
+        }
+        // The license is in the comments at the top.
+        let mut top = Vec::new();
+        let read = File::open(&path).and_then(|file| file.take(4096).read_to_end(&mut top));
+        let top = String::from_utf8_lossy(&top)
+            .to_lowercase()
+            .replace(['_', '-'], " ");
+        read.is_ok() && !top.contains("agpl") && !top.contains("cc by")
+    })
+}
+
 impl BodyTool for MakeHuman {
     fn info(&self) -> &ToolInfo {
         &self.info
@@ -330,7 +354,7 @@ impl BodyTool for MakeHuman {
             .map_err(|err| format!("cannot read {}: {err}", folder.display()))?;
         let mut names: Vec<_> = entries
             .flatten()
-            .filter(|entry| entry.path().is_dir())
+            .filter(|entry| entry.path().is_dir() && is_free(&entry.path()))
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
@@ -351,7 +375,9 @@ pub struct Casting<'a> {
     pub project: &'a Project,
     pub body: &'a dyn BodyTool,
     pub motion: &'a dyn MotionTool,
-    pub gpu: &'a Gpu,
+    /// The file whose lock allows to make a motion. It is not that of the GPU, whose
+    /// owner may wait for memory for hours.
+    pub lock_file: PathBuf,
     pub stages: &'a Stages,
 }
 
@@ -576,7 +602,7 @@ fn motion_of(
         return Ok(folder);
     }
     let _ = writeln!(out, "generating it with {}", info.model);
-    let lock = cast.gpu.reserve(cast.motion.needs_mib(), out)?;
+    let lock = gpu::take_turn(&cast.lock_file, POLL, out)?;
     // Another process may have made it while this one waited.
     if let Some(folder) = stage.finished() {
         return Ok(folder);
@@ -590,3 +616,6 @@ fn motion_of(
         }
     })
 }
+
+#[cfg(test)]
+mod tests;

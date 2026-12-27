@@ -38,7 +38,7 @@ kimodo.cpp has no releases for Windows, so `doctor` compiles it with the `[tool.
 script of its catalog entry. That needs Visual Studio 2022 with "Desktop development
 with C++" and takes about a minute. A changed script compiles it again.
 
-Three licenses are not open source, but allow commercial games: DINOv3's, NVIDIA's for
+Three model licenses are not open source, but allow commercial games: DINOv3's, NVIDIA's for
 Kimodo, and Meta's for its text encoder. MPFB is GPL, which covers the add-on and not
 what it makes.
 
@@ -283,7 +283,7 @@ ethnicity = "caucasian"  # or "african" or "asian"
 weight = 0.5             # from 0, thin, to 1, fat; 0.5 when left out
 muscle = 0.45            # from 0, weak, to 1, strong; 0.5 when left out
 skin = "old_caucasian_female"  # the one for the age, ethnicity and gender when left out
-hair = "rehmanpolanski_hair_bun_brown"  # bald when left out
+hair = "ponytail01"       # bald when left out
 hair_color = "#8f8c8a"   # of the hair and eyebrows; its own when left out
 texture = 2048           # the longest side of a texture; 2048 when left out
 idle = "A person stands upright and still with their arms at their sides."
@@ -310,7 +310,8 @@ face and fingers grown together. The motions are generated from the two sentence
 
 - **Skins, hair and clothes** are folders in
   `C:\Program Files\Calyx Tools\tools\makehuman\extensions\.user\user_default\mpfb\data`.
-  A wrong name makes `person` list the right ones. The `.thumb` file in a folder is a PNG
+  A wrong name makes `person` list the right ones. It leaves out 39 assets with a file
+  that names the AGPL or CC BY, although their packs are listed as CC0. The `.thumb` file in a folder is a PNG
   of it.
 - **The prefab** has bones, a capsule as collider and an animator. The person
   stands, and walks while the animator's parameter `walking` is true:
@@ -346,7 +347,7 @@ A new motion takes about 2 to 4 minutes on the processor and no GPU memory. It i
    of the matching one. The fingers are half closed, as in a hand that hangs down. The
    head is leveled, because many motions look at the ceiling.
 6. A clip is the part of the motion whose ends fit together best: two steps of a walk, or
-   the longest part of an idle. Its end is blended into what comes before its start.
+   at least five eighths of an idle. Its end is blended into what comes before its start.
 
 A clip is made again with the next seed, twice at most, when the feet slip while they are
 on the floor, a foot sinks more than 3 cm, a foot moves more than 3 cm while standing, or
@@ -626,8 +627,8 @@ finishing of sounds, in a few seconds.
   measured on an RTX 2070. A 3D object waits for 3300 MiB and takes 2 to 5
   minutes. How much it uses depends on the object: 1851 MiB for a lantern and
   2951 MiB for a barrel.
-- Kimodo runs on the processor and waits for no GPU memory, but holds the lock too, so
-  that it does not slow down another job.
+- Kimodo runs on the processor. Its lock, `calyx_gen-motion.lock`, is another one, so
+  people can be made while a GPU job runs or waits.
 - Blender does not use the GPU, and the lock is free while it works.
 - `calyx_gen` never closes another program. `photo` stops only the editor that it
   started, and holds the lock until that is closed, so no GPU job runs beside

@@ -3,13 +3,12 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use calyx_engine::assets::animation_graph::{AnimationGraph, AnimationMotion};
 use calyx_engine::component::{ComponentAnimator, ComponentBone, ComponentSkinnedMesh};
 use calyx_engine::utils::{uuid_from_str, TypeUuid};
 use calyx_gen::catalog::Catalog;
-use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
+use calyx_gen::gpu::GpuLock;
 use calyx_gen::image::ToolInfo;
 use calyx_gen::import::import;
 use calyx_gen::mesh::Blender;
@@ -52,10 +51,6 @@ struct FakeMotion {
 impl MotionTool for FakeMotion {
     fn info(&self) -> &ToolInfo {
         &self.info
-    }
-
-    fn needs_mib(&self) -> u64 {
-        0
     }
 
     fn generate(&self, request: &MotionRequest, folder: &Path, _: &GpuLock) -> Result<(), String> {
@@ -141,18 +136,6 @@ fn two_bones() -> Vec<u8> {
     glb
 }
 
-struct FreeGpu;
-
-impl GpuProbe for FreeGpu {
-    fn free_mib(&self) -> Result<u64, String> {
-        Ok(8000)
-    }
-
-    fn programs(&self) -> Result<Vec<String>, String> {
-        Ok(Vec::new())
-    }
-}
-
 /// A project and a tools folder of its own for each test.
 struct Setup {
     root: PathBuf,
@@ -194,11 +177,7 @@ impl Setup {
             project: &Project::open(&self.root.join("game"))?,
             body,
             motion: &self.motion,
-            gpu: &Gpu {
-                probe: Box::new(FreeGpu),
-                lock_file: self.root.join("gpu.lock"),
-                poll: Duration::from_millis(1),
-            },
+            lock_file: self.root.join("motion.lock"),
             stages: &Stages::new(&self.root.join("tools")),
         };
         person(&cast, &[asset.to_path_buf()], &mut out)?;

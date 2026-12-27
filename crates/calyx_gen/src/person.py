@@ -227,7 +227,7 @@ def make_body(job):
     add(
         "brows",
         "eyebrows",
-        "eyebrow010" if job["gender"] == "man" else "eyebrow001",
+        "eyebrow012" if job["gender"] == "man" else "eyebrow001",
         "Eyebrows",
     )
     add("lashes", "eyelashes", "eyelashes01", "Eyelashes")
@@ -312,14 +312,17 @@ def drape(outer, inner, gap=0.012):
     normals[:, 2] = 0
     push = np.clip(gap - ((here - there) * normals).sum(1), 0, None)
     # Neighbors move together, so that the cloth does not crumple.
-    apart = np.linalg.norm(here[:, None] - here[None], axis=2)
-    most = np.where(apart < 0.05, push[None], 0).max(1)
-    share = np.exp(-((apart / 0.03) ** 2))
-    share /= share.sum(1, keepdims=True)
-    way = share @ normals
+    around = tree_of(here)
+    close = [around.find_range(point, 0.1) for point in here]
+    others = [[found[1] for found in some] for some in close]
+    apart = [np.array([found[2] for found in some]) for some in close]
+    shares = [np.exp(-((some / 0.03) ** 2)) for some in apart]
+    most = np.array([push[o][a < 0.05].max() for o, a in zip(others, apart)])
+    most = np.array([s @ most[o] / s.sum() for o, s in zip(others, shares)])
+    way = np.array([s @ normals[o] for o, s in zip(others, shares)])
     way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-6)
     fade = 1 - smooth_step(top - 0.02, top + 0.02, here[:, 2])
-    moved = here + way * ((share @ most) * fade)[:, None]
+    moved = here + way * (most * fade)[:, None]
     hem = here[:, 2].min()
     keeps = smooth_step(hem + 0.5 * (top - hem), top, here[:, 2])
     for (vertex, at, _), place, own in zip(near, moved, keeps):
@@ -401,6 +404,7 @@ def make_material(obj, name, part, color, largest):
         longest = max(image.size)
         if longest > largest:
             image.scale(*(max(1, side * largest // longest) for side in image.size))
+            image.pack()
         node = nodes.new("ShaderNodeTexImage")
         node.image = image
         textures.append(image.name)
@@ -679,7 +683,7 @@ class Motion:
 
     def loop(self, blend):
         """The first and the last frame of the part whose ends fit together best: two
-        steps, or as long as possible."""
+        steps, or most of an idle."""
         shape = self.points - self.points[:, :1]
         speed = np.gradient(shape, axis=0) * 4
         # The legs tell the left step from the right one.
@@ -919,7 +923,7 @@ def picture(folder, middle, high, way, wide, tall):
     return pixels[:, ::-1]
 
 
-def save_review(folder, skeleton, actions, joints, height):
+def save_review(folder, skeleton, actions, height):
     """The person standing, their face, and eight moments of the walk."""
     light_scene(bpy.context.scene)
     middle, high = Vector((0, 0, height / 2)), 1.12 * height
@@ -989,7 +993,7 @@ def make_person(job):
         clips[clip] |= {"slide": slide, "sink": sink}
     points = np.vstack([positions(obj.data) for obj in parts.values()])
     width, depth, height = np.ptp(points, axis=0).tolist()
-    save_review(folder, skeleton, actions, joints, height)
+    save_review(folder, skeleton, actions, height)
 
     # The bones are saved as they are now, so that the person stands in the editor too.
     play(skeleton, actions["idle"])

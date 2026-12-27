@@ -17,11 +17,8 @@ pub const MOTION: [&str; 2] = ["root_positions.f32", "local_rotations_xyzw.f32"]
 pub trait MotionTool {
     fn info(&self) -> &ToolInfo;
 
-    /// The free GPU memory to wait for before making a motion.
-    fn needs_mib(&self) -> u64;
-
-    /// Writes [`MOTION`] of `request` to `folder`. A program it starts on the
-    /// GPU has to share `lock`.
+    /// Writes [`MOTION`] of `request` to `folder`. A program it starts has to
+    /// share `lock`.
     fn generate(
         &self,
         request: &MotionRequest,
@@ -38,7 +35,8 @@ pub struct MotionRequest {
     pub frames: u32,
 }
 
-/// NVIDIA's Kimodo in kimodo.cpp's `kmd-generate`.
+/// NVIDIA's Kimodo in kimodo.cpp's `kmd-generate`. It runs on the processor, so that
+/// it does not matter who uses the GPU.
 pub struct Kimodo {
     root: PathBuf,
     info: ToolInfo,
@@ -65,11 +63,6 @@ impl MotionTool for Kimodo {
         &self.info
     }
 
-    /// It runs on the CPU, so that it does not matter who uses the GPU.
-    fn needs_mib(&self) -> u64 {
-        0
-    }
-
     fn generate(
         &self,
         request: &MotionRequest,
@@ -80,6 +73,8 @@ impl MotionTool for Kimodo {
         std::fs::write(&prompt, &request.prompt)
             .map_err(|err| format!("cannot write {}: {err}", prompt.display()))?;
         let models = self.root.join("models/kimodo");
+        // Its default, every logical processor, takes more than twice as long.
+        let threads = std::thread::available_parallelism().map_or(4, |all| all.get().div_ceil(2));
         let mut command = Command::new(self.root.join("tools/kimodo/bin/kmd-generate.exe"));
         command
             .arg(models.join("kimodo-soma-rp-v1.1-f32.gguf"))
@@ -88,7 +83,8 @@ impl MotionTool for Kimodo {
             .args([&request.frames.to_string(), Self::STEPS])
             .arg(request.seed.to_string())
             .arg(folder)
-            .env("KIMODO_BACKEND", "cpu");
+            .env("KIMODO_BACKEND", "cpu")
+            .env("KIMODO_THREADS", threads.to_string());
         lock.run(command, "kmd-generate")
     }
 }

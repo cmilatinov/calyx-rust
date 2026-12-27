@@ -11,7 +11,8 @@ Read `.claude/skills/vibe/tools.md` first, then the section "People" of
 `docs/design/tools/asset-gen.md`. It has an example of the asset file and says where
 MakeHuman's skins, hair and clothes are.
 
-1. List the folders of skins, hair and clothes. Copy the `.thumb` files of what may fit
+1. List the skins, hair and clothes: `calyx_gen person` prints the allowed names of a
+   kind when a name of it is wrong, such as `hair = "?"`. Copy the `.thumb` files of what may fit
    to your scratch folder as `.png` and look at them. Choose shoes, something for the
    legs and something for the upper body, or a whole suit such as `male_casualsuit05`.
    Leave out what the vibe avoids. Use a skin whose name says nothing about genitals or

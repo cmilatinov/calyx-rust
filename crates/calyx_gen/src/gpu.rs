@@ -28,22 +28,17 @@ impl Gpu {
     /// This PC's NVIDIA GPU. Its lock file does not depend on the Calyx
     /// Tools folder, so processes that use different folders still take turns.
     pub fn nvidia() -> Self {
-        let folder = if cfg!(windows) {
-            PathBuf::from(r"C:\ProgramData\calyx_gen")
-        } else {
-            std::env::temp_dir()
-        };
         Self {
             probe: Box::new(NvidiaSmi),
-            lock_file: folder.join("calyx_gen-gpu.lock"),
-            poll: Duration::from_secs(2),
+            lock_file: lock_file("gpu"),
+            poll: POLL,
         }
     }
 
     /// Waits until no other `calyx_gen` runs a GPU job, and then until
     /// `needs_mib` of GPU memory is free. Says on `out` what it waits for.
     pub fn reserve(&self, needs_mib: u64, out: &mut dyn Write) -> Result<GpuLock, String> {
-        let lock = self.lock(out)?;
+        let lock = take_turn(&self.lock_file, self.poll, out)?;
         let mut waited = false;
         loop {
             let free = self.probe.free_mib()?;
@@ -65,27 +60,43 @@ impl Gpu {
             std::thread::sleep(self.poll);
         }
     }
+}
 
-    fn lock(&self, out: &mut dyn Write) -> Result<GpuLock, String> {
-        let failed = |err| format!("cannot lock {}: {err}", self.lock_file.display());
-        if let Some(folder) = self.lock_file.parent() {
-            std::fs::create_dir_all(folder).map_err(failed)?;
+/// How long to wait before looking again whether a lock is free.
+pub const POLL: Duration = Duration::from_secs(2);
+
+/// The file whose lock allows a job of this `kind`, for every `calyx_gen` on this
+/// PC.
+pub fn lock_file(kind: &str) -> PathBuf {
+    let folder = if cfg!(windows) {
+        PathBuf::from(r"C:\ProgramData\calyx_gen")
+    } else {
+        std::env::temp_dir()
+    };
+    folder.join(format!("calyx_gen-{kind}.lock"))
+}
+
+/// Waits until no other `calyx_gen` has `lock_file`. Says on `out` that it waits.
+pub fn take_turn(lock_file: &Path, poll: Duration, out: &mut dyn Write) -> Result<GpuLock, String> {
+    let failed = |err| format!("cannot lock {}: {err}", lock_file.display());
+    if let Some(folder) = lock_file.parent() {
+        std::fs::create_dir_all(folder).map_err(failed)?;
+    }
+    let mut waited = false;
+    loop {
+        if let Some(file) = try_lock(lock_file).map_err(failed)? {
+            return Ok(GpuLock(file));
         }
-        let mut waited = false;
-        loop {
-            if let Some(file) = try_lock(&self.lock_file).map_err(failed)? {
-                return Ok(GpuLock(file));
-            }
-            if !waited {
-                let _ = writeln!(out, "Waiting for another calyx_gen to finish its GPU job");
-                waited = true;
-            }
-            std::thread::sleep(self.poll);
+        if !waited {
+            let _ = writeln!(out, "Waiting for another calyx_gen to finish its job");
+            waited = true;
         }
+        std::thread::sleep(poll);
     }
 }
 
-/// The right to run a GPU job. The operating system ends it when the last
+/// The right to run a GPU job, or one of another kind that takes turns. The
+/// operating system ends it when the last
 /// process holding it ends.
 pub struct GpuLock(File);
 
