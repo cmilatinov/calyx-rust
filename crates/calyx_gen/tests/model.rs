@@ -36,6 +36,8 @@ const TRANSFORM: &str = "c5b3b71f-1f14-4b5b-9881-436118684d29";
 struct FakeSculptor {
     info: ToolInfo,
     seeds: RefCell<Vec<u32>>,
+    /// What it writes in place of the seed.
+    object: Option<Vec<u8>>,
 }
 
 impl FakeSculptor {
@@ -53,6 +55,7 @@ impl FakeSculptor {
                 }],
             },
             seeds: RefCell::default(),
+            object: None,
         }
     }
 
@@ -73,8 +76,44 @@ impl ImageTo3d for FakeSculptor {
 
     fn generate(&self, _: &Path, seed: u32, output: &Path, _: &GpuLock) -> Result<(), String> {
         self.seeds.borrow_mut().push(seed);
-        std::fs::write(output, seed.to_string()).map_err(|err| err.to_string())
+        let object = self.object.clone();
+        std::fs::write(output, object.unwrap_or(seed.to_string().into()))
+            .map_err(|err| err.to_string())
     }
+}
+
+/// A GLB with `image` as the color and the roughness of a prop called `lamp`.
+fn painted_glb(image: &image::RgbImage) -> Vec<u8> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let mut png = png.into_inner();
+    let view = json!({ "byteLength": png.len() });
+    png.resize(png.len().next_multiple_of(4), 0);
+    let gltf = json!({
+        "buffers": [{ "byteLength": png.len() }],
+        "bufferViews": [view.clone(), view],
+        "images": [
+            { "name": "lamp_color", "bufferView": 0 },
+            { "name": "lamp_roughness_metalness", "bufferView": 1 },
+        ],
+    });
+    let mut gltf = gltf.to_string().into_bytes();
+    gltf.resize(gltf.len().next_multiple_of(4), b' ');
+    let length = |bytes: usize| (bytes as u32).to_le_bytes();
+    let whole = 12 + 8 + gltf.len() + 8 + png.len();
+    let (gltf_length, png_length) = (length(gltf.len()), length(png.len()));
+    [
+        &b"glTF"[..],
+        &length(2),
+        &length(whole),
+        &gltf_length,
+        b"JSON",
+        &gltf,
+        &png_length,
+        b"BIN\0",
+        &png,
+    ]
+    .concat()
 }
 
 /// Copies the object, and finds the first `broken` ones broken.
@@ -342,6 +381,70 @@ fn only_a_new_image_or_seed_is_generated_again() {
     std::fs::write(setup.output().join("concept-1.png"), "another lamp").unwrap();
     setup.model(&tool, &mesher, &lamp).unwrap();
     assert_eq!(tool.made(), [1]);
+}
+
+#[test]
+fn a_supplied_image_counts_until_its_file_changes() {
+    let game = Game::new("supplied prop");
+    let gray = |value: u8| image::RgbImage::from_pixel(40, 90, image::Rgb([value; 3]));
+    let picture = game.sources().join("lamp.png");
+    gray(90).save(&picture).unwrap();
+    let text = "description = \"lamp\"\nimage = \"lamp.png\"\n";
+    let supply = |settings: &str| {
+        let lamp = [game.asset("lamp.toml", &format!("{text}{settings}"))];
+        let concepts = |studio: &Studio, files: &[PathBuf], out: &mut dyn std::io::Write| {
+            concept(studio, files, None, out)
+        };
+        game.run(concepts, &lamp, &|_, _| [0; 3]).unwrap();
+    };
+    let tool = FakeSculptor {
+        object: Some(painted_glb(&gray(128))),
+        ..FakeSculptor::new()
+    };
+    let mesher = FakeMesher {
+        broken: Cell::new(0),
+        lock_file: game.gpu().lock_file,
+    };
+    let model_with = |settings: &str| {
+        let lamp = game.asset("lamp.toml", &format!("{text}{settings}"));
+        let shop = Workshop {
+            project: &game.project(),
+            tool: &tool,
+            mesh: &mesher,
+            gpu: &game.gpu(),
+            stages: &Stages::new(&game.sources().join("tools")),
+        };
+        model(&shop, &[lamp], &mut Vec::new())
+    };
+    supply("[model]\nsize = 1");
+    model_with("[model]\nsize = 1").unwrap();
+    assert_eq!(tool.made(), [1]);
+    let record = std::fs::read(game.output("lamp/model-record.json")).unwrap();
+    let record: Value = serde_json::from_slice(&record).unwrap();
+    let supplied = &record["concept"]["record"]["images"][0];
+    assert_eq!(supplied["supplied_by"], "the developer");
+
+    // Neither another seed or number of images nor a new vibe makes it outdated.
+    let vibe = include_str!("support/vibe.toml");
+    game.asset("vibe.toml", vibe);
+    model_with("seed = 8\nimages = 3\n[model]\nsize = 1\nconcept = 2").unwrap();
+    assert!(tool.made().is_empty(), "it is the same image");
+    let record = std::fs::read(game.output("lamp/model-record.json")).unwrap();
+    let record: Value = serde_json::from_slice(&record).unwrap();
+    assert!(
+        !record["correction"].is_null(),
+        "the vibe corrects the prop"
+    );
+
+    gray(91).save(&picture).unwrap();
+    let err = model_with("[model]\nsize = 1").unwrap_err();
+    assert!(err.contains("run `calyx_gen concept`"), "{err}");
+    supply("[model]\nsize = 1");
+    model_with("[model]\nsize = 1").unwrap();
+    assert_eq!(tool.made(), [1]);
+    std::fs::remove_file(&picture).unwrap();
+    let err = model_with("[model]\nsize = 1").unwrap_err();
+    assert!(err.contains("lamp.png"), "{err}");
 }
 
 #[test]

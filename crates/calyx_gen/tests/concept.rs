@@ -11,6 +11,8 @@ use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{ImageRequest, ImageTool, Part, ToolInfo};
 use calyx_gen::project::Project;
 use calyx_gen::stage::Stages;
+use image::codecs::jpeg::JpegEncoder;
+use image::{ImageEncoder, Rgb, RgbImage, Rgba, RgbaImage};
 
 const NEEDS_MIB: u64 = 3600;
 
@@ -273,6 +275,14 @@ fn a_mistake_in_any_file_stops_before_the_first_image() {
     for (bad, message) in [
         (setup.asset("a.toml", "description = \" \""), "empty"),
         (setup.asset("b.toml", "describe = \"crate\""), "describe"),
+        (
+            setup.asset("c.toml", "description = \"crate\"\nimage = \"none.png\""),
+            "none.png",
+        ),
+        (
+            setup.asset("d.toml", "description = \"crate\"\nimage = \"a.toml\""),
+            "a.toml is no PNG or JPEG image that can be read",
+        ),
         (outside, "is not in"),
         (setup.root.join("none.toml"), "cannot open"),
     ] {
@@ -280,6 +290,65 @@ fn a_mistake_in_any_file_stops_before_the_first_image() {
         assert!(err.contains(message), "{err}");
     }
     assert!(tool.made().is_empty());
+}
+
+#[test]
+fn an_image_of_the_developer_becomes_the_concept() {
+    let setup = Setup::new("supplied");
+    let tool = FakePainter::new("v1");
+    let made = setup.asset("props/lamp.toml", "description = \"lamp\"\nimages = 2");
+    setup.run(&tool, &[made]).unwrap();
+    assert_eq!(tool.made(), [1, 2]);
+
+    let picture = RgbaImage::from_fn(90, 30, |x, _| {
+        Rgba([200, 40, 30, if x < 45 { 0 } else { 255 }])
+    });
+    let file = setup.asset("props/lamp.png", "");
+    picture.save(&file).unwrap();
+    let text = "description = \"lamp\"\nimages = 2\nimage = \"lamp.png\"";
+    let lamp = setup.asset("props/lamp.toml", text);
+    // A look that is not chosen yet does not matter to it.
+    setup.asset("vibe.toml", include_str!("support/vibe.toml"));
+    setup.run(&tool, &[lamp]).unwrap();
+    assert!(tool.made().is_empty(), "nothing is generated");
+
+    let folder = setup.output("props/lamp");
+    let concept = image::open(folder.join("concept-1.png")).unwrap();
+    assert_eq!(concept.to_rgba8(), picture);
+    assert!(!folder.join("concept-2.png").exists());
+    let record = std::fs::read(folder.join("record.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_slice(&record).unwrap();
+    let hash = calyx_gen::hash::of_file(&file).unwrap();
+    let image = serde_json::json!({
+        "file": "concept-1.png",
+        "supplied_by": "the developer",
+        "source": "lamp.png",
+        "sha256": hash,
+    });
+    let expected = serde_json::json!({ "asset": "props/lamp", "images": [image] });
+    assert_eq!(record, expected);
+}
+
+#[test]
+fn a_phone_photo_stands_upright() {
+    let setup = Setup::new("upright");
+    // Lies on its side: the left half is the top of the scene once it is
+    // turned right, as orientation 6 asks for.
+    let photo = RgbImage::from_fn(64, 32, |x, _| Rgb(if x < 32 { [250; 3] } else { [5; 3] }));
+    let mut file = Vec::new();
+    let mut encoder = JpegEncoder::new_with_quality(&mut file, 95);
+    let mut exif = b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0".to_vec();
+    exif.extend([0; 4]);
+    encoder.set_exif_metadata(exif).unwrap();
+    encoder.encode_image(&photo).unwrap();
+    // The contents say what it is, and not the name.
+    std::fs::write(setup.asset("lamp.png", ""), file).unwrap();
+    let lamp = setup.asset("lamp.toml", "description = \"lamp\"\nimage = \"lamp.png\"");
+    setup.run(&FakePainter::new("v1"), &[lamp]).unwrap();
+    let concept = image::open(setup.output("lamp").join("concept-1.png"));
+    let concept = concept.unwrap().to_rgb8();
+    assert_eq!(concept.dimensions(), (32, 64));
+    assert!(concept[(16, 8)][0] > 200 && concept[(16, 56)][0] < 50);
 }
 
 #[test]
