@@ -7,14 +7,17 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use calyx_engine::assets::animation_graph::AnimationGraph;
+use calyx_engine::component::ComponentID;
 use calyx_engine::reflect::TypeInfo;
 use calyx_engine::scene::GameObject;
 use calyx_engine::ui::{
     column, row, text, AlignItems, Anchor, EdgeInsets, Element, Menu, MenuItem, ScrollArea, Theme,
     UiContext, UiFrame, UiImage, UiLength, UiPoint,
 };
+use calyx_engine::utils::TypeUuid;
 use uuid::Uuid;
 
+use crate::actions::EditorAction;
 use crate::commands;
 use crate::file_dialog::FileDialog;
 use crate::panel::Panel;
@@ -30,7 +33,8 @@ use crate::selection::SelectionType;
 use crate::session::EditorSession;
 use crate::thumbnail::{ThumbnailPriority, ThumbnailView};
 use crate::ui::theme::{
-    action, hairline, icon, title, tool, CONTROL_HEIGHT, HEAD_ICON, PANEL_MARGIN, POPUP_MOTION,
+    action, check_box, hairline, icon, option_room, title, tool, CONTROL_HEIGHT, HEAD_ICON,
+    PANEL_MARGIN, POPUP_MOTION,
 };
 use crate::ui::{element_rect, Screen};
 use crate::EditorAppState;
@@ -43,6 +47,8 @@ const CREATE_PROFILE: &str = "inspector/create-profile";
 const MORE: &str = "inspector/more";
 const MORE_MENU: &str = "inspector/more-menu";
 const SAVE: &str = "inspector/save";
+const VISIBLE: &str = "inspector/visible";
+const COPY_ID: &str = "inspector/copy-id";
 /// How long after an edit an asset that saves its edits is written.
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 
@@ -187,7 +193,20 @@ impl PanelInspector {
         add_component::field(&mut add, &game.registries, || {
             component_type_uuids(state, object)
         });
-        let mut content = vec![head(theme, "cube", &scene.name(object), None)];
+        let mut name = InspectorUi::build(ui, &self.view, owner.clone());
+        show_name(&mut name, &mut scene.name(object));
+        let is_visible = scene.is_visible(object);
+        let hint = if is_visible { "Hide" } else { "Show" };
+        let visible = check_box("", is_visible).id(VISIBLE).tooltip(text(hint));
+        let copy = tool(theme, "copy")
+            .id(COPY_ID)
+            .flex_shrink(0.0)
+            .tooltip(text("Copy the object's ID"));
+        let mut content = vec![head_row(theme)
+            .child(option_room(theme, visible).flex_shrink(0.0))
+            .child(head_icon(theme, "cube"))
+            .children(name.into_elements())
+            .child(copy)];
         content.push(under_head(theme, add.into_elements()));
 
         let shown = shown_components(state, object);
@@ -251,6 +270,20 @@ impl PanelInspector {
                 log::warn!("Failed to add component: {error}");
             }
         }
+        self.update_name(frame, state, object, &owner);
+        if frame.clicked(VISIBLE) {
+            let is_visible = state
+                .session
+                .game
+                .scenes
+                .simulation_scene()
+                .is_visible(object);
+            commands::set_visible(&mut state.session, &[object], !is_visible);
+        }
+        if frame.clicked(COPY_ID) {
+            let id = state.session.game.scenes.simulation_scene().uuid(object);
+            state.request(EditorAction::CopyText(id.to_string()));
+        }
         let asked = self.update_components(frame, state, object, &owner);
         for type_uuid in asked.removals {
             commands::remove_component(&mut state.session, object, type_uuid);
@@ -261,6 +294,45 @@ impl PanelInspector {
         if frame.clicked(CREATE_PROFILE) {
             let volume = state.session.game.scenes.simulation_scene().uuid(object);
             state.ask_for_file(FileDialog::SaveProfile(volume));
+        }
+    }
+
+    /// Gives `object` the name typed in the head, through the scene document's edit
+    /// tracker, so that all that was typed is one undo step.
+    fn update_name(
+        &mut self,
+        frame: &UiFrame,
+        state: &mut EditorAppState,
+        object: GameObject,
+        owner: &str,
+    ) {
+        let session = &mut state.session;
+        let track_edits = session.document.track_inspector_edits(&session.game);
+        let components = session.game.registries.components();
+        let Some(component) = components.component(ComponentID::type_uuid()) else {
+            return;
+        };
+        let shown = session.document.inspector_edits_mut().show_component(
+            session.game.scenes.simulation_scene_mut(),
+            object,
+            component,
+            track_edits,
+            |instance, _| {
+                let mut ui = InspectorUi::read(frame, &mut self.view, owner.to_owned());
+                let instance = instance.as_reflect_mut();
+                if let Some(id) = instance.downcast_mut::<ComponentID>() {
+                    show_name(&mut ui, &mut id.name);
+                }
+                (ui.take_response(), ())
+            },
+        );
+        if let Some(shown) = shown {
+            session.document.inspector_shown(
+                &session.game,
+                shown.changed,
+                shown.completed,
+                shown.committed,
+            );
         }
     }
 
@@ -497,8 +569,29 @@ fn owner(id: Uuid) -> String {
     format!("inspector/{id}")
 }
 
+/// The field with the name of an object.
+fn show_name(ui: &mut InspectorUi, name: &mut String) {
+    ui.value("object-name", "Name", |ui| ui.text(name));
+}
+
 /// The name of what the inspector shows.
 fn head(theme: &Theme, kind: &str, name: &str, more: Option<Element>) -> Element {
+    head_row(theme)
+        .child(head_icon(theme, kind))
+        .child(
+            title(theme, name)
+                .width(UiLength::Fill)
+                .height(UiLength::Px(CONTROL_HEIGHT))
+                .text_anchor(Anchor::CenterLeft),
+        )
+        .children(more)
+}
+
+fn head_icon(theme: &Theme, kind: &str) -> Element {
+    icon(kind, HEAD_ICON, theme.colors.primary.color).flex_shrink(0.0)
+}
+
+fn head_row(theme: &Theme) -> Element {
     row()
         .width(UiLength::Fill)
         .flex_shrink(0.0)
@@ -508,14 +601,6 @@ fn head(theme: &Theme, kind: &str, name: &str, more: Option<Element>) -> Element
         })
         .gap(theme.spacing.md)
         .align_items(AlignItems::Center)
-        .child(icon(kind, HEAD_ICON, theme.colors.primary.color).flex_shrink(0.0))
-        .child(
-            title(theme, name)
-                .width(UiLength::Fill)
-                .height(UiLength::Px(CONTROL_HEIGHT))
-                .text_anchor(Anchor::CenterLeft),
-        )
-        .children(more)
 }
 
 fn under_head(theme: &Theme, fields: Vec<Element>) -> Element {
@@ -542,9 +627,11 @@ fn component_type_uuids(state: &EditorAppState, object: GameObject) -> HashSet<U
         .collect()
 }
 
-/// The components of `object`, pinned ones first, then the rest by name.
+/// The components of `object` that have a section, pinned ones first, then the rest by
+/// name. The head shows the [`ComponentID`].
 fn shown_components(state: &EditorAppState, object: GameObject) -> Vec<(Uuid, PinState)> {
-    let present = component_type_uuids(state, object);
+    let mut present = component_type_uuids(state, object);
+    present.remove(&ComponentID::type_uuid());
     let types = state.session.game.registries.types();
     let named = present
         .into_iter()
@@ -567,3 +654,6 @@ pub(crate) fn create_profile(session: &mut EditorSession, volume: Uuid, path: &P
         session.commit_scene_edit(edit);
     }
 }
+
+#[cfg(test)]
+mod tests;

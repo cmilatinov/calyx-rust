@@ -2904,6 +2904,50 @@ fn assert_no_acne(light_size: f32) {
     }
 }
 
+/// A sun just above the horizon behind two walls that cover it whole, one for
+/// each half of the ground and one further away. The ground is nearly edge on to
+/// the sun, so its plane rises above the walls within the width of a soft kernel.
+#[test]
+fn a_plane_nearly_edge_on_to_a_covered_sun_stays_dark() {
+    let points: [Vec3; 25] = std::array::from_fn(|i| {
+        // The middle row is where the near wall ends.
+        vec3(-1.5 + (i % 5) as f32, 0.05, -0.1 + 0.05 * (i / 5) as f32)
+    });
+    for light_size in [0.0, 0.3, 0.5] {
+        let build = |builder: &mut SceneBuilder,
+                     _: &Registries,
+                     cube: &AssetHandle<Mesh>,
+                     material: &AssetHandle<Material>| {
+            let sun = builder.spawn("sun");
+            builder.add_component(
+                sun,
+                crate::component::ComponentDirectionalLight {
+                    intensity: 500.0,
+                    cast_shadows: true,
+                    light_size,
+                    ..Default::default()
+                },
+            );
+            builder.set_transform(sun, pointing(vec3(1.0, -0.01, 0.0)));
+            for (name, x, z) in [("near", -2.5, -5.0), ("far", -9.0, 4.9)] {
+                let scale = vec3(0.5, 3.0, 10.0);
+                spawn_box(builder, name, cube, material, vec3(x, 1.5, z), scale);
+            }
+            vec![]
+        };
+        let shadowed = shadow_frames(true, build, points, vec![])[0].pixels;
+        let lit = shadow_frames(false, build, points, vec![])[0].pixels;
+        for (i, (on, off)) in shadowed.into_iter().zip(lit).enumerate() {
+            assert!(off > 40, "without shadows {} is lit, got {off}", points[i]);
+            assert!(
+                on <= 2,
+                "a sun {light_size} degrees wide lights {} through the wall: {on} of {off}",
+                points[i]
+            );
+        }
+    }
+}
+
 /// How many of the points 0.1 apart across a shadow's edge lie in its
 /// penumbra, for two long boxes: `low` stands on the plane with its top 0.45
 /// above it, `high` hovers with its underside 2.45 above it.

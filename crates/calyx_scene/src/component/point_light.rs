@@ -1,7 +1,7 @@
 use crate as calyx_engine;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
 use crate::math::Color;
-use crate::render::{GizmoIcon, Gizmos};
+use crate::render::{GizmoCategory, GizmoIcon, Gizmos};
 use nalgebra_glm::Vec4;
 
 /// Local point-light component.
@@ -40,6 +40,8 @@ impl Default for ComponentPointLight {
 }
 
 impl ComponentGizmos for ComponentPointLight {
+    const CATEGORY: GizmoCategory = GizmoCategory::Lights;
+
     fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
         let ComponentReadContext {
             scene, game_object, ..

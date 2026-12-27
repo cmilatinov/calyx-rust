@@ -416,8 +416,6 @@ turns it along each post and board. The grain of a wooden `outside` runs up.
   it, which are what shows. The shell is a list of boxes that `pieces.py` adds and
   cuts. It makes a face wherever a filled block touches an empty one, so every
   shell is a closed solid without overlapping faces.
-- Soft shadows put faint light on walls that run along the sun's direction, even
-  in a closed room. A sun with a `light_size` of 0 puts none there.
 - All walls are cut at the same heights and depths. Neighbours therefore have the
   same corners at their joint, and no corner lies on the middle of another edge.
 - A cell has to hold whole repeats of a texture, or `pieces` refuses the file.
@@ -432,10 +430,6 @@ turns it along each post and board. The grain of a wooden `outside` runs up.
 - A floor or ceiling does not share the corners of the walls. The boards inside
   and the rim on the roof cover those joints. In a doorway there is no board, so
   the floor has the corners of the door's threshold.
-- A high sun with a `light_size` puts faint light on the walls of a closed room,
-  because of how [soft shadows](../rendering/shadows.md#soft-shadows) are
-  filtered. Up to 1800 of 1.4 million pixels were brighter than 2 of 255 at 85
-  degrees above the horizon. Hard shadows let none through.
 - A new detail is one more box in `pieces.py`. The test compares the corners,
   surfaces and texture places where walls, floors or ceilings go on in the next
   cell, and checks the boards, the rim and the doorway.

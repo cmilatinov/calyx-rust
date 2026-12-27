@@ -380,7 +380,7 @@ fn the_same_scene_gives_the_same_positions() {
 }
 
 /// The ends of the lines that the agent's gizmo draws.
-fn drawn(walk: &Walk, nav_agents: bool) -> Vec<Vec3> {
+fn drawn(walk: &Walk) -> Vec<Vec3> {
     let camera = Camera::default();
     let camera_transform = Transform::from_xyz(0.0, 20.0, 0.0);
     let (mut circles, mut cubes) = (Vec::new(), Vec::new());
@@ -389,10 +389,7 @@ fn drawn(walk: &Walk, nav_agents: bool) -> Vec<Vec3> {
         camera: &camera,
         camera_transform: &camera_transform,
         viewport_size: [1920.0, 1080.0],
-        options: GizmoOptions {
-            nav_agents,
-            ..Default::default()
-        },
+        options: GizmoOptions::default(),
         object_id: 0,
         color: vec4(1.0, 1.0, 1.0, 1.0),
         opacity: 1.0,
@@ -421,12 +418,11 @@ fn the_gizmo_draws_the_target_the_path_and_both_velocities() {
         spawn(scene, vec3(0.0, 0.1, 0.0), cuboid(vec3(1.0, 0.1, 8.0)));
     });
     walk.step();
-    assert!(drawn(&walk, true).is_empty());
+    assert!(drawn(&walk).is_empty());
     walk.send(END);
     walk.runner.step_many(10);
-    assert!(drawn(&walk, false).is_empty());
 
-    let ends = drawn(&walk, true);
+    let ends = drawn(&walk);
     let position = walk.position();
     let (target, rest) = ends.split_at(2);
     assert_near(target[0], END, 0.0);

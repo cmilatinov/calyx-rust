@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use calyx_engine::render::{DrawCollection, GBufferView, SceneRenderer};
+use calyx_engine::render::{DrawCollection, GBufferView, GizmoCategories, SceneRenderer};
 use egui::Vec2;
 use rapier3d::prelude::DebugRenderPipeline;
 use transform_gizmo_egui::{EnumSet, GizmoMode, GizmoOrientation};
@@ -35,6 +35,9 @@ pub(crate) struct EditorViewState {
     pub(crate) game_size: Vec2,
     pub(crate) gizmo_modes: EnumSet<GizmoMode>,
     pub(crate) gizmo_orientation: GizmoOrientation,
+    /// Whether the handle moves, turns and scales in steps. Holding Ctrl does
+    /// the same while this is off.
+    pub(crate) snaps: bool,
     /// The G-buffer target the Scene view shows in place of the lit image, or
     /// `None` for the lit image. The viewport's picker and the remote
     /// `scene_view` command set it.
@@ -43,12 +46,8 @@ pub(crate) struct EditorViewState {
     /// the viewport's "Simulate particles in edit mode" option. Kept for the
     /// session only, like the viewport's other display options.
     pub(crate) preview_particles: bool,
-    /// Whether the Scene view draws gizmos: colliders, icons and the lines
-    /// components draw. Kept for the session only.
-    pub(crate) show_gizmos: bool,
-    /// Whether the Scene view shows where navigation agents are going. Kept
-    /// for the session only.
-    pub(crate) show_nav_agents: bool,
+    /// The gizmos that the Scene view draws. Kept for the session only.
+    pub(crate) gizmos: GizmoCategories,
     /// The audio clip the inspector plays in this frame.
     pub(crate) audio_preview: Option<uuid::Uuid>,
     /// Where the inspector panel was drawn last frame, if it was.

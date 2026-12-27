@@ -2,8 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use calyx_engine::component::{
-    ComponentCamera, ComponentID, ComponentMesh, ComponentPointLight, ComponentRigidBody,
-    ComponentTransform,
+    ComponentCamera, ComponentMesh, ComponentPointLight, ComponentRigidBody, ComponentTransform,
 };
 use calyx_engine::core::Shared;
 use calyx_engine::reflect::type_registry::TypeRegistry;
@@ -72,20 +71,18 @@ fn components() -> Vec<(Uuid, String)> {
         (ComponentRigidBody::type_uuid(), "Rigid Body"),
         (ComponentTransform::type_uuid(), "Transform"),
         (ComponentMesh::type_uuid(), "Mesh Renderer"),
-        (ComponentID::type_uuid(), "Game Object"),
         (ComponentCamera::type_uuid(), "Camera"),
     ])
 }
 
 #[test]
-fn defaults_pin_game_object_then_transform() {
+fn defaults_pin_the_transform() {
     let dir = project_dir("defaults", "");
     let pins = load_pins(&dir);
 
     assert_eq!(
         pins.order(components()),
         vec![
-            ComponentID::type_uuid(),
             ComponentTransform::type_uuid(),
             ComponentCamera::type_uuid(),
             ComponentMesh::type_uuid(),
@@ -112,7 +109,6 @@ fn pinned_components_come_first_in_list_order_then_by_name() {
             ComponentRigidBody::type_uuid(),
             ComponentTransform::type_uuid(),
             ComponentCamera::type_uuid(),
-            ComponentID::type_uuid(),
             ComponentMesh::type_uuid(),
         ]
     );
@@ -148,7 +144,6 @@ fn empty_list_pins_nothing() {
         pins.order(components()),
         vec![
             ComponentCamera::type_uuid(),
-            ComponentID::type_uuid(),
             ComponentMesh::type_uuid(),
             ComponentRigidBody::type_uuid(),
             ComponentTransform::type_uuid(),
@@ -173,8 +168,7 @@ fn only_pinned_components_move() {
     assert_eq!(
         states,
         vec![
-            pinned(false, true),
-            pinned(true, false),
+            pinned(false, false),
             PinState::default(),
             PinState::default(),
             PinState::default(),
@@ -200,12 +194,11 @@ fn first_pin_while_defaults_apply_writes_the_full_list() {
     assert_eq!(
         saved(&dir),
         Some(named(&[
-            (ComponentID::type_uuid(), "Game Object"),
             (ComponentTransform::type_uuid(), "Transform"),
             (ComponentCamera::type_uuid(), "Camera"),
         ]))
     );
-    assert_eq!(pins.order(components())[2], ComponentCamera::type_uuid());
+    assert_eq!(pins.order(components())[1], ComponentCamera::type_uuid());
     let manifest = fs::read_to_string(dir.join("project.toml")).unwrap();
     assert!(manifest.contains("startup_scene"), "{manifest}");
     fs::remove_dir_all(dir).unwrap();
@@ -218,12 +211,14 @@ fn unpin_writes_the_list_without_it() {
     let mut pins = load_pins(&dir);
     let shown = pins.order(components());
 
-    pins.edit(&registry, ComponentID::type_uuid(), PinEdit::Unpin, &shown);
-
-    assert_eq!(
-        saved(&dir),
-        Some(named(&[(ComponentTransform::type_uuid(), "Transform")]))
+    pins.edit(
+        &registry,
+        ComponentTransform::type_uuid(),
+        PinEdit::Unpin,
+        &shown,
     );
+
+    assert_eq!(saved(&dir), Some(Vec::new()));
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -326,15 +321,12 @@ fn failed_save_keeps_the_new_order() {
 
     pins.edit(
         &registry,
-        ComponentID::type_uuid(),
-        PinEdit::MoveDown,
+        ComponentTransform::type_uuid(),
+        PinEdit::Unpin,
         &shown,
     );
 
-    assert_eq!(
-        &pins.order(components())[..2],
-        &[ComponentTransform::type_uuid(), ComponentID::type_uuid()]
-    );
+    assert!(pins.pinned().is_empty());
     assert!(!dir.join("project.toml").exists());
     fs::remove_dir_all(dir).unwrap();
 }
@@ -347,14 +339,13 @@ fn pin_edits_change_the_shared_project() {
     let mut pins = PinnedComponents::new(project.clone());
     let shown = pins.order(components());
 
-    pins.edit(&registry, ComponentID::type_uuid(), PinEdit::Unpin, &shown);
-
-    assert_eq!(
-        project.read().inspector().pinned,
-        Some(vec![PinnedComponent {
-            uuid: ComponentTransform::type_uuid(),
-            name: "Transform".into(),
-        }])
+    pins.edit(
+        &registry,
+        ComponentTransform::type_uuid(),
+        PinEdit::Unpin,
+        &shown,
     );
+
+    assert_eq!(project.read().inspector().pinned, Some(Vec::new()));
     fs::remove_dir_all(dir).unwrap();
 }
