@@ -17,13 +17,13 @@ use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
 use crate::mesh::{MeshTool, PropJob, Report, PROP, REVIEW, TEXTURES};
 use crate::project::{AssetFile, ModelSettings, Project};
-use crate::stage::Stages;
+use crate::stage::{Stage, Stages};
 use crate::vibe::{Style, Vibe};
 
 /// How many seeds to try before giving up on a prop.
 const SEEDS: u32 = 3;
 
-const GENERATED: &str = "generated.glb";
+pub(crate) const GENERATED: &str = "generated.glb";
 
 /// What `model` works with.
 pub struct Workshop<'a> {
@@ -32,6 +32,8 @@ pub struct Workshop<'a> {
     pub mesh: &'a dyn MeshTool,
     pub gpu: &'a Gpu,
     pub stages: &'a Stages,
+    /// The generator of the queue, whose objects are used before `tool` makes one.
+    pub colab: &'a ToolInfo,
 }
 
 /// A prop's `model-record.json`: where it came from and what it is.
@@ -93,6 +95,42 @@ impl Files {
             leaf,
         }
     }
+}
+
+/// A concept image that the developer approved, for the queue.
+pub(crate) struct Approved {
+    pub name: String,
+    pub image: Reference,
+    pub seed: u32,
+    /// The image as a record describes it.
+    pub concept: Value,
+}
+
+/// The chosen concept images of `assets`.
+pub(crate) fn approved(project: &Project, assets: &[PathBuf]) -> Result<Vec<Approved>, String> {
+    let style = Style::of(project)?;
+    let approved = |path: &PathBuf| {
+        let (name, asset) = project.asset::<AssetFile>(path)?;
+        let settings = asset.model_settings(path)?;
+        let concept = concept_of(project, &name, &asset, settings, style.as_ref())?;
+        Ok(Approved {
+            name,
+            seed: settings.seed,
+            concept: serde_json::to_value(&concept).expect("records serialize"),
+            image: concept.image,
+        })
+    };
+    assets.iter().map(approved).collect()
+}
+
+/// The stage that keeps the object `info` describes, made of `image`.
+pub(crate) fn object_stage(
+    stages: &Stages,
+    info: &ToolInfo,
+    image: &Reference,
+    seed: u32,
+) -> Stage {
+    stages.stage("model", &(image, seed, &info.arguments, info.versions()))
 }
 
 /// Makes the prop of every asset file in `assets` from its concept image. A
@@ -174,9 +212,22 @@ fn prop(
     let output = shop.project.output(name)?;
     let files = Files::new(&output, name);
     let mut rejected = Vec::new();
-    for seed in (settings.seed..).take(SEEDS as usize) {
+    let from_colab = object_stage(shop.stages, shop.colab, &concept.image, settings.seed);
+    let from_colab = from_colab.finished().map(|folder| folder.join(GENERATED));
+    // The developer chose the better generator, so a local object never replaces it.
+    let (tool, seeds) = match from_colab {
+        Some(_) => (shop.colab, 1),
+        None => (shop.tool.info(), SEEDS),
+    };
+    for seed in (settings.seed..).take(seeds as usize) {
         let _ = write!(out, "{name}, seed {seed}: ");
-        let generated = generated(shop, &concept.image, seed, out)?;
+        let generated = match &from_colab {
+            Some(object) => {
+                let _ = writeln!(out, "made on Colab");
+                object.clone()
+            }
+            None => generated(shop, &concept.image, seed, out)?,
+        };
         let work = Work::new()?;
         let job = PropJob {
             generated,
@@ -208,7 +259,7 @@ fn prop(
             .transpose()?;
         let record = Record {
             asset: name,
-            tool: shop.tool.info(),
+            tool,
             mesh_tool: shop.mesh.version(),
             seed,
             rejected: &rejected,
@@ -229,6 +280,12 @@ fn prop(
             files.review.display()
         );
         return Ok(true);
+    }
+    if from_colab.is_some() {
+        let _ = writeln!(
+            out,
+            "  Set another `seed` in [model] and add it to the queue again"
+        );
     }
     Ok(false)
 }
@@ -270,9 +327,7 @@ fn generated(
     out: &mut dyn Write,
 ) -> Result<PathBuf, String> {
     let info = shop.tool.info();
-    let stage = shop
-        .stages
-        .stage("model", &(image, seed, &info.arguments, info.versions()));
+    let stage = object_stage(shop.stages, info, image, seed);
     if let Some(folder) = stage.finished() {
         let _ = writeln!(out, "generated before");
         return Ok(folder.join(GENERATED));

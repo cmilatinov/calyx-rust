@@ -1,0 +1,349 @@
+//! `queue` with a fake Colab machine.
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use calyx_gen::catalog::Catalog;
+use calyx_gen::colab::{Job, Machine, Units};
+use calyx_gen::project::Project;
+use calyx_gen::queue::{Queue, Worker};
+use calyx_gen::stage::Stages;
+use serde_json::{json, Value};
+
+/// What happens to one item.
+#[derive(Clone, Copy)]
+enum Fate {
+    Made,
+    Fails,
+    /// The machine disappears.
+    Lost,
+    /// `calyx_gen` is killed.
+    Killed,
+}
+
+/// Writes the approved image as the object. Setting it up costs 0.5 units and an
+/// item 0.25.
+struct FakeColab {
+    running: Cell<bool>,
+    /// How often it has no GPU free before it gives one.
+    busy: Cell<u32>,
+    balance: Cell<f64>,
+    fates: RefCell<Vec<Fate>>,
+    /// What was asked of it.
+    log: RefCell<Vec<String>>,
+    /// Called after every item.
+    then: RefCell<Box<dyn FnMut(usize)>>,
+    made: Cell<usize>,
+}
+
+impl FakeColab {
+    /// Makes items as `fates` say, and all others.
+    fn new(fates: &[Fate]) -> Self {
+        Self {
+            running: Cell::new(false),
+            busy: Cell::new(0),
+            balance: Cell::new(100.0),
+            fates: RefCell::new(fates.to_vec()),
+            log: RefCell::default(),
+            then: RefCell::new(Box::new(|_| {})),
+            made: Cell::new(0),
+        }
+    }
+
+    fn log(&self, text: impl Into<String>) {
+        self.log.borrow_mut().push(text.into());
+    }
+
+    /// What was asked of it since the last call.
+    fn asked(&self) -> Vec<String> {
+        self.log.take()
+    }
+}
+
+impl Machine for FakeColab {
+    fn start(&self) -> Result<Option<String>, String> {
+        if self.busy.get() > 0 {
+            self.busy.set(self.busy.get() - 1);
+            return Ok(None);
+        }
+        assert!(!self.running.replace(true), "it is started once");
+        self.log("start");
+        Ok(Some("L4".to_string()))
+    }
+
+    fn is_running(&self) -> Result<bool, String> {
+        Ok(self.running.get())
+    }
+
+    fn run(&self, job: &Job) -> Result<(), String> {
+        assert!(self.running.get(), "a job needs a running machine");
+        let [(image, _)] = job.inputs.as_slice() else {
+            self.log("set up");
+            self.balance.set(self.balance.get() - 0.5);
+            return Ok(());
+        };
+        let image = std::fs::read_to_string(image).unwrap();
+        self.log(image.clone());
+        self.balance.set(self.balance.get() - 0.25);
+        let fate = match self.fates.borrow_mut().as_mut_slice() {
+            [] => Fate::Made,
+            fates => std::mem::replace(&mut fates[0], Fate::Made),
+        };
+        if !self.fates.borrow().is_empty() {
+            self.fates.borrow_mut().remove(0);
+        }
+        match fate {
+            Fate::Made => {
+                std::fs::write(&job.outputs[0].1, image).unwrap();
+                self.made.set(self.made.get() + 1);
+                (self.then.borrow_mut())(self.made.get());
+                Ok(())
+            }
+            Fate::Fails => Err("the image is empty".to_string()),
+            Fate::Lost => {
+                self.running.set(false);
+                Err("connection closed".to_string())
+            }
+            Fate::Killed => panic!("killed"),
+        }
+    }
+
+    fn units(&self) -> Result<Units, String> {
+        Ok(Units {
+            balance: self.balance.get(),
+            sessions: 1,
+        })
+    }
+
+    fn stop(&self) -> Result<(), String> {
+        assert!(self.running.replace(false), "only a running one is stopped");
+        self.log("stop");
+        Ok(())
+    }
+}
+
+/// A project and a tools folder of its own for each test.
+struct Setup {
+    root: PathBuf,
+}
+
+impl Setup {
+    fn new(name: &str) -> Self {
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("queue {name}"));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("game/asset_sources")).unwrap();
+        std::fs::write(root.join("game/project.toml"), "").unwrap();
+        Self { root }
+    }
+
+    /// The asset file of a prop whose concept image holds its name.
+    fn prop(&self, name: &str) -> PathBuf {
+        let folder = self.output(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("concept-1.png"), name).unwrap();
+        let prompt = format!(
+            "A single {name}, video game prop concept, whole object fully visible and centered, \
+             three-quarter view from slightly above, plain light grey background, flat even \
+             diffuse lighting, no shadows, no text"
+        );
+        let record = json!({ "images": [{ "prompt": prompt, "seed": 1 }] });
+        std::fs::write(folder.join("record.json"), record.to_string()).unwrap();
+        let path = self.root.join(format!("game/asset_sources/{name}.toml"));
+        let text = format!("description = \"{name}\"\n[model]\nsize = 1\n");
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    fn output(&self, name: &str) -> PathBuf {
+        self.root.join("game/assets/calyx_gen").join(name)
+    }
+
+    fn object(&self, name: &str) -> Option<String> {
+        std::fs::read_to_string(self.output(name).join(format!("{name}_colab.glb"))).ok()
+    }
+
+    fn with<T>(&self, run: impl FnOnce(&Queue, &mut Vec<u8>) -> T) -> (T, String) {
+        let catalog = Catalog::built_in();
+        let tools = self.root.join("tools");
+        let stages = Stages::new(&tools);
+        let mut out = Vec::new();
+        let result = run(&Queue::new(&tools, &catalog, &stages), &mut out);
+        (result, String::from_utf8(out).unwrap())
+    }
+
+    fn add(&self, assets: &[PathBuf]) -> Result<(), String> {
+        let project = Project::open(&self.root.join("game"))?;
+        self.with(|queue, out| queue.add_props(&project, assets, out))
+            .0
+    }
+
+    fn run(&self, machine: &FakeColab) -> String {
+        let worker = Worker {
+            machine,
+            lock_file: self.root.join("colab.lock"),
+            poll: Duration::from_millis(1),
+            idle: Duration::from_millis(20),
+        };
+        let (result, said) = self.with(|queue, out| queue.run(&worker, out));
+        result.unwrap();
+        said
+    }
+
+    fn status(&self) -> String {
+        let (result, said) = self.with(|queue, out| queue.status(out));
+        result.unwrap();
+        said
+    }
+}
+
+#[test]
+fn approved_props_are_made_in_their_order_with_a_record() {
+    let setup = Setup::new("order");
+    setup
+        .add(&[setup.prop("lamp"), setup.prop("barrel")])
+        .unwrap();
+    setup.add(&[setup.prop("anvil")]).unwrap();
+    assert_eq!(setup.status().matches("waiting").count(), 3);
+    let colab = FakeColab::new(&[]);
+    let said = setup.run(&colab);
+    assert_eq!(
+        colab.asked(),
+        ["start", "set up", "lamp", "barrel", "anvil", "stop"]
+    );
+    assert!(said.contains("set the machine up, 0.50 units"), "{said}");
+    assert_eq!(said.matches("finished, 0.25 units").count(), 3, "{said}");
+    assert_eq!(setup.object("barrel").unwrap(), "barrel");
+
+    let record = std::fs::read(setup.output("lamp").join("colab-record.json")).unwrap();
+    let record: Value = serde_json::from_slice(&record).unwrap();
+    assert_eq!(record["asset"], "lamp");
+    assert_eq!(record["model"], "TRELLIS.2");
+    assert_eq!(record["license"], "MIT");
+    assert_eq!(record["units"], 0.25);
+    assert_eq!(record["seed"], 1);
+    assert_eq!(record["concept"]["file"], "concept-1.png");
+    assert!(record["parts"].as_array().unwrap().len() > 1);
+    assert_eq!(setup.status().matches("finished").count(), 3);
+}
+
+#[test]
+fn the_approved_image_is_used_whatever_happens_to_the_file() {
+    let setup = Setup::new("approved");
+    let lamp = setup.prop("lamp");
+    setup.add(std::slice::from_ref(&lamp)).unwrap();
+    std::fs::write(setup.output("lamp").join("concept-1.png"), "another").unwrap();
+    std::fs::remove_file(lamp).unwrap();
+    setup.run(&FakeColab::new(&[]));
+    assert_eq!(setup.object("lamp").unwrap(), "lamp");
+}
+
+#[test]
+fn props_added_during_a_run_are_made_too() {
+    let setup = Setup::new("meanwhile");
+    setup.add(&[setup.prop("lamp")]).unwrap();
+    let colab = FakeColab::new(&[]);
+    let late = Setup {
+        root: setup.root.clone(),
+    };
+    *colab.then.borrow_mut() = Box::new(move |made| {
+        if made == 1 {
+            late.add(&[late.prop("barrel")]).unwrap();
+        }
+    });
+    let said = setup.run(&colab);
+    assert_eq!(colab.asked(), ["start", "set up", "lamp", "barrel", "stop"]);
+    assert!(said.contains("Nothing is waiting"), "{said}");
+}
+
+#[test]
+fn a_failed_prop_does_not_stop_the_others_and_can_be_added_again() {
+    let setup = Setup::new("failed");
+    let lamp = setup.prop("lamp");
+    setup.add(&[lamp.clone(), setup.prop("barrel")]).unwrap();
+    let colab = FakeColab::new(&[Fate::Fails]);
+    let said = setup.run(&colab);
+    assert!(said.contains("failed: the image is empty"), "{said}");
+    assert_eq!(colab.asked(), ["start", "set up", "lamp", "barrel", "stop"]);
+    assert!(setup.object("lamp").is_none() && setup.object("barrel").is_some());
+    assert!(setup.status().contains("lamp: failed: the image is empty"));
+
+    setup.add(&[lamp]).unwrap();
+    setup.run(&colab);
+    assert_eq!(setup.object("lamp").unwrap(), "lamp");
+    assert!(!setup.status().contains("failed"));
+}
+
+#[test]
+fn a_prop_whose_machine_is_lost_runs_once_more() {
+    let setup = Setup::new("lost");
+    setup
+        .add(&[setup.prop("lamp"), setup.prop("barrel")])
+        .unwrap();
+    let colab = FakeColab::new(&[Fate::Lost, Fate::Made, Fate::Lost, Fate::Lost]);
+    let said = setup.run(&colab);
+    let again = ["start", "set up"];
+    let lamp = [&again[..], &["lamp"], &again, &["lamp"]].concat();
+    let barrel = [&["barrel"][..], &again, &["barrel"]].concat();
+    assert_eq!(colab.asked(), [lamp, barrel].concat());
+    assert!(said.contains("trying again on a new one"), "{said}");
+    assert!(setup.object("lamp").is_some());
+    assert!(setup.status().contains("barrel: failed"));
+}
+
+#[test]
+fn the_queue_waits_for_a_free_gpu() {
+    let setup = Setup::new("busy");
+    setup.add(&[setup.prop("lamp")]).unwrap();
+    let colab = FakeColab::new(&[]);
+    colab.busy.set(3);
+    let said = setup.run(&colab);
+    assert_eq!(said.matches("gives no GPU").count(), 1, "{said}");
+    assert!(setup.object("lamp").is_some());
+}
+
+#[test]
+fn a_killed_run_is_continued_without_making_anything_twice() {
+    let setup = Setup::new("killed");
+    let names = ["lamp", "barrel", "anvil"];
+    setup.add(&names.map(|name| setup.prop(name))).unwrap();
+    let colab = FakeColab::new(&[Fate::Made, Fate::Killed]);
+    let run = std::panic::AssertUnwindSafe(|| setup.run(&colab));
+    assert!(std::panic::catch_unwind(run).is_err());
+    assert!(setup.status().contains("barrel: running"));
+    colab.asked();
+
+    let said = setup.run(&colab);
+    assert!(said.contains("that an earlier run left"), "{said}");
+    assert_eq!(
+        colab.asked(),
+        ["stop", "start", "set up", "barrel", "anvil", "stop"]
+    );
+    assert!(names.iter().all(|name| setup.object(name).is_some()));
+}
+
+#[test]
+fn a_stored_result_needs_no_machine() {
+    let setup = Setup::new("stored");
+    let lamp = setup.prop("lamp");
+    let colab = FakeColab::new(&[]);
+    setup.add(std::slice::from_ref(&lamp)).unwrap();
+    setup.run(&colab);
+    colab.asked();
+    std::fs::remove_file(setup.output("lamp").join("lamp_colab.glb")).unwrap();
+    setup.add(&[lamp]).unwrap();
+    setup.run(&colab);
+    assert!(colab.asked().is_empty());
+    assert_eq!(setup.object("lamp").unwrap(), "lamp");
+}
+
+#[test]
+fn nothing_is_added_when_one_asset_has_a_mistake() {
+    let setup = Setup::new("mistake");
+    let lamp = setup.prop("lamp");
+    let barrel = setup.prop("barrel");
+    std::fs::remove_file(setup.output("barrel").join("concept-1.png")).unwrap();
+    let err = setup.add(&[lamp, barrel]).unwrap_err();
+    assert!(err.contains("calyx_gen concept"), "{err}");
+    assert!(setup.status().contains("empty"));
+}

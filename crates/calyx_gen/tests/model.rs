@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use calyx_engine::utils::uuid_from_str;
+use calyx_gen::catalog::Catalog;
+use calyx_gen::colab::{Job, Machine, Units};
+use calyx_gen::colab_prop;
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{Part, ToolInfo};
@@ -19,6 +22,7 @@ use calyx_gen::mesh::{Blender, MeshTool, PropJob, Report, PROP, REVIEW};
 use calyx_gen::model::{model, Workshop};
 use calyx_gen::pieces::{PiecesJob, PiecesReport};
 use calyx_gen::project::Project;
+use calyx_gen::queue::{Queue, Worker};
 use calyx_gen::stage::Stages;
 use meshes::{assert_unmirrored, contents, triangles};
 use painted::Game;
@@ -197,6 +201,7 @@ impl Setup {
             mesh,
             gpu: &self.gpu(),
             stages: &Stages::new(&self.root.join("tools")),
+            colab: &colab_prop::info(&Catalog::built_in())?,
         };
         model(&shop, &[asset.to_path_buf()], &mut out)?;
         Ok(String::from_utf8(out).unwrap())
@@ -253,6 +258,71 @@ fn a_broken_prop_is_made_again_with_the_next_seed() {
     assert!(err.contains("props/lamp"), "{err}");
     assert_eq!(setup.text("lamp_mesh.glb"), "11");
     assert!(tool.made().is_empty(), "generated objects are kept");
+}
+
+/// Writes `object` for every item of the queue.
+struct FakeColab(&'static str);
+
+impl Machine for FakeColab {
+    fn start(&self) -> Result<Option<String>, String> {
+        Ok(Some("L4".to_string()))
+    }
+
+    fn is_running(&self) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    fn run(&self, job: &Job) -> Result<(), String> {
+        for (_, object) in &job.outputs {
+            std::fs::write(object, self.0).unwrap();
+        }
+        Ok(())
+    }
+
+    fn units(&self) -> Result<Units, String> {
+        Err("nobody asks".to_string())
+    }
+
+    fn stop(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[test]
+fn an_object_from_colab_is_used_and_never_replaced_by_a_local_one() {
+    let setup = Setup::new("colab");
+    let lamp = setup.lamp("size = 0.4\nseed = 9");
+    let (tools, catalog) = (setup.root.join("tools"), Catalog::built_in());
+    let stages = Stages::new(&tools);
+    let queue = Queue::new(&tools, &catalog, &stages);
+    let project = Project::open(&setup.root.join("game")).unwrap();
+    queue
+        .add_props(&project, std::slice::from_ref(&lamp), &mut Vec::new())
+        .unwrap();
+    let worker = Worker {
+        machine: &FakeColab("from Colab"),
+        lock_file: setup.root.join("colab.lock"),
+        poll: Duration::from_millis(1),
+        idle: Duration::ZERO,
+    };
+    queue.run(&worker, &mut Vec::new()).unwrap();
+
+    // The fake mesher looks whether the GPU is free, and nothing local used it yet.
+    std::fs::write(setup.gpu().lock_file, "").unwrap();
+    let tool = FakeSculptor::new();
+    setup.model(&tool, &setup.mesher(0), &lamp).unwrap();
+    assert_eq!(setup.text("lamp_mesh.glb"), "from Colab");
+    let record = setup.json("model-record.json");
+    assert_eq!(record["model"], "TRELLIS.2");
+    assert_eq!(record["seed"], 9);
+    let err = setup.model(&tool, &setup.mesher(1), &lamp).unwrap_err();
+    assert!(err.contains("props/lamp"), "{err}");
+    assert!(tool.made().is_empty());
+
+    // Another seed was not made on Colab.
+    let lamp = setup.lamp("size = 0.4\nseed = 5");
+    setup.model(&tool, &setup.mesher(0), &lamp).unwrap();
+    assert_eq!(tool.made(), [5]);
 }
 
 #[test]
@@ -510,6 +580,7 @@ fn a_prop_from_blender_follows_the_vibe() {
         mesh: &Blender::find(None).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
+        colab: &colab_prop::info(&Catalog::built_in()).unwrap(),
     };
     model(&shop, &[table], &mut Vec::new()).unwrap();
 

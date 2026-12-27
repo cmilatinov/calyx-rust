@@ -1,7 +1,8 @@
 # Asset Generator
 
 `calyx_gen` makes concept images, props, people, textures and skies from words, with
-models that run on the developer's own PC. It works for any Calyx project.
+models that run on the developer's own PC. A [queue](#making-props-on-google-colab) makes
+props with a larger model on Google Colab. It works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
 
@@ -268,6 +269,51 @@ surface is in loose parts, 2% of what can be seen of it from outside is missing 
 prop is not in the generated object, or 1% of the prop has no color. It also rejects an
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
+
+## Making props on Google Colab
+
+A queue makes approved props with the full TRELLIS.2, which needs more GPU memory
+than an 8 GB card has. The PC's own GPU stays free.
+
+```sh
+cargo run --release -p calyx_gen -- queue add prop --project sandbox sandbox/asset_sources/props/lantern.toml
+cargo run --release -p calyx_gen -- queue run
+cargo run --release -p calyx_gen -- queue status
+```
+
+- **Once per PC**, run `uv tool install google-colab-cli==0.8.1` and then
+  `colab usage`, which asks you to sign in to Google. The queue needs a paid Colab
+  plan or units.
+- **Approval.** Add an asset only once the developer approved its concept image.
+  `queue add prop` copies the image that `[model] concept` chooses and the `seed`, so
+  later changes to the files do not matter. Adding an asset again replaces its
+  waiting or failed item.
+- **Running.** `queue run` makes the items in the order they were added, also those
+  added while it runs. It prints the units after each item, and those of setting up the
+  machine on their own. It gives the machine back 10 minutes after the last item.
+- **Results.** `<name>_colab.glb` and `colab-record.json` go to the asset's folder. The
+  object is not cleaned up or imported. [`model`](#props) does that when you run it, and
+  then uses the object from Colab for the same image and seed. When that object is
+  broken, `model` says so and makes no local one in its place. Set another `seed` then,
+  and add the asset again. In Calyx the GLB itself looks
+  [mirrored](../assets/model-import.md#axes), and the prop from `model` does not.
+
+What goes wrong:
+
+- **No GPU.** Colab gives one account one machine with a GPU at a time. While another
+  session has it, or none is free, `queue run` asks again every 20 seconds.
+- **A failed item** is listed with its reason, and the next one starts.
+- **A lost machine.** Its item runs once more on a new one.
+- **A killed run.** Start `queue run` again. It stops the machine that was left
+  behind and continues, and finished items are not made again. Until then the machine
+  uses units. `colab stop -s calyx-gen-queue` stops it by hand.
+
+`queue run` only stops its own machine, never another Colab session. When one runs at the
+same time, its units are in the reported ones too, and `queue run` says so.
+
+The scripts for the machine are in `src/colab/`. The models are in `catalog.toml` as
+`[[colab]]`, and `doctor` lists them without downloading them. The machine installs them
+in about three minutes and checks their hashes.
 
 ## People
 
@@ -652,3 +698,4 @@ person. The one in Blender needs the installed MakeHuman too.
 `tests/pieces.rs` has the same two kinds of test for `pieces`.
 `tests/vibe.rs` tests the style sheets and corrections, and `tests/photo.rs` tests
 `photo` with a fake `calyx_ctl`, which checks whose editor gets closed.
+`tests/queue.rs` runs the queue with a fake machine, so no test contacts Colab.

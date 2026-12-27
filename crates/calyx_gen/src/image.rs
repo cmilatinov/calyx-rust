@@ -5,7 +5,7 @@ use std::process::Command;
 
 use serde::Serialize;
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, Tool};
 use crate::gpu::GpuLock;
 
 /// A generator of images.
@@ -43,12 +43,36 @@ impl ToolInfo {
         parts: &[&str],
         arguments: &[&str],
     ) -> Result<Self, String> {
-        let license = catalog.installed(root, model)?.license.clone();
+        let arguments: Vec<_> = arguments.iter().map(|text| text.to_string()).collect();
+        Self::of(
+            |name| catalog.installed(root, name),
+            model,
+            parts,
+            &arguments,
+        )
+    }
+
+    /// The same for a model that runs on a rented machine.
+    pub fn on_colab(
+        catalog: &Catalog,
+        model: &str,
+        parts: &[&str],
+        arguments: &[String],
+    ) -> Result<Self, String> {
+        Self::of(|name| catalog.on_colab(name), model, parts, arguments)
+    }
+
+    fn of<'a>(
+        find: impl Fn(&str) -> Result<&'a Tool, String>,
+        model: &str,
+        parts: &[&str],
+        arguments: &[String],
+    ) -> Result<Self, String> {
         let parts = [model]
             .iter()
             .chain(parts)
             .map(|name| {
-                let tool = catalog.installed(root, name)?;
+                let tool = find(name)?;
                 Ok(Part {
                     name: tool.name.clone(),
                     version: tool.version.clone(),
@@ -59,8 +83,8 @@ impl ToolInfo {
             .collect::<Result<_, String>>()?;
         Ok(Self {
             model: model.to_string(),
-            license,
-            arguments: arguments.iter().map(|text| text.to_string()).collect(),
+            license: find(model)?.license.clone(),
+            arguments: arguments.to_vec(),
             parts,
         })
     }

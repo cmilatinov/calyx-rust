@@ -57,6 +57,12 @@ pub fn doctor(
             size(tool.disk_bytes()),
         ))?;
     }
+    for tool in &catalog.on_colab {
+        say(format!(
+            "\n{} ({})\n  license:    {}\n  runs on Google Colab, so it is not downloaded here",
+            tool.name, tool.version, tool.license,
+        ))?;
+    }
     let downloaded: u64 = sizes.values().sum();
     let unpacked: u64 = catalog.tools.iter().map(|tool| tool.unpacked_bytes).sum();
     say(format!(

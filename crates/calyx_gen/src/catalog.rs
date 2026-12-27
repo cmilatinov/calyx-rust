@@ -20,6 +20,10 @@ pub const DEFAULT_ROOT: &str = r"C:\Program Files\Calyx Tools";
 pub struct Catalog {
     #[serde(rename = "tool")]
     pub tools: Vec<Tool>,
+    /// What runs on a rented machine and is never downloaded to this PC. The path
+    /// of a file is that on the machine.
+    #[serde(rename = "colab", default)]
+    pub on_colab: Vec<Tool>,
 }
 
 /// One tool or model.
@@ -92,6 +96,14 @@ impl Catalog {
 
     pub fn parse(text: &str) -> Result<Self, String> {
         toml::from_str(text).map_err(|err| err.to_string())
+    }
+
+    /// The tool called `name` that runs on a rented machine.
+    pub fn on_colab(&self, name: &str) -> Result<&Tool, String> {
+        let mut tools = self.on_colab.iter();
+        tools
+            .find(|tool| tool.name == name)
+            .ok_or_else(|| format!("the catalog has no {name} for Colab"))
     }
 
     /// The tool called `name`, once it is installed in `root`.

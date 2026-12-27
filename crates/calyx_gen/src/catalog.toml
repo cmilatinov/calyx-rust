@@ -368,3 +368,62 @@ path = "models/kimodo/tokenizer.gguf"
 bytes = 7295054
 sha256 = "81614aca62a98846c02b72cc2e5378e5bdce8b4d507b88f96eb1faa90dae607e"
 url = "https://huggingface.co/LocalAI-io/Llama-3-Kimodo-GGML/resolve/f583f3ee2b093f6d9ec524463b4152622abf11a6/tokenizer.gguf"
+
+# What runs on Google Colab. Paths are inside the machine's `/content`, and
+# those in `models` are the places where ComfyUI looks for them.
+
+[[colab]]
+name = "ComfyUI"
+version = "revision 798b234e"
+license = "GPL-3.0 (not for what it makes)"
+
+[[colab.file]]
+path = "downloads/ComfyUI.zip"
+bytes = 14147049
+sha256 = "09b9d59656ccb744a32571f919161e69119e7443b3e839d4f467f56312ded7be"
+url = "https://codeload.github.com/Comfy-Org/ComfyUI/zip/798b234e81e0ef4de497c88937c9bacc536d6986"
+
+[[colab]]
+name = "TRELLIS.2"
+version = "4B, BF16, revision 430a9d09"
+license = "MIT"
+
+[[colab.file]]
+path = "models/diffusion_models/trellis_2_bf16.safetensors"
+bytes = 10338297616
+sha256 = "bf8ebe29f2d73722ca8a17b7aa65ef07650eb26d04799ae600482058f96921b5"
+url = "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/diffusion_models/trellis_2_bf16.safetensors"
+
+[[colab.file]]
+path = "models/vae/trellis_2_shape_vae_bf16.safetensors"
+bytes = 1095844024
+sha256 = "de0cb4949a76c59ee5c091a995a69bcc8c51d5aeda939f0c641a50d2a72341f4"
+url = "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/vae/trellis_2_shape_vae_bf16.safetensors"
+
+[[colab.file]]
+path = "models/vae/trellis_2_texture_vae_bf16.safetensors"
+bytes = 948461364
+sha256 = "714e5ebf094a610e12a8e3b5175c18a62f37f6ea4218acb6073644456b73ab0e"
+url = "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/vae/trellis_2_texture_vae_bf16.safetensors"
+
+[[colab]]
+name = "DINOv3 for ComfyUI"
+version = "FP32, revision 18e1dede"
+license = "Meta DINOv3 License (not open source)"
+
+[[colab.file]]
+path = "models/clip_vision/dino_v3_L_naf_fp32.safetensors"
+bytes = 1215214176
+sha256 = "4ad2ec4e0879a5b5b04cd97325cc37da954a7b6edca5170b86510f17f2b2290f"
+url = "https://huggingface.co/Comfy-Org/Pixal3D/resolve/18e1dedea2294d98e81a74897e6e760fb268ac07/clip_vision/dino_v3_L_naf_fp32.safetensors"
+
+[[colab]]
+name = "BiRefNet for ComfyUI"
+version = "revision 884af709"
+license = "MIT"
+
+[[colab.file]]
+path = "models/background_removal/birefnet.safetensors"
+bytes = 444473596
+sha256 = "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154"
+url = "https://huggingface.co/Comfy-Org/BiRefNet/resolve/884af709e9b795d89dafbf97f29c8d6a2386f5c6/background_removal/birefnet.safetensors"
