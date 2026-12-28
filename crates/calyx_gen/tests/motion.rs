@@ -39,7 +39,8 @@ const BONES: &str = r#"
 "#;
 
 /// Remembers what every motion was made from. Its people stand with stretched arms, turned
-/// away by a third of a circle, as Kimodo's sometimes are.
+/// away by a third of a circle, as Kimodo's sometimes are. Whoever "glides" moves without
+/// a step.
 struct FakeMotion {
     info: ToolInfo,
     made: RefCell<Vec<MotionRequest>>,
@@ -53,8 +54,13 @@ impl MotionTool for FakeMotion {
     fn generate(&self, request: &MotionRequest, folder: &Path, _: &GpuLock) -> Result<(), String> {
         self.made.borrow_mut().push(request.clone());
         let (mut places, mut turns) = (Vec::new(), Vec::new());
-        for _ in 0..request.frames {
-            places.extend([0.0, 0.94, 0.0]);
+        let step = if request.prompt.contains("glides") {
+            0.02
+        } else {
+            0.0
+        };
+        for frame in 0..request.frames {
+            places.extend([0.0, 0.94, step * frame as f32]);
             for joint in 0..30 {
                 let half = if joint == 0 { 60_f32.to_radians() } else { 0.0 };
                 turns.extend([0.0, half.sin(), 0.0, half.cos()]);
@@ -104,6 +110,7 @@ impl ClipTool for FakeClip {
 struct Setup {
     root: PathBuf,
     motion: FakeMotion,
+    installed: bool,
     clip: FakeClip,
 }
 
@@ -125,25 +132,34 @@ impl Setup {
                 },
                 made: RefCell::new(Vec::new()),
             },
+            installed: true,
             clip: FakeClip(RefCell::new(Vec::new())),
         }
     }
 
     /// Runs `motion` on a clip with these settings for the figure of boxes.
     fn run(&self, tool: &dyn ClipTool, settings: &str) -> Result<String, String> {
+        self.run_with(tool, settings, BONES)
+    }
+
+    fn run_with(&self, tool: &dyn ClipTool, settings: &str, bones: &str) -> Result<String, String> {
         let path = self.root.join("game/asset_sources/moves/kick.toml");
         let text = format!(
             "description = \"kicks a door in\"\n[motion]\n\
-             character = \"../../figure.glb\"\n{settings}\n{BONES}"
+             character = \"../../figure.glb\"\n{settings}\n{bones}"
         );
         std::fs::write(&path, text).unwrap();
+        let stages = Stages::new(&self.root.join("tools"));
         let animator = Animator {
             project: &Project::open(&self.root.join("game"))?,
             tool,
-            motion: Recorder {
-                tool: &self.motion,
-                lock_file: self.root.join("motion.lock"),
-                stages: &Stages::new(&self.root.join("tools")),
+            motion: match self.installed {
+                true => Ok(Recorder {
+                    tool: &self.motion,
+                    lock_file: self.root.join("motion.lock"),
+                    stages: &stages,
+                }),
+                false => Err("Kimodo is not installed".to_string()),
             },
         };
         let mut out = Vec::new();
@@ -203,13 +219,16 @@ fn every_seed_gives_a_take_and_says_what_is_wrong() {
 
 #[test]
 fn keys_alone_need_no_motion() {
-    let setup = Setup::new("keys");
+    let mut setup = Setup::new("keys");
+    setup.installed = false;
     let settings = "frames = 30\n[[motion.key]]\nframe = 12\nhips = [0, -0.2, 0]";
     setup.run(&setup.clip, settings).unwrap();
     assert!(setup.motion.made.borrow().is_empty());
     assert!(setup.output().join("kick_side.png").is_file());
     let record = setup.record();
     assert!(record["motion"].is_null() && record["takes"][0]["request"].is_null());
+    let failed = setup.run(&setup.clip, SAYS).unwrap_err();
+    assert_eq!(failed, "Kimodo is not installed");
 }
 
 #[test]
@@ -223,6 +242,14 @@ fn mistakes_stop_before_any_take_is_made() {
         (SAYS.replace("60", "900"), "frames has to be from 15 to 300"),
         (format!("{SAYS} seeds = [1, 1]"), "different numbers"),
         (format!("{SAYS} cut = [40, 60]"), "up to 59"),
+        (
+            SAYS.replace("60", "20") + "loop = true",
+            "at least 45 frames",
+        ),
+        (
+            format!("{SAYS} loop = true\ncut = [4, 9]"),
+            "at least 10 frames",
+        ),
         (format!("{SAYS} right_grip = 2.0"), "from 0 to 1"),
         (format!("{SAYS} jump = true"), "unknown field `jump`"),
         (key(31, "hips = [0, 1, 0]"), "the last one is 30"),
@@ -304,4 +331,63 @@ fn blender_moves_a_character_as_the_keys_say() {
     assert_eq!(gltf["animations"].as_array().unwrap().len(), 1);
     assert_eq!(gltf["animations"][0]["name"], "kick");
     assert_eq!(gltf["skins"][0]["joints"].as_array().unwrap().len(), 19);
+}
+
+/// How the only animation of a GLB turns a bone in its first frame.
+fn first_turn(glb: &Path, bone: &str) -> Vec<f32> {
+    let glb = std::fs::read(glb).unwrap();
+    let length = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+    let gltf: Value = serde_json::from_slice(&glb[20..20 + length]).unwrap();
+    let number = |value: &Value| value.as_u64().unwrap_or(0) as usize;
+    let animation = &gltf["animations"][0];
+    let channel = animation["channels"].as_array().unwrap().iter().find(|c| {
+        let node = number(&c["target"]["node"]);
+        c["target"]["path"] == "rotation" && gltf["nodes"][node]["name"] == bone
+    });
+    let sampler = &animation["samplers"][number(&channel.unwrap()["sampler"])];
+    let accessor = &gltf["accessors"][number(&sampler["output"])];
+    let view = &gltf["bufferViews"][number(&accessor["bufferView"])];
+    let start = 28 + length + number(&view["byteOffset"]) + number(&accessor["byteOffset"]);
+    (0..4)
+        .map(|n| start + 4 * n)
+        .map(|at| f32::from_le_bytes(glb[at..at + 4].try_into().unwrap()))
+        .collect()
+}
+
+#[test]
+#[ignore = "needs Blender"]
+fn a_character_without_toes_looks_the_same_way() {
+    let setup = Setup::new("toes");
+    let blender = Blender::find(None).unwrap();
+    let settings = "frames = 15\n[[motion.key]]\nframe = 0\nright_hand = [0.1, 0.9, 0.3]";
+    let glb = setup.output().join("kick.glb");
+    setup.run(&blender, settings).unwrap();
+    let with = first_turn(&glb, "arm_joint_R_1");
+    let bones: Vec<_> = BONES.lines().filter(|line| !line.contains("toe")).collect();
+    setup
+        .run_with(&blender, settings, &bones.join("\n"))
+        .unwrap();
+    let without = first_turn(&glb, "arm_joint_R_1");
+    let alike: f32 = with.iter().zip(&without).map(|(a, b)| a * b).sum();
+    assert!(alike.abs() > 0.999, "{with:?} and {without:?}");
+}
+
+#[test]
+#[ignore = "needs Blender"]
+fn a_foot_that_does_not_go_back_with_the_floor_slides() {
+    let setup = Setup::new("floor");
+    let blender = Blender::find(None).unwrap();
+    let slides = |more: &str| {
+        let says = SAYS.replace("kicks", "glides");
+        let settings = format!("{says} cut = [10, 40]\n{more}");
+        setup.run(&blender, &settings).unwrap();
+        setup.record()["takes"][0]["report"]["skid"]["meters"]
+            .as_f64()
+            .unwrap()
+    };
+    let free = slides("in_place = true");
+    let key = "[[motion.key]]\nframe = 0\nright_foot = [0.1, 0.09, 0.0]";
+    let held = slides(&format!("in_place = true\n{key}"));
+    assert!(free > 0.2, "{free}");
+    assert!((held - free).abs() < 0.03, "{held} and {free}");
 }

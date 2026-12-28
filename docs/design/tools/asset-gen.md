@@ -437,6 +437,7 @@ free = ["right_foot", "hips"]
 Kimodo makes the takes, on the processor, in 2 to 4 minutes each. They are
 [stored](#stored-stages), so another cut or key takes only the half minute in Blender.
 Without `says` the character stands still, and only the keys move it for `frames` frames.
+That needs Blender only. A loop without a `cut` needs 45 frames to look in.
 
 ### What comes out
 
@@ -479,8 +480,8 @@ where they are when only the hips move.
 
 `clip.py` does it in one run of Blender.
 
-1. `figure.rs` finds the bones by the names that Mixamo, Unreal, Blender's Rigify and
-   MakeHuman use. A name it cannot read goes under `[motion.bones]`. Everything between
+1. `figure.rs` finds the bones by the names that Mixamo, Unreal and MakeHuman use.
+   A bone it does not find, such as the hips of a Rigify skeleton, goes under `[motion.bones]`. Everything between
    hips and head is spine, or neck when it is called so.
 2. Every bone takes the turn of the matching one of Kimodo's 30, as for a
    [person](#how-a-person-is-made). The hips' path is scaled to the length of the legs,

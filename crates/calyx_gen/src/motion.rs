@@ -111,7 +111,7 @@ impl Kimodo {
 
     /// The tool as `catalog` pins it, once it is installed in `root`.
     pub fn installed(catalog: &Catalog, root: &Path) -> Result<Self, String> {
-        let arguments = [Self::STEPS];
+        let arguments = [Self::STEPS, Self::BLEND];
         Ok(Self {
             info: ToolInfo::installed(catalog, root, Self::MODEL, &Self::PARTS, &arguments)?,
             root: root.to_path_buf(),

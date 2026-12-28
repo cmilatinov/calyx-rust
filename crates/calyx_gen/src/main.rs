@@ -270,13 +270,18 @@ fn run(cli: Cli) -> Result<(), String> {
             blender,
             assets,
         } => {
+            let kimodo = Kimodo::installed(&catalog, &cli.tools);
+            let stages = Stages::new(&cli.tools);
             let animator = Animator {
                 project: &Project::open(&project)?,
                 tool: &Blender::find(blender)?,
-                motion: Recorder {
-                    tool: &Kimodo::installed(&catalog, &cli.tools)?,
-                    lock_file: gpu::lock_file("motion"),
-                    stages: &Stages::new(&cli.tools),
+                motion: match &kimodo {
+                    Ok(tool) => Ok(Recorder {
+                        tool,
+                        lock_file: gpu::lock_file("motion"),
+                        stages: &stages,
+                    }),
+                    Err(err) => Err(err.clone()),
                 },
             };
             motion(&animator, &assets, &mut out)

@@ -136,8 +136,10 @@ class Figure:
             ahead = sum((spot[s + "_toe"] - spot[s + "_foot"] for s in toes), Vector())
         else:
             # Without toes, it is taken for a character that is not mirrored.
-            ahead = (spot["left_thigh"] - spot["right_thigh"]).cross(UP) * -1
-        low, _ = self.height()
+            ahead = (spot["left_thigh"] - spot["right_thigh"]).cross(UP)
+        # The clip may begin crouched, so the pictures need the height at rest.
+        low, high = self.height()
+        self.high = high - low
         middle = (spot["left_thigh"] + spot["right_thigh"]) / 2
         turn = Quaternion(UP, -math.atan2(ahead.x, -ahead.y)).to_matrix().to_4x4()
         self.holder = bpy.data.objects.new("holder", None)
@@ -398,7 +400,7 @@ def prepare(whole, job):
         base.move(-np.arange(len(base))[:, None] * drift)
     begins = heading(Quaternion(base.turns["hips"][0]))
     base.move(-base.hips[0] * (1, 1, 0))
-    return base, begins, (start, end), float(np.linalg.norm(drift)) * FPS
+    return base, begins, (start, end), Vector(drift)
 
 
 # ---- The keys ----
@@ -703,22 +705,30 @@ def save(figure, poses, fingers, name):
     return action
 
 
-def measure(figure, poses, job, travels):
-    """What shows whether the clip is good."""
+def measure(figure, poses, job, drift):
+    """What shows whether the clip is good. `drift` is how far the take travels in a frame."""
     way = [heading(pose.turn["hips"]) @ AHEAD for pose in poses]
     faces = [math.degrees(math.atan2(w.x * figure.right, -w.y)) for w in way]
     faces = np.degrees(np.unwrap(np.radians(faces)))
-    drift = travels / FPS if job["in_place"] else 0.0
+    # The game moves whoever stays in place, and the floor goes back below them.
+    ahead = drift if job["in_place"] else Vector()
     skid = {"meters": 0.0, "frame": 0, "limb": ""}
     for side in SIDES:
         start = None
         for frame, pose in enumerate(poses):
             place = pose.place[side + "_foot"]
-            if place.z > figure.ankle + LOW:
+            # A foot that swings in low to land on its heel has its toes up.
+            parts = [side + "_foot", side + "_toe"]
+            if any(
+                pose.place[part].z > figure.rest[part].z + LOW
+                for part in parts
+                if part in figure.rest
+            ):
                 start = None
                 continue
             start = (frame, place) if start is None else start
-            slid = Vector((place - start[1])[:2]).length - drift * (frame - start[0])
+            moved = place - start[1] + ahead * (frame - start[0])
+            slid = Vector(moved[:2]).length
             if slid > skid["meters"]:
                 skid = {"meters": slid, "frame": frame, "limb": side + "_foot"}
     snaps = []
@@ -746,7 +756,7 @@ def measure(figure, poses, job, travels):
     return {
         "frames": len(poses),
         "faces": [float(faces[0]), float(faces[len(faces) // 2]), float(faces[-1])],
-        "speed": travels,
+        "speed": drift.length * FPS,
         "skid": skid,
         "sink": sink,
         "snap": max(snaps, key=lambda s: s["degrees"]),
@@ -855,7 +865,7 @@ class Studio:
         self.path = np.stack(
             [np.convolve(padded[:, axis], share / share.sum(), "valid") for axis in range(3)], 1
         )
-        _, self.high = figure.height()
+        self.high = figure.high
         lay_floor(float(np.abs(path[:, :2]).max()) + 2.5 * self.high)
         color_sides(figure)
 
@@ -946,17 +956,18 @@ def make_clip(job):
     figure = Figure(job)
     if job["motion"]:
         whole = recorded_base(figure, job["motion"])
-        base, begins, cut, travels = prepare(whole, job)
+        base, begins, cut, drift = prepare(whole, job)
     else:
         base = standing(figure, job["frames"])
-        begins, cut, travels = Quaternion(), (0, job["frames"] - 1), 0.0
+        begins, cut, drift = Quaternion(), (0, job["frames"] - 1), Vector()
     turn = Quaternion(UP, math.radians(figure.right * job["turn"]))
-    base.rotate(turn @ begins.inverted())
+    turn = turn @ begins.inverted()
+    base.rotate(turn)
     poses = key(figure, base, job)
     scene = bpy.context.scene
     scene.render.fps, scene.frame_start, scene.frame_end = FPS, 0, len(poses) - 1
     save(figure, poses, finger_turns(figure, job), job["name"])
-    report = {"cut": cut, **measure(figure, poses, job, travels)}
+    report = {"cut": cut, **measure(figure, poses, job, turn @ drift)}
     save_places(figure, poses, folder / "places.csv")
 
     # The file keeps the character where and how it was.

@@ -30,6 +30,9 @@ const TAKES: usize = 8;
 /// The frames that one sentence, or a clip of keys alone, may last.
 const FRAMES: std::ops::RangeInclusive<u32> = 15..=300;
 
+/// The fewest frames in which a loop is looked for, and those of a loop.
+const LOOP: [u32; 2] = [45, 10];
+
 /// What a key can set.
 const PARTS: [&str; 16] = [
     "hips",
@@ -149,6 +152,15 @@ impl ClipSettings {
                     "cut has to be a first and a later last frame, up to {}",
                     total - 1
                 ));
+            }
+        }
+        if self.loops {
+            let (frames, fewest) = match self.cut {
+                Some([start, end]) => (end - start, LOOP[1]),
+                None => (total, LOOP[0]),
+            };
+            if frames < fewest {
+                return Err(format!("this loop needs at least {fewest} frames"));
             }
         }
         if self.says.is_none() {
@@ -331,7 +343,14 @@ pub trait ClipTool {
 pub struct Animator<'a> {
     pub project: &'a Project,
     pub tool: &'a dyn ClipTool,
-    pub motion: Recorder<'a>,
+    /// Or why there is none, which matters only to a clip with a sentence.
+    pub motion: Result<Recorder<'a>, String>,
+}
+
+impl Animator<'_> {
+    fn recorder(&self) -> Result<&Recorder<'_>, String> {
+        self.motion.as_ref().map_err(Clone::clone)
+    }
 }
 
 /// A clip's `motion-record.json`: where it came from and what it is.
@@ -371,6 +390,9 @@ pub fn motion(animator: &Animator, assets: &[PathBuf], out: &mut dyn Write) -> R
         .iter()
         .map(|path| wanted(animator.project, path))
         .collect::<Result<Vec<_>, String>>()?;
+    if clips.iter().any(|clip| clip.settings.says.is_some()) {
+        animator.recorder()?;
+    }
     for clip in &clips {
         one(animator, clip, out).map_err(|err| format!("{}: {err}", clip.name))?;
     }
@@ -415,7 +437,7 @@ fn one(animator: &Animator, clip: &Wanted, out: &mut dyn Write) -> Result<(), St
         let (name, motion) = match &request {
             Some(request) => {
                 let _ = write!(out, "{}, seed {seed}: ", clip.name);
-                let motion = animator.motion.record(request, out)?;
+                let motion = animator.recorder()?.record(request, out)?;
                 (format!("{leaf}_{seed}"), Some(motion))
             }
             None => {
@@ -475,7 +497,10 @@ fn one(animator: &Animator, clip: &Wanted, out: &mut dyn Write) -> Result<(), St
     let record = Record {
         asset: &clip.name,
         description: &clip.description,
-        motion: settings.says.as_ref().map(|_| animator.motion.tool.info()),
+        motion: match settings.says {
+            Some(_) => Some(animator.recorder()?.tool.info()),
+            None => None,
+        },
         tool: animator.tool.version(),
         takes: &takes,
     };
