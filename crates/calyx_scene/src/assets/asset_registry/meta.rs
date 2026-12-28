@@ -593,7 +593,7 @@ impl AssetRegistry {
             }
             return;
         };
-        let on_disk = match Self::read_meta_file(meta_path) {
+        let mut on_disk = match Self::read_meta_file(meta_path) {
             Ok(meta) => meta,
             Err(err) => {
                 log::debug!("Cannot read {} yet: {}", meta_path.display(), err);
@@ -604,6 +604,7 @@ impl AssetRegistry {
             self.rekey_asset(root, file, meta_path, registered);
             return;
         }
+        on_disk.rename(RelativePath::new(&registered.name));
         self.register_new_sub_assets(&registered, on_disk.inner);
         if on_disk.main.repeat != registered.repeat {
             let repeat = on_disk.main.repeat;
@@ -617,26 +618,45 @@ impl AssetRegistry {
     /// Registers those of `listed` whose names `parent` has no sub-asset of. A
     /// tool that adds a mesh to a model writes its id into the `.meta` first, so
     /// the model's reload finds it instead of making up another.
+    ///
+    /// The id of a sub-asset that the model lost before, and that is back under
+    /// another id, resolves to the new one.
     fn register_new_sub_assets(&self, parent: &AssetMeta, listed: Vec<AssetMeta>) {
-        let name = |child: &AssetMeta| {
-            RelativePathBuf::from(Self::sub_asset_name(&parent.name, &child.name)).normalize()
-        };
+        // Each with its name and the id that a lost sub-asset left under it.
         let new: Vec<_> = {
             let data = self.asset_data();
+            let is_lost = |id: &Uuid| {
+                !parent.children.contains(id)
+                    && data
+                        .meta
+                        .get(id)
+                        .is_some_and(|meta| meta.parent == Some(parent.id))
+            };
             listed
                 .into_iter()
-                .map(|child| (name(&child), child))
-                .filter(|(name, child)| {
-                    !data.names.contains_key(name) && !data.meta.contains_key(&child.id)
+                .filter_map(|child| {
+                    let name = Self::sub_asset_name(&parent.name, &child.name);
+                    let name = RelativePathBuf::from(name).normalize();
+                    let lost = data.names.get(&name).copied();
+                    let is_new = lost.as_ref().is_none_or(is_lost)
+                        && (lost == Some(child.id) || !data.meta.contains_key(&child.id));
+                    is_new.then_some((name, lost, child))
                 })
                 .collect()
         };
         if new.is_empty() {
             return;
         }
+        self.drop_asset_ids(&new.iter().filter_map(|(_, lost, _)| *lost).collect());
         let mut data = self.asset_meta_mut();
-        for (name, mut child) in new {
+        for (name, lost, mut child) in new {
             child.parent = Some(parent.id);
+            if let Some(parent) = data.meta.get_mut(&parent.id) {
+                parent.children.push(child.id);
+            }
+            if let Some(lost) = lost.filter(|lost| *lost != child.id) {
+                Self::add_alias_locked(&mut data.aliases, lost, child.id);
+            }
             data.names.insert(name, child.id);
             data.meta.insert(child.id, child);
         }

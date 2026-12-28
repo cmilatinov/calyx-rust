@@ -5,7 +5,7 @@ use crate::registries::Registries;
 use crate::scene::Scene;
 use crate::test_support::{test_registries_with_assets, TestAssets};
 use crate::utils::TypeUuid;
-use notify::event::{CreateKind, DataChange, ModifyKind};
+use notify::event::{CreateKind, DataChange, ModifyKind, RemoveKind};
 use notify::{Event, EventKind};
 use serde_json::json;
 use std::path::PathBuf;
@@ -69,6 +69,10 @@ fn meta_id_on_disk(path: &Path) -> Uuid {
 
 fn created(path: &Path) -> Event {
     Event::new(EventKind::Create(CreateKind::File)).add_path(path.to_path_buf())
+}
+
+fn removed(path: &Path) -> Event {
+    Event::new(EventKind::Remove(RemoveKind::File)).add_path(path.to_path_buf())
 }
 
 fn modified(path: &Path) -> Event {
@@ -342,38 +346,117 @@ fn rekeying_keeps_sub_assets_the_new_meta_does_not_list() {
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
+/// A model whose `.meta` a tool rewrites while the registry has it.
+struct ListedModel {
+    root: PathBuf,
+    id: Uuid,
+    registries: Registries,
+}
+
+impl ListedModel {
+    fn new(root: &str, sub_assets: &[(Uuid, &str)]) -> Self {
+        let root = temp_asset_root(root);
+        let id = Uuid::new_v4();
+        std::fs::write(root.join("parent.fbx"), b"").expect("failed to write the model");
+        Self::write(&root, id, sub_assets);
+        Self {
+            registries: test_registries_with_assets(vec![root.clone()]),
+            root,
+            id,
+        }
+    }
+
+    fn write(root: &Path, id: Uuid, sub_assets: &[(Uuid, &str)]) {
+        let entry = |id: Uuid, name: &str, type_uuid: Uuid| json!({ "id": id, "name": name, "display_name": name, "type_uuid": type_uuid });
+        let mesh = crate::assets::mesh::Mesh::type_uuid();
+        let inner: Vec<_> = sub_assets
+            .iter()
+            .map(|(id, name)| entry(*id, name, mesh))
+            .collect();
+        let main = entry(id, "parent", crate::scene::Prefab::type_uuid());
+        let meta = serde_json::to_vec_pretty(&json!({ "main": main, "inner": inner }));
+        std::fs::write(
+            root.join("parent.meta"),
+            meta.expect("failed to encode the meta"),
+        )
+        .expect("failed to write the meta");
+    }
+
+    /// Has the tool list `sub_assets`, and the registry notice.
+    fn list(&self, sub_assets: &[(Uuid, &str)]) {
+        Self::write(&self.root, self.id, sub_assets);
+        let meta_path = self.root.join("parent.meta");
+        self.registries
+            .assets()
+            .recv_notify_event(modified(&meta_path));
+    }
+
+    fn children(&self) -> Vec<Uuid> {
+        let meta = self.registries.assets().asset_meta_from_id(self.id);
+        meta.expect("the model has metadata").children
+    }
+}
+
+impl Drop for ListedModel {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
 /// A tool that adds a mesh to a model lists it in the `.meta` before it writes
 /// the model. The sub-assets there were keep their ids.
 #[test]
 fn a_sub_asset_added_to_a_meta_is_registered_under_the_id_it_names() {
-    let root = temp_asset_root("calyx-meta-new-children");
-    let meta_path = root.join("parent.meta");
-    let (parent, body, hat) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-    let write = |inner: &[(Uuid, &str)]| {
-        let mesh = crate::assets::mesh::Mesh::type_uuid();
-        let entry = |id: Uuid, name: &str, type_uuid: Uuid| json!({ "id": id, "name": name, "display_name": name, "type_uuid": type_uuid });
-        let inner: Vec<_> = inner
-            .iter()
-            .map(|(id, name)| entry(*id, name, mesh))
-            .collect();
-        let main = entry(parent, "parent", crate::scene::Prefab::type_uuid());
-        let meta = serde_json::to_vec_pretty(&json!({ "main": main, "inner": inner }));
-        std::fs::write(&meta_path, meta.expect("failed to encode the meta"))
-            .expect("failed to write the meta");
-    };
-    std::fs::write(root.join("parent.fbx"), b"").expect("failed to write the model");
-    write(&[(body, "Body")]);
-    let registries = test_registries_with_assets(vec![root.clone()]);
-    let registry = registries.assets();
+    let (body, hat, boot) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let model = ListedModel::new("calyx-meta-new-children", &[(body, "Body")]);
+    let registry = model.registries.assets();
 
-    write(&[(Uuid::new_v4(), "Body"), (hat, "Hat")]);
-    registry.recv_notify_event(modified(&meta_path));
+    // An older `.meta` has the name of the model in front.
+    model.list(&[
+        (Uuid::new_v4(), "Body"),
+        (hat, "Hat"),
+        (boot, "parent/Boot"),
+    ]);
 
     assert_eq!(registry.asset_id("parent/Body"), Some(body));
     assert_eq!(registry.asset_id("parent/Hat"), Some(hat));
+    assert_eq!(registry.asset_id("parent/Boot"), Some(boot));
     let meta = registry.asset_meta_from_id(hat).expect("it has metadata");
-    assert_eq!(meta.parent, Some(parent));
-    std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
+    assert_eq!(meta.parent, Some(model.id));
+    assert_eq!(model.children(), [body, hat, boot]);
+
+    // The model was never loaded, and takes them along when it goes.
+    let path = model.root.join("parent.fbx");
+    std::fs::remove_file(&path).expect("failed to remove the model");
+    registry.recv_notify_event(removed(&path));
+    assert_eq!(registry.asset_id("parent/Hat"), None);
+    assert!(registry.asset_meta_from_id(hat).is_none());
+}
+
+#[test]
+fn a_lost_sub_asset_that_comes_back_has_the_id_the_meta_names() {
+    let (body, old_hat, hat) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let model = ListedModel::new(
+        "calyx-meta-lost-children",
+        &[(body, "Body"), (old_hat, "Hat")],
+    );
+    let registry = model.registries.assets();
+    let lose_the_hat = || {
+        let mut data = registry.asset_data_mut();
+        registry.load_sub_asset_meta_locked(&mut data, model.id, vec![body]);
+    };
+
+    lose_the_hat();
+    model.list(&[(body, "Body"), (hat, "Hat")]);
+    assert_eq!(registry.asset_id("parent/Hat"), Some(hat));
+    assert_eq!(model.children(), [body, hat]);
+    // What was saved with the old id finds it.
+    assert_eq!(registry.resolve_asset_id(old_hat), hat);
+
+    lose_the_hat();
+    model.list(&[(body, "Body"), (hat, "Hat")]);
+    assert_eq!(registry.asset_id("parent/Hat"), Some(hat));
+    assert_eq!(model.children(), [body, hat]);
 }
 
 /// A tool that gives the asset a fresh id on every import re-keys it

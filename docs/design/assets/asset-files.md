@@ -186,7 +186,8 @@ so a folder that replaces a part of an archive still holds image files.
 - A `.meta` another tool writes or changes later re-keys the asset under its
   id, with the old id resolving to the new one until the editor closes.
 - A `.meta` that lists sub-assets the model did not have gives them its ids
-  when the model reloads, if the `.meta` was written first.
+  when the model reloads, if the `.meta` was written first. When the model had
+  one of that name before and lost it, its old id resolves to the new one.
 
 So tools can write an asset and its `.meta` in either order with the editor
 open. Materials, scenes and prefabs reference an asset by the UUID in its
