@@ -24,6 +24,8 @@
 | A leg is torn straight | The step is too long for hips at that height | Lower the hips, or shorten the step |
 | The rear leg drags on the way back | The feet move first | Hips first, then one step |
 | A jump looks like a hop | Hips and feet rise together | Crouch deep, let the hips leave first, tuck the knees at the top |
+| A foot lands on its toes and the clip is over | The cut ends before the weight is on it | Key the foot on the floor some frames earlier, `foot_turn` 20 degrees back, then hips over it and down 5 cm |
+| The standing leg looks twisted after a kick | The body turned back and the foot did not | `foot_turn` it along with the hips |
 | A robot at the end | Keys that stand still | End on the take, or let hips and chest settle by a centimetre or two |
 | A weapon arm looks frozen | The game or the keys hold it while the body moves | Let it follow the chest, and key it only for the strike |
 | Nothing seems to happen | The camera looks along the movement | Judge a movement ahead from the side, and a sideways one from the front |

@@ -1,7 +1,7 @@
 ---
 name: animate
-description: Makes or fixes an animation clip for any rigged character, from words and key poses, through a loop with a critic. Use for attacks, staggers, kicks, walks, idles and gestures.
-argument-hint: "[project folder] <the character and what it does, or what to change>"
+description: Makes or fixes an animation clip for any rigged character, from words, a video of a person and key poses, through a loop with a critic. Use for attacks, staggers, kicks, walks, idles and gestures.
+argument-hint: "[project folder] [video of a person] <the character and what it does, or what to change>"
 ---
 
 # Animate
@@ -34,23 +34,39 @@ the clip or blends into another. Put the developer's own words for it into
 `asset_sources/<group>/client.md`, unchanged, and add to them in every round. The critic
 reads this file.
 
+When the developer gives a video, agree on the part of it to use too, in seconds.
+
 Done when each clip has a line that the developer agreed to. A request that already
 says all of this is a yes.
 
 ## 2. Takes
 
-Start from Kimodo. It gives weight, balance and overlap that keys have to be worked
-for. Write `says` in plain words about the movement of the body, and make three takes
+A take gives weight, balance and overlap that keys have to be worked for. Choose where it
+comes from:
+
+- The developer gave a video: use it, and skip Kimodo.
+- Else start with Kimodo.
+- Three takes of Kimodo, one changed sentence and three more all fail: ask the developer
+  for a phone clip of the move, and wait for it.
+- A strike that needs a weapon at an exact place: keys alone.
+
+**Kimodo.** Write `says` in plain words about the movement of the body, and make three takes
 (`seeds = [1, 2, 3]`). Chain sentences with `then` when one of them gets lost.
 
 Look at both sheets of each take, every frame. Choose a take and its `cut`. When none
-fits, change the sentence once and make three more.
+fits, change the sentence once and make three more. Kimodo knows nothing of objects, and
+seldom gets a body that turns over or the leg that leads a leap.
 
-Skip to keys alone when the move is one that Kimodo cannot do:
+**A video.** Name it as `video` in place of `says`. `frames` counts from its start, so cut
+a long one down to the agreed part first. Look at both sheets of the whole take, then
+choose a `cut` that goes from a stance on both feet to a landing that has taken the
+weight. It gives one take: a bad one needs another `cut` or a new clip, and seeds change
+nothing. Tell whoever films it:
 
-- a strike that needs a weapon at an exact place. It knows nothing of objects;
-- a body that turns over, as in a somersault;
-- a leap in which it matters which leg leads.
+- a camera that stands still, with the whole body and both feet in the picture;
+- a plain background, good light and nobody else;
+- one move in each clip, a bit slower than it should be, but without holding a pose in it;
+- a moment of standing still before and after it.
 
 Done when a take and its cut are written into the asset file, or the clip is keys alone.
 

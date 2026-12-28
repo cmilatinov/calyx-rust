@@ -6,21 +6,34 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 use std::process::Command;
 
-use crate::catalog::{Catalog, Check, FileState, RemoteFile};
+use crate::catalog::{Catalog, Check, FileState, RemoteFile, Tool};
 use crate::hash;
 
 /// Lists every tool of `catalog` and its state in `root`. Downloads the
 /// missing and damaged files only when the next line of `input` is `yes`,
 /// and refuses a download whose hash differs from the recorded one.
 ///
+/// A tool that is only for some work is left as it is unless `with` names that work.
+///
 /// Fails when a tool is not installed at the end.
 pub fn doctor(
     catalog: &Catalog,
     root: &Path,
+    with: &[String],
     input: &mut dyn BufRead,
     out: &mut dyn Write,
 ) -> Result<(), String> {
     let mut say = |text: String| writeln!(out, "{text}").map_err(|err| err.to_string());
+    let work = |tool: &Tool| tool.only_for.clone();
+    if let Some(unknown) = with.iter().find(|word| {
+        !catalog
+            .tools
+            .iter()
+            .any(|tool| work(tool).as_ref() == Some(word))
+    }) {
+        return Err(format!("no tool is only for {unknown}"));
+    }
+    let is_wanted = |tool: &&Tool| work(tool).is_none_or(|work| with.contains(&work));
     say(format!("Checking the files in {}", root.display()))?;
     // Two tools may take files from the same download.
     let mut downloads: BTreeMap<&str, &RemoteFile> = BTreeMap::new();
@@ -28,14 +41,19 @@ pub fn doctor(
     for tool in &catalog.tools {
         let mut damaged = false;
         let mut missing = false;
+        let wanted = is_wanted(&tool);
         for file in &tool.files {
-            sizes.insert(&file.path, file.bytes);
+            if wanted {
+                sizes.insert(&file.path, file.bytes);
+            }
             match file.state(root, Check::Hash)? {
                 FileState::Intact => continue,
                 FileState::Missing => missing = true,
                 FileState::Damaged => damaged = true,
             }
-            downloads.insert(&file.path, file);
+            if wanted {
+                downloads.insert(&file.path, file);
+            }
         }
         let state = if damaged {
             "DAMAGED"
@@ -49,16 +67,21 @@ pub fn doctor(
             "installed"
         };
         say(format!(
-            "\n{} ({})\n  license:    {}\n  download:   {}\n  disk space: {}\n  state:      {state}",
+            "\n{} ({})\n  license:    {}\n  download:   {}\n  disk space: {}\n  state:      {state}{}",
             tool.name,
             tool.version,
             tool.license,
             size(tool.download_bytes()),
             size(tool.disk_bytes()),
+            match work(tool) {
+                Some(work) if !wanted => format!(", only for `doctor --with {work}`"),
+                _ => String::new(),
+            },
         ))?;
     }
     let downloaded: u64 = sizes.values().sum();
-    let unpacked: u64 = catalog.tools.iter().map(|tool| tool.unpacked_bytes).sum();
+    let wanted: Vec<_> = catalog.tools.iter().filter(is_wanted).collect();
+    let unpacked: u64 = wanted.iter().map(|tool| tool.unpacked_bytes).sum();
     say(format!(
         "\nTogether: {} of downloads, {} of disk space",
         size(downloaded),
@@ -86,7 +109,7 @@ pub fn doctor(
             download(file, root)?;
         }
     }
-    for tool in &catalog.tools {
+    for tool in wanted {
         if !tool.is_unpacked(root) {
             say(format!("Unpacking {}", tool.name))?;
             tool.unpack(root)?;

@@ -1,5 +1,5 @@
-//! The `motion` command: animation clips for any rigged character, from a sentence,
-//! from key poses, or from both.
+//! The `motion` command: animation clips for any rigged character, from a sentence
+//! or a video of a person, from key poses, or from both.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -14,6 +14,7 @@ use crate::mesh::Blender;
 use crate::model::Work;
 use crate::motion::{Act, MotionRequest, Recorder};
 use crate::project::{AssetFile, Project};
+use crate::video::{VideoRequest, Watcher};
 
 /// The files of a clip in a job's folder, and how the name of each ends in the project.
 pub const CLIP: [(&str, &str); 5] = [
@@ -62,7 +63,11 @@ pub struct ClipSettings {
     /// What the character does, as a sentence. Without, they stand still and only the
     /// keys move them.
     pub says: Option<String>,
-    /// How long the sentence lasts, or the clip without one, at 30 in a second.
+    /// A video of a person who does it, instead of a sentence. Its path starts at the
+    /// asset file.
+    pub video: Option<PathBuf>,
+    /// How long the sentence lasts, or how much of the start of the video to use, or the
+    /// clip of keys alone, at 30 in a second.
     pub frames: u32,
     /// What they do after that, one after the other.
     #[serde(default)]
@@ -115,8 +120,24 @@ fn relaxed() -> f64 {
 }
 
 impl ClipSettings {
+    /// Whether the clip starts from a motion, and not from keys alone.
+    fn has_take(&self) -> bool {
+        self.says.is_some() || self.video.is_some()
+    }
+
     /// Whether the values make sense.
     fn check(&self) -> Result<(), String> {
+        if self.video.is_some() {
+            if self.says.is_some() {
+                return Err("it can have says or video, not both".to_string());
+            }
+            if !self.then.is_empty() {
+                return Err("then is only for says".to_string());
+            }
+            if self.seeds.len() > 1 {
+                return Err("a video gives one take, so there is nothing for seeds".to_string());
+            }
+        }
         let sentences = self
             .says
             .iter()
@@ -163,12 +184,12 @@ impl ClipSettings {
                 return Err(format!("this loop needs at least {fewest} frames"));
             }
         }
-        if self.says.is_none() {
+        if !self.has_take() {
             if self.keys.is_empty() {
-                return Err("it needs says, or a [[motion.key]]".to_string());
+                return Err("it needs says, video, or a [[motion.key]]".to_string());
             }
             if !self.then.is_empty() || self.cut.is_some() || self.loops || self.in_place {
-                return Err("then, cut, loop and in_place are only for says".to_string());
+                return Err("then, cut, loop and in_place are only for says or video".to_string());
             }
         }
         self.check_keys()
@@ -178,10 +199,10 @@ impl ClipSettings {
         if self.keys.is_empty() {
             return Ok(());
         }
-        let last = match (&self.says, self.cut) {
-            (None, _) => self.frames - 1,
-            (Some(_), Some([start, end])) => end - start,
-            (Some(_), None) => {
+        let last = match (self.has_take(), self.cut) {
+            (false, _) => self.frames - 1,
+            (true, Some([start, end])) => end - start,
+            (true, None) => {
                 return Err("keys need a cut, whose first frame is their frame 0".to_string())
             }
         };
@@ -219,7 +240,7 @@ impl ClipSettings {
         Ok(())
     }
 
-    fn request(&self, seed: u32) -> Option<MotionRequest> {
+    fn sentence(&self, seed: u32) -> Option<MotionRequest> {
         let trimmed = |act: &Act| Act {
             says: act.says.trim().to_string(),
             frames: act.frames,
@@ -345,11 +366,17 @@ pub struct Animator<'a> {
     pub tool: &'a dyn ClipTool,
     /// Or why there is none, which matters only to a clip with a sentence.
     pub motion: Result<Recorder<'a>, String>,
+    /// The same for a clip with a video.
+    pub video: Result<Watcher<'a>, String>,
 }
 
 impl Animator<'_> {
     fn recorder(&self) -> Result<&Recorder<'_>, String> {
         self.motion.as_ref().map_err(Clone::clone)
+    }
+
+    fn watcher(&self) -> Result<&Watcher<'_>, String> {
+        self.video.as_ref().map_err(Clone::clone)
     }
 }
 
@@ -367,10 +394,18 @@ struct Record<'a> {
 #[derive(Serialize)]
 struct Take {
     name: String,
-    request: Option<MotionRequest>,
+    request: Option<Source>,
     job: ClipJob,
     report: ClipReport,
     faults: Vec<String>,
+}
+
+/// What a take is made from.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Source {
+    Words(MotionRequest),
+    Video(VideoRequest),
 }
 
 /// One asset file, once its values make sense.
@@ -379,6 +414,7 @@ struct Wanted {
     description: String,
     character: PathBuf,
     bones: Bones,
+    video: Option<VideoRequest>,
     settings: ClipSettings,
 }
 
@@ -394,6 +430,12 @@ pub fn motion(animator: &Animator, assets: &[PathBuf], out: &mut dyn Write) -> R
         animator.recorder()?;
     }
     for clip in &clips {
+        if let Some(video) = &clip.video {
+            let checked = animator.watcher()?.check(video);
+            checked.map_err(|err| format!("{}: {err}", clip.name))?;
+        }
+    }
+    for clip in &clips {
         one(animator, clip, out).map_err(|err| format!("{}: {err}", clip.name))?;
     }
     Ok(())
@@ -406,18 +448,27 @@ fn wanted(project: &Project, path: &Path) -> Result<Wanted, String> {
         .motion
         .ok_or_else(|| in_file("it needs a [motion] table".to_string()))?;
     settings.check().map_err(in_file)?;
-    let character = path.parent().unwrap_or(path).join(&settings.character);
-    let character = std::path::absolute(&character).unwrap_or(character);
+    let beside = |other: &Path| {
+        let whole = path.parent().unwrap_or(path).join(other);
+        std::path::absolute(&whole).unwrap_or(whole)
+    };
+    let character = beside(&settings.character);
     let in_character = |err: String| in_file(format!("{}: {err}", character.display()));
     let file = std::fs::read(&character).map_err(|err| in_character(err.to_string()))?;
     let bones = Glb::read(&file)
         .and_then(|glb| Bones::find(&glb, &settings.bones))
         .map_err(in_character)?;
+    let video = settings.video.as_deref().map(beside);
+    let video = video
+        .map(|video| VideoRequest::new(video, settings.frames))
+        .transpose()
+        .map_err(in_file)?;
     Ok(Wanted {
         name,
         description: asset.description,
         character,
         bones,
+        video,
         settings,
     })
 }
@@ -433,12 +484,20 @@ fn one(animator: &Animator, clip: &Wanted, out: &mut dyn Write) -> Result<(), St
     };
     let mut takes = Vec::new();
     for &seed in seeds {
-        let request = settings.request(seed);
+        let words = settings.sentence(seed).map(Source::Words);
+        let request = words.or_else(|| clip.video.clone().map(Source::Video));
         let (name, motion) = match &request {
-            Some(request) => {
+            Some(Source::Words(request)) => {
                 let _ = write!(out, "{}, seed {seed}: ", clip.name);
                 let motion = animator.recorder()?.record(request, out)?;
                 (format!("{leaf}_{seed}"), Some(motion))
+            }
+            Some(Source::Video(request)) => {
+                let _ = write!(out, "{}: ", clip.name);
+                (
+                    leaf.to_string(),
+                    Some(animator.watcher()?.watch(request, out)?),
+                )
             }
             None => {
                 let _ = writeln!(out, "{}", clip.name);
@@ -497,9 +556,10 @@ fn one(animator: &Animator, clip: &Wanted, out: &mut dyn Write) -> Result<(), St
     let record = Record {
         asset: &clip.name,
         description: &clip.description,
-        motion: match settings.says {
-            Some(_) => Some(animator.recorder()?.tool.info()),
-            None => None,
+        motion: match (&settings.says, &clip.video) {
+            (Some(_), _) => Some(animator.recorder()?.tool.info()),
+            (None, Some(_)) => Some(animator.watcher()?.tool.info()),
+            (None, None) => None,
         },
         tool: animator.tool.version(),
         takes: &takes,

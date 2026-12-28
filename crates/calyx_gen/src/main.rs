@@ -35,6 +35,7 @@ use calyx_gen::sky::sky;
 use calyx_gen::sound_tool::MossSoundEffect;
 use calyx_gen::stage::Stages;
 use calyx_gen::texture::texture;
+use calyx_gen::video::{GemX, Watcher};
 use clap::{Parser, Subcommand};
 
 /// Generates game assets from words, on this PC and for any Calyx project.
@@ -52,7 +53,12 @@ struct Cli {
 enum Action {
     /// Lists every tool and model, and installs the missing ones once you
     /// approve the downloads.
-    Doctor,
+    Doctor {
+        /// Also installs the tools that only some work needs: `video` for clips from
+        /// a video of a person.
+        #[arg(long)]
+        with: Vec<String>,
+    },
     /// Makes concept images: one whole object on a plain background. For the
     /// project's `vibe.toml` it makes four style sheets to choose from.
     Concept {
@@ -145,8 +151,8 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
-    /// Makes animation clips for any rigged character, from a sentence, from key
-    /// poses, or from both, with pictures, a film and what is wrong with them.
+    /// Makes animation clips for any rigged character, from a sentence or a video
+    /// of a person, from key poses, or from both, with pictures, a film and what is wrong with them.
     Motion {
         /// The game's folder, which has a `project.toml`.
         #[arg(long)]
@@ -192,7 +198,13 @@ fn run(cli: Cli) -> Result<(), String> {
         })
     };
     match cli.command {
-        Action::Doctor => doctor(&catalog, &cli.tools, &mut std::io::stdin().lock(), &mut out),
+        Action::Doctor { with } => doctor(
+            &catalog,
+            &cli.tools,
+            &with,
+            &mut std::io::stdin().lock(),
+            &mut out,
+        ),
         Action::Concept {
             project,
             reference,
@@ -271,6 +283,8 @@ fn run(cli: Cli) -> Result<(), String> {
             assets,
         } => {
             let kimodo = Kimodo::installed(&catalog, &cli.tools);
+            let gem_x = GemX::installed(&catalog, &cli.tools);
+            let gpu = Gpu::nvidia();
             let stages = Stages::new(&cli.tools);
             let animator = Animator {
                 project: &Project::open(&project)?,
@@ -279,6 +293,14 @@ fn run(cli: Cli) -> Result<(), String> {
                     Ok(tool) => Ok(Recorder {
                         tool,
                         lock_file: gpu::lock_file("motion"),
+                        stages: &stages,
+                    }),
+                    Err(err) => Err(err.clone()),
+                },
+                video: match &gem_x {
+                    Ok(tool) => Ok(Watcher {
+                        tool,
+                        gpu: &gpu,
                         stages: &stages,
                     }),
                     Err(err) => Err(err.clone()),

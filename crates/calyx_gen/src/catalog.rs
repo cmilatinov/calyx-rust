@@ -39,6 +39,9 @@ pub struct Tool {
     /// How to make a program from its files, for a tool that comes as source
     /// code.
     pub build: Option<Build>,
+    /// The work that alone needs it, such as `video`. `doctor` installs it only for
+    /// `--with` this word.
+    pub only_for: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -46,8 +49,20 @@ pub struct Tool {
 pub struct Build {
     /// A batch file for Windows, which runs in the folder of the unpacked files.
     pub script: String,
-    /// The program it makes there.
+    /// The file it makes there last.
     pub makes: String,
+    /// Files that the script reads, by their names in that folder.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
+}
+
+impl Build {
+    /// The script and the files it reads, by their names.
+    fn sources(&self) -> impl Iterator<Item = (&str, &str)> {
+        let files = self.files.iter();
+        let files = files.map(|(name, text)| (name.as_str(), text.as_str()));
+        files.chain([(BUILT_WITH, self.script.as_str())])
+    }
 }
 
 /// The script in the folder of a tool that was built with it.
@@ -108,8 +123,12 @@ impl Catalog {
         if intact && tool.is_unpacked(root) && tool.is_built(root) {
             Ok(tool)
         } else {
+            let with = match &tool.only_for {
+                Some(work) => format!(" --with {work}"),
+                None => String::new(),
+            };
             Err(format!(
-                "{name} is not installed in {}; run `calyx_gen doctor`",
+                "{name} is not installed in {}; run `calyx_gen doctor{with}`",
                 root.display()
             ))
         }
@@ -148,8 +167,10 @@ impl Tool {
         };
         let folder = self.folder(root);
         // Git may check the catalog out with either kind of line end.
-        let same = std::fs::read_to_string(folder.join(BUILT_WITH))
-            .is_ok_and(|script| script.lines().eq(build.script.lines()));
+        let same = build.sources().all(|(name, text)| {
+            std::fs::read_to_string(folder.join(name))
+                .is_ok_and(|found| found.lines().eq(text.lines()))
+        });
         same && folder.join(&build.makes).is_file()
     }
 
@@ -165,9 +186,10 @@ impl Tool {
         if program.exists() {
             std::fs::remove_file(&program).map_err(|err| failed(err.to_string()))?;
         }
-        let script = folder.join(BUILT_WITH);
-        std::fs::write(&script, &build.script).map_err(|err| failed(err.to_string()))?;
-        let output = Command::new(&script)
+        for (name, text) in build.sources() {
+            std::fs::write(folder.join(name), text).map_err(|err| failed(err.to_string()))?;
+        }
+        let output = Command::new(folder.join(BUILT_WITH))
             .current_dir(&folder)
             .output()
             .map_err(|err| failed(err.to_string()))?;

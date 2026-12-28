@@ -42,6 +42,21 @@ Three model licenses are not open source, but allow commercial games: DINOv3's, 
 Kimodo, and Meta's for its text encoder. MPFB is GPL, which covers the add-on and not
 what it makes.
 
+A tool with `only_for` in the catalog is for some work only. `doctor` shows it, and installs
+it when asked with `doctor --with <work>`. There is one kind so far, `video`: GEM-X and what
+it needs, 10 GB of downloads for [clips from a video](#a-video-of-a-person). It is written in
+Python, so its `[tool.build]` script makes a Python of its own in `tools/gem-x` with uv. The
+packages are in `[tool.build.files]`, each with its version and hash, and changing one builds
+it again.
+
+- GEM-X's code is Apache-2.0 and OpenMDW-1.1, and SOMA's body is Apache-2.0. The weights,
+  ViTPose among them, have NVIDIA's Open Model License, and NVIDIA calls them ready for
+  commercial use.
+- The YOLOX person detector is Apache-2.0, but was trained on Human-Art, whose images are for
+  non-commercial use. Whether that binds what the detector finds is not settled. Ask before a
+  game that is sold depends on it.
+- FFmpeg is GPL, which covers the program and not what it converts.
+
 To replace a model, change its catalog entry and the code that starts it.
 
 ## Asset files
@@ -414,6 +429,7 @@ says = "A fighter does a strong front push kick with the right leg."
 frames = 30          # at 30 in a second, from 15 to 300
 then = [{ says = "A person jumps backward and lands in a crouch.", frames = 45 }]
 seeds = [1, 2, 3]    # a take with each; 1 when left out
+# video = "kick.mp4"  # instead of says, then and seeds; its path starts at this file
 cut = [14, 62]       # the first and last frame to keep; all when left out
 turn = 0             # degrees to the right
 loop = false         # the end goes over into the start
@@ -439,9 +455,27 @@ Kimodo makes the takes, on the processor, in 2 to 4 minutes each. They are
 Without `says` the character stands still, and only the keys move it for `frames` frames.
 That needs Blender only. A loop without a `cut` needs 45 frames to look in.
 
+### A video of a person
+
+With `video` in place of `says`, GEM-X makes the take from the first `frames` frames of the
+video, counted at 30 in a second whatever the video has. It needs `doctor --with video` once.
+Everything after the take works the same: cut, turn, loop, grips and keys. A video gives one
+take, so its files have no seed in their names.
+
+It takes one person, seen whole by a camera that stands still. Of the hands it finds the
+wrists only, so the grips close the fingers. A video that is longer than ten seconds has to be
+cut first:
+
+```sh
+"C:/Program Files/Calyx Tools/tools/gem-x/bin/ffmpeg" -ss 12 -t 3 -i long.mp4 dodge.mp4
+```
+
+The take is stored by the contents of the video, so another video under the same name makes a
+new one. Videos stay out of Git, since they are large and may show a face.
+
 ### What comes out
 
-In `assets/calyx_gen/<asset>/`, with the seed in the name of each take:
+In `assets/calyx_gen/<asset>/`, with the seed in the name of each take of Kimodo:
 
 | File | Holds |
 | --- | --- |
@@ -483,7 +517,7 @@ where they are when only the hips move.
 1. `figure.rs` finds the bones by the names that Mixamo, Unreal and MakeHuman use.
    A bone it does not find, such as the hips of a Rigify skeleton, goes under `[motion.bones]`. Everything between
    hips and head is spine, or neck when it is called so.
-2. Every bone takes the turn of the matching one of Kimodo's 30, as for a
+2. Every bone takes the turn of the matching one of the take's 30, as for a
    [person](#how-a-person-is-made). The hips' path is scaled to the length of the legs,
    and the feet are held where they stand, because recorded feet creep.
 3. The clip is turned so that the hips look ahead in its first frame. Kimodo's people
@@ -494,6 +528,10 @@ where they are when only the hips move.
 
 "Right" is always the side whose bones are called so. The pictures show it that way for
 mirrored characters too, such as those of `person`.
+
+GEM-X gives SOMA's 77 joints, and Kimodo's 30 are among them, with the same T-pose and axes.
+`video.rs` picks them by name. The ends of the hands stay straight, because they hang on
+finger bones in SOMA.
 
 Kimodo can also fill in the motion between given poses. That is left out: when critics
 compared eight sword attacks made so with the same ones made of keys, without knowing
@@ -772,6 +810,8 @@ finishing of sounds, in a few seconds.
   2951 MiB for a barrel.
 - Kimodo runs on the processor. Its lock, `calyx_gen-motion.lock`, is another one, so
   people can be made while a GPU job runs or waits.
+- GEM-X waits for 4300 MiB. It used 4080 MiB for a video of 6 seconds, which took 4 minutes.
+  It finds the person on the processor first, and holds the lock during that too.
 - Blender does not use the GPU, and the lock is free while it works. Only the pictures of
   `motion` are drawn on it, with Workbench, which needs little memory.
 - `calyx_gen` never closes another program. `photo` stops only the editor that it

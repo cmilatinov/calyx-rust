@@ -95,8 +95,18 @@ fn catalog(address: &str) -> Catalog {
 
 /// Runs `doctor`, answering `answer`, and returns its result and what it said.
 fn run(catalog: &Catalog, root: &Path, answer: &str) -> (Result<(), String>, String) {
+    run_with(catalog, root, &[], answer)
+}
+
+fn run_with(
+    catalog: &Catalog,
+    root: &Path,
+    with: &[&str],
+    answer: &str,
+) -> (Result<(), String>, String) {
     let mut out = Vec::new();
-    let result = doctor(catalog, root, &mut answer.as_bytes(), &mut out);
+    let with: Vec<_> = with.iter().map(|work| work.to_string()).collect();
+    let result = doctor(catalog, root, &with, &mut answer.as_bytes(), &mut out);
     (result, String::from_utf8(out).unwrap())
 }
 
@@ -142,6 +152,24 @@ fn approved_downloads_are_installed_once() {
     let (result, said) = run(&catalog, &root, "");
     result.unwrap();
     assert_eq!(said.matches("state:      installed").count(), 2, "{said}");
+}
+
+#[test]
+fn a_tool_for_some_work_only_is_installed_when_asked_for() {
+    let root = tools_folder("some work");
+    let mut catalog = catalog(&serve(MODEL, tool_zip()));
+    catalog.tools[1].only_for = Some("video".to_string());
+    let (result, said) = run(&catalog, &root, "yes\n");
+    result.unwrap();
+    assert!(said.contains("only for `doctor --with video`"), "{said}");
+    assert!(!root.join("models/weights.gguf").exists());
+    let missing = catalog.installed(&root, "weights").unwrap_err();
+    assert!(missing.contains("doctor --with video"), "{missing}");
+
+    let (result, _) = run_with(&catalog, &root, &["film"], "yes\n");
+    assert_eq!(result.unwrap_err(), "no tool is only for film");
+    run_with(&catalog, &root, &["video"], "yes\n").0.unwrap();
+    assert!(catalog.installed(&root, "weights").is_ok());
 }
 
 #[test]
@@ -276,6 +304,17 @@ fn a_tool_that_comes_as_source_code_is_built_once() {
     assert!(catalog.installed(&root, "mover").is_ok());
     run(&catalog, &root, "").0.unwrap();
     assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1);
+
+    // A new file for the script builds again.
+    let mut catalog = catalog;
+    let build = catalog.tools[0].build.as_mut().unwrap();
+    build
+        .files
+        .insert("list.txt".to_string(), "one\n".to_string());
+    run(&catalog, &root, "").0.unwrap();
+    assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 2);
+    let list = std::fs::read_to_string(root.join("tools/mover/list.txt")).unwrap();
+    assert_eq!(list, "one\n");
 
     // A new script builds again, and a program is never left from the old one.
     let broken = source_catalog(&address, "@echo no compiler & exit /b 1");

@@ -368,3 +368,181 @@ path = "models/kimodo/tokenizer.gguf"
 bytes = 7295054
 sha256 = "81614aca62a98846c02b72cc2e5378e5bdce8b4d507b88f96eb1faa90dae607e"
 url = "https://huggingface.co/LocalAI-io/Llama-3-Kimodo-GGML/resolve/f583f3ee2b093f6d9ec524463b4152622abf11a6/tokenizer.gguf"
+
+# What makes motions from a video. Its Python packages have no program for Windows.
+[[tool]]
+name = "GEM-X"
+version = "4aef1452, with uv 0.12.21, which downloads Python 3.12 and 0.3 GB of packages when it is built"
+license = "Apache-2.0 and OpenMDW-1.1, with FFmpeg under the GPL-3.0"
+unpack = "tools/gem-x"
+unpacked_bytes = 4231467344
+only_for = "video"
+
+[[tool.file]]
+path = "downloads/gem-x.zip"
+bytes = 71704962
+sha256 = "d8eead6c9c3fbbeff644f00b8cebe9d0882b70ca10775dca81ea2f2a50fbb120"
+url = "https://github.com/NVlabs/GEM-X/archive/4aef1452e5df171deff4f293c08e643eb450981e.zip"
+unpack_only = ["GEM-X-4aef1452e5df171deff4f293c08e643eb450981e/gem/", "GEM-X-4aef1452e5df171deff4f293c08e643eb450981e/docs/configs/body_video_native77.yaml", "GEM-X-4aef1452e5df171deff4f293c08e643eb450981e/LICENSE", "GEM-X-4aef1452e5df171deff4f293c08e643eb450981e/LICENSES/", "GEM-X-4aef1452e5df171deff4f293c08e643eb450981e/ATTRIBUTIONS.md"]
+
+[[tool.file]]
+path = "downloads/uv.zip"
+bytes = 17992232
+sha256 = "5d223efa0bf00208c3853246af09420419dfbd352536aa6bb8163d6170e23890"
+url = "https://github.com/astral-sh/uv/releases/download/0.12.21/uv-x86_64-pc-windows-msvc.zip"
+
+[tool.build]
+makes = "env/ready.txt"
+script = '''
+@echo off
+rem Makes a Python with the exact packages of requirements.txt, for GEM-X alone.
+setlocal
+set UV_PYTHON_INSTALL_DIR=%CD%\python
+set UV_NO_CONFIG=1
+set VIRTUAL_ENV=%CD%\env
+uv venv --clear --managed-python --python 3.12.12 env || exit /b 1
+uv pip install --no-deps --only-binary :all: --require-hashes -r requirements.txt || exit /b 1
+rem doctor has compared its hash.
+uv pip install --no-deps "..\..\downloads\torch-2.14.1+cu130-cp312-cp312-win_amd64.whl" || exit /b 1
+rem GEM-X calls ffmpeg by this name.
+if not exist bin mkdir bin
+copy /b /y env\Lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win*.exe bin\ffmpeg.exe || exit /b 1
+echo ready>env\ready.txt
+'''
+
+[tool.build.files]
+"requirements.txt" = '''
+annotated-doc==0.0.7 --hash=sha256:6bc31bbbec6dfaaedc1676dbc11dbda96fe22a2b5c400e9ebad113fec44a9dc6
+annotated-types==0.9.0 --hash=sha256:aaec44242fa1ca64010f6ee8b9f5c19108ad9d0ffed1bdf51a6676c639261ed0
+anyio==4.16.0 --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
+certifi==2026.11.20 --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
+cholespy==2.2.0 --hash=sha256:deecc02df678e51e7741667b1b47158663496ca893cf2f75daa34b2520ebbe65
+click==8.5.1 --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37
+colorama==0.4.6 --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
+einops==0.8.2 --hash=sha256:54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193
+filelock==4.6.1 --hash=sha256:0f1ee9110f1af1516e3261b747b6b0e37329f441130399837c305e1d1344a091
+flatbuffers==26.12.11 --hash=sha256:d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3
+fsspec==2026.9.0 --hash=sha256:8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f
+h11==0.16.0 --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
+hf-xet==1.8.2 --hash=sha256:314b8ad7f03acfa754cbe42f4e3776da9b5f5e53ee833a5de529ed098cceaaa2
+httpcore==1.0.9 --hash=sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55
+httpx==0.29.0 --hash=sha256:6734dcf742ced6e8018e45d3f9f7728975b6b3e1085a24f3e2c056069d858bd1
+huggingface-hub==1.33.0 --hash=sha256:04e434b06e100eddbce9a6e817d72693a7884b10a79bd67ab48080d5c07eb899
+idna==3.22 --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
+imageio-ffmpeg==0.8.2 --hash=sha256:c5d528e1daa9c17c71d7a600c31e1a0983ca739a20dd014159b2b7431b0b1ea7
+jinja2==3.1.6 --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67
+markdown-it-py==4.4.0 --hash=sha256:54aabf22be5c222fb6267aa11bed4c616658c7cee1ba0dc9bd87a1e3258395ad
+markupsafe==3.0.3 --hash=sha256:26a5784ded40c9e318cfc2bdb30fe164bdb8665ded9cd64d500a34fb42067b1c
+mdurl==0.1.2 --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
+mpmath==1.3.0 --hash=sha256:a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c
+networkx==3.7 --hash=sha256:e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0
+numpy==2.6.0 --hash=sha256:ab5d5c7f89194f1d0dc7c3595ec2394e47e3ff2633d954393bf2a2de84e209e4
+onnxruntime==1.32.0 --hash=sha256:efe7456952c243a05a53d5b8732953625144642c2f3989094277f6217f0c0c40
+opencv-python-headless==4.14.0.94 --hash=sha256:cbed65415b8f6a9541c705afe3e64795840524d0ff3bc58f507826284a1dc64b
+packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+pillow==12.3.0 --hash=sha256:a2b55dd6b2a4c4b7d87ffa56bdb33fdc5fdb9a462173861a7bc097f17d91cb09
+protobuf==7.37.1 --hash=sha256:95e9203bdda228df098d4edee78602d00d31939189cddebd488e2c3990834cc8
+py-soma-x==0.3.3 --hash=sha256:5f00e86d447f9c69085ab48fe65556944f8ac244607035c5ece97111021df3dd
+pydantic-core==2.50.5 --hash=sha256:baa107902f8e38011a5f79836d905eb6bfaac1d4b0bd09fc86509b711d0b09c8
+pydantic==2.14.4 --hash=sha256:653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc
+pygments==2.21.1 --hash=sha256:25abec17e464ad42ce80606a0f2f9d9097c59868e168ec41f28620c1d74f15e6
+pyyaml==6.0.5 --hash=sha256:f570b8a68c24563f835c398a63114daabc93edac6d96500018bf944ebe6b3e17
+regex==2026.12.31 --hash=sha256:3bdf7f08ed4e0ca3547dec5a2fd367da9e12c9c28ea433dc9840781054c406e7
+rich==15.0.0 --hash=sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb
+rtree==1.4.1 --hash=sha256:efe125f416fd27150197ab8521158662943a40f87acab8028a1aac4ad667a489
+safetensors==0.8.0 --hash=sha256:096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f
+scipy==1.18.1 --hash=sha256:5e4d44984abc0020154ea81b247adeddcc3ac5527b975ff798bd1ba0adc513c2
+setuptools==78.1.0 --hash=sha256:3e386e96793c8702ae83d17b853fb93d3e09ef82ec62722e61da5cd22376dcd8
+shellingham==1.5.4 --hash=sha256:7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686
+sympy==1.14.0 --hash=sha256:e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5
+tokenizers==0.22.2 --hash=sha256:c9ea31edff2968b44a88f97d784c2f16dc0729b8b143ed004699ebca91f05c48
+tqdm==4.70.2 --hash=sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e
+transformers==5.3.0 --hash=sha256:50ac8c89c3c7033444fb3f9f53138096b997ebb70d4b5e50a2e810bf12d3d29a
+trimesh==5.2.6 --hash=sha256:157a7a72b69928e3664e308635e9ab70cd494fa49d6dbaab8882b6d1e65a7ae4
+typer==0.30.3 --hash=sha256:f2d15aae126778b54fdd28ad795618b9c7d62df6b81ced20125ed9c77703e2cd
+typing-extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+typing-inspection==0.4.5 --hash=sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39
+usd-core==26.11 --hash=sha256:2e7df4865f9e997b460b29d397e3a3e802a6c08837c0b8ac8deb91bd88e7da4b
+warp-lang==1.20.1 --hash=sha256:685b615e5b2c484042fe0f803c98dbe92bea2cac1f3d600af227009cdbc37a22
+'''
+
+[[tool]]
+name = "PyTorch for GEM-X"
+version = "2.14.1, CUDA 13.0"
+license = "BSD-3-Clause, with CUDA files under the NVIDIA CUDA Toolkit EULA (not open source)"
+only_for = "video"
+
+[[tool.file]]
+path = "downloads/torch-2.14.1+cu130-cp312-cp312-win_amd64.whl"
+bytes = 1990608063
+sha256 = "0a09031e93632d14ef49553acd6211ece3ae9cdc0969a369b8c24e3cc4d15be9"
+url = "https://download.pytorch.org/whl/cu130/torch-2.14.1%2Bcu130-cp312-cp312-win_amd64.whl"
+
+[[tool]]
+name = "GEM-X body motion"
+version = "native77, revision b111f2dc"
+license = "NVIDIA Open Model License (not open source)"
+only_for = "video"
+
+[[tool.file]]
+path = "models/gem-x/body_s240000.ckpt"
+bytes = 3538753341
+sha256 = "e244d27f2834eb6382c5f6b9cbf2a38681b685514a1b2e86f8f3d2592d614959"
+url = "https://huggingface.co/nvidia/GEM-X/resolve/b111f2dcf3ebcf57965fd53499cb645dfa5ba25c/body_s240000.ckpt"
+
+[[tool.file]]
+path = "models/gem-x/vitpose.pth"
+bytes = 3388483384
+sha256 = "8e3eec71dbd6bb745eba8c6debe3e4b97bcfd1d01f300099f2eedf50b9a80c8e"
+url = "https://huggingface.co/nvidia/GEM-X/resolve/b111f2dcf3ebcf57965fd53499cb645dfa5ba25c/vitpose.pth"
+
+[[tool.file]]
+path = "models/gem-x/motion_native77_e774_s292175.ckpt"
+bytes = 187134331
+sha256 = "c7790f4587e518bcea40cb8281c9be2233d37f6caa668835462542760dcf82aa"
+url = "https://huggingface.co/nvidia/GEM-X/resolve/b111f2dcf3ebcf57965fd53499cb645dfa5ba25c/motion_native77_e774_s292175.ckpt"
+
+[[tool.file]]
+path = "models/gem-x/motion_stats_raw.npz"
+bytes = 21320
+sha256 = "b7719b634e0fc1f001005605d117d77448c8d4a110923149df58529c68112ed6"
+url = "https://huggingface.co/nvidia/GEM-X/resolve/b111f2dcf3ebcf57965fd53499cb645dfa5ba25c/motion_stats_raw.npz"
+
+[[tool]]
+name = "SOMA body for GEM-X"
+version = "revision 3648707b"
+license = "Apache-2.0"
+only_for = "video"
+
+[[tool.file]]
+path = "models/gem-x/soma/SOMA_neutral.npz"
+bytes = 26608121
+sha256 = "5829af4a5333abdba5ad449360b868faacee99d395971e62f35c0e7169432b63"
+url = "https://huggingface.co/nvidia/SOMA-X/resolve/3648707b69e1b1dcf14c473e30613266b786b9f1/SOMA_neutral.npz"
+
+[[tool.file]]
+path = "models/gem-x/soma/SOMA_template_rig.usda"
+bytes = 28306038
+sha256 = "a952cb7bdf4ccd801e355d53122d395b985b69d0d9181439edad5081bb171856"
+url = "https://huggingface.co/nvidia/SOMA-X/resolve/3648707b69e1b1dcf14c473e30613266b786b9f1/SOMA_template_rig.usda"
+
+[[tool.file]]
+path = "models/gem-x/soma/SOMA_procedural_transforms.json"
+bytes = 20045
+sha256 = "9853e19ab51625ffaa7d9e7ccf0e443272c2740837604e6bacd66604e8edf509"
+url = "https://huggingface.co/nvidia/SOMA-X/resolve/3648707b69e1b1dcf14c473e30613266b786b9f1/SOMA_procedural_transforms.json"
+
+[[tool]]
+name = "YOLOX person detector for GEM-X"
+version = "YOLOX-X HumanArt, a39d44ed"
+license = "Apache-2.0, trained on Human-Art, whose images are for non-commercial use"
+unpack = "models/gem-x/yolox"
+unpacked_bytes = 396283264
+only_for = "video"
+
+[[tool.file]]
+path = "downloads/yolox_humanart.zip"
+bytes = 368200375
+sha256 = "1c6fccc5cd450eb563b1fe4eba13c9bdf9ea8263b6ae1cb3ada765aa4ebea2c7"
+url = "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_x_8xb8-300e_humanart-a39d44ed.zip"
+unpack_only = ["20230928/yolox_onnx/yolox_x_8xb8-300e_humanart-a39d44ed/end2end.onnx"]

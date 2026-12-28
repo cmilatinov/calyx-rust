@@ -4,12 +4,13 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use calyx_gen::clip::{motion, Animator, Bent, ClipJob, ClipReport, ClipTool, Far, CLIP};
-use calyx_gen::gpu::GpuLock;
+use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::ToolInfo;
 use calyx_gen::mesh::Blender;
 use calyx_gen::motion::{MotionRequest, MotionTool, Recorder, MOTION};
 use calyx_gen::project::Project;
 use calyx_gen::stage::Stages;
+use calyx_gen::video::{VideoRequest, VideoTool, Watcher};
 use serde_json::Value;
 
 /// A character of boxes from the glTF sample models, whose bone names say little.
@@ -74,6 +75,56 @@ impl MotionTool for FakeMotion {
     }
 }
 
+/// A GPU with 5000 MiB free.
+struct FreeGpu;
+
+impl GpuProbe for FreeGpu {
+    fn free_mib(&self) -> Result<u64, String> {
+        Ok(5000)
+    }
+
+    fn programs(&self) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// Sees somebody who stands still in a video, which has a frame for each byte.
+struct FakeVideo {
+    info: ToolInfo,
+    seen: RefCell<Vec<VideoRequest>>,
+}
+
+impl VideoTool for FakeVideo {
+    fn info(&self) -> &ToolInfo {
+        &self.info
+    }
+
+    fn needs_mib(&self) -> u64 {
+        4000
+    }
+
+    fn frames_in(&self, video: &Path) -> Result<u32, String> {
+        Ok(std::fs::metadata(video).unwrap().len() as u32)
+    }
+
+    fn generate(&self, request: &VideoRequest, folder: &Path, _: &GpuLock) -> Result<(), String> {
+        self.seen.borrow_mut().push(request.clone());
+        for file in MOTION {
+            std::fs::write(folder.join(file), "").unwrap();
+        }
+        Ok(())
+    }
+}
+
+fn info(model: &str) -> ToolInfo {
+    ToolInfo {
+        model: model.to_string(),
+        license: "CC0-1.0".to_string(),
+        arguments: Vec::new(),
+        parts: Vec::new(),
+    }
+}
+
 /// Makes clips in which a foot slides.
 struct FakeClip(RefCell<Vec<ClipJob>>);
 
@@ -110,7 +161,9 @@ impl ClipTool for FakeClip {
 struct Setup {
     root: PathBuf,
     motion: FakeMotion,
+    video: FakeVideo,
     installed: bool,
+    video_installed: bool,
     clip: FakeClip,
 }
 
@@ -124,15 +177,15 @@ impl Setup {
         Self {
             root,
             motion: FakeMotion {
-                info: ToolInfo {
-                    model: "motions".to_string(),
-                    license: "CC0-1.0".to_string(),
-                    arguments: Vec::new(),
-                    parts: Vec::new(),
-                },
+                info: info("motions"),
                 made: RefCell::new(Vec::new()),
             },
+            video: FakeVideo {
+                info: info("videos"),
+                seen: RefCell::new(Vec::new()),
+            },
             installed: true,
+            video_installed: true,
             clip: FakeClip(RefCell::new(Vec::new())),
         }
     }
@@ -150,6 +203,11 @@ impl Setup {
         );
         std::fs::write(&path, text).unwrap();
         let stages = Stages::new(&self.root.join("tools"));
+        let gpu = Gpu {
+            probe: Box::new(FreeGpu),
+            lock_file: self.root.join("gpu.lock"),
+            poll: std::time::Duration::from_millis(5),
+        };
         let animator = Animator {
             project: &Project::open(&self.root.join("game"))?,
             tool,
@@ -161,10 +219,24 @@ impl Setup {
                 }),
                 false => Err("Kimodo is not installed".to_string()),
             },
+            video: match self.video_installed {
+                true => Ok(Watcher {
+                    tool: &self.video,
+                    gpu: &gpu,
+                    stages: &stages,
+                }),
+                false => Err("GEM-X is not installed".to_string()),
+            },
         };
         let mut out = Vec::new();
         motion(&animator, &[path], &mut out)?;
         Ok(String::from_utf8(out).unwrap())
+    }
+
+    /// Puts a video with this many frames beside the asset file.
+    fn film(&self, picture: &str, frames: usize) {
+        let path = self.root.join("game/asset_sources/moves/kick.mp4");
+        std::fs::write(path, picture.repeat(frames)).unwrap();
     }
 
     fn output(&self) -> PathBuf {
@@ -238,7 +310,17 @@ fn mistakes_stop_before_any_take_is_made() {
         format!("{SAYS} cut = [10, 40]\n[[motion.key]]\nframe = {frame}\n{sets}")
     };
     for (settings, why) in [
-        ("frames = 60".to_string(), "needs says, or a [[motion.key]]"),
+        (
+            "frames = 60".to_string(),
+            "needs says, video, or a [[motion.key]]",
+        ),
+        (format!("{SAYS} {VIDEO}"), "says or video, not both"),
+        (format!("{VIDEO} frames = 60\nseeds = [1, 2]"), "one take"),
+        (
+            format!("{VIDEO} frames = 60\nthen = [{{ says = \"They jump.\", frames = 45 }}]"),
+            "then is only for says",
+        ),
+        (format!("{VIDEO} frames = 60"), "cannot read"),
         (SAYS.replace("60", "900"), "frames has to be from 15 to 300"),
         (format!("{SAYS} seeds = [1, 1]"), "different numbers"),
         (format!("{SAYS} cut = [40, 60]"), "up to 59"),
@@ -272,6 +354,60 @@ fn mistakes_stop_before_any_take_is_made() {
         assert!(failed.contains(why), "{failed}");
     }
     assert!(setup.motion.made.borrow().is_empty());
+}
+
+const VIDEO: &str = "video = \"kick.mp4\"\n";
+
+#[test]
+fn a_video_gives_one_take_that_changes_with_it() {
+    let mut setup = Setup::new("video");
+    setup.installed = false;
+    setup.film("a", 90);
+    let settings = format!("{VIDEO} frames = 60\ncut = [10, 40]\nturn = 30");
+    let said = setup.run(&setup.clip, &settings).unwrap();
+    assert!(said.contains("generating it with videos"), "{said}");
+    assert!(setup.output().join("kick_side.png").is_file());
+    let record = setup.record();
+    assert_eq!(record["motion"]["model"], "videos");
+    let sha256 = record["takes"][0]["request"]["sha256"].clone();
+    assert_eq!(sha256.as_str().unwrap().len(), 64);
+    let job = setup.clip.0.borrow()[0].clone();
+    assert_eq!((job.cut, job.turn), (Some([10, 40]), 30.0));
+    assert!(job.motion.unwrap().join(MOTION[0]).is_file());
+
+    // Another cut and keys use the stored take.
+    let settings = format!(
+        "{VIDEO} frames = 60\ncut = [12, 50]\n[[motion.key]]\nframe = 4\nhips = [0, -0.1, 0]"
+    );
+    let said = setup.run(&setup.clip, &settings).unwrap();
+    assert!(said.contains("generated before"), "{said}");
+    assert_eq!(setup.video.seen.borrow().len(), 1);
+
+    // Another length, another video under the same name and another version of the tool do not.
+    let longer = format!("{VIDEO} frames = 70");
+    setup.run(&setup.clip, &longer).unwrap();
+    setup.film("b", 90);
+    setup.run(&setup.clip, &longer).unwrap();
+    assert_ne!(setup.record()["takes"][0]["request"]["sha256"], sha256);
+    setup.video.info.arguments = vec!["converter 2".to_string()];
+    setup.run(&setup.clip, &longer).unwrap();
+    assert_eq!(setup.video.seen.borrow().len(), 4);
+}
+
+#[test]
+fn a_video_that_is_too_short_is_refused() {
+    let mut setup = Setup::new("short video");
+    setup.film("a", 59);
+    let settings = format!("{VIDEO} frames = 60");
+    let failed = setup.run(&setup.clip, &settings).unwrap_err();
+    assert!(failed.contains("has only 59 frames"), "{failed}");
+    assert!(setup.video.seen.borrow().is_empty());
+
+    // Words do not need the tool for videos.
+    setup.video_installed = false;
+    let failed = setup.run(&setup.clip, &settings).unwrap_err();
+    assert_eq!(failed, "GEM-X is not installed");
+    setup.run(&setup.clip, SAYS).unwrap();
 }
 
 /// The numbers of a frame in the table of places, whose first one is the frame.
