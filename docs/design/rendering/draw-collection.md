@@ -163,7 +163,8 @@ instances.
   `ChangeJournal` (every component write, reparent and departure in order,
   read from a cursor) instead of walking every object each frame. An object
   whose transform, visibility, mesh component or enabled state changes how it
-  draws, or that is deleted, leaves its batch, which merges again without it,
+  draws, that gets a non-fixed rigid body on itself or an ancestor, or that is
+  deleted, leaves its batch, which merges again without it,
   and draws on its own from then on. A registry change re-resolves the
   members' assets and merges again a batch whose geometry was reloaded.
 - **Object ids.** Each merged vertex carries its object's id in `uv3.x` for

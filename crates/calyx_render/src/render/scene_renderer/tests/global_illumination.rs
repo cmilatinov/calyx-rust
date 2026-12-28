@@ -7,6 +7,7 @@ use crate::assets::material::MaterialBlendMode;
 use crate::assets::mesh::BoneInfo;
 use crate::component::{
     ComponentGlobalIlluminationVolume, ComponentPointLight, ComponentRigidBody, ComponentTransform,
+    RigidBodyType,
 };
 use crate::render::DrawCollection;
 
@@ -784,6 +785,42 @@ fn a_copy_of_the_scene_shows_the_old_light_until_the_new_one_is_ready() {
     assert_eq!(edited.wall(), far);
     edited.settle();
     assert!(edited.wall() > 1.5 * far);
+}
+
+#[test]
+fn an_object_that_can_move_after_an_edit_adds_no_more_light() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mut edited = Edited::new(&context);
+    let stand = edited.lit.scene.create(None, None);
+    edited
+        .lit
+        .scene
+        .set_parent(edited.panel, Some(stand))
+        .expect("the panel moves under the stand");
+    edited.settle();
+    let lit = edited.wall();
+
+    let body = |ty| ComponentRigidBody {
+        ty,
+        ..Default::default()
+    };
+    edited
+        .lit
+        .scene
+        .add_component(stand, body(RigidBodyType::Fixed));
+    edited.draws.collect_while_editing(&edited.lit.scene);
+    assert!(!edited.draws.measures_light());
+
+    edited
+        .lit
+        .scene
+        .add_component(stand, body(RigidBodyType::Dynamic));
+    edited.draws.collect_while_editing(&edited.lit.scene);
+    assert!(edited.draws.measures_light());
+    edited.settle();
+    let dark = edited.wall();
+    assert!(dark < 0.1 * lit, "got {dark} and {lit}");
 }
 
 #[test]

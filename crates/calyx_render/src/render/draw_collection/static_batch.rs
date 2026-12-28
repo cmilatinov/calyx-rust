@@ -46,14 +46,15 @@ pub(crate) type Bounds = [Vec3; 2];
 
 /// The objects where a mesh may draw differently after the journal's
 /// `changes`: an object whose mesh changed, and every object under one
-/// whose transform or id, which holds its visibility, changed or which left
-/// the scene.
+/// whose transform, rigid body or id, which holds its visibility, changed or
+/// which left the scene.
 pub(crate) fn touched_mesh_objects(
     scene: &Scene,
     changes: impl Iterator<Item = (Entity, ComponentTypeId)>,
 ) -> Vec<Entity> {
     let transform = ComponentTypeId::of::<ComponentTransform>();
     let id = ComponentTypeId::of::<ComponentID>();
+    let body = ComponentTypeId::of::<ComponentRigidBody>();
     let mesh = ComponentTypeId::of::<ComponentMesh>();
     let mut seen = HashSet::new();
     let mut touched = Vec::new();
@@ -65,7 +66,7 @@ pub(crate) fn touched_mesh_objects(
     for (entity, component) in changes {
         if component == mesh {
             touch(entity);
-        } else if component == transform || component == id {
+        } else if [transform, body, id].contains(&component) {
             match scene.game_object_from_entity(entity) {
                 Some(game_object) => {
                     for object in scene.descendants(game_object) {
@@ -299,11 +300,12 @@ impl StaticBatches {
     }
 
     /// Takes `entity` out of its batch when it no longer draws as it was
-    /// merged, and draws it on its own from then on if it still has a mesh.
+    /// merged or can move now, and draws it on its own from then on if it still has a mesh.
     fn refresh(&mut self, scene: &Scene, entity: Entity, context: &mut BatchContext) {
         let game_object = scene.game_object_from_entity(entity);
         if let Some(member) = self.members.get(&entity) {
-            let inputs = game_object.and_then(|game_object| {
+            let fixed = game_object.filter(|object| is_fixed(scene, *object));
+            let inputs = fixed.and_then(|game_object| {
                 let mut visibility = HierarchyVisibility::default();
                 draw_inputs(scene, game_object, &mut visibility, context)
                     .map(|(inputs, _, _)| inputs)
