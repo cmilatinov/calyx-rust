@@ -12,7 +12,8 @@ fn is_sky(distance: f32) -> bool {
 }
 
 struct ProbeBatch {
-    // The first probe of the batch.
+    // The first probe of the batch, by its place in the order the grid is measured in. That is the
+    // probe's own number unless the caller chose the probes.
     first: u32,
     // Side of a picture in pixels.
     size: u32,
