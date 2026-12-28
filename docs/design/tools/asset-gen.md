@@ -346,6 +346,8 @@ What goes wrong:
   session has it, or none is free, `queue run` asks again every 20 seconds.
 - **A failed item** is listed with its reason, and the next one starts.
 - **A lost machine.** Its item runs once more on a new one.
+- **No connection.** `queue run` keeps asking Colab until it answers, because the machine
+  may still use units. The item that ran then counts as failed.
 - **A killed run.** Start `queue run` again. It stops the machine that was left
   behind and continues, and finished items are not made again. Until then the machine
   uses units. `colab stop -s calyx-gen-queue` stops it by hand.

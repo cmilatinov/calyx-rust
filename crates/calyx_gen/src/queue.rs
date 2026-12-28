@@ -77,8 +77,11 @@ enum State {
     Running,
     /// With the units it used, when they are known.
     Finished(Option<f64>),
-    /// With the reason.
-    Failed(String),
+    Failed {
+        reason: String,
+        /// What it used, when it is known.
+        units: Option<f64>,
+    },
 }
 
 /// A result's `colab-record.json`.
@@ -164,7 +167,7 @@ impl Queue<'_> {
                 State::Waiting => "waiting".to_string(),
                 State::Running => "running".to_string(),
                 State::Finished(units) => format!("finished, {}", used(*units)),
-                State::Failed(reason) => format!("failed: {reason}"),
+                State::Failed { reason, units } => format!("failed, {}: {reason}", used(*units)),
             };
             let _ = writeln!(out, "{} {}: {state}", number(place), item.asset);
         }
@@ -188,9 +191,13 @@ impl Queue<'_> {
         let mut rented = None;
         let result = self.work(worker, &mut rented, out);
         if rented.is_some() {
-            worker.machine.stop().map_err(|err| {
-                format!("the Colab machine may still use units, look at `colab sessions`: {err}")
-            })?;
+            until_it_answers(worker, out, || {
+                // Colab may have ended it by itself.
+                if worker.machine.is_running()? {
+                    worker.machine.stop()?;
+                }
+                Ok(())
+            });
             let left = worker.machine.units();
             let left = left.map_or(String::new(), |units| format!(", {} left", units.balance));
             let _ = writeln!(out, "Stopped the Colab machine{left}");
@@ -244,33 +251,31 @@ impl Queue<'_> {
     ) -> Result<(), String> {
         let _ = writeln!(out, "{}:", item.asset);
         item.set(State::Running, place)?;
-        let made = self.object(worker, rented, place, &item, out);
-        let result = made.and_then(|(object, units)| {
-            let file = self.deliver(&item, &object, units)?;
-            Ok((file, units))
-        });
-        match result {
-            Ok((file, units)) => {
+        let mut units = Some(0.0);
+        let made = self.object(worker, rented, place, &item, &mut units, out);
+        match made.and_then(|object| self.deliver(&item, &object, units)) {
+            Ok(file) => {
                 let _ = writeln!(out, "  finished, {}: {}", used(units), file.display());
                 item.set(State::Finished(units), place)
             }
             Err(reason) => {
-                let _ = writeln!(out, "  failed: {reason}");
-                item.set(State::Failed(reason), place)
+                let _ = writeln!(out, "  failed, {}: {reason}", used(units));
+                item.set(State::Failed { reason, units }, place)
             }
         }
     }
 
-    /// The object of `item`, made now unless an earlier run made it, and the
-    /// units it used.
+    /// The object of `item`, made now unless an earlier run made it. Adds what it
+    /// used to `units`, also when it fails.
     fn object(
         &self,
         worker: &Worker,
         rented: &mut Option<Rented>,
         place: &Path,
         item: &Item,
+        units: &mut Option<f64>,
         out: &mut dyn Write,
-    ) -> Result<(PathBuf, Option<f64>), String> {
+    ) -> Result<PathBuf, String> {
         let image = Reference {
             path: place.join(IMAGE),
             sha256: item.image_sha256.clone(),
@@ -278,28 +283,35 @@ impl Queue<'_> {
         let info = colab_prop::info(self.catalog)?;
         let stage = object_stage(self.stages, &info, &image, item.seed);
         if let Some(folder) = stage.finished() {
-            return Ok((folder.join(crate::model::GENERATED), Some(0.0)));
+            return Ok(folder.join(crate::model::GENERATED));
         }
         let mut attempt = 1;
         loop {
-            let made = self.set_up(worker, rented, item.kind, out).and_then(|()| {
-                let before = worker.machine.units().ok();
-                let folder = stage.run(|folder| {
+            let ready = self.set_up(worker, rented, item.kind, out);
+            let was_ready = ready.is_ok();
+            let before = worker.machine.units().ok();
+            let made = ready.and_then(|()| {
+                stage.run(|folder| {
                     let object = folder.join(crate::model::GENERATED);
                     let job = colab_prop::job(self.catalog, &image.path, item.seed, &object)?;
                     worker.machine.run(&job)
-                })?;
-                let after = worker.machine.units().ok();
-                Ok((
-                    folder.join(crate::model::GENERATED),
-                    spent(before, after, out),
-                ))
+                })
             });
+            // Without an answer the machine may run and use units, so it counts as
+            // gone only once Colab says so.
+            let is_running =
+                made.is_ok() || until_it_answers(worker, out, || worker.machine.is_running());
+            if was_ready {
+                let used = spent(before, worker.machine.units().ok(), out);
+                *units = units.zip(used).map(|(sum, used)| sum + used);
+            }
             let reason = match made {
-                Ok(made) => return Ok(made),
+                Ok(folder) => return Ok(folder.join(crate::model::GENERATED)),
                 Err(reason) => reason,
             };
-            if worker.machine.is_running() == Ok(true) {
+            if is_running {
+                // It may have started although `start` failed.
+                rented.get_or_insert_with(Rented::default);
                 return Err(reason);
             }
             *rented = None;
@@ -344,12 +356,13 @@ impl Queue<'_> {
         let rented = rented.as_mut().expect("it was just rented");
         if !rented.set_up.contains(&kind) {
             let before = worker.machine.units().ok();
-            worker.machine.run(&match kind {
+            let done = worker.machine.run(&match kind {
                 Kind::Prop => colab_prop::setup(self.catalog)?,
-            })?;
-            let after = worker.machine.units().ok();
-            let units = spent(before, after, out);
-            let _ = writeln!(out, "  set the machine up, {}", used(units));
+            });
+            let units = used(spent(before, worker.machine.units().ok(), out));
+            let what = if done.is_ok() { "set" } else { "could not set" };
+            let _ = writeln!(out, "  {what} the machine up, {units}");
+            done?;
             rented.set_up.push(kind);
         }
         Ok(())
@@ -444,6 +457,31 @@ fn number(place: &Path) -> String {
 fn remove(place: &Path) -> Result<(), String> {
     std::fs::remove_dir_all(place)
         .map_err(|err| format!("cannot remove {}: {err}", place.display()))
+}
+
+/// Asks Colab with `ask` until there is an answer, as after a network outage. A
+/// machine that runs meanwhile must not be forgotten.
+fn until_it_answers<T>(
+    worker: &Worker,
+    out: &mut dyn Write,
+    ask: impl Fn() -> Result<T, String>,
+) -> T {
+    let mut said = false;
+    loop {
+        match ask() {
+            Ok(answer) => return answer,
+            Err(_) if said => {}
+            Err(err) => {
+                let _ = writeln!(
+                    out,
+                    "  Colab does not answer, and its machine may still use units. Asking \
+                     again until it does: {err}"
+                );
+                said = true;
+            }
+        }
+        std::thread::sleep(worker.poll);
+    }
 }
 
 /// The units used between two looks at the account.

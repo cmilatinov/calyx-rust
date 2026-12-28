@@ -18,6 +18,8 @@ enum Fate {
     Fails,
     /// The machine disappears.
     Lost,
+    /// The PC is offline for a while, and the machine goes on.
+    Offline,
     /// `calyx_gen` is killed.
     Killed,
 }
@@ -28,6 +30,10 @@ struct FakeColab {
     running: Cell<bool>,
     /// How often it has no GPU free before it gives one.
     busy: Cell<u32>,
+    /// How often it does not answer.
+    silent: Cell<u32>,
+    /// Whether it starts without saying so.
+    starts_silently: Cell<bool>,
     balance: Cell<f64>,
     fates: RefCell<Vec<Fate>>,
     /// What was asked of it.
@@ -43,6 +49,8 @@ impl FakeColab {
         Self {
             running: Cell::new(false),
             busy: Cell::new(0),
+            silent: Cell::new(0),
+            starts_silently: Cell::new(false),
             balance: Cell::new(100.0),
             fates: RefCell::new(fates.to_vec()),
             log: RefCell::default(),
@@ -53,6 +61,14 @@ impl FakeColab {
 
     fn log(&self, text: impl Into<String>) {
         self.log.borrow_mut().push(text.into());
+    }
+
+    fn answer(&self) -> Result<(), String> {
+        if self.silent.get() == 0 {
+            return Ok(());
+        }
+        self.silent.set(self.silent.get() - 1);
+        Err("no network".to_string())
     }
 
     /// What was asked of it since the last call.
@@ -69,10 +85,15 @@ impl Machine for FakeColab {
         }
         assert!(!self.running.replace(true), "it is started once");
         self.log("start");
+        if self.starts_silently.take() {
+            self.silent.set(3);
+            return Err("no network".to_string());
+        }
         Ok(Some("L4".to_string()))
     }
 
     fn is_running(&self) -> Result<bool, String> {
+        self.answer()?;
         Ok(self.running.get())
     }
 
@@ -104,6 +125,10 @@ impl Machine for FakeColab {
             Fate::Lost => {
                 self.running.set(false);
                 Err("connection closed".to_string())
+            }
+            Fate::Offline => {
+                self.silent.set(3);
+                Err("no network".to_string())
             }
             Fate::Killed => panic!("killed"),
         }
@@ -288,10 +313,11 @@ fn a_failed_prop_does_not_stop_the_others_and_can_be_added_again() {
     setup.add(&[lamp.clone(), setup.prop("barrel")]).unwrap();
     let colab = FakeColab::new(&[Fate::Fails]);
     let said = setup.run(&colab);
-    assert!(said.contains("failed: the image is empty"), "{said}");
+    let failed = "failed, 0.25 units: the image is empty";
+    assert!(said.contains(failed), "{said}");
     assert_eq!(colab.asked(), ["start", "set up", "lamp", "barrel", "stop"]);
     assert!(setup.object("lamp").is_none() && setup.object("barrel").is_some());
-    assert!(setup.status().contains("lamp: failed: the image is empty"));
+    assert!(setup.status().contains(&format!("lamp: {failed}")));
 
     setup.add(&[lamp]).unwrap();
     setup.run(&colab);
@@ -312,8 +338,35 @@ fn a_prop_whose_machine_is_lost_runs_once_more() {
     let barrel = [&["barrel"][..], &again, &["barrel"]].concat();
     assert_eq!(colab.asked(), [lamp, barrel].concat());
     assert!(said.contains("trying again on a new one"), "{said}");
+    // Both attempts count.
+    assert!(said.contains("finished, 0.50 units"), "{said}");
+    assert!(said.contains("failed, 0.50 units"), "{said}");
     assert!(setup.object("lamp").is_some());
     assert!(setup.status().contains("barrel: failed"));
+}
+
+#[test]
+fn a_machine_is_not_forgotten_while_colab_does_not_answer() {
+    let setup = Setup::new("offline");
+    setup
+        .add(&[setup.prop("lamp"), setup.prop("barrel")])
+        .unwrap();
+    let colab = FakeColab::new(&[Fate::Offline]);
+    let said = setup.run(&colab);
+    assert_eq!(said.matches("does not answer").count(), 1, "{said}");
+    assert_eq!(colab.asked(), ["start", "set up", "lamp", "barrel", "stop"]);
+    assert!(setup.object("lamp").is_none() && setup.object("barrel").is_some());
+}
+
+#[test]
+fn a_machine_that_started_without_an_answer_is_stopped() {
+    let setup = Setup::new("silent start");
+    setup.add(&[setup.prop("lamp")]).unwrap();
+    let colab = FakeColab::new(&[]);
+    colab.starts_silently.set(true);
+    setup.run(&colab);
+    assert_eq!(colab.asked(), ["start", "stop"]);
+    assert!(!colab.running.get());
 }
 
 #[test]
