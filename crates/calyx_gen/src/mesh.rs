@@ -121,7 +121,7 @@ impl Report {
     }
 }
 
-/// `prop.py`, `pieces.py` and `clip.py` in Blender, on the CPU.
+/// The Python scripts beside this file in Blender, on the CPU.
 pub struct Blender {
     path: PathBuf,
     version: String,
@@ -130,13 +130,27 @@ pub struct Blender {
 impl Blender {
     const PROP: Script = Script {
         file_name: "prop.py",
-        source: include_str!("prop.py"),
+        source: concat!(include_str!("meshes.py"), include_str!("prop.py")),
         done: "finished prop",
     };
     const PIECES: Script = Script {
         file_name: "pieces.py",
         source: include_str!("pieces.py"),
         done: "finished pieces",
+    };
+    pub(crate) const MEASURE: Script = Script {
+        file_name: "measure.py",
+        source: concat!(include_str!("meshes.py"), include_str!("measure.py")),
+        done: "finished measure",
+    };
+    pub(crate) const BUILD: Script = Script {
+        file_name: "build.py",
+        source: concat!(
+            include_str!("meshes.py"),
+            include_str!("shapes.py"),
+            include_str!("build.py")
+        ),
+        done: "finished build",
     };
     pub(crate) const CLIP: Script = Script {
         file_name: "clip.py",

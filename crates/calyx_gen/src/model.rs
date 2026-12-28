@@ -66,10 +66,16 @@ struct Concept {
     record: Value,
 }
 
-/// A record as `import` reads it.
+/// A record of `model` or `build` as `import` reads it.
 #[derive(Deserialize)]
 pub(crate) struct Made {
-    pub report: Report,
+    pub report: Size,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Size {
+    /// Width, height and depth in meters.
+    pub size: [f64; 3],
 }
 
 /// The files of the prop called `name` in its output folder.
@@ -78,7 +84,7 @@ pub(crate) struct Files {
     pub leaf: String,
     pub glb: PathBuf,
     pub record: PathBuf,
-    review: PathBuf,
+    pub review: PathBuf,
 }
 
 impl Files {
@@ -268,6 +274,16 @@ fn corrected(vibe: &Vibe, prop: &Path, name: &str) -> Result<Correction, String>
     }
     std::fs::write(prop, glb.write()).map_err(|err| failed(err.to_string()))?;
     Ok(correction)
+}
+
+/// The 3D object of the asset file at `path` as the tool made it, before any
+/// work on its mesh.
+pub fn rough(shop: &Workshop, path: &Path, out: &mut dyn Write) -> Result<PathBuf, String> {
+    let (name, asset) = shop.project.asset::<AssetFile>(path)?;
+    let seed = asset.model_settings(path)?.seed;
+    let concept = concept_of(shop.project, path, &asset)?;
+    let _ = write!(out, "{name}, seed {seed}: ");
+    generated(shop, &concept.image, seed, out)
 }
 
 /// The 3D object the tool makes of `image`, made now unless an earlier run

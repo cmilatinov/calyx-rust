@@ -20,9 +20,10 @@ photo of everything" of `docs/design/tools/asset-gen.md`.
 3. Compare the printed width, height and depth with a real one. The size in the
    asset file is only the longest side, and a desk 1.5 m wide came out 1 m high.
    Then change `size` and run `model` again, which takes a minute.
-4. A prop that `model` rejects with all seeds needs a simpler object. Report it,
-   with what its images showed, so that the description can change. Leave it out
-   of the photo.
+4. When no seed gives a good prop, model it by hand: read
+   `.claude/skills/model/SKILL.md` and follow it from step 2 to step 5. The director
+   stands in for the developer there. Do that at once for machines and vehicles that
+   stand close to the camera.
 5. Run `import` on the good ones.
 6. You are the user of the editor now. Run `calyx_gen photo` on the assets
    that `approved` does not list, five at a time so that small ones can be

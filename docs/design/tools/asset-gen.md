@@ -9,7 +9,8 @@ Code: `crates/calyx_gen/src/`.
 
 The `/vibe` skill in Claude Code makes a whole room with it from one sentence.
 Its instructions are in `.claude/skills/vibe/`, and those of its agents in
-`.claude/agents/vibe-*.md`. The agents read this file for the commands.
+`.claude/agents/vibe-*.md`. The agents read this file for the commands. The `/model`
+skill makes [one clean model by hand](#modelled-by-hand).
 
 ## Tools and licenses
 
@@ -310,6 +311,52 @@ surface is in loose parts, 2% of what can be seen of it from outside is missing 
 prop is not in the generated object, or 1% of the prop has no color. It also rejects an
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
+
+### Modelled by hand
+
+The generator melts grilles, invents backs and fuses fingers. For a prop that has to
+look right from close by, a Blender script beside the asset file makes the mesh, and the
+generated object only supplies the measurements. The `/model` skill in
+`.claude/skills/model/` says how to work with these two commands:
+
+```sh
+cargo run --release -p calyx_gen -- measure --project sandbox sandbox/asset_sources/arena/tractor.toml
+cargo run --release -p calyx_gen -- build --project sandbox sandbox/asset_sources/arena/tractor.toml
+```
+
+`measure` makes the object from the concept image as `model` does, or takes the GLB named
+with `--object`. It scales the object to `size`, and writes to `measure/` in the asset's
+folder:
+
+- `front.png`, `back.png`, `left.png`, `right.png`, `top.png` and `bottom.png`, without
+  perspective and with a ruler in meters over them
+- `cut_side.png`, `cut_front.png` and `cut_top.png`, the object cut in half
+- `rough.glb`, the object in the place where the pictures show it
+
+`build` runs `<asset>.py`, here `tractor.py`. The script calls the shapes of `shapes.py`
+without an import:
+
+```python
+box((-0.4, 0.4), (-0.3, 0.3), (0.2, 0.9), "#4B6F3A", bevel=0.02)
+with mirrored():
+    wheel((0.5, 0, 0.3), 0.3, 0.2, 0.17, "#E6B93A", lugs=14)
+```
+
+Lengths are in meters. The front is at -Y, the object's left at +X, and the floor at
+z = 0. `rough()` loads the measured object with its textures, for a script that
+repairs it instead of building all of it.
+
+`build` then takes away the triangles that nobody can see, bakes all colors with the
+darkness of their creases onto one set of textures, and makes the levels of detail. The
+`[model]` table gives `size`, `triangles`, `texture` and `lods`, and the
+[vibe](#one-style) the pixels per meter. Its other rules do not touch the colors, since the
+script chooses them. The files are those of `model`, so `import` works the same. The
+review picture shows eight sides.
+
+It rejects a prop that is more than 5% longer or shorter than `size`, one with too many
+triangles, and one with a part that has a hole or is inside out, and names the line of the
+script that made the part. Parts from `rough()` and `load` may have holes. The
+picture of a rejected prop is written, the prop is not.
 
 ## People
 
@@ -791,6 +838,7 @@ starts itself.
 `tests/model.rs` does the same for `model` and `import` with a fake `ImageTo3d`
 and `MeshTool`. Its tests of `prop.py` need Blender and are ignored by
 default. Run them with `cargo test -p calyx_gen --test model -- --ignored`.
+`tests/build.rs` has the same two kinds of test for `measure` and `build`.
 `tests/person.rs` has the same two kinds of test for `person` and for `import` of a
 person. The one in Blender needs the installed MakeHuman too.
 `tests/pieces.rs` and `tests/motion.rs` have the same two kinds of test for `pieces` and
