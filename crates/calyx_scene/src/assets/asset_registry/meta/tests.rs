@@ -459,6 +459,48 @@ fn a_lost_sub_asset_that_comes_back_has_the_id_the_meta_names() {
     assert_eq!(model.children(), [body, hat]);
 }
 
+#[test]
+fn a_renamed_sub_asset_keeps_its_id() {
+    let (body, hat, new_hat) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let model = ListedModel::new("calyx-meta-renamed", &[(body, "Body"), (hat, "Hat")]);
+    let registry = model.registries.assets();
+
+    model.list(&[(body, "Body"), (new_hat, "Hat"), (hat, "Cap")]);
+    assert_eq!(registry.asset_id("parent/Cap"), Some(hat));
+    assert_eq!(registry.asset_id("parent/Hat"), Some(new_hat));
+    assert_eq!(model.children(), [body, hat, new_hat]);
+    let meta = registry.asset_meta_from_id(hat).expect("it has metadata");
+    assert_eq!(meta.name, "Cap");
+
+    // Not one that has the name of another.
+    model.list(&[(body, "Cap"), (hat, "Cap"), (new_hat, "Hat")]);
+    assert_eq!(registry.asset_id("parent/Body"), Some(body));
+    assert_eq!(registry.asset_id("parent/Cap"), Some(hat));
+}
+
+/// The import has made the hat and not told its model yet, which looks as if the
+/// model had lost it.
+#[test]
+fn a_meta_that_changes_during_an_import_leaves_its_sub_assets_alone() {
+    let (body, hat, boot) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let model = ListedModel::new("calyx-meta-during-import", &[(body, "Body")]);
+    let registry = model.registries.assets();
+    let import = registry.loading.try_acquire(model.id);
+    assert!(import.is_some());
+    let mesh = crate::assets::mesh::Mesh::default();
+    let made = registry
+        .create_or_update_sub_asset(model.id, "parent", "Hat", mesh)
+        .expect("the import makes a hat")
+        .id();
+
+    model.list(&[(body, "Body"), (hat, "Hat"), (boot, "Boot")]);
+    assert_eq!(registry.asset_id("parent/Hat"), Some(made));
+    assert!(registry
+        .loaded_by_id::<crate::assets::mesh::Mesh>(made)
+        .is_some());
+    assert_eq!(registry.asset_id("parent/Boot"), Some(boot));
+}
+
 /// A tool that gives the asset a fresh id on every import re-keys it
 /// again and again; the first id still resolves to the last.
 #[test]
