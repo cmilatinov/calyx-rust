@@ -58,7 +58,8 @@ into both. The models are the same.
   neither CUDA nor ROCm. They were tested on a Radeon RX 9070 XT with Mesa's RADV.
   All use the first GPU, which is not the one in the processor.
 - **Free memory** comes from the files of the `amdgpu` driver for an AMD GPU, and
-  from `nvidia-smi` for an NVIDIA one. Without either, GPU jobs do not start.
+  from `nvidia-smi` for an NVIDIA one. With both, the larger one counts. Without
+  either, GPU jobs do not start.
 - **Blender.** Unpack the archive from blender.org into `tools/blender/` of the
   Calyx Tools folder, so that `tools/blender/blender-5.3.1-linux-x64/blender`
   exists. The newest one there is used, or else the `blender` on the `PATH`.

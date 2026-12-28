@@ -28,6 +28,8 @@ fn the_gpu_with_the_most_memory_is_used() {
     let root = pc("memory");
     let gpu = AmdGpu::with_most_memory(&root.join("drm")).unwrap();
     assert_eq!(gpu.free_mib(), Ok(16304 - 1649));
+    assert!(gpu.has_at_least(None) && gpu.has_at_least(Some(8192)));
+    assert!(!gpu.has_at_least(Some(24564)), "the NVIDIA one is larger");
     assert!(AmdGpu::with_most_memory(&root.join("devices")).is_none());
     assert!(AmdGpu::with_most_memory(&root.join("nothing")).is_none());
     std::fs::remove_dir_all(root).unwrap();

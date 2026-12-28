@@ -29,11 +29,12 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    /// This PC's GPU: on Linux the AMD one with the most memory, and otherwise the
-    /// NVIDIA one. Its lock file does not depend on the Calyx Tools folder, so
-    /// processes that use different folders still take turns.
+    /// This PC's GPU: the AMD or NVIDIA one with the most memory on Linux, and the
+    /// NVIDIA one on Windows. Its lock file does not depend on the Calyx Tools
+    /// folder, so processes that use different folders still take turns.
     pub fn of_this_pc() -> Self {
-        let amd = AmdGpu::with_most_memory(Path::new("/sys/class/drm"));
+        let amd = AmdGpu::with_most_memory(Path::new("/sys/class/drm"))
+            .filter(|amd| amd.has_at_least(first_mib("--query-gpu=memory.total").ok()));
         Self {
             probe: match amd {
                 Some(amd) => Box::new(amd),
@@ -184,12 +185,7 @@ struct NvidiaSmi;
 
 impl GpuProbe for NvidiaSmi {
     fn free_mib(&self) -> Result<u64, String> {
-        let text = nvidia_smi("--query-gpu=memory.free")?;
-        // One line per GPU. The tools run on the first.
-        let first = text.lines().next().unwrap_or_default().trim();
-        first
-            .parse()
-            .map_err(|_| format!("nvidia-smi gave {first:?} as the free memory"))
+        first_mib("--query-gpu=memory.free")
     }
 
     fn programs(&self) -> Result<Vec<String>, String> {
@@ -197,6 +193,16 @@ impl GpuProbe for NvidiaSmi {
             "--query-compute-apps=process_name",
         )?))
     }
+}
+
+/// The memory that `nvidia-smi` gives for `query`.
+fn first_mib(query: &str) -> Result<u64, String> {
+    let text = nvidia_smi(query)?;
+    // One line per GPU. The tools run on the first.
+    let first = text.lines().next().unwrap_or_default().trim();
+    first
+        .parse()
+        .map_err(|_| format!("nvidia-smi gave {first:?} for {query}"))
 }
 
 fn nvidia_smi(query: &str) -> Result<String, String> {

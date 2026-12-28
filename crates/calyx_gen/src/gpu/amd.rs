@@ -15,23 +15,30 @@ pub struct AmdGpu {
     device: PathBuf,
     /// The folder of the running programs.
     processes: PathBuf,
+    total_mib: u64,
 }
 
 impl AmdGpu {
     /// The GPU with the most memory in `drm`, which is `/sys/class/drm`. The tools
     /// run on that one too, and not on the small one in a processor.
     pub fn with_most_memory(drm: &Path) -> Option<Self> {
-        let device = std::fs::read_dir(drm)
+        let (total, device) = std::fs::read_dir(drm)
             .ok()?
             .flatten()
             .map(|card| card.path().join("device"))
             .filter_map(|device| Some((read_bytes(&device, "total").ok()?, device)))
-            .max()?
-            .1;
+            .max()?;
         Some(Self {
             device,
             processes: PathBuf::from("/proc"),
+            total_mib: total / MIB,
         })
+    }
+
+    /// Whether it has as much memory as the PC's NVIDIA GPU, if there is one. If not,
+    /// it is the small one in the processor, and the tools run on the other.
+    pub fn has_at_least(&self, nvidia_mib: Option<u64>) -> bool {
+        nvidia_mib.is_none_or(|nvidia_mib| self.total_mib >= nvidia_mib)
     }
 }
 

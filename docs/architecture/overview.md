@@ -114,8 +114,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Asset Generator](../design/tools/asset-gen.md).
 - **`calyx_authoring`** (library): what `calyx_unity_import`,
   `calyx_model_gen` and `calyx_gen` share: version 5 ids, the headless Blender runner, which
-  finds the newest installed Blender, the ordered JSON writer, and the asset
-  type UUIDs, re-exported from the engine's `constants`. It adds no features
+  finds the newest installed Blender, the place of the Calyx Tools folder, the
+  ordered JSON writer, and the asset type UUIDs, re-exported from the engine's
+  `constants`. It adds no features
   to the engine's dependencies.
 - **`calyx_icon_atlas`** (binary): packs SVG or PNG icons into one PNG atlas
   and JSON manifest; its `README.md` documents the options.

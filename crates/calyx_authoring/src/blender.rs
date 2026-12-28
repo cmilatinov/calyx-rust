@@ -6,21 +6,20 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::tools;
-
 /// Where Blender installs on Windows, in a folder per version.
 const INSTALL_DIR: &str = r"C:\Program Files\Blender Foundation";
 
 /// The Blender a tool runs: `chosen`, its `--blender`, or the newest one
-/// installed.
-pub fn find(chosen: Option<PathBuf>) -> Result<PathBuf, String> {
+/// installed. Outside Windows that is the newest one unpacked in `tools/blender`
+/// of the Calyx Tools folder `tools`, or else the one on the `PATH`.
+pub fn find(chosen: Option<PathBuf>, tools: &Path) -> Result<PathBuf, String> {
     match chosen {
         Some(path) if path.is_file() => Ok(path),
         Some(path) => Err(format!("Blender not found at {}", path.display())),
         None if cfg!(windows) => newest_in(Path::new(INSTALL_DIR))
             .ok_or_else(|| format!("no Blender found in {INSTALL_DIR}; pass --blender")),
         None => {
-            let unpacked = tools::default_folder().join("tools/blender");
+            let unpacked = tools.join("tools/blender");
             newest_in(&unpacked).or_else(on_path).ok_or_else(|| {
                 format!(
                     "no Blender found in {} or on the PATH; pass --blender",

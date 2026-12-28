@@ -233,7 +233,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let shop = Workshop {
                 project: &Project::open(&project)?,
                 tool: &Trellis2::installed(&catalog, &cli.tools)?,
-                mesh: &Blender::find(blender)?,
+                mesh: &Blender::find(blender, &cli.tools)?,
                 gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };
@@ -245,7 +245,7 @@ fn run(cli: Cli) -> Result<(), String> {
             assets,
         } => pieces(
             &Project::open(&project)?,
-            &Blender::find(blender)?,
+            &Blender::find(blender, &cli.tools)?,
             &assets,
             &mut out,
         ),
@@ -254,7 +254,7 @@ fn run(cli: Cli) -> Result<(), String> {
             blender,
             assets,
         } => {
-            let blender = Blender::find(blender)?;
+            let blender = Blender::find(blender, &cli.tools)?;
             let cast = Casting {
                 project: &Project::open(&project)?,
                 body: &MakeHuman::installed(&catalog, &cli.tools, blender)?,
@@ -275,7 +275,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let stages = Stages::new(&cli.tools);
             let animator = Animator {
                 project: &Project::open(&project)?,
-                tool: &Blender::find(blender)?,
+                tool: &Blender::find(blender, &cli.tools)?,
                 motion: match &kimodo {
                     Ok(tool) => Ok(Recorder {
                         tool,
