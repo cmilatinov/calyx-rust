@@ -706,12 +706,13 @@ The interfaces that hold between modules. Extend through them.
 - **`UiHost`** (`calyx_ui_egui`): runs and paints one UI for an owner that gives
   it the elements, the input and the textures of the images. `SceneHud` is one.
 - **`HostCommand`** (`context/host_command.rs`): the one channel from game
-  code to its host (today only `Quit`). A hook pushes a command into the
+  code to its host (`Quit` and `Fullscreen`). A hook pushes a command into the
   `HostCommands` resource (`Resources::host_commands`), and
   `GameContext::update_scene` returns the frame's commands, in order and once
   each. The editor's `update_game` and the player match on every command
   without a catch-all, so a new variant has to be handled by each host:
-  `Quit` stops play in the editor and closes the player's window.
+  `Quit` stops play in the editor and closes the player's window, and
+  `Fullscreen` is for the player's window alone.
 - **`Project`** (`calyx_project`): the one owner of the `project.toml`
   schema. Only `calyx_project` parses and writes the file; the player reads
   its startup scene and window through `Project::load`, and the editor's

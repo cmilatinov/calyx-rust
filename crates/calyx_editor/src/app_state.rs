@@ -357,6 +357,8 @@ impl EditorAppState {
                         self.session.game.scenes.stop_simulation();
                     }
                 }
+                // The game has a panel and no window of its own.
+                HostCommand::Fullscreen(_) => {}
             }
         }
         let input = &mut self.session.game.resources.input;

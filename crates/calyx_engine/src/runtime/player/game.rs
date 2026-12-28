@@ -229,6 +229,9 @@ impl PlayerGame {
                     log::info!("Game requested quit; closing the player");
                     self.state.quit = true;
                 }
+                HostCommand::Fullscreen(fullscreen) => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(fullscreen));
+                }
             }
         }
     }
