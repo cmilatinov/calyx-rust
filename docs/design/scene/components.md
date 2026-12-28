@@ -94,6 +94,8 @@ pub struct ComponentTankController { /* ... */ }
 
 Transform, Camera, ThirdPersonCamera, CameraPath, Mesh, SkinnedMesh, Collider,
 RigidBody, DirectionalLight, PointLight, SpotLight, AmbientLight, SkyLight,
+GlobalIlluminationVolume
+([Global Illumination](../rendering/global-illumination.md)),
 Animator, Bone, ParticleSystem ([Particles](../rendering/particles.md)),
 Terrain ([Terrain](../rendering/terrain.md)), Water
 ([Water](../rendering/water.md)), Foliage ([Foliage](../rendering/foliage.md)),

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "0802daa1-f3e0-4e32-8434-2f43a6f2a2c7",
+    "name": "engine/shaders/common/probe_pictures",
+    "display_name": "probe_pictures",
+    "type_uuid": "00415831-a64c-4dc2-b573-5e112f99b674"
+  },
+  "inner": []
+}

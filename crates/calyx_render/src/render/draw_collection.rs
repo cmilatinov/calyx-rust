@@ -11,24 +11,26 @@ use crate::assets::texture::Texture;
 use crate::assets::AssetHandle;
 use crate::assets::{AssetAccess, AssetId, AssetRef, AssetRegistry, BackgroundLoad, ResolvedRefs};
 use crate::component::{
-    ComponentFoliage, ComponentGrassField, ComponentMesh, ComponentParticleSystem,
-    ComponentSkinnedMesh, ComponentSkyLight, ParticleRendering, PostProcessVolumes,
+    ComponentFoliage, ComponentGlobalIlluminationVolume, ComponentGrassField, ComponentMesh,
+    ComponentParticleSystem, ComponentSkinnedMesh, ComponentSkyLight, ParticleRendering,
+    PostProcessVolumes,
 };
 use crate::math::Transform;
 use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::foliage::FoliageCache;
 use crate::render::gbuffer::GrassFieldUniform;
+use crate::render::global_illumination::{GlobalIllumination, LightUpdates, LightVolume};
 use crate::render::mesh_cache::{BuiltMesh, MeshCache};
 use crate::render::terrain_cache::TerrainCache;
 use crate::render::water_cache::{WaterCache, WaterLight};
-use crate::render::{enabled_system, Light, SceneRendererError, Shader};
+use crate::render::{enabled_system, Light, ProbeGrid, SceneRendererError, Shader};
 use crate::scene::{GameObject, HierarchyVisibility, Scene, SceneId};
 use crate::terrain::ComponentTerrain;
 use crate::water::ComponentWater;
 use legion::{Entity, EntityStore, IntoQuery};
 use nalgebra_glm::Mat4;
-use static_batch::{BatchContext, Bounds, StaticBatches, BATCHED_OBJECT_ID};
+use static_batch::{is_fixed, BatchContext, Bounds, StaticBatches, BATCHED_OBJECT_ID};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,6 +55,10 @@ pub(crate) struct DrawListElement {
     /// Whether each view picks the level of detail it draws the mesh with, or
     /// draws the most detailed one.
     pub has_lods: bool,
+    /// Whether the scene's light probes see the draw: a draw of an object that
+    /// does not move. Always `false` in a scene without a global illumination
+    /// volume.
+    pub fixed: bool,
 }
 
 /// What a draw of an asset mesh is of, which decides how much of the mesh it
@@ -205,6 +211,10 @@ pub struct DrawCollection {
     /// The enabled sky lights, in scene order; the last one that has loaded
     /// lights a view.
     pub(crate) sky_lights: Vec<SkyLight>,
+    /// The enabled global illumination volume, if any.
+    volume: Option<LightVolume>,
+    /// The light measured for [`Self::volume`].
+    global_illumination: GlobalIllumination,
     /// The first enabled grass field, at time 0: each view sets its own
     /// clock.
     pub(crate) grass: GrassFieldUniform,
@@ -245,6 +255,8 @@ impl DrawCollection {
             lights: Default::default(),
             ambient_light: lights::NO_AMBIENT_LIGHT,
             sky_lights: Default::default(),
+            volume: None,
+            global_illumination: Default::default(),
             grass: Default::default(),
             particles: Default::default(),
             post_process: Default::default(),
@@ -271,6 +283,18 @@ impl DrawCollection {
         self.scene
     }
 
+    /// The light that bounces off the scene's fixed objects, once it is
+    /// measured, in a scene with a global illumination volume.
+    pub(crate) fn bounced_light(&self) -> Option<&ProbeGrid> {
+        self.global_illumination.light()
+    }
+
+    /// Whether the views do not show the bounced light of the scene as it was
+    /// collected yet, so that [`Self::collect_while_editing`] has to run again.
+    pub fn measures_light(&self) -> bool {
+        self.volume.is_some() && self.global_illumination.is_outdated()
+    }
+
     /// The bone transforms `draw`, one of this collection's draws, is posed
     /// by; empty for a draw without bones.
     pub(crate) fn bone_palette(&self, draw: &DrawListElement) -> &[BoneTransform] {
@@ -288,7 +312,21 @@ impl DrawCollection {
     }
 
     /// Collects what `scene` draws now, replacing the previous collection.
+    ///
+    /// The first call for a scene also measures all of its bounced light. The
+    /// light then stays as it is while the scene runs.
     pub fn collect(&mut self, scene: &Scene) {
+        self.collect_with(scene, LightUpdates::BeforeTheFirstFrame);
+    }
+
+    /// [`Self::collect`] for a scene that is being edited: the bounced light
+    /// follows each edit over the next calls, a few probes in each. The views
+    /// keep the old light until the new one is complete.
+    pub fn collect_while_editing(&mut self, scene: &Scene) {
+        self.collect_with(scene, LightUpdates::AfterEachEdit);
+    }
+
+    fn collect_with(&mut self, scene: &Scene, light_updates: LightUpdates) {
         if self.scene != Some(scene.id()) {
             self.object_ids.clear();
         }
@@ -302,6 +340,7 @@ impl DrawCollection {
         self.material_shaders.clear();
         self.visibility.clear();
         self.resolved.begin(&self.asset_context);
+        self.volume = collect_volume(scene);
         {
             crate::profile_scope!("Static batches");
             self.static_batches.update(
@@ -334,6 +373,7 @@ impl DrawCollection {
                     BATCHED_OBJECT_ID,
                     Mat4::identity().into(),
                     cast_shadows,
+                    self.volume.is_some(),
                 );
             }
         }
@@ -373,12 +413,13 @@ impl DrawCollection {
                     DrawKind::Object,
                     transform.matrix().into(),
                     cast_shadows,
+                    self.is_fixed(scene, game_object),
                 );
             }
         }
         {
             crate::profile_scope!("Lights");
-            self.lights = lights::collect_lights(scene);
+            self.lights = lights::collect_lights(scene, &|_| true);
             self.ambient_light = lights::collect_ambient_light(scene);
             self.sky_lights = collect_sky_lights(scene);
         }
@@ -443,6 +484,16 @@ impl DrawCollection {
                  ..
              }| (*shader_id, *mat_id, *mesh_id, *cast_shadows),
         );
+        // Taken out for the time it reads the rest of the collection.
+        let mut global_illumination = std::mem::take(&mut self.global_illumination);
+        global_illumination.update(
+            &self.asset_context,
+            self,
+            self.volume,
+            light_updates,
+            || lights::collect_lights(scene, &|object| is_fixed(scene, object)),
+        );
+        self.global_illumination = global_illumination;
     }
 
     /// Drops every asset the collection holds, and the meshes and prefab
@@ -459,6 +510,8 @@ impl DrawCollection {
         self.object_ids.clear();
         self.lights.clear();
         self.sky_lights.clear();
+        self.volume = None;
+        self.global_illumination = Default::default();
         self.particles.clear();
         self.post_process.clear();
         self.material_shaders.clear();
@@ -474,6 +527,12 @@ impl DrawCollection {
     /// collection gathers them again.
     pub fn clear_post_process_volumes(&mut self) {
         self.post_process.clear();
+    }
+
+    /// Whether the light probes of the scene's volume, if it has one, see
+    /// `object`.
+    fn is_fixed(&self, scene: &Scene, object: GameObject) -> bool {
+        self.volume.is_some() && is_fixed(scene, object)
     }
 
     fn collect_foliage(&mut self, scene: &Scene) {
@@ -515,6 +574,7 @@ impl DrawCollection {
                 .collect();
             let world = scene.world_transform(owner).matrix();
             let object_id = self.object_id(uuid);
+            let fixed = self.is_fixed(scene, owner);
             for instance in instances.iter() {
                 let placement = world * instance.transform;
                 for (mesh, material, transform, cast_shadows) in &parts_by_prefab[instance.prefab] {
@@ -525,6 +585,7 @@ impl DrawCollection {
                         DrawKind::Scattered,
                         (placement * transform).into(),
                         foliage.cast_shadows && *cast_shadows,
+                        fixed,
                     );
                 }
             }
@@ -568,7 +629,15 @@ impl DrawCollection {
             };
             let transform = scene.world_transform(owner).matrix().into();
             let object_id = self.object_id(uuid);
-            self.insert_built(&mesh, &material, object_id, transform, terrain.cast_shadows);
+            let fixed = self.is_fixed(scene, owner);
+            self.insert_built(
+                &mesh,
+                &material,
+                object_id,
+                transform,
+                terrain.cast_shadows,
+                fixed,
+            );
         }
         self.terrain.end_frame();
     }
@@ -602,13 +671,21 @@ impl DrawCollection {
             };
             let transform: [[f32; 4]; 4] = scene.world_transform(owner).matrix().into();
             let object_id = self.object_id(uuid);
-            self.insert_built(&draw.mesh, &draw.material, object_id, transform, false);
+            let fixed = self.is_fixed(scene, owner);
+            self.insert_built(
+                &draw.mesh,
+                &draw.material,
+                object_id,
+                transform,
+                false,
+                fixed,
+            );
             let registries = &self.asset_context;
             if let (Some(banks), Some(material)) = (
                 draw.banks,
                 self.resolved.resolve(registries, &water.bank_material),
             ) {
-                self.insert_built(&banks, &material, object_id, transform, true);
+                self.insert_built(&banks, &material, object_id, transform, true, fixed);
             }
         }
         self.water.end_frame();
@@ -678,6 +755,7 @@ impl DrawCollection {
                 DrawKind::Skinned(bone_transform_index as i32),
                 transform.matrix().into(),
                 c_skinned_mesh.cast_shadows,
+                false,
             );
         }
     }
@@ -689,6 +767,7 @@ impl DrawCollection {
     }
 
     /// Draws the asset mesh `mesh_ref` with `mat_ref`.
+    #[allow(clippy::too_many_arguments)]
     fn insert(
         &mut self,
         mesh_ref: &AssetHandle<Mesh>,
@@ -697,8 +776,15 @@ impl DrawCollection {
         kind: DrawKind,
         transform: [[f32; 4]; 4],
         cast_shadows: bool,
+        fixed: bool,
     ) {
-        let has_lods = matches!(kind, DrawKind::Object) && mesh_ref.read().lods.is_some();
+        let (has_lods, fixed) = {
+            let mesh = mesh_ref.read();
+            (
+                matches!(kind, DrawKind::Object) && mesh.lods.is_some(),
+                fixed && mesh.bones.is_empty(),
+            )
+        };
         let added = self.insert_draw(
             mat_ref,
             DrawListElement {
@@ -711,6 +797,7 @@ impl DrawCollection {
                 transform,
                 cast_shadows,
                 has_lods,
+                fixed,
                 ..Default::default()
             },
         );
@@ -730,6 +817,7 @@ impl DrawCollection {
         object_id: u32,
         transform: [[f32; 4]; 4],
         cast_shadows: bool,
+        fixed: bool,
     ) {
         let added = self.insert_draw(
             mat_ref,
@@ -739,6 +827,7 @@ impl DrawCollection {
                 object_id,
                 transform,
                 cast_shadows,
+                fixed,
                 ..Default::default()
             },
         );
@@ -812,6 +901,33 @@ fn collect_sky_lights(scene: &Scene) -> Vec<SkyLight> {
             intensity: sky_light.intensity,
         })
         .collect()
+}
+
+/// The first enabled global illumination volume of `scene`, if any. Warns of a
+/// second one.
+fn collect_volume(scene: &Scene) -> Option<LightVolume> {
+    let mut query = <(Entity, &ComponentGlobalIlluminationVolume)>::query();
+    let mut volumes = query
+        .iter(scene.world())
+        .filter_map(|(entity, volume)| Some((scene.game_object_from_entity(*entity)?, volume)))
+        .filter(|(object, _)| {
+            scene.is_component_enabled::<ComponentGlobalIlluminationVolume>(*object)
+        });
+    let (object, volume) = volumes.next()?;
+    if let Some((second, _)) = volumes.next() {
+        let second = scene.uuid(second);
+        crate::logging::warn_once(format!("second-light-volume:{second}"), || {
+            format!(
+                "The scene has more than one global illumination volume; the one on {second} is \
+                 not used"
+            )
+        });
+    }
+    Some(LightVolume::new(
+        scene.uuid(object),
+        volume,
+        scene.world_transform(object).position,
+    ))
 }
 
 /// The first enabled grass field of `scene`, if any.

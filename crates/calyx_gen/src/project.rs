@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
 
+use crate::clip::ClipSettings;
 use crate::person::PersonSettings;
 
 /// The generated files' folder in a project's assets. `calyx_model_gen`
@@ -46,6 +47,8 @@ pub struct AssetFile {
     /// How `person` makes a person of it. The description is then only for
     /// the reader.
     pub person: Option<PersonSettings>,
+    /// How `motion` makes a clip. The description is then only for the reader.
+    pub motion: Option<ClipSettings>,
 }
 
 /// The `[model]` table of an asset file.

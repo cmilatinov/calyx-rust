@@ -654,6 +654,7 @@ impl SceneRenderer {
                 },
                 &self.light_manager,
                 &self.shadow_renderer.bindings(),
+                draws.bounced_light(),
                 &self.scene_camera_buffer,
                 self.skybox_renderer.skybox_id(),
                 self.sky_light_intensity,
@@ -1382,6 +1383,7 @@ pub(crate) fn build_draw_list(
             transform,
             cast_shadows,
             has_lods: _,
+            fixed: _,
         },
         level,
     ) in draws

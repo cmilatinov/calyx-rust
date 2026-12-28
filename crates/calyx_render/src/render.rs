@@ -1,7 +1,7 @@
 pub(crate) use asset_render_state::*;
 pub use calyx_scene::render::*;
 pub(crate) use deferred_lighting::DeferredLightingRenderer;
-pub(crate) use draw_collection::static_batch::{moves_with_a_body, touched_mesh_objects};
+pub(crate) use draw_collection::static_batch::{is_fixed, touched_mesh_objects};
 pub use draw_collection::wait_for_skies;
 pub use draw_collection::DrawCollection;
 pub use error::SceneRendererError;
@@ -10,6 +10,10 @@ pub use gbuffer::{GBufferTargets, GBufferView};
 pub use gizmo_renderer::*;
 pub(crate) use grid_renderer::*;
 pub(crate) use light_manager::*;
+pub use light_probes::{
+    ProbeGrid, ProbeLayout, ProbePicture, ProbePictureOptions, ProbePictures, ProbeRenderer,
+    MAX_PROBES,
+};
 pub(crate) use material_cache::{MaterialBindGroups, MaterialCache};
 pub(crate) use mesh_renderer::*;
 pub(crate) use motion_vectors::{MotionVectorInputs, MotionVectorRenderer};
@@ -35,8 +39,10 @@ mod error;
 mod foliage;
 mod gbuffer;
 mod gizmo_renderer;
+mod global_illumination;
 mod grid_renderer;
 mod light_manager;
+mod light_probes;
 mod lod;
 mod material_cache;
 pub(crate) mod mesh_cache;

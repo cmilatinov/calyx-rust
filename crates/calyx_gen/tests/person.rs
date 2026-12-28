@@ -12,7 +12,7 @@ use calyx_gen::gpu::GpuLock;
 use calyx_gen::image::ToolInfo;
 use calyx_gen::import::import;
 use calyx_gen::mesh::Blender;
-use calyx_gen::motion::{MotionRequest, MotionTool, MOTION};
+use calyx_gen::motion::{MotionRequest, MotionTool, Recorder, MOTION};
 use calyx_gen::person::{
     person, BodyTool, Casting, Clip, Ethnicity, Garment, Gender, MakeHuman, Part, PersonJob,
     PersonReport, PERSON, REVIEW,
@@ -176,9 +176,11 @@ impl Setup {
         let cast = Casting {
             project: &Project::open(&self.root.join("game"))?,
             body,
-            motion: &self.motion,
-            lock_file: self.root.join("motion.lock"),
-            stages: &Stages::new(&self.root.join("tools")),
+            motion: Recorder {
+                tool: &self.motion,
+                lock_file: self.root.join("motion.lock"),
+                stages: &Stages::new(&self.root.join("tools")),
+            },
         };
         person(&cast, &[asset.to_path_buf()], &mut out)?;
         Ok(String::from_utf8(out).unwrap())

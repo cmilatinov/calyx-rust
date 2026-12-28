@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use calyx_gen::catalog::{Catalog, DEFAULT_ROOT};
+use calyx_gen::clip::{motion, Animator};
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
 use calyx_gen::editor::CalyxCtl;
@@ -21,7 +22,7 @@ use calyx_gen::image_to_3d::Trellis2;
 use calyx_gen::import::import;
 use calyx_gen::mesh::Blender;
 use calyx_gen::model::{model, Workshop};
-use calyx_gen::motion::Kimodo;
+use calyx_gen::motion::{Kimodo, Recorder};
 use calyx_gen::music::music;
 use calyx_gen::music_tool::AceStep;
 use calyx_gen::person::{person, Casting, MakeHuman};
@@ -144,6 +145,20 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Makes animation clips for any rigged character, from a sentence, from key
+    /// poses, or from both, with pictures, a film and what is wrong with them.
+    Motion {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which moves the character; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files with a `[motion]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
     /// Adds what `model` and `person` made to the project, as prefabs with a
     /// collider.
     Import {
@@ -242,11 +257,34 @@ fn run(cli: Cli) -> Result<(), String> {
             let cast = Casting {
                 project: &Project::open(&project)?,
                 body: &MakeHuman::installed(&catalog, &cli.tools, blender)?,
-                motion: &Kimodo::installed(&catalog, &cli.tools)?,
-                lock_file: gpu::lock_file("motion"),
-                stages: &Stages::new(&cli.tools),
+                motion: Recorder {
+                    tool: &Kimodo::installed(&catalog, &cli.tools)?,
+                    lock_file: gpu::lock_file("motion"),
+                    stages: &Stages::new(&cli.tools),
+                },
             };
             person(&cast, &assets, &mut out)
+        }
+        Action::Motion {
+            project,
+            blender,
+            assets,
+        } => {
+            let kimodo = Kimodo::installed(&catalog, &cli.tools);
+            let stages = Stages::new(&cli.tools);
+            let animator = Animator {
+                project: &Project::open(&project)?,
+                tool: &Blender::find(blender)?,
+                motion: match &kimodo {
+                    Ok(tool) => Ok(Recorder {
+                        tool,
+                        lock_file: gpu::lock_file("motion"),
+                        stages: &stages,
+                    }),
+                    Err(err) => Err(err.clone()),
+                },
+            };
+            motion(&animator, &assets, &mut out)
         }
         Action::Import { project, assets } => import(&Project::open(&project)?, &assets, &mut out),
         Action::Photo { project, assets } => {

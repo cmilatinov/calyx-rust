@@ -58,7 +58,8 @@ consumes it skips a disabled instance.
   `ComponentTerrain`, `ComponentWater`, `ComponentFoliage`,
   `ComponentGrassField`, `ComponentPointLight`,
   `ComponentSpotLight`, `ComponentDirectionalLight`, `ComponentAmbientLight`,
-  `ComponentSkyLight`, `ComponentParticleSystem`, `ComponentAnimator`,
+  `ComponentSkyLight`, `ComponentGlobalIlluminationVolume`,
+  `ComponentParticleSystem`, `ComponentAnimator`,
   `ComponentThirdPersonCamera`, `ComponentCameraPath`, `ComponentNavMeshAgent`,
   `ComponentAudioSource` and `ComponentAudioListener` opt in.
 - The network components do not opt in yet: disabling one would stop

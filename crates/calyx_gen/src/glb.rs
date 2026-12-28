@@ -1,5 +1,7 @@
 //! Reading the bones of a GLB file and replacing its images.
 
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 
 /// A GLB's description and its binary data.
@@ -15,6 +17,12 @@ pub struct Bone {
     /// A quaternion, whose last number is the real part.
     pub rotation: [f64; 4],
     pub children: Vec<Bone>,
+}
+
+/// A bone, and the number of the one that holds it.
+pub struct Joint {
+    pub name: String,
+    pub parent: Option<usize>,
 }
 
 /// The type of the chunk with the description, "JSON".
@@ -41,12 +49,54 @@ impl Glb {
         Ok(Self { json, bin })
     }
 
+    #[cfg(test)]
+    pub fn of(json: Value) -> Self {
+        Self {
+            json,
+            bin: Vec::new(),
+        }
+    }
+
     /// The first node of the first skin: the bone that holds all others.
     pub fn root_bone(&self) -> Result<Bone, String> {
         self.json["skins"][0]["joints"][0]
             .as_u64()
             .and_then(|index| self.bone(index as usize))
             .ok_or_else(|| "it has no skeleton".to_string())
+    }
+
+    /// The bones of all skins, each before those it holds.
+    pub fn joints(&self) -> Vec<Joint> {
+        let list = |value: &Value| -> Vec<usize> {
+            let numbers = value.as_array().into_iter().flatten();
+            numbers
+                .filter_map(|number| Some(number.as_u64()? as usize))
+                .collect()
+        };
+        let skins = self.json["skins"].as_array().into_iter().flatten();
+        let used: BTreeSet<usize> = skins.flat_map(|skin| list(&skin["joints"])).collect();
+        let nodes = self.json["nodes"].as_array().map_or(0, Vec::len);
+        let children = |node: usize| list(&self.json["nodes"][node]["children"]);
+        let held: BTreeSet<usize> = (0..nodes).flat_map(children).collect();
+        // Nodes still to visit, with the number of the bone above them.
+        let mut waiting: Vec<(usize, Option<usize>)> = (0..nodes)
+            .rev()
+            .filter(|node| !held.contains(node))
+            .map(|node| (node, None))
+            .collect();
+        let mut joints = Vec::new();
+        while let Some((node, mut above)) = waiting.pop() {
+            if used.contains(&node) {
+                let name = self.json["nodes"][node]["name"].as_str().unwrap_or("");
+                joints.push(Joint {
+                    name: name.to_string(),
+                    parent: above,
+                });
+                above = Some(joints.len() - 1);
+            }
+            waiting.extend(children(node).into_iter().rev().map(|child| (child, above)));
+        }
+        joints
     }
 
     fn bone(&self, index: usize) -> Option<Bone> {

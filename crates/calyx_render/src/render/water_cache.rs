@@ -6,7 +6,7 @@ use crate::component::ComponentMesh;
 use crate::math::Color;
 use crate::registries::Registries;
 use crate::render::mesh_cache::BuiltMesh;
-use crate::render::{moves_with_a_body, touched_mesh_objects};
+use crate::render::{is_fixed, touched_mesh_objects};
 use crate::render::{Light, SceneRendererError, Shader};
 use crate::scene::{GameObject, Scene, SceneId};
 use crate::water::{
@@ -193,7 +193,7 @@ impl WaterlineChanges {
         let source = scene.read_component::<ComponentMesh, _, _>(object, |c| c.mesh.clone())?;
         if !scene.is_component_enabled::<ComponentMesh>(object)
             || !scene.is_visible_in_hierarchy(object)
-            || moves_with_a_body(scene, object)
+            || !is_fixed(scene, object)
         {
             return None;
         }

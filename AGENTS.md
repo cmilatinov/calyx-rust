@@ -17,6 +17,7 @@ Use these files for Calyx-specific context:
 - [docs/design/rendering/skies.md](docs/design/rendering/skies.md) - which way a panorama faces, its sharpness and GPU memory, and the maps that light from it.
 - [docs/design/rendering/lights.md](docs/design/rendering/lights.md) - the light storage buffer and light falloff.
 - [docs/design/rendering/shadows.md](docs/design/rendering/shadows.md) - directional cascades, the spot atlas, the shadow pass and sampling.
+- [docs/design/rendering/global-illumination.md](docs/design/rendering/global-illumination.md) - the Global Illumination Volume: light that bounces off fixed objects, what counts as fixed, where the light can be wrong, and using its probes from another renderer.
 - [docs/design/rendering/pbr-materials.md](docs/design/rendering/pbr-materials.md) - PBR material inputs, alpha cutoff, texture color space and tangents.
 - [docs/design/rendering/shaders.md](docs/design/rendering/shaders.md) - shader loading, compute pipelines, shader hot reload and the `assets/engine/shaders/` folder layout.
 - [docs/design/rendering/particles.md](docs/design/rendering/particles.md) - particle authoring, the GPU simulation, the edit-mode preview and curves.
@@ -38,7 +39,7 @@ Use these files for Calyx-specific context:
 - [docs/design/project/standalone-player.md](docs/design/project/standalone-player.md) - running a project in the standalone player, adding one, connecting it to Steam, and packaging a game into a folder that runs on another PC.
 - [docs/design/tools/unity-import.md](docs/design/tools/unity-import.md) - importing a Unity Asset Store pack.
 - [docs/design/tools/model-gen.md](docs/design/tools/model-gen.md) - generating the sandbox's clay models in Blender.
-- [docs/design/tools/asset-gen.md](docs/design/tools/asset-gen.md) - generating assets from words with `calyx_gen`: its tools and licenses, asset files, the vibe that keeps them in one style, stored stages and sharing the GPU.
+- [docs/design/tools/asset-gen.md](docs/design/tools/asset-gen.md) - generating assets from words with `calyx_gen`: its tools and licenses, asset files, animation clips from words and key poses, the vibe that keeps them in one style, stored stages and sharing the GPU.
 - [docs/design/sandbox/gameplay.md](docs/design/sandbox/gameplay.md) - the tank game's cross-module rules: input, combat, collision groups, brush, track marks, vision and HUD.
 - [docs/process/toolchain.md](docs/process/toolchain.md) - the pinned nightly, moving it, and the sccache os error 206 workaround on Windows.
 - [docs/process/agent-loop.md](docs/process/agent-loop.md) - remote-controlling the editor with `calyx_ctl`, without a window by default, to verify changes end to end.

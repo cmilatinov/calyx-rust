@@ -1,6 +1,7 @@
 use crate::render::buffer::ResizableBuffer;
 use crate::render::{
-    RenderContext, Shader, ShadowBindings, ShadowCamera, ShadowCaster, ShadowPlan, ShadowSettings,
+    ProbeGrid, RenderContext, Shader, ShadowBindings, ShadowCamera, ShadowCaster, ShadowPlan,
+    ShadowSettings,
 };
 use egui_wgpu::wgpu;
 use std::mem::size_of;
@@ -49,6 +50,22 @@ impl Light {
             Light::Point { .. } => 1,
             Light::Spot { .. } => 2,
         }
+    }
+
+    /// The light with its shadow, if it casts one, whatever the distance.
+    pub fn with_unlimited_shadow(mut self) -> Self {
+        if let Light::Directional {
+            shadow: Some(settings),
+            ..
+        }
+        | Light::Spot {
+            shadow: Some(settings),
+            ..
+        } = &mut self
+        {
+            settings.distance = f32::INFINITY;
+        }
+        self
     }
 
     /// The light as a shadow caster, or `None` when it casts no shadow.
@@ -279,41 +296,59 @@ impl LightManager {
 
     /// The group 2 bind group of `scene_shader`: the light storage buffer,
     /// then the shadow data, maps and sampler of
-    /// `assets/engine/shaders/common/shadows.wgsl`.
+    /// `assets/engine/shaders/common/shadows.wgsl`, then the light probes of
+    /// `assets/engine/shaders/common/pbr_lighting.wgsl`, for a shader that
+    /// reads them.
     pub fn storage_bind_group(
         &self,
         device: &wgpu::Device,
         scene_shader: &Shader,
         shadows: &ShadowBindings<'_>,
+        probes: Option<&ProbeGrid>,
     ) -> wgpu::BindGroup {
+        let mut entries = vec![
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: self
+                    .light_storage_buffer
+                    .get_wgpu_buffer()
+                    .as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: shadows.data.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(shadows.cascades),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(shadows.atlas),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::Sampler(shadows.sampler),
+            },
+        ];
+        if let Some(probes) = probes {
+            let resources = [
+                probes.uniform().as_entire_binding(),
+                wgpu::BindingResource::TextureView(probes.light()),
+                wgpu::BindingResource::TextureView(probes.distance()),
+                wgpu::BindingResource::Sampler(probes.sampler()),
+            ];
+            entries.extend(
+                resources
+                    .into_iter()
+                    .zip(5..)
+                    .map(|(resource, binding)| wgpu::BindGroupEntry { binding, resource }),
+            );
+        }
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("light_storage_bind_group"),
             layout: &scene_shader.bind_group_layouts[2],
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: self
-                        .light_storage_buffer
-                        .get_wgpu_buffer()
-                        .as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: shadows.data.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(shadows.cascades),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(shadows.atlas),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(shadows.sampler),
-                },
-            ],
+            entries: &entries,
         })
     }
 }
