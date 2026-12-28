@@ -781,16 +781,10 @@ fn narrow_gaps_do_not_tear_a_prop() {
     assert!(!said.contains("rejected"), "{said}");
 }
 
-/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
-#[test]
-#[ignore = "needs an installed Blender"]
-fn an_object_gets_the_colors_of_its_picture() {
-    let setup = Setup::new("picture colors");
-    let script = setup.root.join("colors.py");
-    let source = concat!(
-        include_str!("../src/picture_colors.py"),
-        include_str!("support/picture_colors.py")
-    );
+/// Runs `source` in Blender with an empty folder, and checks that it ends by saying `end`.
+fn run_in_blender(source: &str, end: &str) {
+    let setup = Setup::new(end);
+    let script = setup.root.join("test.py");
     std::fs::write(&script, source).unwrap();
     let output = std::process::Command::new(Blender::find(None).unwrap().path())
         .args(["--background", "--factory-startup", "--python"])
@@ -800,9 +794,26 @@ fn an_object_gets_the_colors_of_its_picture() {
         .output()
         .unwrap();
     let said = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        said.contains("the colors are right"),
-        "{said}{}",
-        String::from_utf8_lossy(&output.stderr)
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains(end), "{said}{errors}");
+}
+
+/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
+#[test]
+#[ignore = "needs an installed Blender"]
+fn an_object_gets_the_colors_of_its_picture() {
+    let source = concat!(
+        include_str!("../src/picture_colors.py"),
+        include_str!("support/picture_colors.py")
     );
+    run_in_blender(source, "the colors are right");
+}
+
+/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
+#[test]
+#[ignore = "needs an installed Blender"]
+fn only_a_closed_object_keeps_its_surface() {
+    let script = include_str!("../src/prop.py").replace("\nmain()\n", "\n");
+    let source = script + include_str!("support/closed_mesh.py");
+    run_in_blender(&source, "only closed objects count");
 }

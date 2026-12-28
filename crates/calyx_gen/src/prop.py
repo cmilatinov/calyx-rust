@@ -176,6 +176,29 @@ def solid_mesh(corners, size):
     return mesh, loose, (origin, voxel, field > 0.5)
 
 
+def closed_mesh(high):
+    """The surface of `high` itself when it has no holes, or `None`. An object from Colab
+    is closed already, and filling it again on a voxel grid would dent its flat sides."""
+    shape = bmesh.new()
+    shape.from_mesh(high.data)
+    # The seams of the texture split the corners.
+    bmesh.ops.remove_doubles(shape, verts=shape.verts, dist=1e-6 * max(high.dimensions))
+    bmesh.ops.dissolve_degenerate(shape, edges=shape.edges, dist=1e-6 * max(high.dimensions))
+    # Where two parts touch, an edge has more than two faces.
+    bmesh.ops.split_edges(shape, edges=[e for e in shape.edges if len(e.link_faces) > 2])
+    bmesh.ops.holes_fill(shape, edges=[e for e in shape.edges if e.is_boundary], sides=8)
+    bmesh.ops.triangulate(shape, faces=[f for f in shape.faces if len(f.verts) > 3])
+    mesh = bpy.data.meshes.new("closed")
+    shape.to_mesh(mesh)
+    shape.free()
+    if open_edges(mesh):
+        return None
+    mesh.materials.clear()
+    while mesh.uv_layers:
+        mesh.uv_layers.remove(mesh.uv_layers[0])
+    return mesh
+
+
 def largest_part(points, tris):
     """Keeps the connected part with the largest surface, and returns the share
     of the others. Closed rooms inside do not count: nobody sees them."""
@@ -468,6 +491,10 @@ def make_prop(job):
     corners = positions(high.data)[triangles(high.data)]
     mesh, loose, voxel_grid = solid_mesh(corners, size)
     voxel = voxel_grid[1]
+    # Only objects from Colab come with a picture.
+    closed = job["picture"] and closed_mesh(high)
+    if closed:
+        mesh, loose = closed, 0.0
     low = bpy.data.objects.new(f"{name}_LOD0", mesh)
     scene.collection.objects.link(low)
     mesh.name = low.name

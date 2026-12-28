@@ -185,6 +185,10 @@ same way. The lightness follows only half of the way, because the image has ligh
 `picture_match` in `model-record.json` says how well the two cover each other, up to 1.
 Below 0.7 the prop keeps its colors, `model` says so, and the corrections above apply.
 
+An object from Colab is closed already, so its own surface is simplified. Filling it on
+the voxel grid first, as for other objects, dented its flat sides: the faces of a tractor
+were 11 degrees off on average, and 4 degrees without the grid.
+
 Props from Colab have more detail than 3,000 triangles can hold. A tractor had jagged
 wheels with 5,000 triangles and a 1024 texture, and round ones with `triangles = 20000`
 and `texture = 2048`.
