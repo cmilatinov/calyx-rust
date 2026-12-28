@@ -450,7 +450,8 @@ the lobby.
   bridges, buildings and landmarks do not break.
   - Rounds, the rail beam, rockets and the ground slam damage props, whoever
     fired. So does a thrown tank, by its speed. It goes on through a prop that it
-    breaks, a little slower and unhurt, and slams into one that holds.
+    breaks, a little slower and unhurt, and slams into one that holds. A launch
+    damages each prop once, since one contact lasts for several frames.
   - A broken prop's look is hidden and its colliders are disabled, so sight, the
     minimap and rounds pass at once. The bots' grid samples the ground there anew.
   - It falls apart into its prefab in `game/prefabs/props/broken`. The pieces lie

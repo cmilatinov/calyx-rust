@@ -63,7 +63,7 @@ pub fn team_groups(team: u32) -> CollisionGroups {
     CollisionGroups::new(own, !own)
 }
 
-/// Objects whose colliders stop the hull and rounds: colliders on a fixed
+/// Objects whose colliders stop the hull and rounds: enabled colliders on a fixed
 /// rigid body (on the object itself or an ancestor) or on no rigid body at
 /// all. Colliders of dynamic or kinematic bodies, such as projectiles, never
 /// stop the hull. Each query also asks with its own collision groups, so a
@@ -71,6 +71,7 @@ pub fn team_groups(team: u32) -> CollisionGroups {
 pub fn static_obstacles(scene: &Scene) -> HashSet<GameObject> {
     scene
         .objects_with::<ComponentCollider>()
+        .filter(|&object| scene.is_component_enabled::<ComponentCollider>(object))
         .filter(|&object| {
             let body_type = scene
                 .read_component::<ComponentRigidBody, _, _>(object, |body| body.ty)

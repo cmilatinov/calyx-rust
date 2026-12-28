@@ -170,20 +170,24 @@ pub(crate) struct Blow {
 /// Deals `blow` to the prop that `solid` is a collider of, if it is one that
 /// breaks. Returns whether it broke.
 pub(crate) fn hit(scene: &mut Scene, solid: GameObject, blow: Blow) -> bool {
-    let prop = if scene.has::<ComponentBreakable>(solid) {
+    prop_of(scene, solid).is_some_and(|prop| damage(scene, prop, blow))
+}
+
+/// The prop that `solid` is a collider of, if it is one that breaks.
+pub(crate) fn prop_of(scene: &Scene, solid: GameObject) -> Option<GameObject> {
+    if scene.has::<ComponentBreakable>(solid) {
         Some(solid)
     } else {
         scene.ancestor_with::<ComponentBreakable>(solid)
-    };
-    prop.is_some_and(|prop| damage(scene, prop, blow))
+    }
 }
 
-/// What becomes of a thrown tank flying at `velocity` that runs into `solid` at
+/// What becomes of a thrown tank flying at `velocity` that runs into `prop` at
 /// `point`, `speed` metres per second square to it: the velocity it goes on
-/// with when it breaks through, or `None` when `solid` stops it.
+/// with when it breaks through, or `None` when `prop` stops it.
 pub(crate) fn ram(
     scene: &mut Scene,
-    solid: GameObject,
+    prop: GameObject,
     velocity: Vec3,
     speed: f32,
     point: Vec3,
@@ -193,7 +197,7 @@ pub(crate) fn ram(
         point,
         direction: velocity.normalize(),
     };
-    hit(scene, solid, blow).then(|| velocity * RAM_KEEPS)
+    damage(scene, prop, blow).then(|| velocity * RAM_KEEPS)
 }
 
 /// A blast at `point` damages every prop within `radius` of it, half as much

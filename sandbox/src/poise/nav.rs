@@ -1,7 +1,9 @@
 //! PROTOTYPE (#610): where the bots can drive. A grid over the scene's drive
-//! surfaces, sampled when the match starts and again round a prop that breaks, and the shortest way across
-//! it, so a bot on one side of the water finds the bridge to the other.
+//! surfaces, sampled when the match starts and again round a prop that breaks,
+//! and the shortest way across it, so a bot on one side of the water finds the
+//! bridge to the other.
 
+use super::gadgets::ComponentRaisedWall;
 use crate::collision::HULL;
 use crate::drive_surface::{drive_surfaces, surface_height_below};
 use crate::hull::hull_obstacles;
@@ -117,7 +119,9 @@ impl NavGrid {
     /// Samples the cells in `columns` and `rows`.
     fn sample(&mut self, scene: &Scene, columns: Range<usize>, rows: Range<usize>) {
         let surfaces = drive_surfaces(scene);
-        let obstacles = hull_obstacles(scene);
+        // A raised wall is gone again before the ground is next sampled.
+        let mut obstacles = hull_obstacles(scene);
+        obstacles.retain(|&obstacle| !scene.has::<ComponentRaisedWall>(obstacle));
         for row in rows.clone() {
             for column in columns.clone() {
                 let at = self.min + vec3(column as f32, 0.0, row as f32) * CELL;

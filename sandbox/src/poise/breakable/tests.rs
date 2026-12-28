@@ -1,4 +1,5 @@
 use super::super::domination::{nav_grid, ComponentDomination};
+use super::super::gadgets::ComponentRaisedWall;
 use super::super::tests::{game_scene, tank, wall};
 use super::super::{body_velocity, guns, knock_down, reset_round};
 use super::*;
@@ -97,23 +98,35 @@ fn a_blast_breaks_what_is_near_and_spares_what_is_far() {
 
 #[test]
 fn a_thrown_tank_goes_through_what_breaks_and_bounces_off_what_does_not() {
-    for (strength, through) in [(12.0, true), (500.0, false)] {
+    // One contact takes several frames, more of them at a high frame rate, and
+    // still counts once.
+    for (strength, through, rate) in [
+        (12.0, true, 60),
+        (12.0, true, 240),
+        (40.0, false, 60),
+        (40.0, false, 240),
+    ] {
         let mut scene = test_scene();
         let thrown = tank(&mut scene, "Thrown", vec3(0.0, 0.5, 0.0));
         let crate_ = prop(&mut scene, vec3(5.0, 1.0, 0.0), strength);
         let mut runner = HeadlessSceneRunner::from_scene(scene);
-        runner.step();
+        runner.set_step_seconds(1.0 / f64::from(rate));
+        runner.step_many(rate as usize / 60);
         knock_down(runner.scene_mut(), thrown, vec3(20.0, 3.0, 0.0), 0.0);
         let mut fastest_after = f32::NEG_INFINITY;
-        for _ in 0..30 {
+        for _ in 0..rate / 2 {
             runner.step();
             if runner.scene().world_transform(thrown).position.x > 5.0 {
                 fastest_after = fastest_after.max(body_velocity(runner.scene(), thrown).x);
             }
         }
-        assert_eq!(stands(runner.scene(), crate_).0, !through);
+        assert_eq!(stands(runner.scene(), crate_).0, !through, "{rate} fps");
         let speed = 20.0 * RAM_KEEPS;
-        assert_eq!(fastest_after > speed * 0.9, through, "{fastest_after}");
+        assert_eq!(
+            fastest_after > speed * 0.9,
+            through,
+            "{fastest_after} at {rate} fps"
+        );
         assert!(fastest_after < speed * 1.1, "{fastest_after}");
     }
 }
@@ -134,10 +147,21 @@ fn the_bots_way_opens_where_a_prop_broke_and_closes_when_it_is_back() {
         [Vec3::zeros(), vec3(6.0, 0.0, 0.0)].map(|at| grid.is_open(at))
     };
     assert_eq!(open(&runner), [false, true]);
+    // A raised wall is gone again soon, so the grid takes no notice of it.
+    let raised = wall(runner.scene_mut(), vec3(0.0, 1.0, 2.5), vec3(4.0, 2.0, 0.6));
+    runner.scene_mut().add_component(
+        raised,
+        ComponentRaisedWall {
+            life: 100.0,
+            age: 1.0,
+        },
+    );
     shoot(&mut runner, shooter, Gun::Rifle);
     assert!(!stands(runner.scene(), crate_).1);
     runner.step_many(10);
     assert_eq!(open(&runner), [true, true]);
+    let grid = nav_grid(runner.scene()).unwrap();
+    assert!(grid.is_open(vec3(0.0, 0.0, 2.5)));
     reset_round(runner.scene_mut());
     runner.step_many(10);
     assert_eq!(open(&runner), [false, true]);

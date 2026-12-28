@@ -251,7 +251,7 @@ pub struct ComponentKnockout {
     #[serde(skip)]
     #[reflect_skip]
     righting: Option<(Transform, Transform)>,
-    /// Tanks this tumble has already hit.
+    /// Tanks and breakable props this tumble has already hit.
     #[serde(skip)]
     #[reflect_skip]
     impacted: Vec<GameObjectRef>,
@@ -1059,9 +1059,11 @@ fn slam_tumbling(scene: &mut Scene, tank: GameObject, dt: f32) {
     let normal = hit.normal;
     let speed = -velocity.dot(&normal);
     let point = hull_center(scene, tank) + velocity * hit.time_of_impact - normal * 1.2;
-    // Through a prop that breaks, a little slower.
-    if speed > 0.5 {
-        if let Some(velocity) = breakable::ram(scene, hit.object, velocity, speed, point) {
+    // Through a prop that breaks, a little slower. One contact lasts for several
+    // frames, so a launch damages each prop once.
+    let prop = breakable::prop_of(scene, hit.object).filter(|_| speed > 0.5);
+    if let Some(prop) = prop.filter(|&prop| first_impact(scene, tank, prop)) {
+        if let Some(velocity) = breakable::ram(scene, prop, velocity, speed, point) {
             ComponentRigidBody::set_linear_velocity(scene, tank, velocity);
             let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
                 knockout.shake = knockout.shake.max(0.25);
@@ -1078,6 +1080,21 @@ fn slam_tumbling(scene: &mut Scene, tank: GameObject, dt: f32) {
         .unwrap_or(0.0);
     ComponentRigidBody::set_linear_velocity(scene, tank, bounce(velocity, normal, restitution));
     slam(scene, tank, speed, point);
+}
+
+/// Whether the tumbling `tank` runs into `other` for the first time since it was
+/// launched, which this remembers.
+fn first_impact(scene: &mut Scene, tank: GameObject, other: GameObject) -> bool {
+    let id = scene.uuid(other);
+    scene
+        .write_component::<ComponentKnockout, _>(tank, |knockout| {
+            let first = knockout.impacted.iter().all(|hit| hit.id() != id);
+            if first {
+                knockout.impacted.push(GameObjectRef::new(id));
+            }
+            first
+        })
+        .unwrap_or(false)
 }
 
 /// Puts `tank` down: its rigid body turns dynamic and flies off at
