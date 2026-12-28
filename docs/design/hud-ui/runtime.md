@@ -215,8 +215,8 @@ the frame:
   every update. The host then hides the cursor and locks it in place with
   `InputState::apply_mouse_capture`, and `Input::pointer_motion` goes on. On X11,
   which cannot lock it, the mouse stays inside the window instead. The mouse
-  is free again after a frame without the call, on pause, when the window loses
-  focus, and when Escape takes the input from the Game panel.
+  is free again after a frame without the call, on pause, while a scene loads, when
+  the window loses focus, and when Escape takes the input from the Game panel.
 
 ## Keyboard focus
 

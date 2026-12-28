@@ -159,6 +159,9 @@ impl PlayerGame {
             self.game.update();
         }
         if !loaded {
+            // Nothing asks for the mouse while no scene updates.
+            let input = &mut self.game.resources.input;
+            input.apply_mouse_capture(ctx, false);
             let hold = if paused {
                 AudioHold::Everything
             } else {
