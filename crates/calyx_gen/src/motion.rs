@@ -1,5 +1,6 @@
 //! Making the motions of people from words.
 
+use std::env::consts::EXE_SUFFIX;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -140,7 +141,8 @@ impl MotionTool for Kimodo {
         let models = self.root.join("models/kimodo");
         // Its default, every logical processor, takes more than twice as long.
         let threads = std::thread::available_parallelism().map_or(4, |all| all.get().div_ceil(2));
-        let mut command = Command::new(self.root.join("tools/kimodo/bin/kmd-generate.exe"));
+        let program = format!("tools/kimodo/bin/kmd-generate{EXE_SUFFIX}");
+        let mut command = Command::new(self.root.join(program));
         command
             .arg(models.join("kimodo-soma-rp-v1.1-f32.gguf"))
             .arg(models.join("Llama-3-Kimodo-Q4_K_M.gguf"))

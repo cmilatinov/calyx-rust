@@ -6,6 +6,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::tools;
+
 /// Where Blender installs on Windows, in a folder per version.
 const INSTALL_DIR: &str = r"C:\Program Files\Blender Foundation";
 
@@ -15,22 +17,44 @@ pub fn find(chosen: Option<PathBuf>) -> Result<PathBuf, String> {
     match chosen {
         Some(path) if path.is_file() => Ok(path),
         Some(path) => Err(format!("Blender not found at {}", path.display())),
-        None => newest_in(Path::new(INSTALL_DIR))
+        None if cfg!(windows) => newest_in(Path::new(INSTALL_DIR))
             .ok_or_else(|| format!("no Blender found in {INSTALL_DIR}; pass --blender")),
+        None => {
+            let unpacked = tools::default_folder().join("tools/blender");
+            newest_in(&unpacked).or_else(on_path).ok_or_else(|| {
+                format!(
+                    "no Blender found in {} or on the PATH; pass --blender",
+                    unpacked.display()
+                )
+            })
+        }
     }
 }
 
-/// The `blender.exe` in the `Blender <major>.<minor>` folder of `dir` with
-/// the highest version.
+/// The `blender` that a shell would run.
+fn on_path() -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|folder| folder.join("blender"))
+        .find(|path| path.is_file())
+}
+
+/// The Blender with the highest version in `dir`. Windows installs each into a
+/// folder like `Blender 5.3`, and the archive for Linux holds one like
+/// `blender-5.3.1-linux-x64`.
 fn newest_in(dir: &Path) -> Option<PathBuf> {
     std::fs::read_dir(dir)
         .ok()?
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name();
-            let (major, minor) = name.to_str()?.strip_prefix("Blender ")?.split_once('.')?;
-            let version: (u32, u32) = (major.parse().ok()?, minor.parse().ok()?);
-            Some((version, entry.path().join("blender.exe")))
+            let name = name.to_str()?;
+            let (version, program) = match name.strip_prefix("Blender ") {
+                Some(version) => (version, "blender.exe"),
+                None => (name.strip_prefix("blender-")?.split('-').next()?, "blender"),
+            };
+            let version: Option<Vec<u32>> =
+                version.split('.').map(|part| part.parse().ok()).collect();
+            Some((version?, entry.path().join(program)))
         })
         .filter(|(_, path)| path.is_file())
         .max()

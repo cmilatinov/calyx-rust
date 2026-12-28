@@ -132,7 +132,7 @@ fn a_program_with_a_server() {
     std::thread::sleep(Duration::from_secs(60));
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[test]
 fn a_server_ends_with_a_killed_program() {
     let folder = folder("killed");
