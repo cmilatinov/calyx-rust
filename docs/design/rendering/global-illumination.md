@@ -1,0 +1,112 @@
+# Global Illumination
+
+A `ComponentGlobalIlluminationVolume` ("Global Illumination Volume" in the
+editor) lights every surface in a box with the light that bounces once off the
+fixed objects around it. A glowing panel lights the wall opposite, and a red
+wall reddens the floor beside it. A scene without the component renders as if
+the feature did not exist.
+
+Code: `crates/calyx_scene/src/component/global_illumination.rs`,
+`crates/calyx_render/src/render/light_probes.rs` (the probes, for any
+renderer), `crates/calyx_render/src/render/global_illumination.rs` (the
+scene's pictures), `assets/engine/shaders/common/light_probes.wgsl`,
+`assets/engine/shaders/common/probe_pictures.wgsl`,
+`assets/engine/shaders/global_illumination/`.
+
+To see it, open
+`demos/assets/global_illumination/global_illumination_demo.cxscene`.
+
+## The component
+
+- `center` and `size` give the box in world units, from the object's position.
+  The box does not turn or scale with the object. Surfaces on its sides are in
+  it, so it may fit a room exactly. The light stops at the box's sides.
+- `probe_spacing` is the greatest distance between two neighbouring probes. The
+  probes sit in the middles of equal cells that fill the box. When that
+  would take more than `MAX_PROBES` (65,536), the spacing is wider.
+  The default is 2 units. With 4 units, the first value tried, the wall beside
+  the demo's panel showed much less light than with 2.
+- `strength` multiplies the light.
+- Disabling the component turns the light off.
+- A scene uses its first enabled volume. A second one logs a warning.
+
+The probes are never objects of the scene.
+
+## Which objects bounce light
+
+An object is fixed when neither it nor an ancestor has a rigid body that can
+move, and its mesh has no bones. `is_fixed` in
+`draw_collection/static_batch.rs` checks the bodies, and
+`DrawCollection::insert` the bones. Fixed objects bounce light. Moving
+objects in the box receive the light and add none.
+
+A light bounces under the same rule, so a lamp on a moving object adds nothing
+to the probes. An object that a script moves without a rigid body counts as
+fixed, and the light keeps the place it had when the probes were measured.
+
+The probes see opaque PBR, ground and water materials, the ones the G-buffer
+draws. They do not see grass, blended materials or materials with their own
+shader. All five kinds of surface receive the light.
+
+## Where the light can be wrong
+
+- Point lights have no shadows. Light bounced from a point light can start
+  behind a wall that hides the lamp. Use a spot light with shadows, or a
+  glowing surface, where that shows.
+- The sun's shadows reach 50 units outside the box. Surfaces further away bounce
+  sunlight even where a roof shades them.
+- At most `MAX_SPOT_SHADOWS` spot lights cast shadows in the probes.
+- A picture is 16 pixels wide for 90 degrees. With 8 pixels the light beside a
+  small panel changed in visible bands from probe to probe. A lamp much smaller than a pixel
+  can be missed. One pixel covers about 0.4 units at a distance of 4 units.
+- The light changes over the distance of one probe spacing. Close to a lamp it
+  is spread wider than in reality. With 2 units between probes, a wall 2 units
+  beside a glowing panel got over four times the exact light where it was
+  almost in the panel's plane. From 2 units in front of the panel on, the wall
+  was within a third of the exact light.
+- A thin wall blocks the light of the probes behind it. A room needs at least
+  one probe of its own, or it takes its light from probes behind its walls.
+- The sky and the flat ambient light do not bounce.
+- Light bounces once. A surface that only bounced light reaches passes none on.
+
+## How it works
+
+1. A probe draws the fixed objects around it into six small pictures, one for
+   each side of a cube. A pixel holds the light that leaves the surface and the
+   distance to it. The G-buffer's geometry shaders draw the surfaces, then
+   `light_pictures.wgsl` lights a whole batch in one pass.
+2. `fold.wgsl` folds the pictures into two small tiles per probe. The light tile
+   holds the light that arrives from each half space. The distance tile holds
+   the mean distance to the nearest surface, and the mean of its square.
+3. A lit pixel mixes the eight probes around it (`probe_light` in
+   `light_probes.wgsl`). A probe counts less when the distance tile says that a
+   wall is between it and the pixel.
+
+Surfaces draw with both sides, and a back side has a negative distance. A probe
+that sees back sides over a quarter of its view is inside an object and is not
+used.
+
+The probes' light adds to the light of the sky and the ambient light, before the
+albedo. Metals get none, since they have no diffuse reflection.
+
+## When it is measured
+
+The shared `DrawCollection` holds the probes, so the views that share it measure
+them once. Each `collect` measures 16 probes. Until all are measured, the scene
+shows no bounced light. A headless editor
+measures all of them before it takes a screenshot. The probes are measured again when the scene or the
+volume's box or spacing changes, and not when an object, a material or a light
+changes. After such an edit, disable the component and enable it again to
+measure the new light. In a headless editor, take a screenshot in between.
+
+## Using the probes from another renderer
+
+`ProbeGrid`, `ProbeLayout` and `ProbeRenderer` do not depend on the scene
+renderer. A renderer that draws its own world does this:
+
+- It makes a `ProbeGrid` from a `ProbeLayout`.
+- Each frame it calls `ProbeRenderer::measure` with the most probes to measure.
+  The callback draws the world into the `ProbePictures` it gets, with linear
+  radiance in RGB and the distance in A, negative for the back of a surface.
+- Once `is_complete` returns true, its shaders include `light_probes.wgsl` and
+  call `probe_light` with the grid's uniform, textures and sampler.

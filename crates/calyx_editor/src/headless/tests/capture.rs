@@ -7,10 +7,12 @@ use calyx_engine::assets::skybox::Skybox;
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component;
 use calyx_engine::component::{
-    ComponentCamera, ComponentEventContext, ComponentHud, ComponentID, ComponentMesh,
-    ComponentReadContext, ComponentSkyLight, ComponentUpdate, HookTarget,
+    ComponentCamera, ComponentEventContext, ComponentGlobalIlluminationVolume, ComponentHud,
+    ComponentID, ComponentMesh, ComponentPointLight, ComponentReadContext, ComponentSkyLight,
+    ComponentUpdate, HookTarget,
 };
 use calyx_engine::input::Input;
+use calyx_engine::math::Transform;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::Scene;
 use calyx_engine::test_support::test_scene;
@@ -19,6 +21,8 @@ use calyx_engine::ui::{
 };
 use calyx_remote_protocol::response::PickResponse;
 use image::RgbaImage;
+use nalgebra::UnitQuaternion;
+use nalgebra_glm::vec3;
 
 use super::*;
 use crate::scene_file::write_scene_file;
@@ -367,6 +371,55 @@ fn the_first_capture_waits_for_the_sky() {
         project.client.ok(disable);
         let dark = differing(&project.shot(target), &first);
         assert!(dark > 500, "{target} shows the sky, {dark} pixels changed");
+    }
+}
+
+#[test]
+fn the_first_capture_shows_the_bounced_light() {
+    for target in ["viewport", "game"] {
+        let mut project = project(|scene| {
+            let registries = calyx_engine::test_support::TestAssets::engine().registries();
+            let asset = |name| registries.assets().asset_id(name).unwrap();
+            // A floor under a slab, both lit by the lamp between them.
+            for (name, y, height) in [("Floor", -2.0, 0.2), ("Slab", 2.0, 0.2)] {
+                let block = add(scene, name);
+                let mesh = ComponentMesh {
+                    mesh: AssetRef::from_id(asset("engine/meshes/cube")),
+                    material: AssetRef::from_id(asset("engine/materials/default")),
+                    ..Default::default()
+                };
+                scene.add_component(block, mesh);
+                scene.set_world_transform(
+                    block,
+                    Transform::from_components(
+                        vec3(0.0, y, 6.0),
+                        UnitQuaternion::identity(),
+                        vec3(8.0, height, 8.0),
+                    ),
+                );
+            }
+            let lamp = add(scene, "Lamp");
+            let light = ComponentPointLight {
+                intensity: 50.0,
+                ..Default::default()
+            };
+            scene.add_component(lamp, light);
+            scene.set_world_transform(lamp, Transform::from_xyz(0.0, 0.0, 6.0));
+            let volume = add(scene, "Volume");
+            scene.add_component(volume, ComponentGlobalIlluminationVolume::default());
+        });
+        project.client.look([0.0, 0.0, 0.0], [0.0, 0.0, 10.0]);
+        let first = project.shot(target);
+        assert_eq!(differing(&project.shot(target), &first), 0, "{target}");
+        let disable = json!({
+            "cmd": "set_component_enabled",
+            "object": "Volume",
+            "component": "ComponentGlobalIlluminationVolume",
+            "enabled": false,
+        });
+        project.client.ok(disable);
+        let without = differing(&project.shot(target), &first);
+        assert!(without > 200, "{target}: {without} pixels lost the light");
     }
 }
 

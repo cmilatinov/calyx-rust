@@ -3,6 +3,7 @@
 //#include "engine/shaders/common/lights.wgsl"
 //#include "engine/shaders/common/shadows.wgsl"
 //#include "engine/shaders/common/pbr_utils.wgsl"
+//#include "engine/shaders/common/light_probes.wgsl"
 
 // The PBR lighting of one shaded point, shared by the forward PBR pass,
 // `engine/shaders/mesh/pbr.wgsl`, and the deferred lighting pass,
@@ -12,7 +13,8 @@
 //   light's irradiance, prefiltered environment and BRDF maps and the environment uniform (bindings
 //   1 to 7, below);
 // - group 2: the lights (binding 0, `engine/shaders/common/lights.wgsl`) and the shadow maps
-//   (bindings 1 to 4, `engine/shaders/common/shadows.wgsl`).
+//   (bindings 1 to 4, `engine/shaders/common/shadows.wgsl`), then the light probes (bindings 5 to
+//   8, below).
 // Each pass binds the same bind groups for both groups.
 
 struct EnvironmentProperties {
@@ -41,6 +43,20 @@ var brdf_sampler: sampler;
 @group(0) @binding(7)
 var<uniform> environment: EnvironmentProperties;
 
+// The probes that hold the light bounced off the scene's fixed surfaces. Their strength is 0 in a
+// scene without a global illumination volume.
+@group(2) @binding(5)
+var<uniform> probe_grid: ProbeGrid;
+
+@group(2) @binding(6)
+var probe_light_texture: texture_2d<f32>;
+
+@group(2) @binding(7)
+var probe_distance_texture: texture_2d<f32>;
+
+@group(2) @binding(8)
+var probe_sampler: sampler;
+
 // What the lighting needs of a shaded point. Directions are world space and unit length.
 struct PbrShadingPoint {
     world_position: vec3f,
@@ -59,8 +75,8 @@ struct PbrShadingPoint {
 };
 
 // The linear HDR radiance leaving `point` towards the camera: every light's direct term, dimmed
-// by its shadow, then the sky light and the flat ambient term, dimmed by the occlusion, then
-// the emission. Every texture is sampled at an explicit level, so a pass may call it in
+// by its shadow, then the sky light, the bounced light and the flat ambient term, dimmed by the
+// occlusion, then the emission. Every texture is sampled at an explicit level, so a pass may call it in
 // non-uniform control flow; the irradiance and BRDF maps have a single level.
 fn pbr_lighting(point: PbrShadingPoint) -> vec3f {
     let albedo = point.albedo;
@@ -120,7 +136,16 @@ fn pbr_lighting(point: PbrShadingPoint) -> vec3f {
 
     let irradiance = environment.sky_light.x *
         textureSampleLevel(irradiance_texture, irradiance_sampler, n, 0.0).rgb;
-    let diffuse = kd * irradiance * albedo;
+    let bounced = probe_light(
+        probe_grid,
+        probe_light_texture,
+        probe_distance_texture,
+        probe_sampler,
+        point.world_position,
+        n,
+        v,
+    );
+    let diffuse = kd * (irradiance + bounced) * albedo;
 
     let r = reflect(-v, n);
     let prefiltered_color =

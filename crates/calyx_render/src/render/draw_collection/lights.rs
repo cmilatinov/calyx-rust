@@ -5,29 +5,29 @@ use crate::component::{
     ComponentAmbientLight, ComponentDirectionalLight, ComponentPointLight, ComponentSpotLight,
 };
 use crate::render::{Light, ShadowSettings};
-use crate::scene::Scene;
+use crate::scene::{GameObject, Scene};
 use legion::{Entity, IntoQuery};
 use nalgebra_glm::Vec3;
 
 /// The ambient light of a scene without ambient lights.
 pub(crate) const NO_AMBIENT_LIGHT: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
-/// Every enabled directional, point and spot light, in no particular
-/// order of kind; the light manager groups them.
-pub(crate) fn collect_lights(scene: &Scene) -> Vec<Light> {
-    let mut lights = collect_point_lights(scene);
-    lights.extend(collect_directional_lights(scene));
-    lights.extend(collect_spot_lights(scene));
+/// Every enabled directional, point and spot light on an object that `keep`
+/// accepts, in no particular order of kind; the light manager groups them.
+pub(crate) fn collect_lights(scene: &Scene, keep: &dyn Fn(GameObject) -> bool) -> Vec<Light> {
+    let mut lights = collect_point_lights(scene, keep);
+    lights.extend(collect_directional_lights(scene, keep));
+    lights.extend(collect_spot_lights(scene, keep));
     lights
 }
 
-pub(crate) fn collect_point_lights(scene: &Scene) -> Vec<Light> {
+pub(crate) fn collect_point_lights(scene: &Scene, keep: &dyn Fn(GameObject) -> bool) -> Vec<Light> {
     let mut point_lights = Vec::new();
     let mut query = <(Entity, &ComponentPointLight)>::query();
     for (game_object, light) in query
         .iter(scene.world())
         .filter_map(|(entity, light)| scene.game_object_from_entity(*entity).map(|go| (go, light)))
-        .filter(|(go, _)| scene.is_component_enabled::<ComponentPointLight>(*go))
+        .filter(|(go, _)| scene.is_component_enabled::<ComponentPointLight>(*go) && keep(*go))
     {
         let color = light.color.to_normalized();
         point_lights.push(Light::Point {
@@ -40,13 +40,16 @@ pub(crate) fn collect_point_lights(scene: &Scene) -> Vec<Light> {
     point_lights
 }
 
-pub(crate) fn collect_directional_lights(scene: &Scene) -> Vec<Light> {
+pub(crate) fn collect_directional_lights(
+    scene: &Scene,
+    keep: &dyn Fn(GameObject) -> bool,
+) -> Vec<Light> {
     let mut directional_lights = Vec::new();
     let mut query = <(Entity, &ComponentDirectionalLight)>::query();
     for (game_object, light) in query
         .iter(scene.world())
         .filter_map(|(entity, light)| scene.game_object_from_entity(*entity).map(|go| (go, light)))
-        .filter(|(go, _)| scene.is_component_enabled::<ComponentDirectionalLight>(*go))
+        .filter(|(go, _)| scene.is_component_enabled::<ComponentDirectionalLight>(*go) && keep(*go))
     {
         let color = light.color.to_normalized();
         directional_lights.push(Light::Directional {
@@ -69,13 +72,13 @@ pub(crate) fn collect_directional_lights(scene: &Scene) -> Vec<Light> {
 
 /// Every enabled spot light, pointing along its object's world +Z like a
 /// directional light, with its cone cosines.
-pub(crate) fn collect_spot_lights(scene: &Scene) -> Vec<Light> {
+pub(crate) fn collect_spot_lights(scene: &Scene, keep: &dyn Fn(GameObject) -> bool) -> Vec<Light> {
     let mut spot_lights = Vec::new();
     let mut query = <(Entity, &ComponentSpotLight)>::query();
     for (game_object, light) in query
         .iter(scene.world())
         .filter_map(|(entity, light)| scene.game_object_from_entity(*entity).map(|go| (go, light)))
-        .filter(|(go, _)| scene.is_component_enabled::<ComponentSpotLight>(*go))
+        .filter(|(go, _)| scene.is_component_enabled::<ComponentSpotLight>(*go) && keep(*go))
     {
         let transform = scene.world_transform(game_object);
         let direction = transform.transform_direction(&Vec3::z_axis());

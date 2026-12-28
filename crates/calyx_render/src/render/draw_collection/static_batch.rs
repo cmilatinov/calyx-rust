@@ -510,6 +510,19 @@ fn draw_inputs(
     Some((inputs, mesh_ref, material_ref))
 }
 
+/// Whether `game_object` stays where it is as far as the draws know: neither
+/// it nor an ancestor has a rigid body other than a fixed one.
+pub(crate) fn is_fixed(scene: &Scene, game_object: GameObject) -> bool {
+    let moves = |object: GameObject| {
+        scene
+            .read_component::<ComponentRigidBody, _, _>(object, |body| {
+                body.ty != RigidBodyType::Fixed
+            })
+            .unwrap_or(false)
+    };
+    !moves(game_object) && !scene.ancestors(game_object).any(moves)
+}
+
 /// How `game_object` draws, when it can merge into a static batch.
 fn batchable(
     scene: &Scene,
@@ -518,14 +531,7 @@ fn batchable(
     context: &mut BatchContext,
 ) -> Option<(DrawInputs, AssetHandle<Mesh>, AssetHandle<Material>)> {
     let batched_shader = context.batched_shader?;
-    let moves = |object: GameObject| {
-        scene
-            .read_component::<ComponentRigidBody, _, _>(object, |body| {
-                body.ty != RigidBodyType::Fixed
-            })
-            .unwrap_or(false)
-    };
-    if moves(game_object) || scene.ancestors(game_object).any(moves) {
+    if !is_fixed(scene, game_object) {
         return None;
     }
     let (inputs, mesh, material) = draw_inputs(scene, game_object, visibility, context)?;

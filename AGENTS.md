@@ -17,6 +17,7 @@ Use these files for Calyx-specific context:
 - [docs/design/rendering/skies.md](docs/design/rendering/skies.md) - which way a panorama faces, its sharpness and GPU memory, and the maps that light from it.
 - [docs/design/rendering/lights.md](docs/design/rendering/lights.md) - the light storage buffer and light falloff.
 - [docs/design/rendering/shadows.md](docs/design/rendering/shadows.md) - directional cascades, the spot atlas, the shadow pass and sampling.
+- [docs/design/rendering/global-illumination.md](docs/design/rendering/global-illumination.md) - the Global Illumination Volume: light that bounces off fixed objects, what counts as fixed, where the light can be wrong, and using its probes from another renderer.
 - [docs/design/rendering/pbr-materials.md](docs/design/rendering/pbr-materials.md) - PBR material inputs, alpha cutoff, texture color space and tangents.
 - [docs/design/rendering/shaders.md](docs/design/rendering/shaders.md) - shader loading, compute pipelines, shader hot reload and the `assets/engine/shaders/` folder layout.
 - [docs/design/rendering/particles.md](docs/design/rendering/particles.md) - particle authoring, the GPU simulation, the edit-mode preview and curves.

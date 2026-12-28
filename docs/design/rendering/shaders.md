@@ -96,7 +96,8 @@ purpose; none sits at the top level.
 - `common/`: include modules with no entry point that shaders of several
   folders share: camera, constants, inputs and lights uniforms, shadows, the
   PBR helpers and lighting, `curve.wgsl` and `gradient.wgsl`, the cubemap face
-  directions, the panorama lookup (`equirectangular.wgsl`), the blend mode enum
+  directions, the panorama lookup (`equirectangular.wgsl`), the light probes
+  (`light_probes.wgsl`, `probe_pictures.wgsl`), the blend mode enum
   (`blend_mode.wgsl`), the motion vector encoding (`motion_vectors.wgsl`), and
   the full-screen triangle (`fullscreen.wgsl`) with
   its `vs_main` (`fullscreen_pass.wgsl`).
@@ -109,6 +110,8 @@ purpose; none sits at the top level.
 - `environment/`: skybox drawing and image-based lighting: the
   equirectangular-to-cubemap, irradiance, prefilter and BRDF kernels and the
   skybox.
+- `global_illumination/`: the lighting of the probes' pictures and the kernels
+  that fold them into the probes.
 - `particles/`: the particle renderer and the particle simulation kernels.
 - `postprocess/`: post-processing passes and the modules only they share
   (`bloom_filters.wgsl`, `dof_common.wgsl`, `ssao_common.wgsl`,
