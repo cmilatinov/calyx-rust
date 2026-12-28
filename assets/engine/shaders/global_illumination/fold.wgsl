@@ -21,6 +21,10 @@ var light_tiles: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4)
 var distance_tiles: texture_storage_2d<rgba16float, write>;
 
+// The probes in the order they are measured.
+@group(0) @binding(5)
+var<storage, read> order: array<u32>;
+
 // Above this share of the view, a probe that sees the backs of surfaces is inside an object.
 const MOST_BACKS: f32 = 0.25;
 
@@ -64,7 +68,7 @@ fn fold_light(@builtin(global_invocation_id) id: vec3u) {
         light += vec4f(pixel.radiance, select(0.0, 1.0, is_sky(pixel.distance))) * weight;
         total += weight;
     }
-    let texel = tile_texel(batch.first + id.z, id.xy, PROBE_LIGHT_TEXELS);
+    let texel = tile_texel(order[batch.first + id.z], id.xy, PROBE_LIGHT_TEXELS);
     textureStore(light_tiles, texel, light / total);
 }
 
@@ -90,6 +94,6 @@ fn fold_distance(@builtin(global_invocation_id) id: vec3u) {
         total += weight;
     }
     let open = select(0.0, 1.0, backs <= MOST_BACKS * sphere);
-    let texel = tile_texel(batch.first + id.z, id.xy, PROBE_DISTANCE_TEXELS);
+    let texel = tile_texel(order[batch.first + id.z], id.xy, PROBE_DISTANCE_TEXELS);
     textureStore(distance_tiles, texel, vec4f(moments / total, open, sky / total));
 }

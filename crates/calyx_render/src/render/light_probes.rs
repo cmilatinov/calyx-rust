@@ -116,7 +116,11 @@ pub struct ProbeGrid {
     light: wgpu::TextureView,
     distance: wgpu::TextureView,
     sampler: wgpu::Sampler,
-    /// How many probes are measured: they are measured in order.
+    /// The probes to measure, in order.
+    order: Vec<u32>,
+    /// `order` for the shader that folds the pictures.
+    order_buffer: wgpu::Buffer,
+    /// How many of `order` are measured.
     measured: u32,
 }
 
@@ -124,6 +128,24 @@ impl ProbeGrid {
     /// A grid with nothing measured yet, whose light shaders multiply by
     /// `strength`.
     pub fn new(render_context: &RenderContext, layout: ProbeLayout, strength: f32) -> Self {
+        Self::with_probes(
+            render_context,
+            layout,
+            strength,
+            (0..layout.probes()).collect(),
+        )
+    }
+
+    /// [`Self::new`] for a caller that knows which probes matter: only
+    /// `order` is measured, numbers as [`ProbeLayout::position`] takes them,
+    /// first to last. The others light nothing, like probes inside an object.
+    pub fn with_probes(
+        render_context: &RenderContext,
+        layout: ProbeLayout,
+        strength: f32,
+        mut order: Vec<u32>,
+    ) -> Self {
+        order.retain(|probe| *probe < layout.probes());
         let device = render_context.device();
         let probes = layout.probes();
         let columns = probes.min(COLUMNS);
@@ -162,8 +184,21 @@ impl ProbeGrid {
                 min_filter: wgpu::FilterMode::Linear,
                 ..Default::default()
             }),
+            order_buffer: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("probe_order"),
+                // A binding has at least one element.
+                size: order.len().max(1) as u64 * 4,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            order,
             measured: 0,
         };
+        render_context.queue().write_buffer(
+            &grid.order_buffer,
+            0,
+            bytemuck::cast_slice(&grid.order),
+        );
         grid.set_strength(render_context.queue(), strength);
         grid
     }
@@ -202,10 +237,10 @@ impl ProbeGrid {
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&grid));
     }
 
-    /// Whether every probe is measured. Until then the light is missing in
-    /// parts of the box.
+    /// Whether every probe that is to be measured is. Until then the light is
+    /// missing in parts of the box.
     pub fn is_complete(&self) -> bool {
-        self.measured == self.layout.probes()
+        self.measured as usize == self.order.len()
     }
 
     /// The `ProbeGrid` uniform.
@@ -389,7 +424,7 @@ impl ProbeRenderer {
             far,
         } = self.options;
         let first = grid.measured;
-        let probes = probes.min(batch).min(grid.layout.probes() - first);
+        let probes = probes.min(batch).min(grid.order.len() as u32 - first);
         if probes == 0 {
             return;
         }
@@ -406,7 +441,7 @@ impl ProbeRenderer {
         let projection = glm::perspective_lh_zo(1.0, 90f32.to_radians(), near, far);
         let pictures: Vec<_> = (0..probes)
             .flat_map(|row| {
-                let position = grid.layout.position(first + row);
+                let position = grid.layout.position(grid.order[(first + row) as usize]);
                 (0..FACES).map(move |face| ProbePicture {
                     position,
                     view: face_view(position, face),
@@ -473,6 +508,10 @@ impl ProbeRenderer {
                             wgpu::BindGroupEntry {
                                 binding,
                                 resource: wgpu::BindingResource::TextureView(tiles),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 5,
+                                resource: grid.order_buffer.as_entire_binding(),
                             },
                         ],
                     });

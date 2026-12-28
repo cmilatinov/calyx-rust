@@ -184,9 +184,22 @@ fn sky_grid(
     inside: impl Fn(Vec3) -> bool,
 ) -> (ProbeGrid, usize) {
     let render_context = context.render_context();
+    let mut grid = ProbeGrid::new(render_context, layout, 1.0);
+    let steps = measure_all(context, &mut grid, step, inside);
+    (grid, steps)
+}
+
+/// Measures all of `grid` under [`paint_sky`]'s sky, and returns how many
+/// steps it took.
+fn measure_all(
+    context: &Registries,
+    grid: &mut ProbeGrid,
+    step: u32,
+    inside: impl Fn(Vec3) -> bool,
+) -> usize {
+    let render_context = context.render_context();
     let device = render_context.device();
     let renderer = ProbeRenderer::new(context, Default::default()).expect("the shader loads");
-    let mut grid = ProbeGrid::new(render_context, layout, 1.0);
     let mut steps = 0;
     while !grid.is_complete() {
         steps += 1;
@@ -194,13 +207,13 @@ fn sky_grid(
         renderer.measure(
             render_context,
             &mut encoder,
-            &mut grid,
+            grid,
             step,
             |encoder, pictures| paint_sky(device, encoder, pictures, &inside),
         );
         render_context.queue().submit(Some(encoder.finish()));
     }
-    (grid, steps)
+    steps
 }
 
 #[test]
@@ -242,6 +255,38 @@ fn a_callers_own_scene_lights_each_side_by_what_it_faces_however_many_steps_it_t
     let (in_steps, steps) = sky_grid(&context, layout, 5, |_| false);
     assert_eq!(steps, 3, "12 probes, 5 at a time");
     assert_eq!(light_at(&context, &in_steps, &queries), light);
+}
+
+#[test]
+fn only_the_probes_asked_for_are_measured() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let layout = ProbeLayout::filling([Vec3::zeros(), vec3(12.0, 4.0, 4.0)], 4.0);
+    // At each of the three probes.
+    let queries = [2.0, 6.0, 10.0].map(|x| (vec3(x, 2.0, 2.0), Vec3::y()));
+    let (all, _) = sky_grid(&context, layout, 16, |_| false);
+    let expected = light_at(&context, &all, &queries);
+
+    let mut some = ProbeGrid::with_probes(context.render_context(), layout, 1.0, vec![2, 0, 7]);
+    let steps = measure_all(&context, &mut some, 1, |position| {
+        assert_ne!(position, layout.position(1));
+        false
+    });
+    assert_eq!(steps, 2, "the grid has no probe 7");
+    let light = light_at(&context, &some, &queries);
+    for (light, expected) in light.iter().zip(&expected) {
+        assert!(
+            (0..4).all(|channel| (light[channel] - expected[channel]).abs() < 0.01),
+            "the measured probes light it, got {light:?}, not {expected:?}"
+        );
+    }
+
+    let mut none = ProbeGrid::with_probes(context.render_context(), layout, 1.0, vec![]);
+    assert_eq!(measure_all(&context, &mut none, 1, |_| false), 0);
+    assert_eq!(
+        light_at(&context, &none, &queries),
+        [[0.0, 0.0, 0.0, 1.0]; 3]
+    );
 }
 
 #[test]

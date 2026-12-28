@@ -143,7 +143,9 @@ wall that lies exactly on the box hides its lines.
 `ProbeGrid`, `ProbeLayout` and `ProbeRenderer` do not depend on the scene
 renderer. A renderer that draws its own world does this:
 
-- It makes a `ProbeGrid` from a `ProbeLayout`.
+- It makes a `ProbeGrid` from a `ProbeLayout`. When it knows that many probes
+  are inside solid objects, `ProbeGrid::with_probes` takes a list of the ones to
+  measure, in order. The others light nothing.
 - Each frame it calls `ProbeRenderer::measure` with the most probes to measure.
   The callback draws the world into the `ProbePictures` it gets, with linear
   radiance in RGB and the distance in A, negative for the back of a surface.
