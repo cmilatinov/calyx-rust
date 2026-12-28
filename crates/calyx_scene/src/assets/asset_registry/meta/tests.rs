@@ -342,6 +342,40 @@ fn rekeying_keeps_sub_assets_the_new_meta_does_not_list() {
     std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
 }
 
+/// A tool that adds a mesh to a model lists it in the `.meta` before it writes
+/// the model. The sub-assets there were keep their ids.
+#[test]
+fn a_sub_asset_added_to_a_meta_is_registered_under_the_id_it_names() {
+    let root = temp_asset_root("calyx-meta-new-children");
+    let meta_path = root.join("parent.meta");
+    let (parent, body, hat) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let write = |inner: &[(Uuid, &str)]| {
+        let mesh = crate::assets::mesh::Mesh::type_uuid();
+        let entry = |id: Uuid, name: &str, type_uuid: Uuid| json!({ "id": id, "name": name, "display_name": name, "type_uuid": type_uuid });
+        let inner: Vec<_> = inner
+            .iter()
+            .map(|(id, name)| entry(*id, name, mesh))
+            .collect();
+        let main = entry(parent, "parent", crate::scene::Prefab::type_uuid());
+        let meta = serde_json::to_vec_pretty(&json!({ "main": main, "inner": inner }));
+        std::fs::write(&meta_path, meta.expect("failed to encode the meta"))
+            .expect("failed to write the meta");
+    };
+    std::fs::write(root.join("parent.fbx"), b"").expect("failed to write the model");
+    write(&[(body, "Body")]);
+    let registries = test_registries_with_assets(vec![root.clone()]);
+    let registry = registries.assets();
+
+    write(&[(Uuid::new_v4(), "Body"), (hat, "Hat")]);
+    registry.recv_notify_event(modified(&meta_path));
+
+    assert_eq!(registry.asset_id("parent/Body"), Some(body));
+    assert_eq!(registry.asset_id("parent/Hat"), Some(hat));
+    let meta = registry.asset_meta_from_id(hat).expect("it has metadata");
+    assert_eq!(meta.parent, Some(parent));
+    std::fs::remove_dir_all(root).expect("failed to remove temp asset root");
+}
+
 /// A tool that gives the asset a fresh id on every import re-keys it
 /// again and again; the first id still resolves to the last.
 #[test]

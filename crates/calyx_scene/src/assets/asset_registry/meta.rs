@@ -556,7 +556,8 @@ impl AssetRegistry {
     /// was just written or changed: registers its waiting asset file under
     /// the id it names, or re-keys the registered asset when the id differs.
     /// A `.meta` naming the id the asset has changes only whether a texture
-    /// repeats, and one the registry wrote changes nothing.
+    /// repeats and which ids its new sub-assets get, and one the registry wrote
+    /// changes nothing.
     pub(super) fn sync_meta_file(&self, meta_path: &Path) {
         let Some(root) = self.owning_asset_root(meta_path) else {
             return;
@@ -601,12 +602,43 @@ impl AssetRegistry {
         };
         if on_disk.main.id != registered.id {
             self.rekey_asset(root, file, meta_path, registered);
-        } else if on_disk.main.repeat != registered.repeat {
+            return;
+        }
+        self.register_new_sub_assets(&registered, on_disk.inner);
+        if on_disk.main.repeat != registered.repeat {
             let repeat = on_disk.main.repeat;
             if let Some(meta) = self.asset_meta_mut().meta.get_mut(&registered.id) {
                 meta.repeat = repeat;
             }
             self.apply_texture_repeat(registered.id, file, repeat);
+        }
+    }
+
+    /// Registers those of `listed` whose names `parent` has no sub-asset of. A
+    /// tool that adds a mesh to a model writes its id into the `.meta` first, so
+    /// the model's reload finds it instead of making up another.
+    fn register_new_sub_assets(&self, parent: &AssetMeta, listed: Vec<AssetMeta>) {
+        let name = |child: &AssetMeta| {
+            RelativePathBuf::from(Self::sub_asset_name(&parent.name, &child.name)).normalize()
+        };
+        let new: Vec<_> = {
+            let data = self.asset_data();
+            listed
+                .into_iter()
+                .map(|child| (name(&child), child))
+                .filter(|(name, child)| {
+                    !data.names.contains_key(name) && !data.meta.contains_key(&child.id)
+                })
+                .collect()
+        };
+        if new.is_empty() {
+            return;
+        }
+        let mut data = self.asset_meta_mut();
+        for (name, mut child) in new {
+            child.parent = Some(parent.id);
+            data.names.insert(name, child.id);
+            data.meta.insert(child.id, child);
         }
     }
 
