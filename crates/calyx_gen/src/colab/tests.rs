@@ -23,7 +23,7 @@ fn units_are_read_from_what_colab_prints() {
     let said = "Current balance: 1,198.25 compute units\nUsage rate: 2.73/hr\n\
                 Active assignments: 2\n";
     let units = Units {
-        balance: 1198.25,
+        per_hour: 2.73,
         sessions: 2,
     };
     assert_eq!(parse_units(said), Ok(units));

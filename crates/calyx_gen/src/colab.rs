@@ -30,7 +30,7 @@ pub trait Machine {
     /// Runs `job` to its end.
     fn run(&self, job: &Job) -> Result<(), String>;
 
-    /// The units left on the developer's account, and how many sessions use them.
+    /// How fast the developer's sessions use units now, and how many they are.
     fn units(&self) -> Result<Units, String>;
 
     /// Gives the machine back. No other session is touched.
@@ -49,7 +49,9 @@ pub struct Job {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Units {
-    pub balance: f64,
+    /// Colab lowers the balance only once a machine stopped, so it does not say what
+    /// one job used.
+    pub per_hour: f64,
     pub sessions: u32,
 }
 
@@ -150,13 +152,14 @@ fn parse_units(said: &str) -> Result<Units, String> {
             .find_map(|line| line.trim().strip_prefix(label))?;
         rest.split_whitespace()
             .next()?
+            .trim_end_matches("/hr")
             .replace(',', "")
             .parse::<f64>()
             .ok()
     };
-    match (number("Current balance:"), number("Active assignments:")) {
-        (Some(balance), Some(sessions)) => Ok(Units {
-            balance,
+    match (number("Usage rate:"), number("Active assignments:")) {
+        (Some(per_hour), Some(sessions)) => Ok(Units {
+            per_hour,
             sessions: sessions as u32,
         }),
         _ => Err(format!("cannot read the Colab units in: {said}")),

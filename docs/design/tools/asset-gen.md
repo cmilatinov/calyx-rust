@@ -332,7 +332,8 @@ cargo run --release -p calyx_gen -- queue status
   waiting or failed item.
 - **Running.** `queue run` makes the items in the order they were added, also those
   added while it runs. It prints the units after each item, and those of setting up the
-  machine on their own. It gives the machine back 10 minutes after the last item.
+  machine on their own. They are the time it took at the speed that Colab names, since
+  Colab lowers the balance only after a machine stopped. It gives the machine back 10 minutes after the last item.
 - **Results.** `<name>_colab.glb` and `colab-record.json` go to the asset's folder. The
   object is not cleaned up or imported. [`model`](#props) does that when you run it, and
   then uses the object from Colab for the same image and seed. When that object is

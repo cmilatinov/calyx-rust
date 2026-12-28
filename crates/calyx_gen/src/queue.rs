@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
-use crate::colab::{Job, Machine, Units};
+use crate::colab::{Job, Machine};
 use crate::colab_prop;
 use crate::concept::copy_unchanged;
 use crate::gpu::take_turn;
@@ -97,8 +97,10 @@ struct Record<'a> {
 }
 
 /// The rented machine while it runs, with the kinds it is set up for.
-#[derive(Default)]
 struct Rented {
+    since: Instant,
+    /// How many units it uses in an hour, once Colab said so.
+    per_hour: Option<f64>,
     set_up: Vec<Kind>,
 }
 
@@ -190,7 +192,8 @@ impl Queue<'_> {
         }
         let mut rented = None;
         let result = self.work(worker, &mut rented, out);
-        if rented.is_some() {
+        if let Some(mut rented) = rented {
+            let units = rented.spent(worker, rented.since, out);
             until_it_answers(worker, out, || {
                 // Colab may have ended it by itself.
                 if worker.machine.is_running()? {
@@ -198,9 +201,11 @@ impl Queue<'_> {
                 }
                 Ok(())
             });
-            let left = worker.machine.units();
-            let left = left.map_or(String::new(), |units| format!(", {} left", units.balance));
-            let _ = writeln!(out, "Stopped the Colab machine{left}");
+            let _ = writeln!(
+                out,
+                "Stopped the Colab machine, {} with setup and waiting",
+                used(units)
+            );
         }
         result
     }
@@ -288,8 +293,7 @@ impl Queue<'_> {
         let mut attempt = 1;
         loop {
             let ready = self.set_up(worker, rented, item.kind, out);
-            let was_ready = ready.is_ok();
-            let before = worker.machine.units().ok();
+            let started = ready.is_ok().then(Instant::now);
             let made = ready.and_then(|()| {
                 stage.run(|folder| {
                     let object = folder.join(crate::model::GENERATED);
@@ -297,14 +301,14 @@ impl Queue<'_> {
                     worker.machine.run(&job)
                 })
             });
+            if let (Some(rented), Some(started)) = (rented.as_mut(), started) {
+                let used = rented.spent(worker, started, out);
+                *units = units.zip(used).map(|(sum, used)| sum + used);
+            }
             // Without an answer the machine may run and use units, so it counts as
             // gone only once Colab says so.
             let is_running =
                 made.is_ok() || until_it_answers(worker, out, || worker.machine.is_running());
-            if was_ready {
-                let used = spent(before, worker.machine.units().ok(), out);
-                *units = units.zip(used).map(|(sum, used)| sum + used);
-            }
             let reason = match made {
                 Ok(folder) => return Ok(folder.join(crate::model::GENERATED)),
                 Err(reason) => reason,
@@ -358,15 +362,21 @@ impl Queue<'_> {
                 }
                 std::thread::sleep(worker.poll);
             }
-            *rented = Some(Rented::default());
+            *rented = Some(Rented {
+                since: Instant::now(),
+                per_hour: None,
+                set_up: Vec::new(),
+            });
         }
         let rented = rented.as_mut().expect("it was just rented");
         if !rented.set_up.contains(&kind) {
-            let before = worker.machine.units().ok();
+            // Afterwards the machine may be gone, and Colab says 0 then.
+            rented.ask_speed(worker, out);
+            let started = Instant::now();
             let done = worker.machine.run(&match kind {
                 Kind::Prop => colab_prop::setup(self.catalog)?,
             });
-            let units = used(spent(before, worker.machine.units().ok(), out));
+            let units = used(rented.spent(worker, started, out));
             let what = if done.is_ok() { "set" } else { "could not set" };
             let _ = writeln!(out, "  {what} the machine up, {units}");
             done?;
@@ -440,6 +450,33 @@ impl Queue<'_> {
     }
 }
 
+impl Rented {
+    fn ask_speed(&mut self, worker: &Worker, out: &mut dyn Write) {
+        if self.per_hour.is_some() {
+            return;
+        }
+        let Ok(units) = worker.machine.units() else {
+            return;
+        };
+        if units.per_hour > 0.0 {
+            self.per_hour = Some(units.per_hour);
+            if units.sessions > 1 {
+                let _ = writeln!(
+                    out,
+                    "  another Colab session of yours runs too, so the units include it"
+                );
+            }
+        }
+    }
+
+    /// The units used since `start`.
+    fn spent(&mut self, worker: &Worker, start: Instant, out: &mut dyn Write) -> Option<f64> {
+        let hours = start.elapsed().as_secs_f64() / 3600.0;
+        self.ask_speed(worker, out);
+        Some((self.per_hour? * hours * 100.0).round() / 100.0)
+    }
+}
+
 impl Item {
     fn set(&mut self, state: State, place: &Path) -> Result<(), String> {
         self.state = state;
@@ -489,19 +526,6 @@ fn until_it_answers<T>(
         }
         std::thread::sleep(worker.poll);
     }
-}
-
-/// The units used between two looks at the account.
-fn spent(before: Option<Units>, after: Option<Units>, out: &mut dyn Write) -> Option<f64> {
-    let (before, after) = (before?, after?);
-    if after.sessions > 1 {
-        let _ = writeln!(
-            out,
-            "  another Colab session of yours runs too, so the units include it"
-        );
-    }
-    // Buying units in between would make it negative.
-    Some(((before.balance - after.balance) * 100.0).round() / 100.0).filter(|units| *units >= 0.0)
 }
 
 fn used(units: Option<f64>) -> String {

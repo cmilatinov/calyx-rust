@@ -24,8 +24,8 @@ enum Fate {
     Killed,
 }
 
-/// Writes the approved image as the object. Setting it up costs 0.5 units and an
-/// item 0.25.
+/// Writes the approved image as the object. It uses 50 units in a second, and an item
+/// takes at least 20 ms.
 struct FakeColab {
     running: Cell<bool>,
     /// How often it has no GPU free before it gives one.
@@ -36,7 +36,6 @@ struct FakeColab {
     start_errors: Cell<u32>,
     /// Whether it starts without saying so.
     starts_silently: Cell<bool>,
-    balance: Cell<f64>,
     fates: RefCell<Vec<Fate>>,
     /// What was asked of it.
     log: RefCell<Vec<String>>,
@@ -54,7 +53,6 @@ impl FakeColab {
             silent: Cell::new(0),
             start_errors: Cell::new(0),
             starts_silently: Cell::new(false),
-            balance: Cell::new(100.0),
             fates: RefCell::new(fates.to_vec()),
             log: RefCell::default(),
             then: RefCell::new(Box::new(|_| {})),
@@ -108,12 +106,11 @@ impl Machine for FakeColab {
         assert!(self.running.get(), "a job needs a running machine");
         let [(image, _)] = job.inputs.as_slice() else {
             self.log("set up");
-            self.balance.set(self.balance.get() - 0.5);
             return Ok(());
         };
         let image = std::fs::read_to_string(image).unwrap();
         self.log(image.clone());
-        self.balance.set(self.balance.get() - 0.25);
+        std::thread::sleep(Duration::from_millis(20));
         let fate = match self.fates.borrow_mut().as_mut_slice() {
             [] => Fate::Made,
             fates => std::mem::replace(&mut fates[0], Fate::Made),
@@ -143,7 +140,7 @@ impl Machine for FakeColab {
 
     fn units(&self) -> Result<Units, String> {
         Ok(Units {
-            balance: self.balance.get(),
+            per_hour: if self.running.get() { 180_000.0 } else { 0.0 },
             sessions: 1,
         })
     }
@@ -229,6 +226,13 @@ impl Setup {
     }
 }
 
+/// The units that `said` names after `what`.
+fn units(said: &str, what: &str) -> Vec<f64> {
+    let rest = said.split(what).skip(1);
+    rest.map(|rest| rest.split_once(" units").unwrap().0.parse().unwrap())
+        .collect()
+}
+
 #[test]
 fn approved_props_are_made_in_their_order_with_a_record() {
     let setup = Setup::new("order");
@@ -243,8 +247,14 @@ fn approved_props_are_made_in_their_order_with_a_record() {
         colab.asked(),
         ["start", "set up", "lamp", "barrel", "anvil", "stop"]
     );
-    assert!(said.contains("set the machine up, 0.50 units"), "{said}");
-    assert_eq!(said.matches("finished, 0.25 units").count(), 3, "{said}");
+    let items = units(&said, "finished, ");
+    assert!(
+        items.len() == 3 && items.iter().all(|&item| item >= 1.0),
+        "{said}"
+    );
+    assert_eq!(units(&said, "set the machine up, ").len(), 1, "{said}");
+    let all = units(&said, "Stopped the Colab machine, ");
+    assert!(all[0] >= items.iter().sum(), "{said}");
     assert_eq!(setup.object("barrel").unwrap(), "barrel");
 
     let record = std::fs::read(setup.output("lamp").join("colab-record.json")).unwrap();
@@ -252,7 +262,7 @@ fn approved_props_are_made_in_their_order_with_a_record() {
     assert_eq!(record["asset"], "lamp");
     assert_eq!(record["model"], "TRELLIS.2");
     assert_eq!(record["license"], "MIT");
-    assert_eq!(record["units"], 0.25);
+    assert_eq!(record["units"], items[0]);
     assert_eq!(record["seed"], 1);
     assert_eq!(record["concept"]["file"], "concept-1.png");
     assert!(record["parts"].as_array().unwrap().len() > 1);
@@ -320,11 +330,12 @@ fn a_failed_prop_does_not_stop_the_others_and_can_be_added_again() {
     setup.add(&[lamp.clone(), setup.prop("barrel")]).unwrap();
     let colab = FakeColab::new(&[Fate::Fails]);
     let said = setup.run(&colab);
-    let failed = "failed, 0.25 units: the image is empty";
-    assert!(said.contains(failed), "{said}");
+    assert!(units(&said, "failed, ")[0] >= 1.0, "{said}");
+    let reason = "units: the image is empty";
+    assert!(said.contains(reason), "{said}");
     assert_eq!(colab.asked(), ["start", "set up", "lamp", "barrel", "stop"]);
     assert!(setup.object("lamp").is_none() && setup.object("barrel").is_some());
-    assert!(setup.status().contains(&format!("lamp: {failed}")));
+    assert!(setup.status().contains(reason));
 
     setup.add(&[lamp]).unwrap();
     setup.run(&colab);
@@ -346,8 +357,8 @@ fn a_prop_whose_machine_is_lost_runs_once_more() {
     assert_eq!(colab.asked(), [lamp, barrel].concat());
     assert!(said.contains("trying again on a new one"), "{said}");
     // Both attempts count.
-    assert!(said.contains("finished, 0.50 units"), "{said}");
-    assert!(said.contains("failed, 0.50 units"), "{said}");
+    assert!(units(&said, "finished, ")[0] >= 2.0, "{said}");
+    assert!(units(&said, "failed, ")[0] >= 2.0, "{said}");
     assert!(setup.object("lamp").is_some());
     assert!(setup.status().contains("barrel: failed"));
 }
