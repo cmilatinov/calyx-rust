@@ -57,6 +57,8 @@ Besides the draws it gathers these as plain values:
   each view sets to its own clock;
 - the enabled particle systems, with their emitters' world transforms, which
   the particle renderer draws from the simulation;
+- the first enabled global illumination volume, whose probes the collection
+  measures (see [Global Illumination](global-illumination.md));
 - the post-process volumes (`PostProcessVolumes`), which each view resolves
   into its `PostProcessSettings` at its own camera.
 

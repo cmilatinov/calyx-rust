@@ -28,6 +28,10 @@ spot).
 - A disabled light is never gathered; the lights carry no `active` field of
   their own (see [Component Enabled State](../scene/component-enabled-state.md)).
 
+The same bind group holds the shadows (bindings 1 to 4) and the probes of the
+scene's bounced light (bindings 5 to 8, see
+[Global Illumination](global-illumination.md)).
+
 ## Falloff
 
 `light_distance_attenuation` in `lights.wgsl`, shared by point and spot lights

@@ -409,6 +409,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - [Draw Collection and Static Batches](../design/rendering/draw-collection.md)
 - [Lights](../design/rendering/lights.md): the light buffer and falloff.
 - [Shadow Mapping](../design/rendering/shadows.md)
+- [Global Illumination](../design/rendering/global-illumination.md): bounced light and its probes.
 - [PBR Materials](../design/rendering/pbr-materials.md)
 - [Shaders](../design/rendering/shaders.md): loading, compute, hot reload and the shader folder layout.
 - [Post-Processing Architecture](../design/post-processing/architecture.md)

@@ -23,6 +23,18 @@ use std::time::Instant;
 /// `engine/shaders/mesh/grass_gbuffer.wgsl`.
 pub(crate) const GRASS_SHADER: &str = "engine/shaders/mesh/grass";
 
+/// The shaders that write the opaque surfaces of a scene into a G-buffer, each
+/// with the material shader whose draws it draws: the PBR surfaces, the water
+/// and the blended ground.
+pub(crate) const GEOMETRY_SHADERS: [(&str, &str); 3] = [
+    ("engine/shaders/mesh/gbuffer", "engine/shaders/mesh/pbr"),
+    ("engine/shaders/mesh/water_gbuffer", WATER_SHADER),
+    (
+        "engine/shaders/mesh/ground_gbuffer",
+        "engine/shaders/mesh/ground",
+    ),
+];
+
 /// The grass field as `engine/shaders/mesh/grass_field.wgsl` lays it out.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -154,7 +166,7 @@ impl GBufferTargets {
     /// Format of [`Self::emissive`]: linear HDR.
     pub const EMISSIVE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-    fn new(
+    pub(crate) fn new(
         render_context: &Arc<RenderContext>,
         (width, height): (u32, u32),
         own_depth: bool,
@@ -258,21 +270,19 @@ pub(crate) struct GBufferRenderer {
 impl GBufferRenderer {
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         let device = context.render_context().device();
-        let geometry = |shader: &str, material_shader: &str| {
+        let geometry = |(shader, material_shader): (&str, &str)| {
             Ok::<_, SceneRendererError>(GeometryShader {
                 shader: SceneRendererError::load::<Shader>(context, shader)?,
                 material_shader: SceneRendererError::load::<Shader>(context, material_shader)?.id(),
             })
         };
+        let [pbr, water, ground] = GEOMETRY_SHADERS;
         Ok(Self {
             geometry: [
-                geometry("engine/shaders/mesh/gbuffer", "engine/shaders/mesh/pbr")?,
-                geometry("engine/shaders/mesh/water_gbuffer", WATER_SHADER)?,
-                geometry(
-                    "engine/shaders/mesh/ground_gbuffer",
-                    "engine/shaders/mesh/ground",
-                )?,
-                geometry("engine/shaders/mesh/grass_gbuffer", GRASS_SHADER)?,
+                geometry(pbr)?,
+                geometry(water)?,
+                geometry(ground)?,
+                geometry(("engine/shaders/mesh/grass_gbuffer", GRASS_SHADER))?,
             ],
             view_shader: SceneRendererError::load::<Shader>(
                 context,

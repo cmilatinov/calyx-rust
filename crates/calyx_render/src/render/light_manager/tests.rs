@@ -42,7 +42,7 @@ fn collect_point_lights_skips_disabled_lights_until_re_enabled() {
     );
     assert!(scene.set_component_enabled::<ComponentPointLight>(disabled, false));
 
-    let lights = gpu(collect_point_lights(&scene));
+    let lights = gpu(collect_point_lights(&scene, &|_| true));
 
     assert_eq!(lights.len(), 1);
     assert_eq!(lights[0].position, [1.0, 2.0, 3.0]);
@@ -51,7 +51,7 @@ fn collect_point_lights_skips_disabled_lights_until_re_enabled() {
     assert_eq!(lights[0].intensity, 0.25);
 
     assert!(scene.set_component_enabled::<ComponentPointLight>(disabled, true));
-    let lights = gpu(collect_point_lights(&scene));
+    let lights = gpu(collect_point_lights(&scene, &|_| true));
     assert_eq!(lights.len(), 2);
     assert!(lights.iter().any(|light| light.range == 99.0));
 }
@@ -79,7 +79,7 @@ fn collect_directional_lights_skips_disabled_lights_until_re_enabled() {
     );
     assert!(scene.set_component_enabled::<ComponentDirectionalLight>(disabled, false));
 
-    let lights = gpu(collect_directional_lights(&scene));
+    let lights = gpu(collect_directional_lights(&scene, &|_| true));
 
     assert_eq!(lights.len(), 1);
     assert_eq!(lights[0].direction, [0.0, 0.0, 1.0]);
@@ -87,7 +87,7 @@ fn collect_directional_lights_skips_disabled_lights_until_re_enabled() {
     assert_eq!(lights[0].intensity, 0.5);
 
     assert!(scene.set_component_enabled::<ComponentDirectionalLight>(disabled, true));
-    assert_eq!(collect_directional_lights(&scene).len(), 2);
+    assert_eq!(collect_directional_lights(&scene, &|_| true).len(), 2);
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn a_mixed_set_of_lights_uploads_grouped_by_kind_with_their_counts() {
     add_point(&mut scene, 5.0);
     add_spot(&mut scene, 6.0);
 
-    let packed = PackedLights::new(collect_lights(&scene), None);
+    let packed = PackedLights::new(collect_lights(&scene, &|_| true), None);
 
     assert_eq!(
         packed.header,
@@ -270,7 +270,7 @@ fn shadowed_lights_carry_their_shadow_index_and_others_none() {
             .shadow_index
     };
     let camera = shadow_camera();
-    let packed = PackedLights::new(collect_lights(&scene), Some(&camera));
+    let packed = PackedLights::new(collect_lights(&scene, &|_| true), Some(&camera));
     assert_eq!(shadow_index(&packed, 1.0), -1, "it casts no shadow");
     assert_eq!(shadow_index(&packed, 2.0), 0, "the first shadowed sun");
     assert_eq!(shadow_index(&packed, 3.0), -1, "only one sun gets cascades");
@@ -283,15 +283,15 @@ fn shadowed_lights_carry_their_shadow_index_and_others_none() {
     // Disabling the shadowed sun frees its cascades for the next one, and
     // enabling it takes them back.
     assert!(scene.set_component_enabled::<ComponentDirectionalLight>(sun, false));
-    let packed = PackedLights::new(collect_lights(&scene), Some(&camera));
+    let packed = PackedLights::new(collect_lights(&scene, &|_| true), Some(&camera));
     assert_eq!(shadow_index(&packed, 3.0), 0);
     assert!(scene.set_component_enabled::<ComponentDirectionalLight>(sun, true));
-    let packed = PackedLights::new(collect_lights(&scene), Some(&camera));
+    let packed = PackedLights::new(collect_lights(&scene, &|_| true), Some(&camera));
     assert_eq!(shadow_index(&packed, 2.0), 0);
     assert_eq!(shadow_index(&packed, 3.0), -1);
 
     // Without a camera, as with shadows switched off, nothing has one.
-    let packed = PackedLights::new(collect_lights(&scene), None);
+    let packed = PackedLights::new(collect_lights(&scene, &|_| true), None);
     assert!(packed.lights.iter().all(|light| light.shadow_index == -1));
     assert!(packed.shadows.is_empty());
 }
@@ -308,7 +308,8 @@ fn a_disabled_spot_light_gives_up_its_tile_until_re_enabled() {
         },
     );
     let camera = shadow_camera();
-    let plan = |scene: &Scene| PackedLights::new(collect_lights(scene), Some(&camera)).shadows;
+    let plan =
+        |scene: &Scene| PackedLights::new(collect_lights(scene, &|_| true), Some(&camera)).shadows;
     assert_eq!(plan(&scene).spots.len(), 1);
     assert!(scene.set_component_enabled::<ComponentSpotLight>(spot, false));
     assert!(plan(&scene).is_empty());
@@ -347,7 +348,7 @@ fn collect_spot_lights_uses_world_position_direction_and_cone_cosines() {
     );
     assert!(scene.set_component_enabled::<ComponentSpotLight>(disabled, false));
 
-    let lights = gpu(collect_spot_lights(&scene));
+    let lights = gpu(collect_spot_lights(&scene, &|_| true));
 
     assert_eq!(lights.len(), 1);
     let light = lights[0];
@@ -364,7 +365,7 @@ fn collect_spot_lights_uses_world_position_direction_and_cone_cosines() {
     assert!((light.cos_outer - 80f32.to_radians().cos()).abs() < 1e-6);
 
     assert!(scene.set_component_enabled::<ComponentSpotLight>(disabled, true));
-    let lights = gpu(collect_spot_lights(&scene));
+    let lights = gpu(collect_spot_lights(&scene, &|_| true));
     assert_eq!(lights.len(), 2);
     let default = lights.iter().find(|light| light.range == 99.0).unwrap();
     assert_eq!(default.direction, [0.0, 0.0, 1.0]);
@@ -383,7 +384,7 @@ fn collect_spot_lights_keeps_the_inner_cone_within_the_outer_one() {
         },
     );
 
-    let light = gpu(collect_spot_lights(&scene))[0];
+    let light = gpu(collect_spot_lights(&scene, &|_| true))[0];
 
     assert_eq!(light.cos_inner, light.cos_outer);
     assert!((light.cos_outer - 30f32.to_radians().cos()).abs() < 1e-6);
