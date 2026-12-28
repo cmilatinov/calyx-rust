@@ -60,7 +60,7 @@ const PARTS: [&str; 16] = [
 pub struct ClipSettings {
     /// The character's GLB, whose path starts at the asset file.
     pub character: PathBuf,
-    /// What the character does, as a sentence. Without, they stand still and only the
+    /// What the character does, as a sentence. Without it or a video, they stand still and only the
     /// keys move them.
     pub says: Option<String>,
     /// A video of a person who does it, instead of a sentence. Its path starts at the

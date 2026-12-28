@@ -452,7 +452,8 @@ free = ["right_foot", "hips"]
 
 Kimodo makes the takes, on the processor, in 2 to 4 minutes each. They are
 [stored](#stored-stages), so another cut or key takes only the half minute in Blender.
-Without `says` the character stands still, and only the keys move it for `frames` frames.
+Without `says` or `video` the character stands still, and only the keys move it for `frames`
+frames.
 That needs Blender only. A loop without a `cut` needs 45 frames to look in.
 
 ### A video of a person
