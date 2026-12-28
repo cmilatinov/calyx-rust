@@ -34,7 +34,8 @@ The probes are never objects of the scene.
 
 An object is fixed when neither it nor an ancestor has a rigid body that can
 move, and its mesh has no bones. `is_fixed` in
-`draw_collection/static_batch.rs` decides. Fixed objects bounce light. Moving
+`draw_collection/static_batch.rs` checks the bodies, and
+`DrawCollection::insert` the bones. Fixed objects bounce light. Moving
 objects in the box receive the light and add none.
 
 A light bounces under the same rule, so a lamp on a moving object adds nothing
@@ -50,8 +51,11 @@ shader. All five kinds of surface receive the light.
 - Point lights have no shadows. Light bounced from a point light can start
   behind a wall that hides the lamp. Use a spot light with shadows, or a
   glowing surface, where that shows.
+- The sun's shadows reach 50 units outside the box. Surfaces further away bounce
+  sunlight even where a roof shades them.
 - At most `MAX_SPOT_SHADOWS` spot lights cast shadows in the probes.
-- A picture is 16 pixels wide for 90 degrees. A lamp much smaller than a pixel
+- A picture is 16 pixels wide for 90 degrees. With 8 pixels the light beside a
+  small panel changed in visible bands from probe to probe. A lamp much smaller than a pixel
   can be missed. One pixel covers about 0.4 units at a distance of 4 units.
 - The light changes over the distance of one probe spacing. Close to a lamp it
   is spread wider than in reality. With 2 units between probes, a wall 2 units
@@ -87,7 +91,8 @@ albedo. Metals get none, since they have no diffuse reflection.
 
 The shared `DrawCollection` holds the probes, so the views that share it measure
 them once. Each `collect` measures 16 probes. Until all are measured, the scene
-shows no bounced light. The probes are measured again when the scene or the
+shows no bounced light. A headless editor
+measures all of them before it takes a screenshot. The probes are measured again when the scene or the
 volume's box or spacing changes, and not when an object or a light changes.
 
 ## Using the probes from another renderer

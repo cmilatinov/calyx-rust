@@ -165,7 +165,8 @@ script for it.
 - **Screenshots.** `--target viewport` is the scene view and `--target game`
   is the game with its HUD, in edit and in play. `--target window` is refused.
   A screenshot is rendered when the command arrives, so it shows what the last
-  command left. It first waits for the sky and the HUD's images to load.
+  command left. It first waits for the sky, the HUD's images and
+  [bounced light](../design/rendering/global-illumination.md).
   `--size` works for `game` only. The HUD is laid out apart from the running one, so
   hover, keyboard focus and scroll position from `input` do not show. Water and
   grass move by the wall clock, so the pixels of two runs differ there.

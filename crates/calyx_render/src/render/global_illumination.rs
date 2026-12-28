@@ -26,6 +26,10 @@ use std::num::NonZeroU64;
 /// How many probes a collection measures each time it collects.
 const PROBES_PER_FRAME: u32 = 16;
 
+/// How far outside the volume's box the sun's shadows reach in the pictures, in
+/// world units. The probes see surfaces further away as sunlit.
+const SHADOW_MARGIN: f32 = 50.0;
+
 /// The scene's global illumination volume, as the draw collection reads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LightVolume {
@@ -66,6 +70,11 @@ impl GlobalIllumination {
     /// The measured light, once it is complete.
     pub fn light(&self) -> Option<&ProbeGrid> {
         self.grid.as_ref().filter(|grid| grid.is_complete())
+    }
+
+    /// Whether some probes are still to be measured.
+    pub fn is_measuring(&self) -> bool {
+        self.pictures.is_some()
     }
 
     /// Measures the next probes of `volume`, the volume of the scene `draws`
@@ -473,11 +482,12 @@ impl ScenePictures {
     }
 }
 
-/// A camera that sees all of `layout`'s box, for the shadow maps to be fitted
-/// to: it looks along +Z from outside the sphere around the box.
+/// A camera that sees all of `layout`'s box and [`SHADOW_MARGIN`] around it, for
+/// the shadow maps to be fitted to: it looks along +Z from outside the sphere
+/// around them.
 fn volume_camera(layout: &ProbeLayout) -> (Camera, Transform) {
     let [min, max] = layout.bounds;
-    let radius = ((max - min).norm() * 0.5).max(0.1);
+    let radius = (max - min).norm() * 0.5 + SHADOW_MARGIN;
     // At twice the radius the sphere fills a cone of 60 degrees.
     let position = (min + max) * 0.5 - vec3(0.0, 0.0, 2.0 * radius);
     (

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::assets::material::MaterialBlendMode;
+use crate::assets::mesh::BoneInfo;
 use crate::component::{
     ComponentGlobalIlluminationVolume, ComponentPointLight, ComponentRigidBody,
 };
@@ -316,6 +317,85 @@ fn a_moving_object_receives_the_light_and_adds_none() {
         let wall = room.finish().radiance(MIDDLE, FAR_WALL);
         assert_eq!(wall, Vec3::zeros(), "below a parent: {below_a_parent}");
     }
+}
+
+#[test]
+fn a_mesh_with_bones_adds_no_light() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let wall_light = |bones: bool| {
+        let mut room = Room::new(&context, None);
+        let mut mesh = {
+            let cube = room.cube.read();
+            Mesh {
+                vertices: cube.vertices.clone(),
+                normals: cube.normals.clone(),
+                indices: cube.indices.clone(),
+                ..Mesh::new()
+            }
+        };
+        if bones {
+            let bone = BoneInfo {
+                index: 0,
+                inverse_bind_transform: Mat4::identity(),
+            };
+            mesh.bones.insert("root".into(), bone);
+        }
+        room.cube = context
+            .assets()
+            .create_or_update("test/panel_mesh".into(), mesh)
+            .expect("mesh should be created");
+        room.panel(vec3(-3.9, 2.0, 0.0));
+        room.finish().radiance(MIDDLE, FAR_WALL)
+    };
+    assert!(wall_light(false).x > 0.05);
+    assert_eq!(wall_light(true), Vec3::zeros());
+}
+
+#[test]
+fn a_surface_shaded_from_the_sun_outside_the_box_adds_nothing() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let side_light = |roofed: bool| {
+        let cube = context.assets().cube().expect("missing cube mesh");
+        let grey = matte(&context, "test/outside", [0.7; 3]);
+        let mut builder = SceneBuilder::new(context.clone());
+        let volume = builder.spawn("volume");
+        builder.add_component(
+            volume,
+            ComponentGlobalIlluminationVolume {
+                size: vec3(4.0, 4.0, 4.0),
+                ..Default::default()
+            },
+        );
+        spawn_sun(&mut builder, vec3(0.5, -1.0, 0.0));
+        let mut block = |position, size| {
+            spawn_box(&mut builder, "block", &cube, &grey, position, size);
+        };
+        block(vec3(0.0, 0.0, 0.0), vec3(0.5, 0.5, 0.5));
+        // Ground that starts 10 units from the box, and a roof over it.
+        block(vec3(20.0, -2.0, 0.0), vec3(16.0, 0.2, 20.0));
+        if roofed {
+            block(vec3(18.0, 5.0, 0.0), vec3(26.0, 0.2, 24.0));
+        }
+        let lit = Lit {
+            context: context.clone(),
+            volume,
+            scene: builder.finish(),
+        };
+        lit.radiance(vec3(2.0, 0.0, 0.0), vec3(0.25, 0.0, 0.0))
+    };
+    let open = side_light(false);
+    assert!(
+        open.x > 0.005,
+        "sunlit ground lights the block, got {open:?}"
+    );
+    let roofed = side_light(true);
+    // The sun still shines on the edge of the roof, which faces the block.
+    assert!(
+        roofed.x < 0.15 * open.x,
+        "ground in shadow should not, got {roofed:?} where sunlit ground gives {open:?}"
+    );
 }
 
 #[test]

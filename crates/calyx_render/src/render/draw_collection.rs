@@ -289,6 +289,12 @@ impl DrawCollection {
         self.global_illumination.light()
     }
 
+    /// Whether the collected scene has bounced light that needs more calls of
+    /// [`Self::collect`] before it shows.
+    pub fn measures_light(&self) -> bool {
+        self.global_illumination.is_measuring()
+    }
+
     /// The bone transforms `draw`, one of this collection's draws, is posed
     /// by; empty for a draw without bones.
     pub(crate) fn bone_palette(&self, draw: &DrawListElement) -> &[BoneTransform] {
@@ -754,7 +760,13 @@ impl DrawCollection {
         cast_shadows: bool,
         fixed: bool,
     ) {
-        let has_lods = matches!(kind, DrawKind::Object) && mesh_ref.read().lods.is_some();
+        let (has_lods, fixed) = {
+            let mesh = mesh_ref.read();
+            (
+                matches!(kind, DrawKind::Object) && mesh.lods.is_some(),
+                fixed && mesh.bones.is_empty(),
+            )
+        };
         let added = self.insert_draw(
             mat_ref,
             DrawListElement {
