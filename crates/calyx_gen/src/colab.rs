@@ -1,8 +1,10 @@
 //! A machine with a large GPU on Google Colab, which `calyx_gen` rents while its
 //! queue runs.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 /// The version of Google's Colab tool this was tested with.
 const TOOL_VERSION: &str = "0.8.1";
@@ -13,6 +15,9 @@ const SESSION: &str = "calyx-gen-queue";
 
 /// How long a script may print nothing before it counts as stuck, in seconds.
 const SILENCE: &str = "900";
+
+/// What the tool prints when only its connection to the machine ended.
+const LOST: &str = "Connection was lost";
 
 /// A machine that runs jobs. It is off until [`Self::start`].
 pub trait Machine {
@@ -97,7 +102,7 @@ impl Machine for Colab {
     }
 
     fn run(&self, job: &Job) -> Result<(), String> {
-        let script = tempfile("job.py");
+        let script = temporary("job.py");
         std::fs::write(&script, &job.script)
             .map_err(|err| format!("cannot write {}: {err}", script.display()))?;
         let result = (|| {
@@ -108,7 +113,7 @@ impl Machine for Colab {
             let exec = ["exec", "-s", SESSION, "--timeout", SILENCE, "-f", &script];
             match colab(&exec) {
                 // The machine often still runs then, and only this tool lost it.
-                Err(err) if err.contains("Connection was lost") => colab(&exec)?,
+                Err(err) if err.contains(LOST) => colab(&exec)?,
                 result => result?,
             };
             for (remote, local) in &job.outputs {
@@ -133,7 +138,8 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn tempfile(name: &str) -> PathBuf {
+/// The path of a temporary file that no other `calyx_gen` uses.
+fn temporary(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("calyx_gen-{}-{name}", std::process::id()))
 }
 
@@ -159,16 +165,11 @@ fn parse_units(said: &str) -> Result<Units, String> {
 
 /// What `colab` printed. An error has the last lines.
 fn colab(arguments: &[&str]) -> Result<String, String> {
-    let output = Command::new("colab")
-        .args(arguments)
-        // Its text has characters that a Windows code page lacks.
-        .env("PYTHONUTF8", "1")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|err| format!("cannot run Google's Colab tool: {err}"))?;
-    let said = [output.stdout, output.stderr].concat();
-    let said = String::from_utf8_lossy(&said).into_owned();
-    if output.status.success() {
+    let mut command = Command::new("colab");
+    command.args(arguments);
+    let (finished, said) =
+        watch(command).map_err(|err| format!("cannot run Google's Colab tool: {err}"))?;
+    if finished {
         return Ok(said);
     }
     let lines: Vec<&str> = said.lines().collect();
@@ -179,9 +180,57 @@ fn colab(arguments: &[&str]) -> Result<String, String> {
     ))
 }
 
+/// Runs `command` and returns whether it succeeded and what it printed. The tool
+/// hangs after it says that it lost the connection, so it is ended then.
+fn watch(mut command: Command) -> std::io::Result<(bool, String)> {
+    // A pipe would fill up while nobody reads it.
+    let path = temporary("output.txt");
+    let output = File::create(&path)?;
+    let mut child = command
+        // Its text has characters that a Windows code page lacks.
+        .env("PYTHONUTF8", "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(output.try_clone()?)
+        .stderr(output)
+        .spawn()?;
+    let result = loop {
+        let ended = child.try_wait()?;
+        let said = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
+        if let Some(status) = ended {
+            break (status.success(), said);
+        }
+        if said.contains(LOST) {
+            // It fails when the tool ended by itself just now.
+            let _ = child.kill();
+            child.wait()?;
+            break (false, said);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let _ = std::fs::remove_file(&path);
+    Ok(result)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tool_that_hangs_after_it_lost_the_connection_is_ended() {
+        let mut tool = Command::new(std::env::current_exe().unwrap());
+        let name = "colab::tests::a_tool_that_hangs";
+        tool.args([name, "--exact", "--ignored", "--nocapture"]);
+        let started = std::time::Instant::now();
+        let (finished, said) = watch(tool).unwrap();
+        assert!(!finished && said.contains(LOST), "{said}");
+        assert!(started.elapsed() < Duration::from_secs(30));
+    }
+
+    #[test]
+    #[ignore = "runs until the test that starts it stops it"]
+    fn a_tool_that_hangs() {
+        println!("RuntimeError: {LOST}.");
+        std::thread::sleep(Duration::from_secs(60));
+    }
 
     #[test]
     fn units_are_read_from_what_colab_prints() {
