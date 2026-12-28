@@ -11,6 +11,7 @@ use crate::reflect::Reflect;
 use crate::scene::GameObject;
 use crate::utils::TypeUuid;
 
+use super::device::AudioDevice;
 use super::hearing::Place;
 
 /// The volume group of a [`Sound`]; see [`Volumes`].
@@ -168,6 +169,12 @@ pub struct AudioManager {
     /// The volumes that sounds play at, also those that play already. They
     /// start as the project's.
     pub volumes: Volumes,
+    /// The [id](AudioDevice::id) of the device to play through. `None` is the system's
+    /// default one, which also plays while the system does not have the device. When this
+    /// changes, looped sounds and the music start over, and the others end.
+    pub device: Option<String>,
+    pub(super) devices: Vec<AudioDevice>,
+    pub(super) looks_for_devices: bool,
     next_id: u64,
     pub(super) requests: Vec<Request>,
     /// The audio sources to play, or to stop.
@@ -247,6 +254,18 @@ impl AudioManager {
             let request = Request::StopMusic(fade_duration(fade_seconds));
             self.requests.push(request);
         }
+    }
+
+    /// The devices there were to play through when the game last
+    /// [looked for them](Self::look_for_devices). None on a silent host.
+    pub fn devices(&self) -> &[AudioDevice] {
+        &self.devices
+    }
+
+    /// Asks the system for its [devices](Self::devices), which takes some frames. A game
+    /// does this every few seconds while it lets the player choose one.
+    pub fn look_for_devices(&mut self) {
+        self.looks_for_devices = true;
     }
 
     /// The clip that plays as music, or that will once it has loaded.

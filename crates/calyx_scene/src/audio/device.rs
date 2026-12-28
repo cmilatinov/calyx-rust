@@ -1,9 +1,13 @@
+use kira::backend::cpal::cpal;
 use kira::backend::cpal::{CpalBackend, CpalBackendSettings, Error};
 use kira::backend::{Backend, Renderer};
 
+use cpal::traits::{DeviceTrait, HostTrait};
+use cpal::{DeviceId, ErrorKind, StreamConfig};
+
 /// Where the mixed sound goes.
 pub(super) enum Device {
-    /// The system's default audio device, which its own thread feeds.
+    /// An audio device of the system, which its own thread feeds.
     System(CpalBackend),
     /// Nowhere. The sound is mixed as [`Self::advance`] asks, so sounds end
     /// when they would on a real device.
@@ -16,10 +20,68 @@ pub(super) enum Device {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum DeviceKind {
-    System,
+    /// The one with this [id](AudioDevice::id), or the system's default one.
+    System(Option<String>),
     Silent,
+}
+
+/// Something that the system can play sound through, such as headphones.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AudioDevice {
+    /// Stays the same when the game starts again.
+    pub id: String,
+    /// What the system calls it.
+    pub name: String,
+}
+
+impl AudioDevice {
+    fn new(device: &cpal::Device) -> Option<Self> {
+        let id = device.id().ok()?.to_string();
+        let name = device.description().ok()?.name().to_owned();
+        Some(Self { id, name })
+    }
+}
+
+/// The devices there are to play through, or `None` if the system does not tell. Asking
+/// it can take longer than a frame.
+pub(super) fn audio_devices() -> Option<Vec<AudioDevice>> {
+    match cpal::default_host().output_devices() {
+        Ok(devices) => Some(devices.filter_map(|it| AudioDevice::new(&it)).collect()),
+        Err(error) => {
+            log::warn!("The system does not tell which audio devices it has: {error}");
+            None
+        }
+    }
+}
+
+fn find(id: &str) -> Result<cpal::Device, cpal::Error> {
+    let id: DeviceId = id.parse()?;
+    let device = cpal::host_from_id(id.host())?.device_by_id(&id);
+    device.ok_or_else(|| cpal::Error::new(ErrorKind::DeviceNotAvailable))
+}
+
+/// How to play through `device`, or through the system's default one, where that is not up
+/// to the system: PulseAudio by itself asks for two seconds in advance, and every sound
+/// comes that much later.
+#[cfg(target_os = "linux")]
+fn stream_config(device: Option<&cpal::Device>) -> Option<StreamConfig> {
+    let host = cpal::default_host();
+    if host.id() != cpal::HostId::PulseAudio {
+        return None;
+    }
+    let default = || host.default_output_device();
+    let device = device.cloned().or_else(default)?;
+    Some(StreamConfig {
+        buffer_size: cpal::BufferSize::Fixed(512),
+        ..device.default_output_config().ok()?.config()
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn stream_config(_device: Option<&cpal::Device>) -> Option<StreamConfig> {
+    None
 }
 
 /// Samples per second of a silent device, few since nobody hears them.
@@ -45,6 +107,22 @@ impl Device {
         renderer.on_start_processing();
         renderer.process(samples, 2);
     }
+
+    /// Whether the device went away since the last call. Kira then goes on through the
+    /// system's default one.
+    pub fn was_lost(&mut self) -> bool {
+        let Self::System(backend) = self else {
+            return false;
+        };
+        let mut was_lost = false;
+        while let Some(error) = backend.pop_error() {
+            was_lost |= matches!(
+                error.kind(),
+                ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated
+            );
+        }
+        was_lost
+    }
 }
 
 impl Backend for Device {
@@ -53,8 +131,15 @@ impl Backend for Device {
 
     fn setup(kind: DeviceKind, buffer_size: usize) -> Result<(Self, u32), Error> {
         match kind {
-            DeviceKind::System => CpalBackend::setup(CpalBackendSettings::default(), buffer_size)
-                .map(|(backend, sample_rate)| (Self::System(backend), sample_rate)),
+            DeviceKind::System(id) => {
+                let device = id.as_deref().map(find).transpose()?;
+                let settings = CpalBackendSettings {
+                    config: stream_config(device.as_ref()),
+                    device,
+                };
+                CpalBackend::setup(settings, buffer_size)
+                    .map(|(backend, sample_rate)| (Self::System(backend), sample_rate))
+            }
             DeviceKind::Silent => Ok((
                 Self::Silent {
                     renderer: None,
