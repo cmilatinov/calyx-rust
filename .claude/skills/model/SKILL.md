@@ -72,7 +72,17 @@ Set `triangles` and `texture` in the asset file for what the object is: about 30
   hand, with a gap between them.
 - When one side is good, copy it over the bad one: `split` where it joins, `piece`,
   `remove`, `flip`, `move`. Let the copy start inside the sleeve or the collar, and cut on
-  one material, so that no scrap of the other comes along.
+  one material, so that no scrap of the other comes along. A mirrored left hand:
+
+  ```python
+  body = rough(38000)
+  split(body, (0.72, 0, 0), (1, -0.54, 0))
+  split(body, (-0.75, 0, 0), (1, 0.65, 0))
+  hand = piece(body, lambda x, y, z: z > 1.2 and x > 0.72 + 0.54 * y)
+  remove(body, lambda x, y, z: z > 1.2 and x < -0.75 - 0.65 * y)
+  flip(hand)
+  move(hand, (0.011, -0.043, -0.004))
+  ```
 - `remove` what a new part covers, such as the hair under a helmet. `build` takes hidden
   faces only from the parts you made.
 - `pull` and `smooth` correct a dent or a bump, `recolor` a wrong spot.
@@ -93,7 +103,9 @@ Done when a whole pass over the eight views finds nothing to correct.
 ## 6. Skeleton
 
 Only for characters that move. `calyx_gen` has no command for it yet, so the model needs
-a rig from another tool. Then make a walk with the `/animate` skill, and look at the
+a rig from another tool. Give its bones names that `motion` knows, such as `left_hand` and
+`left_index_1`, or the fingers stay stretched. The GLB of `build` is mirrored for Calyx, so
+the character's right side is at +X in it. Then make a walk with the `/animate` skill, and look at the
 hands, elbows, knees and the places you repaired in every frame. A repair that looked
 right standing can tear when it bends.
 
