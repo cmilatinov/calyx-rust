@@ -56,16 +56,16 @@ fn tile_texel(probe: u32, texel: vec2u, texels: f32) -> vec2u {
 @compute @workgroup_size(8, 8, 1)
 fn fold_light(@builtin(global_invocation_id) id: vec3u) {
     let normal = probe_texel_direction(id.xy, PROBE_LIGHT_TEXELS);
-    var light = vec3f(0.0);
+    var light = vec4f(0.0);
     var total = 0.0;
     for (var i = 0u; i < 6u * batch.size * batch.size; i++) {
         let pixel = picture_pixel(i, id.z);
         let weight = max(dot(normal, pixel.direction), 0.0) * pixel.solid_angle;
-        light += pixel.radiance * weight;
+        light += vec4f(pixel.radiance, select(0.0, 1.0, is_sky(pixel.distance))) * weight;
         total += weight;
     }
     let texel = tile_texel(batch.first + id.z, id.xy, PROBE_LIGHT_TEXELS);
-    textureStore(light_tiles, texel, vec4f(light / total, 0.0));
+    textureStore(light_tiles, texel, light / total);
 }
 
 @compute @workgroup_size(16, 16, 1)
@@ -74,6 +74,7 @@ fn fold_distance(@builtin(global_invocation_id) id: vec3u) {
     // No point asks about surfaces further than the far corner of a cell.
     let furthest = 1.5 * length(grid.spacing);
     var moments = vec2f(0.0);
+    var sky = 0.0;
     var total = 0.0;
     var backs = 0.0;
     var sphere = 0.0;
@@ -85,9 +86,10 @@ fn fold_distance(@builtin(global_invocation_id) id: vec3u) {
         let weight = pow(along, 50.0) * pixel.solid_angle;
         let distance = min(abs(pixel.distance), furthest);
         moments += vec2f(distance, distance * distance) * weight;
+        sky += select(0.0, weight, is_sky(pixel.distance));
         total += weight;
     }
     let open = select(0.0, 1.0, backs <= MOST_BACKS * sphere);
     let texel = tile_texel(batch.first + id.z, id.xy, PROBE_DISTANCE_TEXELS);
-    textureStore(distance_tiles, texel, vec4f(moments / total, open, 0.0));
+    textureStore(distance_tiles, texel, vec4f(moments / total, open, sky / total));
 }

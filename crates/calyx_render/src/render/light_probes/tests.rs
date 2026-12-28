@@ -22,7 +22,8 @@ fn a_layout_puts_the_fewest_probes_no_further_apart_than_asked_inside_the_box() 
     assert!(vast.probes() <= MAX_PROBES && vast.probes() > MAX_PROBES / 2);
 }
 
-/// What `probe_light` gives at each `(position, normal)` of `queries`.
+/// The light in RGB, and the share of the sky in A, that `probe_light` gives at
+/// each `(position, normal)` of `queries`.
 fn light_at(context: &Registries, grid: &ProbeGrid, queries: &[(Vec3, Vec3)]) -> Vec<[f32; 4]> {
     const KERNEL: &str = r#"
 //#include "engine/shaders/common/light_probes.wgsl"
@@ -38,10 +39,11 @@ fn light_at(context: &Registries, grid: &ProbeGrid, queries: &[(Vec3, Vec3)]) ->
 fn main(@builtin(global_invocation_id) id: vec3u) {
     let position = queries[id.x * 2u].xyz;
     let normal = queries[id.x * 2u + 1u].xyz;
-    values[id.x] = vec4f(
-        probe_light(grid, light, distances, probe_sampler, position, normal, normal),
-        1.0,
+    let probes = probe_light(
+        grid, light, distances, probe_sampler, position, normal, normal, normal
     );
+    // Under the test's sky a surface and its reflection see alike.
+    values[id.x] = vec4f(probes.light, min(probes.sky, probes.mirrored_sky));
 }
 "#;
     let mut files = TestAssets::engine();
@@ -234,6 +236,7 @@ fn a_callers_own_scene_lights_each_side_by_what_it_faces_however_many_steps_it_t
                 "expected {expected:?}, got {light:?}"
             );
         }
+        assert!((light[3] - 1.0).abs() < 0.001, "all is sky, got {light:?}");
     }
 
     let (in_steps, steps) = sky_grid(&context, layout, 5, |_| false);
@@ -246,13 +249,19 @@ fn a_probe_inside_an_object_is_left_out() {
     let assets = TestAssets::engine();
     let context = assets.registries();
     let layout = ProbeLayout::filling([Vec3::zeros(), vec3(8.0, 4.0, 4.0)], 4.0);
-    let queries = [(vec3(2.5, 2.0, 2.0), Vec3::x())];
+    // Between the probes, and exactly above the one that is left out.
+    let queries = [
+        (vec3(2.5, 2.0, 2.0), Vec3::x()),
+        (vec3(2.0, 2.0, 2.0), Vec3::y()),
+    ];
     let (open, _) = sky_grid(&context, layout, 16, |_| false);
     let (blocked, _) = sky_grid(&context, layout, 16, |position| position.x < 4.0);
-    let light = light_at(&context, &blocked, &queries)[0];
-    let expected = light_at(&context, &open, &queries)[0];
-    assert!(
-        (light[0] - expected[0]).abs() < 0.01,
-        "the open probe lights it alone, got {light:?}, not {expected:?}"
-    );
+    let light = light_at(&context, &blocked, &queries);
+    let expected = light_at(&context, &open, &queries);
+    for (light, expected) in light.iter().zip(&expected) {
+        assert!(
+            (0..4).all(|channel| (light[channel] - expected[channel]).abs() < 0.01),
+            "the open probe lights it alone, got {light:?}, not {expected:?}"
+        );
+    }
 }

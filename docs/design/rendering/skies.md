@@ -112,10 +112,15 @@ texels are filtered linearly at the centre column, the seam and a pole; and an
 A sky's light has no shadows, so it lights the floor of a closed room as
 strongly as open ground and tints it with the sky's color.
 
-To light the room less, lower the sky light's `intensity`, for example to 0.15.
-It multiplies the diffuse and specular light on every surface and nothing else,
-so the sky seen through a window keeps its brightness. Then light the room with
-point or spot lights, or with an ambient light for an even base.
+To light the room by what comes through its openings, add a Global Illumination
+Volume whose box fits the room. In the box a surface gets only the share of the
+sky light that the room's fixed objects let through. A closed room gets none,
+and its metals do not reflect the sky. Outside the box the sky lights as
+before. [Global Illumination](global-illumination.md) says which objects block
+the sky. Then light the room with glowing surfaces, point or spot lights, or
+with an ambient light for an even base, which the volume does not change.
 
-The intensity is one value for the whole scene, so the ground outside the
-window gets less sky light too.
+Without a volume, lower the sky light's `intensity`, for example to 0.15. It
+multiplies the diffuse and specular light on every surface and nothing else, so
+the sky seen through a window keeps its brightness. It is one value for the
+whole scene, so the ground outside the window gets less sky light too.

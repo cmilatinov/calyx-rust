@@ -3,7 +3,8 @@
 A `ComponentGlobalIlluminationVolume` ("Global Illumination Volume" in the
 editor) lights every surface in a box with the light that bounces once off the
 fixed objects around it. A glowing panel lights the wall opposite, and a red
-wall reddens the floor beside it. A scene without the component renders as if
+wall reddens the floor beside it. In the box, a surface gets only the sky light
+that the fixed objects let through. A scene without the component renders as if
 the feature did not exist.
 
 Code: `crates/calyx_scene/src/component/global_illumination.rs`,
@@ -26,8 +27,10 @@ To see it, open
   would take more than `MAX_PROBES` (65,536), the spacing is wider.
   The default is 2 units. With 4 units, the first value tried, the wall beside
   the demo's panel showed much less light than with 2.
-- `strength` multiplies the light.
-- Disabling the component turns the light off.
+- `strength` multiplies the bounced light. The sky light is the same at every
+  strength.
+- Disabling the component turns the bounced light off, and the sky lights every
+  surface in the box in full.
 - A scene uses its first enabled volume. A second one logs a warning.
 
 The probes are never objects of the scene.
@@ -48,6 +51,21 @@ The probes see opaque PBR, ground and water materials, the ones the G-buffer
 draws. They do not see grass, blended materials or materials with their own
 shader. All five kinds of surface receive the light.
 
+## The sky
+
+The probes store which part of the sky they see, not its colour. So the sky's
+picture and intensity can change without a new measurement, and each view can
+have its own sky.
+
+- Matte light from the sky is multiplied by the open share of the half space the
+  surface faces. A closed room gets none.
+- The reflection of the sky is multiplied by the open share around the mirrored
+  direction. The reflection shows the sky or nothing, never the room itself.
+- The flat ambient light is added in full.
+- The objects that bounce light also block the sky. Grass, blended materials
+  such as window glass, materials with their own shader and moving objects let
+  it through.
+
 ## Where the light can be wrong
 
 - Point lights have no shadows. Light bounced from a point light can start
@@ -66,7 +84,9 @@ shader. All five kinds of surface receive the light.
   was within a third of the exact light.
 - A thin wall blocks the light of the probes behind it. A room needs at least
   one probe of its own, or it takes its light from probes behind its walls.
-- The sky and the flat ambient light do not bounce.
+- The sky and the flat ambient light do not bounce. The sky's colour through a
+  window is the average of the side the surface faces, not the colour of the
+  part the window shows.
 - Light bounces once. A surface that only bounced light reaches passes none on.
 
 ## How it works
@@ -76,8 +96,9 @@ shader. All five kinds of surface receive the light.
    distance to it. The G-buffer's geometry shaders draw the surfaces, then
    `light_pictures.wgsl` lights a whole batch in one pass.
 2. `fold.wgsl` folds the pictures into two small tiles per probe. The light tile
-   holds the light that arrives from each half space. The distance tile holds
-   the mean distance to the nearest surface, and the mean of its square.
+   holds the light that arrives from each half space, and the open share of it.
+   The distance tile holds the mean distance to the nearest surface, the mean of
+   its square, and the open share of the sky that way.
 3. A lit pixel mixes the eight probes around it (`probe_light` in
    `light_probes.wgsl`). A probe counts less when the distance tile says that a
    wall is between it and the pixel.
@@ -86,17 +107,17 @@ Surfaces draw with both sides, and a back side has a negative distance. A probe
 that sees back sides over a quarter of its view is inside an object and is not
 used.
 
-The probes' light adds to the light of the sky and the ambient light, before the
+The probes' light adds to the sky's share and the ambient light, before the
 albedo. Metals get none, since they have no diffuse reflection.
 
 ## When it is measured
 
 The shared `DrawCollection` holds the probes, so the views that share it measure
 them once. Each `collect` measures 16 probes. Until all are measured, the scene
-shows no bounced light. A headless editor
-measures all of them before it takes a screenshot. The probes are measured again when the scene or the
-volume's box or spacing changes, and not when an object, a material or a light
-changes. After such an edit, disable the component and enable it again to
+shows no bounced light and the whole sky. A headless editor measures all of them
+before it takes a screenshot. The probes are measured again when the scene or
+the volume's box or spacing changes, and not when an object, a material or a
+light changes. After such an edit, disable the component and enable it again to
 measure the new light. In a headless editor, take a screenshot in between.
 
 ## Using the probes from another renderer
@@ -109,4 +130,6 @@ renderer. A renderer that draws its own world does this:
   The callback draws the world into the `ProbePictures` it gets, with linear
   radiance in RGB and the distance in A, negative for the back of a surface.
 - Once `is_complete` returns true, its shaders include `light_probes.wgsl` and
-  call `probe_light` with the grid's uniform, textures and sampler.
+  call `probe_light` with the grid's uniform, textures and sampler. It returns
+  the light and the two shares of the open sky. A renderer that draws its sky's
+  light into the pictures does not need the shares.

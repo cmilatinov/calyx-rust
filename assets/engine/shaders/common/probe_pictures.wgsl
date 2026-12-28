@@ -6,6 +6,11 @@
 // The distance a pixel without a surface holds.
 const PROBE_SKY_DISTANCE: f32 = 60000.0;
 
+// Whether a pixel that holds `distance` shows the sky.
+fn is_sky(distance: f32) -> bool {
+    return distance >= PROBE_SKY_DISTANCE;
+}
+
 struct ProbeBatch {
     // The first probe of the batch.
     first: u32,

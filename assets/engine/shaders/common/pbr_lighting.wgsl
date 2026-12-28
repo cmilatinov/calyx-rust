@@ -43,8 +43,8 @@ var brdf_sampler: sampler;
 @group(0) @binding(7)
 var<uniform> environment: EnvironmentProperties;
 
-// The probes that hold the light bounced off the scene's fixed surfaces. Their strength is 0 in a
-// scene without a global illumination volume.
+// The probes that hold the light bounced off the scene's fixed surfaces and how much of the sky
+// those leave open. Their box is empty in a scene without a global illumination volume.
 @group(2) @binding(5)
 var<uniform> probe_grid: ProbeGrid;
 
@@ -134,9 +134,8 @@ fn pbr_lighting(point: PbrShadingPoint) -> vec3f {
     let ks = f(f0, v, n, roughness);
     let kd = (1.0 - ks) * (1.0 - metallic);
 
-    let irradiance = environment.sky_light.x *
-        textureSampleLevel(irradiance_texture, irradiance_sampler, n, 0.0).rgb;
-    let bounced = probe_light(
+    let r = reflect(-v, n);
+    let probes = probe_light(
         probe_grid,
         probe_light_texture,
         probe_distance_texture,
@@ -144,12 +143,14 @@ fn pbr_lighting(point: PbrShadingPoint) -> vec3f {
         point.world_position,
         n,
         v,
+        r,
     );
-    let diffuse = kd * (irradiance + bounced) * albedo;
+    let irradiance = environment.sky_light.x * probes.sky *
+        textureSampleLevel(irradiance_texture, irradiance_sampler, n, 0.0).rgb;
+    let diffuse = kd * (irradiance + probes.light) * albedo;
 
-    let r = reflect(-v, n);
     let prefiltered_color =
-        environment.sky_light.x *
+        environment.sky_light.x * probes.mirrored_sky *
         textureSampleLevel(
             prefilter_texture,
             prefilter_sampler,

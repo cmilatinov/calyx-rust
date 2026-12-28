@@ -6,6 +6,9 @@ use nalgebra_glm::{vec3, Vec3};
 /// objects around it: a glowing panel lights the wall opposite, and a red
 /// wall reddens the floor beside it.
 ///
+/// In the box a surface gets only the sky light that the fixed objects let
+/// through, so a closed room gets none.
+///
 /// The light is measured at probes, points that fill the box in a grid and
 /// that the scene never holds as objects. Moving objects in the box receive
 /// the light and add none. A scene uses one volume, its first enabled one.
@@ -30,7 +33,7 @@ pub struct ComponentGlobalIlluminationVolume {
     /// compute.
     #[reflect_attr(min = 0.25, speed = 0.05)]
     pub probe_spacing: f32,
-    /// Multiplier on the light.
+    /// Multiplier on the bounced light. It does not change the sky light.
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub strength: f32,
 }
