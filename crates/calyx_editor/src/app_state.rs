@@ -359,6 +359,8 @@ impl EditorAppState {
                 }
             }
         }
+        let input = &mut self.session.game.resources.input;
+        input.apply_mouse_capture(ctx, is_active);
         let preview = self.view.audio_preview.take();
         self.session.game.audio.set_preview(preview);
         self.session.game.update_audio(target, AudioHold::Nothing);

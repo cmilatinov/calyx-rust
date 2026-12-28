@@ -191,6 +191,8 @@ impl PlayerGame {
                 if !paused {
                     self.update_scene(ui.ctx(), &response);
                 }
+                let input = &mut self.game.resources.input;
+                input.apply_mouse_capture(ui.ctx(), !paused);
                 // The update may have changed the scene, whose assets then
                 // load before it shows.
                 let shown = self.load_scene_assets(headless);
