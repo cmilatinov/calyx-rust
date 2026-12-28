@@ -181,8 +181,8 @@ pub struct DrawCollection {
     pub(super) foliage: FoliageCache,
     terrain: TerrainCache,
     water: WaterCache,
-    /// This frame's draws, sorted by shader, material, mesh and whether they
-    /// cast shadows.
+    /// This frame's draws, sorted by shader, material, mesh, whether they cast
+    /// shadows and whether they are only shadows.
     pub(crate) draw_list: Vec<DrawListElement>,
     /// This frame's draws of alpha-blended PBR materials, in the order they
     /// were collected, which stays the same from frame to frame. Each view

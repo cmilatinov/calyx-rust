@@ -4,7 +4,8 @@ use crate::component::ComponentMesh;
 use nalgebra_glm::Vec3;
 use std::collections::HashMap;
 impl Scene {
-    /// World-space corners of the visible static meshes under an object.
+    /// World-space corners of the visible static meshes under an object, without
+    /// those that show only their shadow.
     /// Each mesh contributes its own transformed local box, preserving gaps
     /// and rotations when callers project the corners into a camera view.
     /// Shared mesh vertices are scanned once per query. Bounds are not cached
@@ -23,7 +24,8 @@ impl Scene {
             }
             let asset = self
                 .read_component::<ComponentMesh, _, _>(object, |c| {
-                    c.mesh.get_ref(self.registries())
+                    let is_shown = !c.shadow_only;
+                    is_shown.then(|| c.mesh.get_ref(self.registries()))?
                 })
                 .flatten();
             let Some(asset) = asset else {
