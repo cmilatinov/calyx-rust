@@ -1,6 +1,7 @@
 //! What a scene's global illumination volume lights, measured on the lit image
 //! of a small room.
 
+use super::sky::{mirror_material, panorama_sky, COARSE};
 use super::*;
 use crate::assets::material::MaterialBlendMode;
 use crate::assets::mesh::BoneInfo;
@@ -58,6 +59,15 @@ impl Room {
     /// The room, whose wall at x = -4 has the material `left`, or the grey of
     /// the others.
     fn new(context: &Registries, left: Option<&AssetHandle<Material>>) -> Self {
+        Self::with_window(context, left, false)
+    }
+
+    /// [`Self::new`], or with only the lower half of the wall at x = 4.
+    fn with_window(
+        context: &Registries,
+        left: Option<&AssetHandle<Material>>,
+        window: bool,
+    ) -> Self {
         let cube = context.assets().cube().expect("missing cube mesh");
         let grey = matte(context, "test/room", [0.7; 3]);
         let mut builder = SceneBuilder::new(context.clone());
@@ -84,7 +94,8 @@ impl Room {
             vec3(-4.1, 2.0, 0.0),
             vec3(0.2, 4.0, 8.0),
         );
-        room.block(&grey, vec3(4.1, 2.0, 0.0), vec3(0.2, 4.0, 8.0));
+        let height = if window { 2.0 } else { 4.0 };
+        room.block(&grey, vec3(4.1, height * 0.5, 0.0), vec3(0.2, height, 8.0));
         room.block(&grey, vec3(0.0, 2.0, -4.1), vec3(8.4, 4.0, 0.2));
         room.block(&grey, vec3(0.0, 2.0, 4.1), vec3(8.4, 4.0, 0.2));
         room
@@ -115,6 +126,7 @@ impl Room {
     fn finish(self) -> Lit {
         Lit {
             context: self.context,
+            sky: None,
             volume: self.volume,
             scene: self.builder.finish(),
         }
@@ -123,6 +135,8 @@ impl Room {
 
 struct Lit {
     context: Registries,
+    /// The sky of every view, if any.
+    sky: Option<SceneEnvironment>,
     scene: Scene,
     volume: GameObject,
 }
@@ -134,7 +148,11 @@ impl Lit {
         let view = looking_at(eye, point);
         let mut renderer = render_lit(&self.context, &self.scene, &view, 1, SIZE);
         for _ in 1..FRAMES {
-            renderer.render_scene_base(&SceneView::new(&view.0, &view.1), &self.scene, None, None);
+            let view = SceneView {
+                environment: self.sky.clone(),
+                ..SceneView::new(&view.0, &view.1)
+            };
+            renderer.render_scene_base(&view, &self.scene, None, None);
         }
         hdr_texel(
             &renderer,
@@ -380,6 +398,7 @@ fn a_surface_shaded_from_the_sun_outside_the_box_adds_nothing() {
         }
         let lit = Lit {
             context: context.clone(),
+            sky: None,
             volume,
             scene: builder.finish(),
         };
@@ -514,6 +533,118 @@ fn a_scene_without_a_volume_renders_as_one_whose_volume_is_switched_off() {
     assert!(!measured);
     assert!(without == off, "the images differ");
     assert!(without != with, "the volume lights the image");
+}
+
+/// A sky that is white all around.
+fn white_sky(context: &Registries) -> Option<SceneEnvironment> {
+    Some(panorama_sky(context, COARSE, |_, _| Vec3::repeat(1.0)))
+}
+
+#[test]
+fn a_closed_room_gets_no_sky_light_and_one_with_a_window_some() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let floor = |window: bool, point: Vec3| {
+        let mut lit = Room::with_window(&context, None, window).finish();
+        lit.sky = white_sky(&context);
+        let with = lit.radiance(MIDDLE, point);
+        lit.switch_volume(false);
+        (with, lit.radiance(MIDDLE, point))
+    };
+    let (closed, open_ground) = floor(false, vec3(2.0, 0.0, 0.0));
+    assert!(
+        open_ground.min() > 0.5,
+        "without the volume the sky lights the room, got {open_ground:?}"
+    );
+    assert_eq!(closed, Vec3::zeros());
+
+    let (by_the_window, _) = floor(true, vec3(2.0, 0.0, 0.0));
+    let (across_the_room, _) = floor(true, vec3(-3.0, 0.0, 0.0));
+    assert!(
+        by_the_window.x > 0.02 && by_the_window.x < 0.5 * open_ground.x,
+        "the window lets in some light, got {by_the_window:?} of {open_ground:?}"
+    );
+    assert!(
+        across_the_room.x < 0.7 * by_the_window.x,
+        "and less further from it, got {across_the_room:?} and {by_the_window:?}"
+    );
+}
+
+#[test]
+fn no_sky_light_shows_along_the_edges_of_a_room_that_fills_the_box() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let sky = white_sky(&context);
+    // Off the axes, so rounding puts some pixels just outside the box.
+    let lit = Room::new(&context, None).finish();
+    let (camera, transform) = looking_at(vec3(-2.3, 1.3, -1.7), vec3(4.0, 3.7, 4.0));
+    let size = (512, 512);
+    let view = (camera.with_clear_color(Color::WHITE), transform);
+    let mut renderer = render_lit(&context, &lit.scene, &view, 1, size);
+    for _ in 1..FRAMES {
+        let view = SceneView {
+            environment: sky.clone(),
+            ..SceneView::new(&view.0, &view.1)
+        };
+        renderer.render_scene_base(&view, &lit.scene, None, None);
+    }
+    renderer.finalize_scene();
+    let image = read_scene_texture(&renderer, context.render_context());
+    let bright = image
+        .chunks(4)
+        .filter(|pixel| pixel[..3].iter().any(|channel| *channel > 8))
+        .count();
+    assert_eq!(bright, 0, "pixels show the sky's light");
+}
+
+#[test]
+fn a_mirror_reflects_the_sky_in_the_open_and_not_in_a_closed_room() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mirror = mirror_material(&context);
+    let (position, size) = (vec3(0.0, 1.0, 0.0), vec3(1.0, 1.0, 1.0));
+    // The top of the mirror, from a side.
+    let (eye, point) = (vec3(-1.5, 3.0, 0.0), vec3(0.0, 1.5, 0.0));
+
+    let mut room = Room::new(&context, None);
+    room.block(&mirror, position, size);
+    let mut lit = room.finish();
+    lit.sky = white_sky(&context);
+    assert_eq!(lit.radiance(eye, point), Vec3::zeros());
+
+    let cube = context.assets().cube().expect("missing cube mesh");
+    let mut builder = SceneBuilder::new(context.clone());
+    let volume = builder.spawn("volume");
+    builder.add_component(volume, ComponentGlobalIlluminationVolume::default());
+    spawn_box(&mut builder, "mirror", &cube, &mirror, position, size);
+    let mut lit = Lit {
+        context: context.clone(),
+        sky: white_sky(&context),
+        volume,
+        scene: builder.finish(),
+    };
+    let with = lit.radiance(eye, point);
+    lit.switch_volume(false);
+    let without = lit.radiance(eye, point);
+    assert!(without.min() > 0.5, "got {without:?}");
+    assert!(
+        with.min() > 0.95 * without.min(),
+        "the mirror should keep its sky, got {with:?} instead of {without:?}"
+    );
+}
+
+#[test]
+fn outside_the_box_the_sky_lights_as_before() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mut lit = Room::new(&context, None).finish();
+    lit.sky = white_sky(&context);
+    // The outer side of a wall.
+    let (eye, point) = (vec3(8.0, 2.0, 0.0), vec3(4.2, 2.0, 0.0));
+    let with = lit.radiance(eye, point);
+    lit.switch_volume(false);
+    assert!(with.min() > 0.5, "the sky lights the wall, got {with:?}");
+    assert_eq!(with, lit.radiance(eye, point));
 }
 
 #[test]

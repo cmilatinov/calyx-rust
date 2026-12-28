@@ -170,8 +170,9 @@ impl ProbeGrid {
 
     /// A grid that lights nothing, to bind where there is no other.
     pub fn off(render_context: &RenderContext) -> Self {
+        // No point is above the least corner and below the greatest.
         let nowhere = ProbeLayout {
-            bounds: [Vec3::zeros(); 2],
+            bounds: [Vec3::repeat(1.0), Vec3::repeat(-1.0)],
             counts: [1; 3],
         };
         Self::new(render_context, nowhere, 0.0)
@@ -182,7 +183,8 @@ impl ProbeGrid {
         &self.layout
     }
 
-    /// Sets what shaders multiply the light by. 0 turns the grid off.
+    /// Sets what shaders multiply the light by. It leaves the open sky as it
+    /// is.
     pub fn set_strength(&self, queue: &wgpu::Queue, strength: f32) {
         let [min, max] = self.layout.bounds;
         let grid = GpuProbeGrid {
@@ -257,7 +259,8 @@ pub struct ProbePicture {
 /// A pixel of [`Self::color`] holds the linear radiance that arrives from there
 /// in RGB and the distance to the surface in A. The distance is negative where
 /// the probe sees the back of a surface, so that a probe inside an object is
-/// left out, and [`Self::SKY_DISTANCE`] where there is no surface.
+/// left out, and [`Self::SKY_DISTANCE`] where there is no surface. Those pixels
+/// are the open sky that `ProbeLight` in `light_probes.wgsl` gives shares of.
 ///
 /// The view matrices are left-handed, as the engine's world is. In a
 /// right-handed world the pictures are mirrored, so triangles wind the other

@@ -3,9 +3,11 @@
 //
 // Each probe has a tile in two textures, both indexed by direction through `probe_tile_uv`:
 // - the light texture holds the light arriving from the half space around the direction, weighted
-//   by the cosine, as the mean radiance: `albedo * light` is what a matte surface reflects;
+//   by the cosine, as the mean radiance: `albedo * light` is what a matte surface reflects, and in
+//   A the share of that half space that is open sky, weighted alike;
 // - the distance texture holds the mean distance to the nearest surface in R, the mean of its
-//   square in G, and in B 1 for a probe in the open, 0 for one inside an object or not drawn yet.
+//   square in G, in B 1 for a probe in the open, 0 for one inside an object or not drawn yet, and
+//   in A how much of the sky around the direction is open.
 // A tile has a border of one texel that continues it across the octahedron's edges, so linear
 // filtering never reads a neighbouring probe.
 
@@ -18,10 +20,14 @@ const PROBE_DISTANCE_TEXELS: f32 = 14.0;
 const PROBE_NORMAL_OFFSET: f32 = 0.075;
 const PROBE_VIEW_OFFSET: f32 = 0.025;
 
+// How far outside the box, in probe spacings, a point is still lit, so that rounding leaves no gaps
+// where the surfaces of a room that fills the box meet.
+const PROBE_BOX_MARGIN: f32 = 0.01;
+
 struct ProbeGrid {
     // The first probe's position.
     origin: vec3f,
-    // Multiplies the light. 0 turns the grid off.
+    // Multiplies the light, not the open sky.
     strength: f32,
     spacing: vec3f,
     // Tiles in a row of the textures.
@@ -104,10 +110,20 @@ fn probe_visibility(moments: vec2f, distance: f32) -> f32 {
     return visible * visible * visible;
 }
 
+// What the probes know of the light on a surface.
+struct ProbeLight {
+    // The mean radiance a matte surface multiplies by its albedo, times the grid's strength.
+    light: vec3f,
+    // The share of the sky light from the side the surface faces that reaches it.
+    sky: f32,
+    // The share of the sky light that reaches it from around the direction it mirrors.
+    mirrored_sky: f32,
+};
+
 // The light on a surface at `position` that faces `normal`, seen from the direction `to_viewer`,
-// all in world space: the mean radiance a matte surface multiplies by its albedo, times the grid's
-// strength. 0 outside the grid's box. A probe that does not see the point, because a wall is in
-// between, adds nothing as long as another does.
+// and mirrors the direction `mirrored`, all in world space. Outside the grid's box, and where no
+// probe is in the open, there is no light and the whole sky. A probe that does not see the point,
+// because a wall is in between, adds nothing as long as another does.
 fn probe_light(
     grid: ProbeGrid,
     light_texture: texture_2d<f32>,
@@ -116,14 +132,14 @@ fn probe_light(
     position: vec3f,
     normal: vec3f,
     to_viewer: vec3f,
-) -> vec3f {
-    if grid.strength <= 0.0 {
-        return vec3f(0.0);
-    }
+    mirrored: vec3f,
+) -> ProbeLight {
+    let nothing = ProbeLight(vec3f(0.0), 1.0, 1.0);
     let reach = min(grid.spacing.x, min(grid.spacing.y, grid.spacing.z));
     let off_surface = position + normal * PROBE_NORMAL_OFFSET * reach;
-    if any(off_surface < grid.box_min) || any(off_surface > grid.box_max) {
-        return vec3f(0.0);
+    let margin = PROBE_BOX_MARGIN * reach;
+    if any(off_surface < grid.box_min - margin) || any(off_surface > grid.box_max + margin) {
+        return nothing;
     }
     let from_point = off_surface + to_viewer * PROBE_VIEW_OFFSET * reach;
     let last = vec3f(grid.counts - 1u);
@@ -133,44 +149,56 @@ fn probe_light(
     let light_size = textureDimensions(light_texture);
     let distance_size = textureDimensions(distance_texture);
 
-    var light = vec3f(0.0);
+    var light = vec4f(0.0);
+    var mirrored_sky = 0.0;
     var total = 0.0;
-    for (var corner = 0u; corner < 8u; corner++) {
-        let step = vec3u(corner, corner >> 1u, corner >> 2u) & vec3u(1u);
-        let sides = mix(1.0 - fraction, fraction, vec3f(step));
-        var weight = sides.x * sides.y * sides.z;
-        // Also skips the cells past the last probe of an axis, whose fraction is 0.
-        if weight < 0.001 {
-            continue;
+    // The probes with almost no weight count only where every other one is inside an object.
+    var least_weight = 0.001;
+    for (var attempt = 0u; attempt < 2u && total <= 0.0; attempt++) {
+        for (var corner = 0u; corner < 8u; corner++) {
+            let step = vec3u(corner, corner >> 1u, corner >> 2u) & vec3u(1u);
+            let sides = mix(1.0 - fraction, fraction, vec3f(step));
+            var weight = max(sides.x * sides.y * sides.z, 1e-6);
+            let cell = vec3u(base) + step;
+            if weight < least_weight || any(cell >= grid.counts) {
+                continue;
+            }
+            let probe = probe_index(grid, cell);
+            let to_point = from_point - (grid.origin + vec3f(cell) * grid.spacing);
+            let distance = length(to_point);
+            let direction = to_point / max(distance, 0.001);
+            let moments = textureSampleLevel(
+                distance_texture,
+                probe_sampler,
+                probe_tile_uv(grid, probe, direction, PROBE_DISTANCE_TEXELS, distance_size),
+                0.0,
+            );
+            if moments.z < 0.5 {
+                continue;
+            }
+            // Probes behind the surface count little, without a hard edge where they start to.
+            let facing = dot(-direction, normal) * 0.5 + 0.5;
+            weight *= facing * facing + 0.1;
+            weight *= max(probe_visibility(moments.xy, distance), 0.0005);
+            light += weight * textureSampleLevel(
+                light_texture,
+                probe_sampler,
+                probe_tile_uv(grid, probe, normal, PROBE_LIGHT_TEXELS, light_size),
+                0.0,
+            );
+            mirrored_sky += weight * textureSampleLevel(
+                distance_texture,
+                probe_sampler,
+                probe_tile_uv(grid, probe, mirrored, PROBE_DISTANCE_TEXELS, distance_size),
+                0.0,
+            ).a;
+            total += weight;
         }
-        let cell = vec3u(base) + step;
-        let probe = probe_index(grid, cell);
-        let to_point = from_point - (grid.origin + vec3f(cell) * grid.spacing);
-        let distance = length(to_point);
-        let direction = to_point / max(distance, 0.001);
-        let moments = textureSampleLevel(
-            distance_texture,
-            probe_sampler,
-            probe_tile_uv(grid, probe, direction, PROBE_DISTANCE_TEXELS, distance_size),
-            0.0,
-        );
-        if moments.z < 0.5 {
-            continue;
-        }
-        // Probes behind the surface count little, without a hard edge where they start to.
-        let facing = dot(-direction, normal) * 0.5 + 0.5;
-        weight *= facing * facing + 0.1;
-        weight *= max(probe_visibility(moments.xy, distance), 0.0005);
-        light += weight * textureSampleLevel(
-            light_texture,
-            probe_sampler,
-            probe_tile_uv(grid, probe, normal, PROBE_LIGHT_TEXELS, light_size),
-            0.0,
-        ).rgb;
-        total += weight;
+        least_weight = 0.0;
     }
     if total <= 0.0 {
-        return vec3f(0.0);
+        return nothing;
     }
-    return light / total * grid.strength;
+    light /= total;
+    return ProbeLight(light.rgb * grid.strength, light.a, mirrored_sky / total);
 }
