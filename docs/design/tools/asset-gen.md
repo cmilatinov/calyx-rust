@@ -471,7 +471,8 @@ cut first:
 ```
 
 The take is stored by the contents of the video, so another video under the same name makes a
-new one. Videos stay out of Git, since they are large and may show a face.
+new one. Videos are large and may show a face, so `.gitignore` keeps those in `asset_sources`
+out of Git here. Another project needs the same lines.
 
 ### What comes out
 
@@ -790,7 +791,8 @@ measured, and only a person can say whether a sound is good.
 
 A finished image, sound, motion or 3D object is kept in `stages/<stage>/<hash>/` in the
 Calyx Tools folder. The hash covers the prompt, seed, size or length, edges, the
-input image's contents, the tool's arguments and the hashes of its files, which
+input image's contents, the tool's arguments and the hashes of its files and list of
+packages, which
 `settings.json` there lists. A later run with the same ones uses it again.
 Deleting `stages/` is safe for everything but music, which may come out
 different afterwards, because its plan is made anew. The Blender step of a prop or person

@@ -53,7 +53,7 @@ impl ToolInfo {
                     name: tool.name.clone(),
                     version: tool.version.clone(),
                     license: tool.license.clone(),
-                    sha256: tool.files.iter().map(|file| file.sha256.clone()).collect(),
+                    sha256: tool.hashes(),
                 })
             })
             .collect::<Result<_, String>>()?;

@@ -7,3 +7,9 @@
 /.scratch
 /.worktrees
 .calyx/
+# Videos of people, for clips: large, and they may show a face.
+**/asset_sources/**/*.mp4
+**/asset_sources/**/*.mov
+**/asset_sources/**/*.avi
+**/asset_sources/**/*.mkv
+**/asset_sources/**/*.webm

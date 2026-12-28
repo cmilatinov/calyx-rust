@@ -305,8 +305,9 @@ fn a_tool_that_comes_as_source_code_is_built_once() {
     run(&catalog, &root, "").0.unwrap();
     assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1);
 
-    // A new file for the script builds again.
+    // A new file for the script builds again, and stored results of the old one do not count.
     let mut catalog = catalog;
+    let before = catalog.tools[0].hashes();
     let build = catalog.tools[0].build.as_mut().unwrap();
     build
         .files
@@ -315,6 +316,7 @@ fn a_tool_that_comes_as_source_code_is_built_once() {
     assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 2);
     let list = std::fs::read_to_string(root.join("tools/mover/list.txt")).unwrap();
     assert_eq!(list, "one\n");
+    assert_ne!(catalog.tools[0].hashes(), before);
 
     // A new script builds again, and a program is never left from the old one.
     let broken = source_catalog(&address, "@echo no compiler & exit /b 1");

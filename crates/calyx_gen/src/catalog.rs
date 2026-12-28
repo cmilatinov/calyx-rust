@@ -145,6 +145,16 @@ impl Tool {
         self.download_bytes() + self.unpacked_bytes
     }
 
+    /// The hashes of what decides its results: its downloads, and the files its script
+    /// reads, such as a list of packages.
+    pub fn hashes(&self) -> Vec<String> {
+        let listed = self.build.iter().flat_map(|build| build.files.values());
+        // Git may check the catalog out with either kind of line end.
+        let listed = listed.map(|text| hash::of_bytes(text.replace("\r\n", "\n").as_bytes()));
+        let files = self.files.iter().map(|file| file.sha256.clone());
+        files.chain(listed).collect()
+    }
+
     /// Whether every file it unpacks is in its folder with its full size.
     /// True for a tool that is not unpacked.
     pub fn is_unpacked(&self, root: &Path) -> bool {
