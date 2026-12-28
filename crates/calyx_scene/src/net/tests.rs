@@ -1,6 +1,7 @@
 use crate::assets::AssetHandle;
 use crate::component::{ComponentCamera, ComponentEventContext};
 use crate::context::GameContext;
+use crate::math::Transform;
 use crate::net::game_message::GameInbox;
 use crate::net::object_index::NetworkObjectIndex;
 use crate::net::replication::{
@@ -314,7 +315,7 @@ fn unconsumed_messages_expire_at_end_of_tick() {
 #[test]
 fn protocol_id_is_schema_derived() {
     assert_ne!(GameMessage::PROTOCOL_ID, 42069);
-    assert_eq!(GameMessage::PROTOCOL_ID, 0xd7ff_acc5_8323_31d0);
+    assert_eq!(GameMessage::PROTOCOL_ID, 0x3c66_7d0a_ce0e_a800);
 }
 
 #[test]
@@ -1731,6 +1732,7 @@ fn send_spawn_from_client(
             network_object_ids,
             from_client_id,
             prefab_id: prefab_ref.id(),
+            place: None,
         })
         .unwrap();
 }
@@ -2043,9 +2045,10 @@ fn replication_record_orders_the_snapshot() {
     let (root, child) = ((1u64 << 32) | 1, (1u64 << 32) | 2);
     let ids = std::collections::HashMap::from([(0u32, root), (1u32, child)]);
     let prefab_id = uuid::Uuid::from_u128(0xfab);
+    let place = Transform::from_xyz(1.0, 2.0, 3.0);
 
     let mut record = ReplicationRecord::default();
-    record.spawn(spawner, prefab_id, &ids);
+    record.spawn(spawner, prefab_id, &ids, Some(place));
     record.component_sync(child, component, &[1]);
     record.destroy(child, false);
     record.destroy(7, true);
@@ -2067,6 +2070,7 @@ fn replication_record_orders_the_snapshot() {
                 prefab_id,
                 network_object_ids: ids.clone(),
                 owner_id: spawner,
+                place: Some(place),
             },
             SnapshotEntry::Destroy {
                 network_object_id: child
@@ -2120,7 +2124,7 @@ fn join_snapshot_is_split_into_chunks_and_cut_to_its_budget() {
     let range = 1u64 << 32;
     for i in 1..=2000u64 {
         let ids = std::collections::HashMap::from([(0u32, range | i)]);
-        record.spawn(1, uuid::Uuid::from_u128(u128::from(i)), &ids);
+        record.spawn(1, uuid::Uuid::from_u128(u128::from(i)), &ids, None);
     }
     record.component_sync(range | 1, uuid::Uuid::nil(), &vec![0; 64 * 1024]);
     let messages = record.messages(SNAPSHOT_CHUNK_BYTES);
@@ -2158,6 +2162,55 @@ fn join_snapshot_is_split_into_chunks_and_cut_to_its_budget() {
     assert!(plan.is_truncated());
     assert!(plan.sent_bytes <= budget);
     assert_eq!(plan.messages.len(), messages.len() - 1);
+}
+
+#[test]
+fn a_spawn_stands_where_its_spawner_put_it() {
+    let name = "net_spawn_place_test_prefab";
+    let (mut harness, prefab_refs) = setup_spawn_harness(name);
+    let places = [(0, 4.0), (1, -7.0)].map(|(peer, x)| {
+        // The host spawns one and a client the other.
+        let ctx = &mut harness.contexts[peer];
+        let scene = ctx.scenes.current_scene_mut();
+        let place = Transform::from_xyz(x, 1.0, 2.0);
+        let spawned = ctx
+            .resources
+            .network
+            .instantiate_prefab_at(scene, prefab_refs[peer].clone(), place)
+            .unwrap();
+        let id = scene.read_component(spawned, |c: &ComponentNetworkObject| c.id);
+        (id.unwrap(), place)
+    });
+    let late = harness.add_client();
+    let ctx = harness.client_mut(late);
+    let scene = ctx.scenes.current_scene_mut();
+    let root = scene.create(None, None);
+    scene.add_component(root, ComponentNetworkObject::default());
+    let prefab: Prefab = scene.create_prefab(root);
+    scene.delete(root);
+    ctx.registries
+        .assets()
+        .create(name.to_string(), prefab)
+        .unwrap();
+
+    let place_in = |ctx: &GameContext, id| {
+        let scene = ctx.scenes.current_scene();
+        network_object(scene, id).map(|object| scene.transform(object))
+    };
+    // The first time a peer has an object, it is in its place.
+    let mut seen = HashSet::new();
+    pump_until(&mut harness, |harness| {
+        for (peer, ctx) in harness.contexts.iter().enumerate() {
+            for (id, place) in places {
+                if let Some(found) = place_in(ctx, id) {
+                    assert_eq!(found, place, "on peer {peer}");
+                    seen.insert((peer, id));
+                }
+            }
+        }
+        seen.len() == 8
+    });
+    assert_eq!(seen.len(), 8, "not every peer got both: {seen:?}");
 }
 
 /// Network object id of a scene-file object, which every peer loads.

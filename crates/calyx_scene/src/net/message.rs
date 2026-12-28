@@ -1,4 +1,5 @@
 use crate::core::AbsoluteTime;
+use crate::math::Transform;
 use crate::net::{NetworkIdRange, NetworkObjectId, RelayTarget, SnapshotEntry};
 use renet::{ClientId, DefaultChannel};
 use serde::{Deserialize, Serialize};
@@ -66,7 +67,8 @@ pub enum GameMessage {
     // SYNCHRONIZATION EVENTS
     /// Periodic host-to-client clock synchronization message.
     SyncTime { current_time: AbsoluteTime },
-    /// Replicated component state for one network object.
+    /// Replicated component state for one network object, and what its owner's
+    /// own clock read then.
     SyncComponent {
         time: AbsoluteTime,
         network_object_id: NetworkObjectId,
@@ -85,6 +87,8 @@ pub enum GameMessage {
         network_object_ids: HashMap<u32, NetworkObjectId>,
         from_client_id: ClientId,
         prefab_id: Uuid,
+        /// Where the instance's root stands, if not where the prefab has it.
+        place: Option<Transform>,
     },
     /// Request to destroy a replicated object.
     DestroyGameObject {
@@ -136,7 +140,7 @@ impl GameMessage {
         "TransferOwnership(network_object_id:NetworkObjectId,",
         "from_client_id:ClientId,to_client_id:ClientId),",
         "SpawnPrefab(network_object_ids:HashMap<u32,NetworkObjectId>,",
-        "from_client_id:ClientId,prefab_id:Uuid),",
+        "from_client_id:ClientId,prefab_id:Uuid,place:Option<Transform>),",
         "DestroyGameObject(network_object_id:NetworkObjectId,from_client_id:ClientId),",
         "SetComponentEnabled(network_object_id:NetworkObjectId,from_client_id:ClientId,",
         "component_uuid:Uuid,enabled:bool),",
@@ -147,7 +151,8 @@ impl GameMessage {
         "GameChannel{Unreliable,ReliableUnordered,ReliableOrdered};",
         "RelayTarget{ToAll,ToHost,ToPeer(ClientId),ToOwnerOf(NetworkObjectId)};",
         "SnapshotEntry{Destroy(network_object_id:NetworkObjectId),",
-        "Spawn(prefab_id:Uuid,network_object_ids:HashMap<u32,NetworkObjectId>,owner_id:ClientId),",
+        "Spawn(prefab_id:Uuid,network_object_ids:HashMap<u32,NetworkObjectId>,owner_id:ClientId,",
+        "place:Option<Transform>),",
         "Owner(network_object_id:NetworkObjectId,owner_id:ClientId),",
         "ComponentEnabled(network_object_id:NetworkObjectId,component_uuid:Uuid,enabled:bool)}",
     );
