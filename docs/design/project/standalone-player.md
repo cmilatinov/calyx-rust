@@ -245,7 +245,11 @@ covers lobbies, invites and playing over Steam. When Steam does not start, the l
 with the reason and the game runs without it. An app ID without the feature
 gives such a warning too.
 
-The editor never starts Steam, so Steam is unavailable in play mode.
+The editor never starts Steam, so Steam is unavailable in play mode. Neither does
+the [headless player](../../process/agent-loop.md#without-a-window).
+
+On Linux the overlay is only in a game that Steam itself started. Another one, such
+as from `cargo run`, connects to Steam and has everything but the overlay.
 
 With the feature on, the player needs `steam_api64.dll` to start, and the
 editor needs it to load the project assembly of a game that uses Steam or

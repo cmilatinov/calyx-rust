@@ -32,6 +32,18 @@ pub struct JoinRequest {
     pub friend_name: String,
 }
 
+/// A friend of the player who is online in Steam.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SteamFriend {
+    /// The id of the friend's account, which is also its id as a
+    /// [peer](crate::net::Network::peers).
+    pub id: u64,
+    pub name: String,
+    /// The lobby of this game the friend is in, for
+    /// [`Network::join_steam`](crate::net::Network::join_steam).
+    pub lobby: Option<LobbyId>,
+}
+
 /// The player's Steam client. Only the standalone player starts it, for a
 /// project with a Steam app ID and an engine with the `steam` feature.
 /// Everywhere else, the editor included, Steam is unavailable.
@@ -111,9 +123,87 @@ impl Steam {
         None
     }
 
+    /// The Steam name of the account `id`, which is a friend's or a
+    /// [peer's](crate::net::Network::peers) in a Steam session. `None` when
+    /// Steam is unavailable or does not know the name yet.
+    pub fn name_of(&self, id: u64) -> Option<String> {
+        #[cfg(feature = "steam")]
+        {
+            let account = steamworks::SteamId::from_raw(id);
+            let name = self.client().ok()?.friends().get_friend(account).name();
+            (!name.is_empty() && name != "[unknown]").then_some(name)
+        }
+        #[cfg(not(feature = "steam"))]
+        {
+            let _ = id;
+            None
+        }
+    }
+
+    /// The friends who are online, by name. Asks Steam about each friend, so a
+    /// game that lists them asks every second or so and not in every frame.
+    pub fn online_friends(&self) -> Vec<SteamFriend> {
+        #[cfg(feature = "steam")]
+        {
+            let Ok(client) = self.client() else {
+                return Vec::new();
+            };
+            let game = client.utils().app_id();
+            let lobby = |friend: &steamworks::Friend| {
+                let played = friend.game_played()?;
+                let lobby = LobbyId(played.lobby.raw());
+                (played.game.app_id() == game && lobby.0 != 0).then_some(lobby)
+            };
+            let friends = client.friends();
+            let mut online: Vec<_> = friends
+                .get_friends(steamworks::FriendFlags::IMMEDIATE)
+                .into_iter()
+                .filter(|friend| friend.state() != steamworks::FriendState::Offline)
+                .map(|friend| SteamFriend {
+                    id: friend.id().raw(),
+                    name: friend.name(),
+                    lobby: lobby(&friend),
+                })
+                .collect();
+            online.sort_by_key(|friend| friend.name.to_lowercase());
+            online
+        }
+        #[cfg(not(feature = "steam"))]
+        Vec::new()
+    }
+
+    /// Invites the friend `id` to `lobby`, the one
+    /// [`Network::lobby`](crate::net::Network::lobby) returns. The friend gets a
+    /// message in Steam, and accepting it is a [`JoinRequest`] there. Returns
+    /// whether Steam sent it. Needs no overlay.
+    pub fn invite(&self, id: u64, lobby: LobbyId) -> bool {
+        #[cfg(feature = "steam")]
+        {
+            use steamworks::sys;
+            // SAFETY: Steam runs while a client exists, and `matchmaking` is then
+            // its interface or null.
+            self.client().is_ok()
+                && unsafe {
+                    let matchmaking = sys::SteamAPI_SteamMatchmaking_v009();
+                    !matchmaking.is_null()
+                        && sys::SteamAPI_ISteamMatchmaking_InviteUserToLobby(
+                            matchmaking,
+                            lobby.0,
+                            id,
+                        )
+                }
+        }
+        #[cfg(not(feature = "steam"))]
+        {
+            let _ = (id, lobby);
+            false
+        }
+    }
+
     /// Opens Steam's dialog to invite friends to `lobby`, the one
     /// [`Network::lobby`](crate::net::Network::lobby) returns. Does nothing
-    /// when Steam is unavailable.
+    /// when Steam is unavailable or its overlay is not in the game, as in one on
+    /// Linux that Steam did not start. [`Steam::invite`] works there too.
     pub fn open_invite_dialog(&self, lobby: LobbyId) {
         #[cfg(feature = "steam")]
         if let Ok(client) = self.client() {
