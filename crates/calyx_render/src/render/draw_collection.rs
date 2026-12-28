@@ -20,7 +20,7 @@ use crate::registries::Registries;
 use crate::render::asset_render_state::AssetRenderState;
 use crate::render::foliage::FoliageCache;
 use crate::render::gbuffer::GrassFieldUniform;
-use crate::render::global_illumination::{GlobalIllumination, LightVolume};
+use crate::render::global_illumination::{GlobalIllumination, LightUpdates, LightVolume};
 use crate::render::mesh_cache::{BuiltMesh, MeshCache};
 use crate::render::terrain_cache::TerrainCache;
 use crate::render::water_cache::{WaterCache, WaterLight};
@@ -289,10 +289,10 @@ impl DrawCollection {
         self.global_illumination.light()
     }
 
-    /// Whether the collected scene has bounced light that needs more calls of
-    /// [`Self::collect`] before it shows.
+    /// Whether the views do not show the bounced light of the scene as it was
+    /// collected yet, so that [`Self::collect_while_editing`] has to run again.
     pub fn measures_light(&self) -> bool {
-        self.global_illumination.is_measuring()
+        self.volume.is_some() && self.global_illumination.is_outdated()
     }
 
     /// The bone transforms `draw`, one of this collection's draws, is posed
@@ -312,7 +312,21 @@ impl DrawCollection {
     }
 
     /// Collects what `scene` draws now, replacing the previous collection.
+    ///
+    /// The first call for a scene also measures all of its bounced light. The
+    /// light then stays as it is while the scene runs.
     pub fn collect(&mut self, scene: &Scene) {
+        self.collect_with(scene, LightUpdates::BeforeTheFirstFrame);
+    }
+
+    /// [`Self::collect`] for a scene that is being edited: the bounced light
+    /// follows each edit over the next calls, a few probes in each. The views
+    /// keep the old light until the new one is complete.
+    pub fn collect_while_editing(&mut self, scene: &Scene) {
+        self.collect_with(scene, LightUpdates::AfterEachEdit);
+    }
+
+    fn collect_with(&mut self, scene: &Scene, light_updates: LightUpdates) {
         if self.scene != Some(scene.id()) {
             self.object_ids.clear();
         }
@@ -472,9 +486,13 @@ impl DrawCollection {
         );
         // Taken out for the time it reads the rest of the collection.
         let mut global_illumination = std::mem::take(&mut self.global_illumination);
-        global_illumination.update(&self.asset_context, self, self.volume, || {
-            lights::collect_lights(scene, &|object| is_fixed(scene, object))
-        });
+        global_illumination.update(
+            &self.asset_context,
+            self,
+            self.volume,
+            light_updates,
+            || lights::collect_lights(scene, &|object| is_fixed(scene, object)),
+        );
         self.global_illumination = global_illumination;
     }
 

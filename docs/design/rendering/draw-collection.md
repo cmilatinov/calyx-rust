@@ -74,6 +74,9 @@ define. The editor calls `DrawCollection::clear_post_process_volumes` with
 
 ## Sharing a collection
 
+- `collect` is for a scene that runs and `collect_while_editing` for one that is
+  being edited. They differ only in
+  [when they measure the bounced light](global-illumination.md#when-it-is-measured).
 - `SceneRenderer::render_scene_with` draws a shared collection. The editor
   collects once a frame for its Scene and Game views.
 - `render_scene_base` collects into the renderer's own collection.

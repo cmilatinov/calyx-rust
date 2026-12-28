@@ -12,6 +12,7 @@
 //! which is merged again without it, and is drawn on its own from then on.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use legion::storage::ComponentTypeId;
 use legion::{Entity, IntoQuery};
@@ -147,7 +148,31 @@ pub(crate) struct Batch {
     pub bounds: Option<Bounds>,
     /// The members, in the order they merge.
     members: Vec<Entity>,
+    /// The sum of the members' [`draw_hash`]es.
+    content: u64,
     dirty: bool,
+}
+
+/// A hash of a draw, the same whether it is merged into a batch or not.
+pub(crate) fn draw_hash(
+    mesh: AssetId,
+    material: AssetId,
+    cast_shadows: bool,
+    transform: &[[f32; 4]; 4],
+) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (mesh, material, cast_shadows).hash(&mut hasher);
+    transform
+        .map(|column| column.map(f32::to_bits))
+        .hash(&mut hasher);
+    hasher.finish()
+}
+
+impl Batch {
+    /// The sum of the [`draw_hash`]es of the draws the batch merges.
+    pub fn content(&self) -> u64 {
+        self.content
+    }
 }
 
 /// What [`StaticBatches::update`] reads and resolves through.
@@ -410,6 +435,7 @@ impl StaticBatches {
             mesh: None,
             bounds: None,
             members: Vec::new(),
+            content: 0,
             dirty: true,
         });
         batch.members.push(game_object.entity());
@@ -451,6 +477,19 @@ impl StaticBatches {
                 Some([least.inf(vertex), greatest.sup(vertex)])
             });
             batch.mesh = Some(BuiltMesh::new(render_context.device(), &merged));
+            batch.content = batch
+                .members
+                .iter()
+                .map(|member| {
+                    let inputs = &self.members[member].inputs;
+                    draw_hash(
+                        inputs.mesh,
+                        inputs.material,
+                        inputs.cast_shadows,
+                        &inputs.transform,
+                    )
+                })
+                .fold(0, u64::wrapping_add);
             batch.dirty = false;
             self.merges += 1;
         }

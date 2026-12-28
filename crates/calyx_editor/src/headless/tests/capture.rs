@@ -375,7 +375,7 @@ fn the_first_capture_waits_for_the_sky() {
 }
 
 #[test]
-fn the_first_capture_shows_the_bounced_light() {
+fn a_capture_shows_the_finished_light_of_each_edit_and_play_keeps_it() {
     for target in ["viewport", "game"] {
         let mut project = project(|scene| {
             let registries = calyx_engine::test_support::TestAssets::engine().registries();
@@ -417,9 +417,22 @@ fn the_first_capture_shows_the_bounced_light() {
             "component": "ComponentGlobalIlluminationVolume",
             "enabled": false,
         });
-        project.client.ok(disable);
+        project.client.ok(disable.clone());
         let without = differing(&project.shot(target), &first);
         assert!(without > 200, "{target}: {without} pixels lost the light");
+        let mut enable = disable;
+        enable["enabled"] = json!(true);
+        project.client.ok(enable);
+        assert_eq!(differing(&project.shot(target), &first), 0, "{target}");
+
+        project.client.place("Lamp", [2.0, 1.0, 6.0]);
+        let moved = project.shot(target);
+        assert!(differing(&moved, &first) > 200, "{target}");
+        assert_eq!(differing(&project.shot(target), &moved), 0, "{target}");
+        project.client.ok(json!({"cmd": "play"}));
+        assert_eq!(differing(&project.shot(target), &moved), 0, "{target}");
+        project.client.ok(json!({"cmd": "stop"}));
+        assert_eq!(differing(&project.shot(target), &moved), 0, "{target}");
     }
 }
 

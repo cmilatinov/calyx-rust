@@ -6,7 +6,7 @@ use super::*;
 use crate::assets::material::MaterialBlendMode;
 use crate::assets::mesh::BoneInfo;
 use crate::component::{
-    ComponentGlobalIlluminationVolume, ComponentPointLight, ComponentRigidBody,
+    ComponentGlobalIlluminationVolume, ComponentPointLight, ComponentRigidBody, ComponentTransform,
 };
 use crate::render::DrawCollection;
 
@@ -645,6 +645,142 @@ fn outside_the_box_the_sky_lights_as_before() {
     lit.switch_volume(false);
     assert!(with.min() > 0.5, "the sky lights the wall, got {with:?}");
     assert_eq!(with, lit.radiance(eye, point));
+}
+
+/// A room with a panel, its draws as an editor collects them, and a view of
+/// the wall opposite the panel.
+struct Edited {
+    lit: Lit,
+    panel: GameObject,
+    glow: AssetHandle<Material>,
+    draws: DrawCollection,
+    renderer: SceneRenderer,
+}
+
+impl Edited {
+    fn new(context: &Registries) -> Self {
+        let mut room = Room::new(context, None);
+        let panel = room.panel(vec3(-3.9, 2.0, 0.0));
+        let water = room.builder.spawn("water");
+        room.builder.add_component(water, ComponentWater::default());
+        room.builder
+            .set_transform(water, glm::translation(&vec3(0.0, -50.0, 0.0)));
+        let lit = room.finish();
+        let view = looking_at(MIDDLE, FAR_WALL);
+        Self {
+            renderer: render_lit(context, &lit.scene, &view, 1, SIZE),
+            glow: context
+                .assets()
+                .load::<Material>("test/panel")
+                .expect("the panel's material exists"),
+            draws: DrawCollection::new(context).expect("the white texture loads"),
+            lit,
+            panel,
+        }
+    }
+
+    /// The light of the wall as the last collection has it.
+    fn wall(&mut self) -> f32 {
+        let (camera, transform) = looking_at(MIDDLE, FAR_WALL);
+        let view = SceneView::new(&camera, &transform);
+        self.renderer
+            .render_scene_with(&self.draws, &view, &self.lit.scene, None, None);
+        hdr_texel(
+            &self.renderer,
+            self.lit.context.render_context(),
+            (SIZE.0 / 2, SIZE.1 / 2),
+        )
+        .x
+    }
+
+    /// Collects until the light is complete, and returns how often.
+    fn settle(&mut self) -> usize {
+        for count in 1..=FRAMES {
+            self.draws.collect_while_editing(&self.lit.scene);
+            if !self.draws.measures_light() {
+                return count;
+            }
+        }
+        panic!("the light is not complete after {FRAMES} collections");
+    }
+
+    fn move_panel(&mut self, x: f32) {
+        self.lit
+            .scene
+            .write_component(self.panel, |transform: &mut ComponentTransform| {
+                transform.transform.position.x = x;
+            })
+            .expect("the panel exists");
+    }
+}
+
+#[test]
+fn the_light_of_an_edited_scene_follows_each_edit_and_shows_the_old_light_until_then() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mut edited = Edited::new(&context);
+    assert_eq!(edited.settle(), 2, "32 probes, 16 in each collection");
+    let far = edited.wall();
+    // The water's clock runs, and nothing else changes.
+    for _ in 0..3 {
+        edited.draws.collect_while_editing(&edited.lit.scene);
+        assert!(!edited.draws.measures_light());
+    }
+
+    // While the panel is dragged, nothing is measured.
+    for x in [-3.0, -2.0, -1.0] {
+        edited.move_panel(x);
+        edited.draws.collect_while_editing(&edited.lit.scene);
+        assert!(edited.draws.measures_light());
+        assert_eq!(edited.wall(), far);
+    }
+    edited.draws.collect_while_editing(&edited.lit.scene);
+    assert!(edited.draws.measures_light());
+    assert_eq!(edited.wall(), far, "half of the new light is measured");
+    edited.settle();
+    let near = edited.wall();
+    assert!(
+        near > 1.5 * far,
+        "the panel is closer, got {near} and {far}"
+    );
+
+    // The emission of the panel, whose material changes in place.
+    assert!(edited
+        .glow
+        .write()
+        .set_variable("emission_strength", ShaderVariableValue::Float(10.0)));
+    edited.settle();
+    let dim = edited.wall();
+    assert!((dim - near * 0.5).abs() < 0.02 * near, "got {dim}");
+
+    // A lamp that does not move.
+    let lamp = edited.lit.scene.create(None, None);
+    edited.lit.scene.add_component(
+        lamp,
+        ComponentPointLight {
+            radius: 20.0,
+            intensity: 20.0,
+            ..Default::default()
+        },
+    );
+    edited.draws.collect_while_editing(&edited.lit.scene);
+    assert!(edited.draws.measures_light(), "the lamp's light bounces");
+}
+
+#[test]
+fn a_running_scene_has_all_of_its_light_at_once_and_keeps_it() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mut edited = Edited::new(&context);
+    edited.draws.collect(&edited.lit.scene);
+    assert!(!edited.draws.measures_light());
+    let light = edited.wall();
+    assert!(light > 0.05, "got {light}");
+    edited.move_panel(-1.0);
+    for _ in 0..FRAMES {
+        edited.draws.collect(&edited.lit.scene);
+    }
+    assert_eq!(edited.wall(), light);
 }
 
 #[test]
