@@ -58,21 +58,38 @@ pub struct AudioOutput {
 
 /// Follows the device that game code chooses. The system can take longer than a frame to
 /// open one or to list them, so threads do that.
-#[derive(Default)]
 struct DeviceChoice {
     /// The [`AudioManager::device`] that it opened or tried to.
     device: Option<String>,
-    /// Whether another one plays instead, since that one is not there.
-    is_missing: bool,
+    /// The one that plays, or `None` while the system's default one does. It is not
+    /// [`Self::device`] while that one is not there.
+    playing: Option<String>,
     /// The seconds until it looks again.
     wait: f32,
-    opening: Option<JoinHandle<Result<Mixer, Error>>>,
+    opening: Option<JoinHandle<Opened>>,
     listing: Option<JoinHandle<Option<Vec<AudioDevice>>>>,
+    open: fn(Option<String>) -> Result<Mixer, Error>,
+    list: fn() -> Option<Vec<AudioDevice>>,
 }
 
+/// The device that a thread tried to open, and its mixer.
+type Opened = (Option<String>, Result<Mixer, Error>);
+
 impl DeviceChoice {
-    /// Follows what `audio` asks for. Returns the mixer of another device once it is
-    /// open.
+    fn new() -> Self {
+        Self {
+            device: None,
+            playing: None,
+            wait: 0.0,
+            opening: None,
+            listing: None,
+            open: |device| Mixer::open(DeviceKind::System(device)),
+            list: audio_devices,
+        }
+    }
+
+    /// Follows what `audio` asks for. `was_lost` is whether the device that plays went
+    /// away. Returns the mixer of another device once it is open.
     fn follow(&mut self, audio: &mut AudioManager, was_lost: bool, seconds: f32) -> Option<Mixer> {
         self.wait -= seconds;
         if let Some(devices) = take_finished(&mut self.listing).flatten() {
@@ -81,50 +98,65 @@ impl DeviceChoice {
         }
         // PulseAudio moves what plays to another device without telling. Elsewhere the
         // device reports that it is lost.
-        let plays = self.device.is_some() && !self.is_missing && self.opening.is_none();
-        let watches = cfg!(target_os = "linux") && plays && self.wait <= 0.0;
+        let plays_chosen = self.playing.is_some() && self.playing == self.device;
+        let watches =
+            cfg!(target_os = "linux") && plays_chosen && self.opening.is_none() && self.wait <= 0.0;
         if watches {
             self.wait = LOOK_TIME;
         }
         if (std::mem::take(&mut audio.looks_for_devices) || watches) && self.listing.is_none() {
-            self.listing = Some(std::thread::spawn(audio_devices));
+            self.listing = Some(std::thread::spawn(self.list));
         }
         if was_lost {
-            self.miss();
+            self.go_on_by_default();
         }
-        let opened = take_finished(&mut self.opening).and_then(|opened| {
-            let warn = |error: &Error| {
-                let device = self.device.as_deref().unwrap_or("by default");
+        let mut mixer = None;
+        let mut is_missing = false;
+        match take_finished(&mut self.opening) {
+            Some((device, Ok(opened))) => {
+                self.playing = device;
+                mixer = Some(opened);
+            }
+            Some((device, Err(error))) => {
+                is_missing = device.is_some();
+                self.wait = LOOK_TIME;
+                let device = device.as_deref().unwrap_or("by default");
                 warn_once(format!("audio device {device}"), || {
                     format!("The audio device {device} does not open: {error}")
                 });
-            };
-            opened.inspect_err(warn).ok().or_else(|| {
-                self.miss();
-                None
-            })
-        });
-        let is_another = audio.device != self.device;
-        let tries_again = self.is_missing && self.device.is_some() && self.wait <= 0.0;
-        if self.opening.is_none() && (is_another || tries_again) {
-            self.device.clone_from(&audio.device);
-            self.is_missing = false;
-            let kind = DeviceKind::System(self.device.clone());
-            self.opening = Some(std::thread::spawn(|| Mixer::open(kind)));
+            }
+            None => {}
         }
-        opened
+        if self.opening.is_none() {
+            let is_another = audio.device != self.device;
+            self.device.clone_from(&audio.device);
+            if is_another || (self.playing != self.device && self.wait <= 0.0) {
+                self.start_opening(self.device.clone());
+            } else if is_missing && self.playing.is_some() {
+                // The one chosen before still plays.
+                self.start_opening(None);
+            }
+        }
+        mixer
+    }
+
+    fn start_opening(&mut self, device: Option<String>) {
+        let open = self.open;
+        self.wait = LOOK_TIME;
+        self.opening = Some(std::thread::spawn(move || (device.clone(), open(device))));
     }
 
     /// Notices that the device it plays through is not among the `devices` there are.
     fn check(&mut self, devices: &[AudioDevice]) {
         let is_there = |id: &String| devices.iter().any(|device| device.id == *id);
-        if self.opening.is_none() && !self.is_missing && !self.device.iter().all(is_there) {
-            self.miss();
+        if self.opening.is_none() && !self.playing.iter().all(is_there) {
+            self.go_on_by_default();
         }
     }
 
-    fn miss(&mut self) {
-        self.is_missing = true;
+    /// Notices that the system or Kira moved what plays to the default device.
+    fn go_on_by_default(&mut self) {
+        self.playing = None;
         self.wait = LOOK_TIME;
     }
 }
@@ -202,7 +234,7 @@ impl AudioOutput {
     /// silent.
     pub fn open() -> Self {
         Self {
-            choice: Some(DeviceChoice::default()),
+            choice: Some(DeviceChoice::new()),
             ..Self::or_silent(Self::with_device(DeviceKind::System(None)))
         }
     }
@@ -684,23 +716,4 @@ fn random_between((min, max): (f32, f32)) -> f32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_misses_only_a_chosen_device_that_is_not_there() {
-        let device = |id: &str| AudioDevice {
-            id: id.into(),
-            name: "Sound".into(),
-        };
-        let mut choice = DeviceChoice::default();
-        choice.check(&[]);
-        assert!(!choice.is_missing, "the default device is always there");
-        choice.device = Some("headset".into());
-        choice.check(&[device("speakers"), device("headset")]);
-        assert!(!choice.is_missing);
-        choice.check(&[device("speakers")]);
-        assert!(choice.is_missing);
-        assert_eq!(choice.wait, LOOK_TIME);
-    }
-}
+mod tests;

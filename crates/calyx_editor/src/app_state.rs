@@ -404,6 +404,7 @@ impl EditorAppState {
             };
             game.update_audio(target, AudioHold::Nothing);
             game.resources.audio.volumes = project.runtime_settings().volume.into();
+            game.resources.audio.device = None;
         }
         match project.start_simulation(&mut game.scenes, scene) {
             Ok(Some(path)) => log::info!("Loaded scene for simulation: {}", path.display()),

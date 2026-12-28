@@ -138,6 +138,8 @@ the audio thread would go on with objects whose code is in the old assembly.
   do it.
 - On Linux both go through PulseAudio, which PipeWire serves too, and through ALSA
   without it. PulseAudio needs a buffer size, or it plays everything two seconds late.
+  A device that a game saved under the one is not there under the other.
+- In the editor each play starts on the default device, as the player does.
 - Without a device the host logs one warning and the game is silent.
 - A headless host and every test are silent and open no device.
 - Silence is mixed too, by the frame's length. So `AudioManager::is_playing`

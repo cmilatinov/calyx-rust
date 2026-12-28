@@ -56,10 +56,16 @@ pub(super) fn audio_devices() -> Option<Vec<AudioDevice>> {
     }
 }
 
+/// The device with this [id](AudioDevice::id), if [`audio_devices`] lists it. One that ALSA
+/// named is not there while PulseAudio runs.
 fn find(id: &str) -> Result<cpal::Device, cpal::Error> {
     let id: DeviceId = id.parse()?;
-    let device = cpal::host_from_id(id.host())?.device_by_id(&id);
-    device.ok_or_else(|| cpal::Error::new(ErrorKind::DeviceNotAvailable))
+    let host = cpal::default_host();
+    let is_listed = host.id() == id.host();
+    is_listed
+        .then(|| host.device_by_id(&id))
+        .flatten()
+        .ok_or_else(|| cpal::Error::new(ErrorKind::DeviceNotAvailable))
 }
 
 /// How to play through `device`, or through the system's default one, where that is not up
