@@ -13,6 +13,8 @@ def prop(image, seed):
         "ImageCropToMask", images=(image, 0), masks=(mask, 0), width=1024, height=1024,
         pad_factor=1.1, grow_mask=0, background="#000000",
     )
+    outline = add("MaskToImage", mask=(mask, 0))
+    add("SaveImage", images=(outline, 0), filename_prefix="calyx_outline")
     eyes = add("CLIPVisionLoader", clip_name="dino_v3_L_naf_fp32.safetensors")
     seen = add("Trellis2Conditioning", clip_vision_model=(eyes, 0), image=(cut_out, 0))
     model = add("UNETLoader", unet_name="trellis_2_bf16.safetensors", weight_dtype="default")
@@ -99,5 +101,7 @@ def prop(image, seed):
 
 # ComfyUI reads images only from its own folder.
 shutil.copy(JOB["image"], COMFY + "/input/calyx.png")
-[written] = [file for file in prop("calyx.png", JOB["seed"]).run() if file.endswith(".glb")]
-shutil.move(written, JOB["object"])
+written = prop("calyx.png", JOB["seed"]).run()
+for ending, path in ((".glb", JOB["object"]), (".png", JOB["outline"])):
+    [file] = [file for file in written if file.endswith(ending)]
+    shutil.move(file, path)

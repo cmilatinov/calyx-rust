@@ -22,6 +22,11 @@ const TEXTURE: u32 = 2048;
 const IMAGE: &str = "/content/calyx_image.png";
 const OBJECT: &str = "/content/calyx_object.glb";
 
+const OUTLINE_ON_MACHINE: &str = "/content/calyx_outline.png";
+
+/// Where the object is in the concept image, white on black, beside the object.
+pub(crate) const OUTLINE: &str = "outline.png";
+
 const COMFY: &str = include_str!("colab/comfy.py");
 const PROP: &str = include_str!("colab/prop.py");
 
@@ -31,6 +36,8 @@ pub fn info(catalog: &Catalog) -> Result<ToolInfo, String> {
         format!("resolution {RESOLUTION}"),
         format!("triangles {TRIANGLES}"),
         format!("texture {TEXTURE}"),
+        // Objects that were made before it are not enough.
+        "with an outline".to_string(),
     ];
     ToolInfo::on_colab(catalog, MODEL, &PARTS, &arguments)
 }
@@ -41,12 +48,13 @@ pub fn setup(catalog: &Catalog) -> Result<Job, String> {
     Ok(setup_job(script(&settings, &[COMFY, "set_up()"])))
 }
 
-/// Makes the object in `image` and writes it to `object`.
+/// Makes the object in `image` and writes it to `object`, with [`OUTLINE`] beside it.
 pub fn job(catalog: &Catalog, image: &Path, seed: u32, object: &Path) -> Result<Job, String> {
     let settings = json!({
         "files": files(catalog)?,
         "image": IMAGE,
         "object": OBJECT,
+        "outline": OUTLINE_ON_MACHINE,
         "seed": seed,
         "resolution": RESOLUTION,
         "triangles": TRIANGLES,
@@ -55,7 +63,13 @@ pub fn job(catalog: &Catalog, image: &Path, seed: u32, object: &Path) -> Result<
     Ok(Job {
         script: script(&settings, &[COMFY, PROP]),
         inputs: vec![(image.to_path_buf(), IMAGE.to_string())],
-        outputs: vec![(OBJECT.to_string(), object.to_path_buf())],
+        outputs: vec![
+            (OBJECT.to_string(), object.to_path_buf()),
+            (
+                OUTLINE_ON_MACHINE.to_string(),
+                object.with_file_name(OUTLINE),
+            ),
+        ],
     })
 }
 

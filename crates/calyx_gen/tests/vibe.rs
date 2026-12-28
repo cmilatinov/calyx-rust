@@ -186,7 +186,7 @@ fn vibe(wear: f32) -> Vibe {
 fn corrected(image: &RgbImage, wear: f32) -> RgbImage {
     let mut color = image.clone();
     let mut orm = RgbImage::from_pixel(image.width(), image.height(), Rgb([255, 128, 0]));
-    correct(&vibe(wear), &mut color, &mut orm, |_, _| true);
+    correct(&vibe(wear), &mut color, &mut orm, false, |_, _| true);
     assert_eq!(orm[(0, 0)][1], 128, "it is in the range");
     color
 }
@@ -228,7 +228,7 @@ fn colors_move_to_the_palette_and_stay_apart() {
 fn the_edge_around_a_part_moves_with_it() {
     let mut color = RgbImage::from_pixel(256, 256, Rgb([60, 160, 220]));
     let mut orm = color.clone();
-    correct(&vibe(0.5), &mut color, &mut orm, |x, _| x < 128);
+    correct(&vibe(0.5), &mut color, &mut orm, false, |x, _| x < 128);
     assert_ne!(color[(20, 128)], Rgb([60, 160, 220]));
     for (inside, outside) in color[(127, 128)].0.iter().zip(color[(129, 128)].0) {
         assert!(inside.abs_diff(outside) <= 2, "{inside} {outside}");

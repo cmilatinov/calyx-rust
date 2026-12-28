@@ -221,7 +221,7 @@ pub fn maps(source: &RgbImage, asset: &TextureFile, vibe: Option<&Vibe>) -> Maps
             byte(properties.metalness),
         ])
     });
-    let correction = vibe.map(|vibe| correct(vibe, &mut color, &mut orm, |_, _| true));
+    let correction = vibe.map(|vibe| correct(vibe, &mut color, &mut orm, false, |_, _| true));
     Maps {
         correction,
         orm,

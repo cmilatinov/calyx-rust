@@ -133,6 +133,7 @@ fn good_report(job: &PropJob) -> Report {
         made_up: 0.0,
         unpainted: 0.0,
         texture_density: 512.0,
+        picture_match: None,
     }
 }
 
@@ -778,4 +779,30 @@ fn narrow_gaps_do_not_tear_a_prop() {
         )
         .unwrap();
     assert!(!said.contains("rejected"), "{said}");
+}
+
+/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
+#[test]
+#[ignore = "needs an installed Blender"]
+fn an_object_gets_the_colors_of_its_picture() {
+    let setup = Setup::new("picture colors");
+    let script = setup.root.join("colors.py");
+    let source = concat!(
+        include_str!("../src/picture_colors.py"),
+        include_str!("support/picture_colors.py")
+    );
+    std::fs::write(&script, source).unwrap();
+    let output = std::process::Command::new(Blender::find(None).unwrap().path())
+        .args(["--background", "--factory-startup", "--python"])
+        .arg(&script)
+        .arg("--")
+        .arg(&setup.root)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        said.contains("the colors are right"),
+        "{said}{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }

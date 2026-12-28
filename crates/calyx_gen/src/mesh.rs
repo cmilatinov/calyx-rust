@@ -30,6 +30,16 @@ pub struct PropJob {
     /// Texture pixels per meter.
     pub texture_density: Option<f32>,
     pub lods: u32,
+    /// The picture whose colors it gets.
+    pub picture: Option<Picture>,
+}
+
+/// The image a generated object was made from.
+#[derive(Clone, Debug, Serialize)]
+pub struct Picture {
+    pub image: PathBuf,
+    /// White where the object is and black around it.
+    pub outline: PathBuf,
 }
 
 /// The prop in a job's folder.
@@ -62,6 +72,10 @@ pub struct Report {
     /// Texture pixels per meter, on average.
     #[serde(default)]
     pub texture_density: f64,
+    /// How well the object covers the one in the picture, seen from the same side, up
+    /// to 1. `None` when it did not get the picture's colors.
+    #[serde(default)]
+    pub picture_match: Option<f64>,
 }
 
 /// Works on meshes.
@@ -130,7 +144,7 @@ pub struct Blender {
 impl Blender {
     const PROP: Script = Script {
         file_name: "prop.py",
-        source: include_str!("prop.py"),
+        source: concat!(include_str!("picture_colors.py"), include_str!("prop.py")),
         done: "finished prop",
     };
     const PIECES: Script = Script {

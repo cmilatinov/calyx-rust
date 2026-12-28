@@ -3,7 +3,8 @@
 The generated mesh has open edges, single-sheet walls and hidden inner faces,
 so simplifying it directly tears it. This fills it into one solid on a voxel
 grid, simplifies the solid, moves it back onto the generated surface and bakes
-that surface's textures onto it. Everything runs on the CPU.
+that surface's textures onto it. Everything runs on the CPU, except for the small
+pictures of `picture_colors.py`, whose functions are in front of this script.
 
 usage: blender --background --python prop.py -- job.json
 """
@@ -463,6 +464,7 @@ def make_prop(job):
     high = import_generated(job["generated"], size)
     if high is None:
         return None
+    picture_match = job["picture"] and paint_like(high, job["picture"], folder)
     corners = positions(high.data)[triangles(high.data)]
     mesh, loose, voxel_grid = solid_mesh(corners, size)
     voxel = voxel_grid[1]
@@ -522,6 +524,7 @@ def make_prop(job):
         "made_up": made_up,
         "unpainted": unpainted,
         "texture_density": texture_density(low.data, texture),
+        "picture_match": picture_match,
     }
 
 

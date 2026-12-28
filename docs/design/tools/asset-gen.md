@@ -173,6 +173,22 @@ objects, always with the same seed:
 `<name>_review.png` shows a prop before the correction. Skies do not follow the
 vibe.
 
+### The colors of a prop from Colab
+
+TRELLIS.2 follows the shapes of a picture closely but not its colors: a yellow tractor
+came out orange. So a prop from Colab gets the colors of its approved concept image, and
+of the corrections above only the roughness.
+
+`picture_colors.py` runs in Blender before the textures are baked. It looks for the side
+that the image shows, compares the colors there, and changes the whole texture in the
+same way. The lightness follows only half of the way, because the image has light on it.
+`picture_match` in `model-record.json` says how well the two cover each other, up to 1.
+Below 0.7 the prop keeps its colors, `model` says so, and the corrections above apply.
+
+Props from Colab have more detail than 3,000 triangles can hold. A tractor had jagged
+wheels with 5,000 triangles and a 1024 texture, and round ones with `triangles = 20000`
+and `texture = 2048`.
+
 ### A photo of everything
 
 ```sh

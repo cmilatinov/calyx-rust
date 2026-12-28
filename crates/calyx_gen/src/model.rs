@@ -8,6 +8,7 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::colab_prop::OUTLINE;
 use crate::concept::{concept_file, copy_unchanged, prompt};
 use crate::correct::{correct, Correction};
 use crate::glb::Glb;
@@ -15,7 +16,7 @@ use crate::gpu::Gpu;
 use crate::hash;
 use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
-use crate::mesh::{MeshTool, PropJob, Report, PROP, REVIEW, TEXTURES};
+use crate::mesh::{MeshTool, Picture, PropJob, Report, PROP, REVIEW, TEXTURES};
 use crate::project::{AssetFile, ModelSettings, Project};
 use crate::stage::{Stage, Stages};
 use crate::vibe::{Style, Vibe};
@@ -245,6 +246,13 @@ fn prop(
             texture: settings.texture,
             texture_density: vibe.map(|vibe| vibe.texture_density),
             lods: settings.lods.get(),
+            picture: from_colab.as_ref().and_then(|object| {
+                let outline = object.with_file_name(OUTLINE);
+                outline.is_file().then(|| Picture {
+                    image: concept.image.path.clone(),
+                    outline,
+                })
+            }),
         };
         let _ = writeln!(
             out,
@@ -261,8 +269,18 @@ fn prop(
             rejected.push(Rejected { seed, faults });
             continue;
         };
+        if job.picture.is_some() && report.picture_match.is_none() {
+            let _ = writeln!(
+                out,
+                "  it does not have the colors of the picture, since no side of it looks like that"
+            );
+        }
         let correction = vibe
-            .map(|vibe| corrected(vibe, &work.0.join(PROP), &files.leaf))
+            .map(|vibe| {
+                // The approved picture has the vibe's colors already.
+                let keep_colors = report.picture_match.is_some();
+                corrected(vibe, &work.0.join(PROP), &files.leaf, keep_colors)
+            })
             .transpose()?;
         let record = Record {
             asset: name,
@@ -297,8 +315,14 @@ fn prop(
     Ok(false)
 }
 
-/// Moves the textures of the prop in the file `prop` toward `vibe`.
-fn corrected(vibe: &Vibe, prop: &Path, name: &str) -> Result<Correction, String> {
+/// Moves the textures of the prop in the file `prop` toward `vibe`, but with
+/// `keep_colors` only the roughness.
+fn corrected(
+    vibe: &Vibe,
+    prop: &Path,
+    name: &str,
+    keep_colors: bool,
+) -> Result<Correction, String> {
     let failed = |err: String| format!("cannot correct the textures of {name}: {err}");
     let file = std::fs::read(prop).map_err(|err| failed(err.to_string()))?;
     let mut glb = Glb::read(&file).map_err(failed)?;
@@ -311,7 +335,7 @@ fn corrected(vibe: &Vibe, prop: &Path, name: &str) -> Result<Correction, String>
     let mut orm = image(&orm_name).map_err(failed)?;
     // The bake leaves red empty where the prop has no surface.
     let shown = orm.clone();
-    let correction = correct(vibe, &mut color, &mut orm, |x, y| {
+    let correction = correct(vibe, &mut color, &mut orm, keep_colors, |x, y| {
         shown.get_pixel(x, y)[0] > 127
     });
     for (name, image) in [(color_name, color), (orm_name, orm)] {
