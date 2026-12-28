@@ -44,6 +44,8 @@ CHAINS = {
     "foot": ("thigh", "shin", "knee", AHEAD),
 }
 FINGERS = ("index", "middle", "ring", "pinky", "little")
+# How far the bones of a finger in a fist turn from the way along the hand, in degrees.
+FIST = (88, 178, 235)
 # How much higher than at rest an ankle that carries weight is, in meters.
 LOW = 0.025
 
@@ -631,29 +633,84 @@ def key(figure, base, job):
 # ---- The result ----
 
 
+def digits_of(figure, side):
+    """The bones of each finger of a hand from the knuckle on, without those in the palm."""
+    digits = {}
+    for bone in figure.fingers[side][0]:
+        name = bone.name.lower()
+        word = next(word for word in (*FINGERS, "thumb") if word in name)
+        if "metacarpal" not in name:
+            digits.setdefault(word, []).append(bone)
+    return digits
+
+
+def lengths_of(points):
+    """How long the bones that start at `points` are. The last one has no end to measure."""
+    found = [(end - start).length for start, end in zip(points, points[1:])]
+    return [*found, 0.9 * found[-1]] if found else [0.0]
+
+
+def thumb_ways(points, tip, palm, thumb, along):
+    """Where the bones of a thumb point when it lies across a fist, with its end at `tip`."""
+    base, middle, end = lengths_of(points)[:3]
+    first = unit(0.8 * along + 0.3 * thumb + 0.5 * palm)
+    start = points[0] + first * base
+    reach = tip - start
+    far = min(reach.length, 0.98 * (middle + end))
+    chord = unit(reach)
+    # Its joint stands away from the fingers.
+    out = 0.6 * palm + thumb
+    out = unit(out - chord * chord.dot(out))
+    on = (far**2 + middle**2 - end**2) / (2 * far)
+    joint = start + chord * on + out * math.sqrt(max(middle**2 - on**2, 0))
+    return [first, unit(joint - start), unit(start + chord * far - joint)]
+
+
 def finger_turns(figure, job):
     """The turn of each finger bone against the hand, for hands as closed as the job says."""
     turns = {}
     for side in SIDES:
-        bones, along, thumb = figure.fingers[side]
-        names = {bone.name for bone in bones}
+        _, along, thumb = figure.fingers[side]
         # The palm looks down in the T-pose.
         palm = along.cross(thumb)
         palm = -palm if palm.z > 0 else palm
         closed = job[side + "_grip"]
-        for bone in bones:
-            depth, above = 1, bone.parent
-            while above.name in names:
-                depth, above = depth + 1, above.parent
-            if "thumb" in bone.name.lower():
-                # It lies across the fingers of a fist.
-                points = figure.rig.matrix_world.to_3x3() @ (bone.tail_local - bone.head_local)
-                over = unit(0.5 * along + 0.7 * palm - 0.3 * thumb * (depth - 1))
-                turn = unit(points).rotation_difference(over)
-                turns[bone.name] = (side + "_hand", Quaternion().slerp(turn, 0.9 * closed))
-            else:
-                angle = math.radians(80 * closed * min(depth, 3))
-                turns[bone.name] = (side + "_hand", Quaternion(along.cross(palm), angle))
+        digits = digits_of(figure, side)
+        points = {
+            word: [figure.joint(bone.name) for bone in bones] for word, bones in digits.items()
+        }
+        knuckles = [points[word][0] for word in FINGERS if word in points]
+        for word, bones in digits.items():
+            if word == "thumb":
+                continue
+            spots = points[word]
+            ways = [unit(end - start) for start, end in zip(spots, spots[1:])]
+            ways = [*ways, ways[-1]] if ways else [along]
+            for number, bone in enumerate(bones):
+                # Fingers that are spread at rest lie side by side from half a fist on.
+                way = ways[number]
+                angle = math.atan2(way.dot(palm), way.dot(along))
+                flat = along * math.cos(angle) + palm * math.sin(angle)
+                beside = Quaternion().slerp(way.rotation_difference(flat), min(1, 2 * closed))
+                # The ends turn by more than half a circle, so the angle grows, not a slerp.
+                bent = closed * (math.radians(FIST[min(number, 2)]) - angle)
+                turn = Quaternion(along.cross(palm), bent) @ beside
+                turns[bone.name] = (side + "_hand", turn)
+        bones, spots = digits.get("thumb", []), points.get("thumb", [])
+        if len(bones) < 3 or len(knuckles) < 2:
+            continue
+        # It lies on the middle bones of the first two fingers.
+        wide = (knuckles[1] - knuckles[0]).length
+        finger = next(points[word] for word in FINGERS if word in points)
+        first, second = (*lengths_of(finger), 0)[:2]
+        tip = knuckles[1] + palm * (first + 0.6 * wide) - along * 0.5 * second
+        ways = thumb_ways(spots, tip, palm, thumb, along)
+        for number, bone in enumerate(bones):
+            # The last bone may have no end that shows where it points.
+            start = min(number, len(spots) - 2)
+            way = unit(spots[min(start, 2) + 1] - spots[min(start, 2)])
+            turn = Quaternion().slerp(way.rotation_difference(ways[min(number, 2)]), closed)
+            turns[bone.name] = (side + "_hand", turn)
     return turns
 
 
@@ -1008,4 +1065,5 @@ def main():
     print("finished clip", report, flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

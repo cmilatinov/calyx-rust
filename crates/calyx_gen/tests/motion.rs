@@ -391,3 +391,18 @@ fn a_foot_that_does_not_go_back_with_the_floor_slides() {
     assert!(free > 0.2, "{free}");
     assert!((held - free).abs() < 0.03, "{held} and {free}");
 }
+
+#[test]
+#[ignore = "needs Blender"]
+fn spread_fingers_close_to_a_fist() {
+    let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let output = std::process::Command::new(Blender::find(None).unwrap().path())
+        .args(["--background", "--python-exit-code", "1", "--python"])
+        .arg(crate_folder.join("tests/support/hands.py"))
+        .arg("--")
+        .arg(crate_folder.join("src"))
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("the hands close"), "{said}");
+}
