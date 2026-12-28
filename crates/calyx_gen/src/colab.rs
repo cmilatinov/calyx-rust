@@ -189,6 +189,8 @@ fn watch(mut command: Command) -> std::io::Result<(bool, String)> {
     let mut child = command
         // Its text has characters that a Windows code page lacks.
         .env("PYTHONUTF8", "1")
+        // It tries for minutes to get one kind of GPU, while another may be free.
+        .env("COLAB_CLI_ASSIGN_RETRIES", "1")
         .stdin(std::process::Stdio::null())
         .stdout(output.try_clone()?)
         .stderr(output)
