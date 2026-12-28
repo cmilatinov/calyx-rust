@@ -310,8 +310,6 @@ impl Queue<'_> {
                 Err(reason) => reason,
             };
             if is_running {
-                // It may have started although `start` failed.
-                rented.get_or_insert_with(Rented::default);
                 return Err(reason);
             }
             *rented = None;
@@ -336,21 +334,30 @@ impl Queue<'_> {
     ) -> Result<(), String> {
         if rented.is_none() {
             let mut waited = false;
-            let gpu = loop {
-                if let Some(gpu) = worker.machine.start()? {
-                    break gpu;
-                }
+            loop {
+                let reason = match worker.machine.start() {
+                    Ok(Some(gpu)) => {
+                        let _ = writeln!(out, "  rented a machine with a {gpu}");
+                        break;
+                    }
+                    Ok(None) => "It allows one at a time, so another session of yours may \
+                                 have it"
+                        .to_string(),
+                    // It may have started although the answer was lost.
+                    Err(_) if until_it_answers(worker, out, || worker.machine.is_running()) => {
+                        break
+                    }
+                    Err(reason) => reason,
+                };
                 if !waited {
                     let _ = writeln!(
                         out,
-                        "  Colab gives no GPU now. It allows one at a time, so another \
-                         session of yours may have it. Asking again until there is one"
+                        "  Colab gives no GPU now. Asking again until there is one. {reason}"
                     );
                     waited = true;
                 }
                 std::thread::sleep(worker.poll);
-            };
-            let _ = writeln!(out, "  rented a machine with a {gpu}");
+            }
             *rented = Some(Rented::default());
         }
         let rented = rented.as_mut().expect("it was just rented");

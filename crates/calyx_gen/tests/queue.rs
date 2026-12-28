@@ -32,6 +32,8 @@ struct FakeColab {
     busy: Cell<u32>,
     /// How often it does not answer.
     silent: Cell<u32>,
+    /// How often asking for it fails before it is given.
+    start_errors: Cell<u32>,
     /// Whether it starts without saying so.
     starts_silently: Cell<bool>,
     balance: Cell<f64>,
@@ -50,6 +52,7 @@ impl FakeColab {
             running: Cell::new(false),
             busy: Cell::new(0),
             silent: Cell::new(0),
+            start_errors: Cell::new(0),
             starts_silently: Cell::new(false),
             balance: Cell::new(100.0),
             fates: RefCell::new(fates.to_vec()),
@@ -82,6 +85,10 @@ impl Machine for FakeColab {
         if self.busy.get() > 0 {
             self.busy.set(self.busy.get() - 1);
             return Ok(None);
+        }
+        if self.start_errors.get() > 0 {
+            self.start_errors.set(self.start_errors.get() - 1);
+            return Err("no network".to_string());
         }
         assert!(!self.running.replace(true), "it is started once");
         self.log("start");
@@ -359,14 +366,26 @@ fn a_machine_is_not_forgotten_while_colab_does_not_answer() {
 }
 
 #[test]
-fn a_machine_that_started_without_an_answer_is_stopped() {
+fn a_machine_that_started_without_an_answer_is_used() {
     let setup = Setup::new("silent start");
     setup.add(&[setup.prop("lamp")]).unwrap();
     let colab = FakeColab::new(&[]);
     colab.starts_silently.set(true);
     setup.run(&colab);
-    assert_eq!(colab.asked(), ["start", "stop"]);
-    assert!(!colab.running.get());
+    assert_eq!(colab.asked(), ["start", "set up", "lamp", "stop"]);
+}
+
+#[test]
+fn errors_while_waiting_for_a_gpu_do_not_count_as_tries() {
+    let setup = Setup::new("start errors");
+    setup.add(&[setup.prop("lamp")]).unwrap();
+    let colab = FakeColab::new(&[Fate::Lost]);
+    colab.start_errors.set(3);
+    let said = setup.run(&colab);
+    let again = ["start", "set up", "lamp"];
+    assert_eq!(colab.asked(), [&again[..], &again, &["stop"]].concat());
+    assert_eq!(said.matches("no network").count(), 1, "{said}");
+    assert!(setup.object("lamp").is_some());
 }
 
 #[test]
