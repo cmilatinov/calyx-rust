@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "b9aeaf91-ffc7-5e95-897c-0d4657455b97",
+    "name": "game/prefabs/props/broken/shipping_container",
+    "display_name": "shipping_container",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

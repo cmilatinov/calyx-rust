@@ -1,0 +1,418 @@
+{
+  "main": {
+    "id": "d6a559b7-c9b8-a2b8-e2e0-287aedcc7486",
+    "name": "game/models/props/broken/crate_large",
+    "display_name": "crate_large",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "bb69a3cd-4678-4c90-a9c8-0ea0d0fa96ca",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "23464080-9aec-3feb-18aa-830146dc3df0",
+      "name": "piece_00_1",
+      "display_name": "piece_00_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "b2e407ec-4609-d53c-794f-2ba1ec328d12",
+      "name": "piece_00_2",
+      "display_name": "piece_00_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0734bac2-6d3a-47be-826f-eb469b489c17",
+      "name": "piece_00_3",
+      "display_name": "piece_00_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c3f0674d-383f-cc74-81cc-472be15baabc",
+      "name": "piece_00_4",
+      "display_name": "piece_00_4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8c0394b6-3e81-3c31-754b-ed87ccc29fbc",
+      "name": "piece_00_5",
+      "display_name": "piece_00_5",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2e8875c0-25fd-0a4f-31a7-169c882c9a08",
+      "name": "piece_00_6",
+      "display_name": "piece_00_6",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9eef8275-8fde-ff55-cbbf-5fd20de074b7",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "095bcff7-fe52-8fb9-eaf5-b23af5af2788",
+      "name": "piece_01_1",
+      "display_name": "piece_01_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "dd9ea0d8-bbe2-2ae6-a92d-b6cdc7c54d25",
+      "name": "piece_01_2",
+      "display_name": "piece_01_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "fe0ecc9f-e124-2877-c831-871b8bdbabf0",
+      "name": "piece_01_3",
+      "display_name": "piece_01_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "1142310b-bc70-03f4-8971-bb566f1572d1",
+      "name": "piece_01_4",
+      "display_name": "piece_01_4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ac0e7462-9daa-55b0-9e6e-c920697d07a8",
+      "name": "piece_01_5",
+      "display_name": "piece_01_5",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2a37dccd-159a-b021-9ad4-664326c29e0b",
+      "name": "piece_01_6",
+      "display_name": "piece_01_6",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "67c6039e-2474-3a41-bf76-aaab44d2169b",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c319d57f-fac3-005f-eece-96499e3eaa13",
+      "name": "piece_02_1",
+      "display_name": "piece_02_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "28c4c22a-f410-8987-15c8-c514ab067d20",
+      "name": "piece_02_2",
+      "display_name": "piece_02_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "33295307-743f-1777-5764-27265cf9f954",
+      "name": "piece_02_3",
+      "display_name": "piece_02_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "76ed3cb3-69d1-4ea9-4f76-926b0ed5dea5",
+      "name": "piece_02_4",
+      "display_name": "piece_02_4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "20f63f00-c30c-ddae-04c4-92168aa3401f",
+      "name": "piece_02_5",
+      "display_name": "piece_02_5",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "364e2be8-9fc2-b220-fb24-b849ca3d2633",
+      "name": "piece_02_6",
+      "display_name": "piece_02_6",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "32ab55cd-0fc1-643f-8ef2-621762864ad0",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7d607530-b141-19a9-2f2c-40eb7c8da9f2",
+      "name": "piece_03_1",
+      "display_name": "piece_03_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8cd9e909-24b6-2a8b-c302-bb30c85baa47",
+      "name": "piece_03_2",
+      "display_name": "piece_03_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ff7a6e43-5302-1933-701f-6cf4f4d3d152",
+      "name": "piece_03_3",
+      "display_name": "piece_03_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "51c37bc8-e3c0-c0d1-eec8-4b52f6185713",
+      "name": "piece_03_4",
+      "display_name": "piece_03_4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "3f36a83a-a879-cb6b-f5c9-60404dd15657",
+      "name": "piece_03_5",
+      "display_name": "piece_03_5",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "b4fc4812-9c86-5d8c-bc9f-ac4dbd38b25d",
+      "name": "piece_03_6",
+      "display_name": "piece_03_6",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "f7007815-95bf-09e5-82cf-d45960eae06c",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c13909a9-a3bf-5253-56c2-0312728ad556",
+      "name": "piece_04_1",
+      "display_name": "piece_04_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "4c2dcaa2-30c5-61c6-c3d6-22c48c30e332",
+      "name": "piece_04_2",
+      "display_name": "piece_04_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8a25a01b-fbd9-1d2a-eb75-1dada45f52c6",
+      "name": "piece_04_3",
+      "display_name": "piece_04_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a613553d-e13f-86e6-efb7-2e5a7ebada69",
+      "name": "piece_04_4",
+      "display_name": "piece_04_4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "bd13ebe8-7178-dfff-3391-1abc9ac670c4",
+      "name": "piece_04_5",
+      "display_name": "piece_04_5",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "dac3b77a-9c4c-0baa-9936-61ad09c3c1bf",
+      "name": "piece_04_6",
+      "display_name": "piece_04_6",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "dd8ddaf9-d5e0-3f87-94a1-38a316d2d40c",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a3fbf2b9-dd61-3c05-2bfa-90fb6b689088",
+      "name": "piece_05_1",
+      "display_name": "piece_05_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7bc95c03-83e0-1edf-c2d0-b6c19273dcc2",
+      "name": "piece_05_2",
+      "display_name": "piece_05_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "51469b02-83c4-4fc2-ab6f-c03f21279b56",
+      "name": "piece_05_3",
+      "display_name": "piece_05_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "6ac3e189-02d0-ed73-cb81-75ac19309852",
+      "name": "piece_05_4",
+      "display_name": "piece_05_4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c34b94c9-01ea-8dcd-c696-48f7b9c091cb",
+      "name": "piece_05_5",
+      "display_name": "piece_05_5",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "57251754-a244-560f-625e-d30cd8470823",
+      "name": "piece_05_6",
+      "display_name": "piece_05_6",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7a4d660a-b496-6534-f82a-c8dc130f39d2",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "6bdbb9d6-1146-685c-871b-2c1a4ec2d4ce",
+      "name": "piece_06_1",
+      "display_name": "piece_06_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "636e0180-02f2-d1fa-34b4-d3b1bbe83c60",
+      "name": "piece_06_2",
+      "display_name": "piece_06_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "fe6e6d15-6e57-0393-38f4-da679af937a8",
+      "name": "piece_06_3",
+      "display_name": "piece_06_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8e9774e9-1f8f-816d-e851-357130280f53",
+      "name": "piece_06_4",
+      "display_name": "piece_06_4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "fd684d88-47e8-6f18-df21-c82bb683a9da",
+      "name": "piece_06_5",
+      "display_name": "piece_06_5",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ff0483d0-8b1a-a6f2-7304-d53e58de6f19",
+      "name": "piece_06_6",
+      "display_name": "piece_06_6",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "73197352-df06-c9e0-2f35-d9a8ebc87e3e",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "3a3e7648-bc9d-1972-5879-58f114b5ecc8",
+      "name": "piece_07_1",
+      "display_name": "piece_07_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0c600214-2135-c10a-6729-fc1b06221b9f",
+      "name": "piece_07_2",
+      "display_name": "piece_07_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "3a697fee-b2c2-33c3-0ea4-97f636e74b2d",
+      "name": "piece_07_3",
+      "display_name": "piece_07_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2283a349-caf6-1bbf-ecbb-2d205c80a673",
+      "name": "piece_07_4",
+      "display_name": "piece_07_4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "bb0fff95-3092-5d19-fc73-cca62fcf4bf5",
+      "name": "piece_07_5",
+      "display_name": "piece_07_5",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "3ea7a6a3-ec62-bfdd-25f1-9d8e519728ea",
+      "name": "piece_07_6",
+      "display_name": "piece_07_6",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2175233a-1909-ce20-3e3c-2b4bd68d7c77",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "d2f5aeeb-4a5c-b84d-e8d6-3e83b8970b44",
+      "name": "piece_08_1",
+      "display_name": "piece_08_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "234fe060-3684-be90-56af-070ad5508535",
+      "name": "piece_08_2",
+      "display_name": "piece_08_2",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7ea3c16e-6592-5cbc-2078-30540e0f0760",
+      "name": "piece_08_3",
+      "display_name": "piece_08_3",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "760036e0-f684-a6c3-deef-b519a6e00fac",
+      "name": "piece_08_4",
+      "display_name": "piece_08_4",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "aa27d3a8-38a3-7d57-de49-ddd18e87be45",
+      "name": "board",
+      "display_name": "board",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "ce67dbfa-9e9f-e38c-50e6-bf41fe91910a",
+      "name": "board_b",
+      "display_name": "board_b",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "306c6817-3614-34ec-642c-1afbdf373794",
+      "name": "bolt",
+      "display_name": "bolt",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "254f16ef-28e9-e14f-2913-a4d6e19f6b32",
+      "name": "brace",
+      "display_name": "brace",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "89b8a3ed-b7a8-b875-fac6-b82a92cfee3c",
+      "name": "frame",
+      "display_name": "frame",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "72d20ff8-408a-2a1f-e219-458bcf3a447e",
+      "name": "gap",
+      "display_name": "gap",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "a817607a-68c9-e08a-3a95-a69765988263",
+      "name": "metal",
+      "display_name": "metal",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

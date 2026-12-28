@@ -1,0 +1,82 @@
+{
+  "main": {
+    "id": "c3c823dc-72d2-045c-f111-2c3eb1958921",
+    "name": "game/models/props/broken/tree_large",
+    "display_name": "tree_large",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "94d3da2b-d6de-0a41-772e-f80c2c8b0ea4",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e22549d4-d1fa-526c-58f5-7dccdbc4627e",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7ad84328-fd8e-da20-f1a5-1d15f896cb33",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9fb182d4-e812-d6d2-5f23-bb6657a2ede2",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "da63e952-c2fb-bd59-c1ec-99ac76f3b0fa",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "4ed3b31a-6478-b8f1-b01a-26ed7f301aa3",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "bae55e6c-810d-1eb3-95bc-8f6c1ea78d8f",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "67166f16-935a-03aa-d447-2ef5af60f3d9",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "11117470-2011-83a2-5aca-b84384427751",
+      "name": "piece_09",
+      "display_name": "piece_09",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "343a2b68-f2e0-8509-be5e-e54c3d9ea20d",
+      "name": "piece_10",
+      "display_name": "piece_10",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9b9aeea6-6c25-8e66-a682-bb3c5873863b",
+      "name": "stays_00",
+      "display_name": "stays_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c601ca22-481a-12e8-3bb0-74e442965222",
+      "name": "tree_large",
+      "display_name": "tree_large",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

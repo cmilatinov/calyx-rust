@@ -140,9 +140,13 @@ impl PhysicsContext {
 
     /// Calls `cast` with the Rapier filter that sees what `query` does.
     fn with_filter<T>(&self, query: PhysicsQuery, cast: impl FnOnce(QueryFilter) -> T) -> T {
-        let accepts = |collider: ColliderHandle, _: &Collider| {
-            self.collider_object(collider)
-                .is_some_and(|object| query.accepts(object))
+        // A step puts a collider that was just disabled back into Rapier's query
+        // pipeline.
+        let accepts = |handle: ColliderHandle, collider: &Collider| {
+            collider.is_enabled()
+                && self
+                    .collider_object(handle)
+                    .is_some_and(|object| query.accepts(object))
         };
         let mut filter = QueryFilter::default().predicate(&accepts);
         filter.groups = query.groups.map(Into::into);

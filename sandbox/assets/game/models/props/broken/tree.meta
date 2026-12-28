@@ -1,0 +1,70 @@
+{
+  "main": {
+    "id": "fafa5b78-7e2a-7a36-e542-bcd5ae27e55c",
+    "name": "game/models/props/broken/tree",
+    "display_name": "tree",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "2fcdece4-2607-060e-1999-6281bebaba4d",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "37679917-a5d6-a35e-c51e-4a6183d4dbf0",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "164e6997-7f9a-ff37-43a4-1fbe43b646e2",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "31ffccd3-09f8-4afd-dbdb-5844935d93cc",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "769502f9-3d61-3dea-18cf-967fbe8bc4e2",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8f65422d-83f0-81b0-5f2c-47bc2498a286",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "f6c4bfdb-74a9-ab11-175c-c3f212eb9efd",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "79bfde03-3569-85b1-09c3-24aa9882511d",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "4e247951-9079-06e0-27df-cd149bbb0b63",
+      "name": "stays_00",
+      "display_name": "stays_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "6fd3de60-354b-b5f9-bc7d-337887e24415",
+      "name": "tree",
+      "display_name": "tree",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

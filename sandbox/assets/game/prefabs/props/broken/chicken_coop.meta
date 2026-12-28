@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "5001a194-71c2-5d00-b61c-f0e260e901d0",
+    "name": "game/prefabs/props/broken/chicken_coop",
+    "display_name": "chicken_coop",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

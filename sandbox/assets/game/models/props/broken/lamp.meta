@@ -1,0 +1,52 @@
+{
+  "main": {
+    "id": "7ed28f33-99ae-03d7-7c1d-d14a97037680",
+    "name": "game/models/props/broken/lamp",
+    "display_name": "lamp",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "3d61ef53-6952-6fe8-dc90-d7e403b3ca7c",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8e8244d0-91bc-4561-80d7-329a44137058",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "43ed0dd7-e7b0-4b54-6956-8190ca1a5811",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ba85621f-bc03-9817-d428-4333ab30631b",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "4116eaf7-7e60-b1f0-b5c9-d82faff3af8f",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "56cb8158-3c95-1d68-c36b-845f30bbceba",
+      "name": "stays_00",
+      "display_name": "stays_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "eaefa3f6-f7a8-88a2-bb4b-d36dc776f0bd",
+      "name": "lamp",
+      "display_name": "lamp",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

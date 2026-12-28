@@ -38,6 +38,23 @@ To change a prop, from the repository root:
    `built/scales.json`.
 5. Run the map's builder. It stops when a prop's collider leaves a gap too narrow
    for a tank.
+6. If the prop breaks, cut its pieces again, as below.
+
+### Pieces
+
+A prop that breaks has a second model in `assets/game/models/props/broken`: itself,
+cut into pieces, without textures. `built/pieces.py` cuts it, and its table `T` says
+into how many pieces and how high a stump stays. The builder's `breaks` says how
+much damage the prop takes. From the repository root, with
+`<broken>` for `sandbox/assets/game/models/props/broken`:
+
+1. Run `blender -b --factory-startup -P sandbox/asset_sources/built/pieces.py --
+   sandbox/assets/game/models/props <broken> <name>`.
+2. Start the editor twice for a new prop: the first start registers the model.
+   Instantiate it, which imports it.
+3. Run `python sandbox/asset_sources/built/publish.py pieces <broken>
+   sandbox/assets`. It writes the prefabs in `assets/game/prefabs/props/broken`, with
+   a rigid body for each piece and the whole prop's materials.
 
 ## Models of the model generator
 

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "d431c56c-5793-5466-aa53-f325c9ed789a",
+    "name": "game/prefabs/props/broken/sandbag_stack",
+    "display_name": "sandbag_stack",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

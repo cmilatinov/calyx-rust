@@ -1,0 +1,76 @@
+{
+  "main": {
+    "id": "131e6ce6-ec33-56da-e1c3-72eb107c31de",
+    "name": "game/models/props/broken/woodpile",
+    "display_name": "woodpile",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "54bb3267-d2b2-780f-3a6b-9b60d942874c",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "f266ae00-a404-86c3-78d1-2adefeefcc04",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e419050e-40fc-e2e6-ddf1-14d7545f5231",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "eb41d5e3-db58-82d4-c664-f5dbf4821e48",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "dcbdda05-ea0c-04c7-6319-6c1042b5d39b",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "644a8089-7711-fd2c-8f4c-5895ee96d376",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2eb62450-45f6-f8d5-420f-62693fa608a1",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "d7459516-a7da-13ab-cb2d-fb3c5f154a4a",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0ab41657-09db-d088-7efb-74ccadb0b85c",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "1b9e7f92-d29c-2e2e-45c9-9cc1e6156c4e",
+      "name": "piece_09",
+      "display_name": "piece_09",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "dcc90082-edb9-87d0-e7cc-66bd51ac1e62",
+      "name": "woodpile",
+      "display_name": "woodpile",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

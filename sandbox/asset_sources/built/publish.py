@@ -1,6 +1,7 @@
-# publish.py copy|prefabs <glb folder> <sandbox/assets>: puts the props' models into the project.
+# publish.py copy|prefabs|pieces <glb folder> <sandbox/assets>: puts the props' models into the project.
 # `copy` copies the models and writes one ink material per colour of the hand-built ones. Once the editor has imported the
-# models, `prefabs` writes a prefab for each, at the size scales.json gives it.
+# models, `prefabs` writes a prefab for each, at the size scales.json gives it. `pieces` does that for the models that
+# pieces.py wrote: each piece is a rigid body that only what stands still stops.
 import sys,json,struct,glob,os,shutil,uuid
 mode,src,A=sys.argv[1:4]; HERE=os.path.dirname(os.path.abspath(__file__))
 NS=uuid.UUID('3b0f6f0e-6a0d-4b57-8f0e-51f2a7c1d195'); MODELS='game/models/props'; MATS='game/materials/props'; PREFABS='game/prefabs/props'
@@ -48,6 +49,25 @@ def prefab(name,models):
         for key,mesh,mat in parts(n):
             i=uid(f'prefab/{name}/{label}/{key}'); kids[holder].append(i); comps[i]={ID:{"id":i,"name":key,"visible":True},**place(),DRAW:{"mesh":mesh,"material":mat,"cast_shadows":True}}
     dump(f'{A}/{PREFABS}/{name}.cxprefab',{"data":{"components":comps,"hierarchy":kids,"roots":[root]},"root":root}); meta(f'{PREFABS}/{name}','960f1d60-3ad4-4f1d-92d3-cceb0e0623d7')
+if mode=='pieces':
+    BODY,COLLIDER='8cac1bae-e3c3-4ee6-b672-7689e9c10f7e','53a682cb-a207-4c4c-8795-63f38351c7ef'
+    known={os.path.basename(f)[:-6] for f in glob.glob(f'{A}/{MATS}/*.cxmat')}
+    for n in names:
+        # the same material as on the whole prop: by its name when it has textures, else by its colour
+        j=gltf(f'{src}/{n}.glb'); ids=iter(i['id'] for i in json.load(open(f'{src}/{n}.meta'))['inner'] if i['type_uuid']==MESH)
+        meshes=[[(next(ids),p) for p in m['primitives']] for m in j['meshes']]; assert next(ids,None) is None,n
+        root=uid('broken/'+n); comps={root:{ID:{"id":root,"name":n+' pieces',"visible":True},**place()}}; kids={root:[]}
+        for k,node in enumerate(j['nodes']):
+            i=uid(f'broken/{n}/{k}'); kids[root].append(i); kids[i]=[]; comps[i]={ID:{"id":i,"name":node['name'],"visible":True},**place(node.get('translation',(0,0,0)))}
+            for q,(mesh,p) in enumerate(meshes[node['mesh']]):
+                m=j['materials'][p['material']]; label=m['name'].split('.')[0]; mat=uid(f'{MATS}/{label if label in known else paint(n,m)[0]}')
+                part=uid(f'broken/{n}/{k}/{q}'); kids[i].append(part); comps[part]={ID:{"id":part,"name":f'{node["name"]} {q}',"visible":True},**place(),DRAW:{"mesh":mesh,"material":mat,"cast_shadows":True}}
+            if node['name'].startswith('stays'): continue
+            half=[max(.04,.9*max(max(abs(j['accessors'][p['attributes']['POSITION']][e][x]) for e in('min','max')) for _,p in meshes[node['mesh']])) for x in range(3)]
+            comps[i][BODY]={"ty":"Dynamic","mass":0.0,"gravity_scale":1.6,"can_sleep":True}
+            comps[i][COLLIDER]={"shape":{"Cuboid":{"half_extents":half}},"friction":.8,"density":100.0,"groups":{"memberships":16,"filter":239}}
+        dump(f'{A}/{PREFABS}/broken/{n}.cxprefab',{"data":{"components":comps,"hierarchy":kids,"roots":[root]},"root":root}); meta(f'{PREFABS}/broken/{n}','960f1d60-3ad4-4f1d-92d3-cceb0e0623d7')
+    print(len(names),'broken prefabs'); sys.exit()
 for n in names:
     if not n.startswith('windmill'): prefab(n,[('Model',n,(0,0,0))])
 prefab('windmill',[('Tower','windmill',(0,0,0)),('Sails','windmill_sails',(0,7.45,2.75))])

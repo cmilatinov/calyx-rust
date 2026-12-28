@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "b38bd2c8-ee0e-5299-8a62-e67aaee905d3",
+    "name": "game/prefabs/props/broken/tool_shed",
+    "display_name": "tool_shed",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

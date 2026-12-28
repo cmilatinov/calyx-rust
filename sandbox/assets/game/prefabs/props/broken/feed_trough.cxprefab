@@ -1,0 +1,557 @@
+{
+  "data": {
+    "components": {
+      "5ba51af1-087e-58d5-9bb8-7a318ce0c157": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5ba51af1-087e-58d5-9bb8-7a318ce0c157",
+          "name": "feed_trough pieces",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "d491fb78-95b0-5d52-b983-00a412a135ef": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "d491fb78-95b0-5d52-b983-00a412a135ef",
+          "name": "piece_00",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.34773218631744385,
+              0.7071838974952698,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "ty": "Dynamic",
+          "mass": 0.0,
+          "gravity_scale": 1.6,
+          "can_sleep": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                0.42504102587699893,
+                0.2987395584583283,
+                0.38514708280563353
+              ]
+            }
+          },
+          "friction": 0.8,
+          "density": 100.0,
+          "groups": {
+            "memberships": 16,
+            "filter": 239
+          }
+        }
+      },
+      "0341a2e0-4618-5f12-91d2-55b55781614a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "0341a2e0-4618-5f12-91d2-55b55781614a",
+          "name": "piece_00 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "2653cfe6-6bbe-8855-4a1e-8da5c4902db3",
+          "material": "fe07be1b-034e-5c77-ab64-3c1a609491f7",
+          "cast_shadows": true
+        }
+      },
+      "5672def7-950a-5ff6-a15c-1b8ed08836bd": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5672def7-950a-5ff6-a15c-1b8ed08836bd",
+          "name": "piece_01",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.6245125532150269,
+              0.1793639361858368,
+              0.021174699068069458
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "ty": "Dynamic",
+          "mass": 0.0,
+          "gravity_scale": 1.6,
+          "can_sleep": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                0.08148894309997559,
+                0.15882987678050994,
+                0.35185663104057313
+              ]
+            }
+          },
+          "friction": 0.8,
+          "density": 100.0,
+          "groups": {
+            "memberships": 16,
+            "filter": 239
+          }
+        }
+      },
+      "c6859ea2-c6a8-57a5-9783-147423a9ad7a": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "c6859ea2-c6a8-57a5-9783-147423a9ad7a",
+          "name": "piece_01 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "8a79e1c7-95d3-f59e-62ae-5315c9bcf3a9",
+          "material": "fe07be1b-034e-5c77-ab64-3c1a609491f7",
+          "cast_shadows": true
+        }
+      },
+      "5ad10472-6b41-5d69-9a79-4c1efb8549e1": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "5ad10472-6b41-5d69-9a79-4c1efb8549e1",
+          "name": "piece_02",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.4425647556781769,
+              0.6401145458221436,
+              -0.11077744513750076
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "ty": "Dynamic",
+          "mass": 0.0,
+          "gravity_scale": 1.6,
+          "can_sleep": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                0.3393577247858048,
+                0.36791067123413085,
+                0.2852975070476532
+              ]
+            }
+          },
+          "friction": 0.8,
+          "density": 100.0,
+          "groups": {
+            "memberships": 16,
+            "filter": 239
+          }
+        }
+      },
+      "412d6ebd-655b-52b4-b8d1-030ce392b88e": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "412d6ebd-655b-52b4-b8d1-030ce392b88e",
+          "name": "piece_02 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "9c959465-2b4b-59c3-3995-346e1c1afd63",
+          "material": "fe07be1b-034e-5c77-ab64-3c1a609491f7",
+          "cast_shadows": true
+        }
+      },
+      "4f7eab3c-f096-5b27-aacf-cbb42c3a4756": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "4f7eab3c-f096-5b27-aacf-cbb42c3a4756",
+          "name": "piece_03",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.5179654359817505,
+              0.31745871901512146,
+              -0.02338208258152008
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "ty": "Dynamic",
+          "mass": 0.0,
+          "gravity_scale": 1.6,
+          "can_sleep": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                0.21101185083389282,
+                0.28571284711360934,
+                0.34701175689697267
+              ]
+            }
+          },
+          "friction": 0.8,
+          "density": 100.0,
+          "groups": {
+            "memberships": 16,
+            "filter": 239
+          }
+        }
+      },
+      "0ab272c0-25b8-5bac-be28-317801b05f19": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "0ab272c0-25b8-5bac-be28-317801b05f19",
+          "name": "piece_03 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "6d4e26bd-b884-fba6-23d8-1d60a7284dd4",
+          "material": "fe07be1b-034e-5c77-ab64-3c1a609491f7",
+          "cast_shadows": true
+        }
+      },
+      "db015975-3fa7-593f-b4d1-41786f4985f6": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "db015975-3fa7-593f-b4d1-41786f4985f6",
+          "name": "piece_04",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.016420140862464905,
+              0.6893545389175415,
+              0.0302763432264328
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "ty": "Dynamic",
+          "mass": 0.0,
+          "gravity_scale": 1.6,
+          "can_sleep": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                0.3702116310596466,
+                0.2806576073169708,
+                0.3207582950592041
+              ]
+            }
+          },
+          "friction": 0.8,
+          "density": 100.0,
+          "groups": {
+            "memberships": 16,
+            "filter": 239
+          }
+        }
+      },
+      "c1b85551-78a2-5452-94fb-38dbdbcbde7d": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "c1b85551-78a2-5452-94fb-38dbdbcbde7d",
+          "name": "piece_04 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "18d24951-f9d0-8d62-66e7-707a2451e635",
+          "material": "fe07be1b-034e-5c77-ab64-3c1a609491f7",
+          "cast_shadows": true
+        }
+      },
+      "e646f52c-64e1-50ee-91db-10c718befca7": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "e646f52c-64e1-50ee-91db-10c718befca7",
+          "name": "piece_05",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              -0.522311806678772,
+              0.6378017067909241,
+              0.15705633163452148
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "8cac1bae-e3c3-4ee6-b672-7689e9c10f7e": {
+          "ty": "Dynamic",
+          "mass": 0.0,
+          "gravity_scale": 1.6,
+          "can_sleep": true
+        },
+        "53a682cb-a207-4c4c-8795-63f38351c7ef": {
+          "shape": {
+            "Cuboid": {
+              "half_extents": [
+                0.2679193675518036,
+                0.3045807659626007,
+                0.2435809224843979
+              ]
+            }
+          },
+          "friction": 0.8,
+          "density": 100.0,
+          "groups": {
+            "memberships": 16,
+            "filter": 239
+          }
+        }
+      },
+      "85869922-1791-5fec-8fea-fc13f5b80d44": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "85869922-1791-5fec-8fea-fc13f5b80d44",
+          "name": "piece_05 0",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "80831802-ed1b-bdb9-8b46-0f54c4be8bff",
+          "material": "fe07be1b-034e-5c77-ab64-3c1a609491f7",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "5ba51af1-087e-58d5-9bb8-7a318ce0c157": [
+        "d491fb78-95b0-5d52-b983-00a412a135ef",
+        "5672def7-950a-5ff6-a15c-1b8ed08836bd",
+        "5ad10472-6b41-5d69-9a79-4c1efb8549e1",
+        "4f7eab3c-f096-5b27-aacf-cbb42c3a4756",
+        "db015975-3fa7-593f-b4d1-41786f4985f6",
+        "e646f52c-64e1-50ee-91db-10c718befca7"
+      ],
+      "d491fb78-95b0-5d52-b983-00a412a135ef": [
+        "0341a2e0-4618-5f12-91d2-55b55781614a"
+      ],
+      "5672def7-950a-5ff6-a15c-1b8ed08836bd": [
+        "c6859ea2-c6a8-57a5-9783-147423a9ad7a"
+      ],
+      "5ad10472-6b41-5d69-9a79-4c1efb8549e1": [
+        "412d6ebd-655b-52b4-b8d1-030ce392b88e"
+      ],
+      "4f7eab3c-f096-5b27-aacf-cbb42c3a4756": [
+        "0ab272c0-25b8-5bac-be28-317801b05f19"
+      ],
+      "db015975-3fa7-593f-b4d1-41786f4985f6": [
+        "c1b85551-78a2-5452-94fb-38dbdbcbde7d"
+      ],
+      "e646f52c-64e1-50ee-91db-10c718befca7": [
+        "85869922-1791-5fec-8fea-fc13f5b80d44"
+      ]
+    },
+    "roots": [
+      "5ba51af1-087e-58d5-9bb8-7a318ce0c157"
+    ]
+  },
+  "root": "5ba51af1-087e-58d5-9bb8-7a318ce0c157"
+}

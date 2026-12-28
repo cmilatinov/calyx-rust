@@ -28,6 +28,7 @@
 //!   keys point on the screen, and gives it a second dodge.
 //! - [`ComponentDummyDriver`] drives a tank without input: a loop, not at
 //!   all, or a [`bot`] that fights and captures.
+//! - [`breakable`] holds the props that shots and thrown tanks break.
 //! - [`domination`] holds the capture zones and the score. [`nav`] is where
 //!   its bots can drive.
 //! - [`ComponentPoiseHud`](hud::ComponentPoiseHud) draws all of it.
@@ -37,6 +38,7 @@
 
 pub mod abilities;
 pub mod bot;
+pub mod breakable;
 pub mod domination;
 pub mod drive;
 pub mod gadgets;
@@ -249,7 +251,7 @@ pub struct ComponentKnockout {
     #[serde(skip)]
     #[reflect_skip]
     righting: Option<(Transform, Transform)>,
-    /// Tanks this tumble has already hit.
+    /// Tanks and breakable props this tumble has already hit.
     #[serde(skip)]
     #[reflect_skip]
     impacted: Vec<GameObjectRef>,
@@ -1056,6 +1058,19 @@ fn slam_tumbling(scene: &mut Scene, tank: GameObject, dt: f32) {
     };
     let normal = hit.normal;
     let speed = -velocity.dot(&normal);
+    let point = hull_center(scene, tank) + velocity * hit.time_of_impact - normal * 1.2;
+    // Through a prop that breaks, a little slower. One contact lasts for several
+    // frames, so a launch damages each prop once.
+    let prop = breakable::prop_of(scene, hit.object).filter(|_| speed > 0.5);
+    if let Some(prop) = prop.filter(|&prop| first_impact(scene, tank, prop)) {
+        if let Some(velocity) = breakable::ram(scene, prop, velocity, speed, point) {
+            ComponentRigidBody::set_linear_velocity(scene, tank, velocity);
+            let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
+                knockout.shake = knockout.shake.max(0.25);
+            });
+            return;
+        }
+    }
     // Landing on top of cover is no slam into it.
     if speed <= 0.5 || normal.y.abs() > 0.6 {
         return;
@@ -1064,8 +1079,22 @@ fn slam_tumbling(scene: &mut Scene, tank: GameObject, dt: f32) {
         .read_component::<ComponentKnockout, _, _>(tank, |knockout| knockout.slam_restitution)
         .unwrap_or(0.0);
     ComponentRigidBody::set_linear_velocity(scene, tank, bounce(velocity, normal, restitution));
-    let point = hull_center(scene, tank) + velocity * hit.time_of_impact - normal * 1.2;
     slam(scene, tank, speed, point);
+}
+
+/// Whether the tumbling `tank` runs into `other` for the first time since it was
+/// launched, which this remembers.
+fn first_impact(scene: &mut Scene, tank: GameObject, other: GameObject) -> bool {
+    let id = scene.uuid(other);
+    scene
+        .write_component::<ComponentKnockout, _>(tank, |knockout| {
+            let first = knockout.impacted.iter().all(|hit| hit.id() != id);
+            if first {
+                knockout.impacted.push(GameObjectRef::new(id));
+            }
+            first
+        })
+        .unwrap_or(false)
 }
 
 /// Puts `tank` down: its rigid body turns dynamic and flies off at
@@ -1530,7 +1559,7 @@ impl ComponentUpdate for ComponentKnockout {
 /// Resets the prototype round in place: every tank with a meter back at its
 /// spawn, upright, kinematic and at 0% with no knockouts, its abilities and
 /// the bot's timers cleared, its starting guns full, every mine, well,
-/// gadget and round in flight gone, every pickup back, and the match at 0 : 0. Nothing
+/// gadget and round in flight gone, every pickup and broken prop back, and the match at 0 : 0. Nothing
 /// happens in a scene without the prototype's tanks.
 pub fn reset_round(scene: &mut Scene) {
     let tanks: Vec<_> = scene.objects_with::<ComponentKnockout>().collect();
@@ -1547,6 +1576,7 @@ pub fn reset_round(scene: &mut Scene) {
         scene.delete(object);
     }
     gadgets::clear(scene);
+    breakable::reset(scene);
     domination::reset(scene);
     pickups::reset(scene);
     for tank in tanks {
