@@ -73,6 +73,8 @@ Set `triangles` and `texture` in the asset file for what the object is: about 30
 - When one side is good, copy it over the bad one: `split` where it joins, `piece`,
   `remove`, `flip`, `move`. Let the copy start inside the sleeve or the collar, and cut on
   one material, so that no scrap of the other comes along.
+- `remove` what a new part covers, such as the hair under a helmet. `build` takes hidden
+  faces only from the parts you made.
 - `pull` and `smooth` correct a dent or a bump, `recolor` a wrong spot.
 - Make a new concept image when both hands are wrong. Fingers cannot be modelled well
   from shapes.

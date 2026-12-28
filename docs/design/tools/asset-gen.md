@@ -115,7 +115,7 @@ approved = ["station/props/sled", "station/surfaces/planks"]
 | `shapes`, `materials`, `detail` | The prompts of style sheets and concepts |
 | `palette` | Those prompts and the corrections |
 | `wear`, `roughness` | The corrections |
-| `texture_density` | `model`, `pieces` and `photo` |
+| `texture_density` | `model`, `build`, `pieces` and `photo` |
 | `approved` | `photo` |
 | `feeling`, `avoid`, `light`, `sound`, `music` | No command. The agents that make a scene read them |
 
@@ -350,13 +350,14 @@ repairs it instead of building all of it.
 darkness of their creases onto one set of textures, and makes the levels of detail. The
 `[model]` table gives `size`, `triangles`, `texture` and `lods`, and the
 [vibe](#one-style) the pixels per meter. Its other rules do not touch the colors, since the
-script chooses them. The files are those of `model`, so `import` works the same. The
+script chooses them. Parts from `rough()` and `load` keep their hidden triangles and may
+have holes, because a character shows its armpits when it moves. Take away what a new
+part covers with `remove`. The files are those of `model`, so `import` works the same. The
 review picture shows eight sides.
 
 It rejects a prop that is more than 5% longer or shorter than `size`, one with too many
 triangles, and one with a part that has a hole or is inside out, and names the line of the
-script that made the part. Parts from `rough()` and `load` may have holes. The
-picture of a rejected prop is written, the prop is not.
+script that made the part. The picture of a rejected prop is written, the prop is not.
 
 ## People
 

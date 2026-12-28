@@ -132,6 +132,15 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
     }
 }
 
+/// Which concept image the prop of the asset file at `path` is made from. One
+/// that the developer supplied is the only one.
+pub(crate) fn concept_index(path: &Path, asset: &AssetFile) -> Result<u32, String> {
+    match asset.supplied(path) {
+        Some(_) => Ok(0),
+        None => Ok(asset.model_settings(path)?.concept.get() - 1),
+    }
+}
+
 /// The concept image to make the prop of the asset file at `path` from, unless
 /// it is outdated. A generated one is when the description, the seed or the look
 /// of the vibe changed, and one that the developer supplied when its file did.
@@ -141,10 +150,7 @@ fn concept_of(project: &Project, path: &Path, asset: &AssetFile) -> Result<Conce
         .supplied(path)
         .map(|image| hash::of_file(&image))
         .transpose()?;
-    let index = match supplied {
-        Some(_) => 0,
-        None => asset.model_settings(path)?.concept.get() - 1,
-    };
+    let index = concept_index(path, asset)?;
     let folder = project.output(&name)?;
     let file = concept_file(index as usize + 1);
     let image = folder.join(&file);

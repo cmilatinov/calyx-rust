@@ -212,6 +212,8 @@ def build_object(job):
 
     for part in PARTS:
         triangulate(part.data)
+    # A loaded part keeps its hidden faces: it may be a character, whose armpit
+    # shows when the arm goes up.
     made = [part for part in PARTS if not part["loaded"]]
     loaded = [part for part in PARTS if part["loaded"]]
     open_ = open_parts(made)

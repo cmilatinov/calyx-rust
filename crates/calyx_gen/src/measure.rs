@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::concept::concept_file;
 use crate::mesh::Blender;
-use crate::model::Work;
+use crate::model::{concept_index, Work};
 use crate::project::{AssetFile, Project};
 
 /// The folder of the pictures, in the asset's output folder.
@@ -98,10 +99,15 @@ pub fn measure(
     let Some(measured) = surveyor.measure(&job)? else {
         return Err(format!("{} is empty", object.display()));
     };
-    let concept = output.join(format!("concept-{}.png", settings.concept));
+    let index = concept_index(asset, &file)? as usize;
+    let concept = output.join(concept_file(index + 1));
+    let beside = job.folder.join("concept.png");
     if concept.is_file() {
-        std::fs::copy(&concept, job.folder.join("concept.png"))
+        std::fs::copy(&concept, beside)
             .map_err(|err| format!("cannot copy {}: {err}", concept.display()))?;
+    } else {
+        // That of an earlier run may show something else.
+        let _ = std::fs::remove_file(beside);
     }
     let [width, height, depth] = measured.size;
     let _ = writeln!(

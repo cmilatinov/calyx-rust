@@ -125,9 +125,16 @@ def tube(path, radius, color, sides=12, crease=50):
     """A round rod along `path`. `radius` is one number, or one for each point."""
     path = [Vector(point) for point in path]
     radii = radius if isinstance(radius, (list, tuple)) else [radius] * len(path)
-    rings = []
+    rings, before, side = [], None, None
     for i, (point, size) in enumerate(zip(path, radii)):
-        side, up = across(path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)])
+        ahead = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+        # Each ring turns only as much as the path does, so that no two of them
+        # are twisted against each other.
+        if before is None:
+            side, _ = across(ahead)
+        else:
+            side.rotate(before.rotation_difference(ahead))
+        before, up = ahead, side.cross(ahead)
         turns = [2 * math.pi * k / sides for k in range(sides)]
         rings.append([point + (side * math.cos(a) + up * math.sin(a)) * size for a in turns])
     return loft(rings, color, crease=crease)
@@ -302,9 +309,9 @@ def wheel(center, radius, width, rim, color, tire="#1D1F23", axis="x", lugs=0, b
 def mirrored(axis="x"):
     """Adds the mirror image of every part made inside the `with`, on the other
     side of 0 of `axis`."""
-    first = len(PARTS)
+    before = list(PARTS)
     yield
-    for part in PARTS[first:]:
+    for part in [part for part in PARTS if part not in before]:
         copy = part.copy()
         copy.data = part.data.copy()
         bpy.context.scene.collection.objects.link(copy)

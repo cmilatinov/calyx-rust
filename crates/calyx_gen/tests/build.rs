@@ -116,6 +116,37 @@ fn a_script_gets_the_object_that_was_measured() {
 }
 
 #[test]
+fn the_pictures_are_beside_the_developers_own_image() {
+    let game = Game::new("own image");
+    let lamp = game.asset(
+        "lamp.toml",
+        &format!("image = \"own.png\"\n{LAMP}concept = 2\n"),
+    );
+    let object = game.asset("generated.glb", "object");
+    let output = game.output("lamp");
+    std::fs::create_dir_all(&output).unwrap();
+    std::fs::write(output.join("concept-1.png"), "own").unwrap();
+    let project = game.project();
+    let mut run = || {
+        measure(
+            &project,
+            &FakeSurveyor,
+            &lamp,
+            &object,
+            90.0,
+            &mut Vec::new(),
+        )
+    };
+    run().unwrap();
+    let beside = output.join("measure/concept.png");
+    assert_eq!(std::fs::read_to_string(&beside).unwrap(), "own");
+
+    std::fs::remove_file(output.join("concept-1.png")).unwrap();
+    run().unwrap();
+    assert!(!beside.exists(), "an old picture is left");
+}
+
+#[test]
 fn a_faulty_prop_is_only_shown() {
     let game = Game::new("faulty");
     let lamp = game.asset("lamp.toml", LAMP);
