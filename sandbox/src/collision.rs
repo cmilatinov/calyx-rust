@@ -24,6 +24,9 @@ pub const SIGHT_GROUP: u32 = 1 << 2;
 /// Group 4: the volumes of brush patches, which stop nothing.
 pub const BRUSH_GROUP: u32 = 1 << 3;
 
+/// Group 5: the pieces of broken props.
+pub const PIECES_GROUP: u32 = 1 << 4;
+
 /// What the hull's sweep and turn ask with: only colliders in
 /// [`HULL_GROUP`] stop it.
 pub const HULL: CollisionGroups = CollisionGroups::new(HULL_GROUP, HULL_GROUP);
@@ -46,6 +49,10 @@ pub const LOW_COVER: CollisionGroups = CollisionGroups::new(HULL_GROUP | ROUNDS_
 /// round or sight and take part in no contact.
 pub const BRUSH: CollisionGroups = CollisionGroups::new(BRUSH_GROUP, 0);
 
+/// The groups of a broken prop's pieces: they land on what stands still, and
+/// meet no tank and no other piece.
+pub const PIECES: CollisionGroups = CollisionGroups::new(PIECES_GROUP, 0xff & !PIECES_GROUP);
+
 /// The groups of a tank on `team`: it runs into everything but the tanks on
 /// its own team, which would lock together in the air. Team 0 is nobody's.
 pub fn team_groups(team: u32) -> CollisionGroups {
@@ -56,7 +63,7 @@ pub fn team_groups(team: u32) -> CollisionGroups {
     CollisionGroups::new(own, !own)
 }
 
-/// Objects whose colliders stop the hull and rounds: colliders on a fixed
+/// Objects whose colliders stop the hull and rounds: enabled colliders on a fixed
 /// rigid body (on the object itself or an ancestor) or on no rigid body at
 /// all. Colliders of dynamic or kinematic bodies, such as projectiles, never
 /// stop the hull. Each query also asks with its own collision groups, so a
@@ -64,6 +71,7 @@ pub fn team_groups(team: u32) -> CollisionGroups {
 pub fn static_obstacles(scene: &Scene) -> HashSet<GameObject> {
     scene
         .objects_with::<ComponentCollider>()
+        .filter(|&object| scene.is_component_enabled::<ComponentCollider>(object))
         .filter(|&object| {
             let body_type = scene
                 .read_component::<ComponentRigidBody, _, _>(object, |body| body.ty)

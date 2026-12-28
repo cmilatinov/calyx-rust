@@ -553,6 +553,7 @@ fn draw_inputs(
 
 /// Whether `game_object` stays where it is as far as the draws know: neither
 /// it nor an ancestor has a rigid body other than a fixed one.
+/// A disabled body still counts as one: it is only resting.
 pub(crate) fn is_fixed(scene: &Scene, game_object: GameObject) -> bool {
     let moves = |object: GameObject| {
         scene

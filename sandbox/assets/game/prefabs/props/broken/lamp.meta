@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "3983c779-b7cf-5595-8f2f-17eb3905e1d9",
+    "name": "game/prefabs/props/broken/lamp",
+    "display_name": "lamp",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

@@ -15,8 +15,7 @@ use calyx_engine::math::Transform;
 use calyx_engine::net::Network;
 use calyx_engine::physics::PhysicsQuery;
 use calyx_engine::resource::Resources;
-use calyx_engine::scene::GameObjectRef;
-use calyx_engine::scene::Scene;
+use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 
@@ -292,6 +291,16 @@ pub(crate) fn first_obstacle_time(
     end: Vec3,
     radius: f32,
 ) -> Option<f32> {
+    first_obstacle(scene, start, end, radius).map(|(time, _)| time)
+}
+
+/// [`first_obstacle_time`], with the obstacle's collider.
+pub(crate) fn first_obstacle(
+    scene: &Scene,
+    start: Vec3,
+    end: Vec3,
+    radius: f32,
+) -> Option<(f32, GameObject)> {
     let obstacles = static_obstacles(scene);
     let is_obstacle = |object| obstacles.contains(&object);
     scene
@@ -304,7 +313,7 @@ pub(crate) fn first_obstacle_time(
             1.0,
             PhysicsQuery::in_groups(crate::collision::ROUNDS).filtered(&is_obstacle),
         )
-        .map(|hit| hit.time_of_impact.clamp(0.0, 1.0))
+        .map(|hit| (hit.time_of_impact.clamp(0.0, 1.0), hit.object))
 }
 
 /// Damages `target` by `damage` and, when the hit kills it, reports the kill

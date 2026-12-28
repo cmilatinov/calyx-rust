@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "4c886427-c821-581f-9256-cfd803ec3376",
+    "name": "game/prefabs/props/broken/greenhouse",
+    "display_name": "greenhouse",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

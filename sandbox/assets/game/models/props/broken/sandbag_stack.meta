@@ -1,0 +1,64 @@
+{
+  "main": {
+    "id": "abc3b13c-597a-6a51-6daf-9a11a148444e",
+    "name": "game/models/props/broken/sandbag_stack",
+    "display_name": "sandbag_stack",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "aa6d4b4c-947a-f6de-ce55-5a29b12f6a43",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "b301042d-92ad-0bb0-cf11-00b8ba98082c",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "79b72c45-286c-676c-e0ed-9ce63abaa856",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "85f59c86-7fab-21ea-a94b-c7bdeb246e77",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2801694e-4eea-4b32-a4ef-167c2db0897f",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0bd5427e-7f93-c864-966a-74293e01c12c",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "419a0d79-361a-3387-83f2-00cf67322eeb",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "d48af3eb-f35c-71ae-2b53-e012319ecab4",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c5eceefd-8596-7af7-4cd3-49e03bb2d6d3",
+      "name": "sandbag_stack",
+      "display_name": "sandbag_stack",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

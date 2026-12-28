@@ -1,17 +1,20 @@
 //! PROTOTYPE (#610): where the bots can drive. A grid over the scene's drive
-//! surfaces, sampled once when the match starts, and the shortest way across
-//! it, so a bot on one side of the water finds the bridge to the other.
+//! surfaces, sampled when the match starts and again round a prop that breaks,
+//! and the shortest way across it, so a bot on one side of the water finds the
+//! bridge to the other.
 
+use super::gadgets::ComponentRaisedWall;
 use crate::collision::HULL;
 use crate::drive_surface::{drive_surfaces, surface_height_below};
 use crate::hull::hull_obstacles;
 use calyx_engine::component::ColliderShape;
 use calyx_engine::physics::PhysicsQuery;
-use calyx_engine::scene::Scene;
+use calyx_engine::scene::{GameObject, Scene};
 use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec3, Vec3};
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashSet};
+use std::ops::Range;
 
 /// The side of a cell, in metres.
 const CELL: f32 = 0.75;
@@ -28,6 +31,7 @@ const TIGHT_COST: u32 = 8;
 const TOP: f32 = 12.0;
 
 /// The cells a tank can stand on and the height of each.
+#[derive(Clone)]
 pub(crate) struct NavGrid {
     min: Vec3,
     columns: usize,
@@ -35,6 +39,41 @@ pub(crate) struct NavGrid {
     heights: Vec<Option<f32>>,
     /// Whether a neighbour of the cell cannot be stood on.
     tight: Vec<bool>,
+}
+
+/// The height of the ground at `at`, if a tank can stand there: with ground all
+/// round its middle and clear of `obstacles`.
+fn standing_height(
+    scene: &Scene,
+    surfaces: &HashSet<GameObject>,
+    obstacles: &HashSet<GameObject>,
+    at: Vec3,
+) -> Option<f32> {
+    let is_obstacle = |object| obstacles.contains(&object);
+    let height = |at: Vec3| {
+        let above = vec3(at.x, TOP, at.z);
+        surface_height_below(scene, surfaces, above, TOP * 2.0)
+    };
+    let y = height(at)?;
+    let footed = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
+        .into_iter()
+        .all(|(x, z)| {
+            height(at + vec3(x, 0.0, z) * FOOTING).is_some_and(|other| (other - y).abs() < STEP)
+        });
+    let blocked = || {
+        scene
+            .physics()
+            .intersect_shape(
+                ColliderShape::Cuboid {
+                    half_extents: vec3(CLEARANCE, 0.5, CLEARANCE),
+                },
+                vec3(at.x, y + 0.7, at.z),
+                UnitQuaternion::identity(),
+                PhysicsQuery::in_groups(HULL).filtered(&is_obstacle),
+            )
+            .is_some()
+    };
+    (footed && !blocked()).then_some(y)
 }
 
 impl NavGrid {
@@ -48,49 +87,55 @@ impl NavGrid {
         let min = vec3(least.x, 0.0, least.z);
         let columns = ((most.x - min.x) / CELL).ceil() as usize + 1;
         let rows = ((most.z - min.z) / CELL).ceil() as usize + 1;
-        let obstacles = hull_obstacles(scene);
-        let is_obstacle = |object| obstacles.contains(&object);
-        let height = |at: Vec3| {
-            let above = vec3(at.x, TOP, at.z);
-            surface_height_below(scene, &surfaces, above, TOP * 2.0)
-        };
-        let stand = |at: Vec3| -> Option<f32> {
-            let y = height(at)?;
-            let footed = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
-                .into_iter()
-                .all(|(x, z)| {
-                    height(at + vec3(x, 0.0, z) * FOOTING)
-                        .is_some_and(|other| (other - y).abs() < STEP)
-                });
-            let blocked = || {
-                scene
-                    .physics()
-                    .intersect_shape(
-                        ColliderShape::Cuboid {
-                            half_extents: vec3(CLEARANCE, 0.5, CLEARANCE),
-                        },
-                        vec3(at.x, y + 0.7, at.z),
-                        UnitQuaternion::identity(),
-                        PhysicsQuery::in_groups(HULL).filtered(&is_obstacle),
-                    )
-                    .is_some()
-            };
-            (footed && !blocked()).then_some(y)
-        };
-        let heights = (0..columns * rows)
-            .map(|i| stand(min + vec3((i % columns) as f32, 0.0, (i / columns) as f32) * CELL))
-            .collect();
         let mut grid = Self {
             min,
             columns,
             rows,
-            heights,
-            tight: Vec::new(),
+            heights: vec![None; columns * rows],
+            tight: vec![false; columns * rows],
         };
-        grid.tight = (0..columns * rows)
-            .map(|cell| grid.neighbours(cell).count() < 8)
-            .collect();
+        grid.sample(scene, 0..columns, 0..rows);
         Some(grid)
+    }
+
+    /// The grid with the ground round the box from `least` to `most` sampled
+    /// anew.
+    pub fn resampled(&self, scene: &Scene, least: Vec3, most: Vec3) -> Self {
+        // As far as something in the box can be in a tank's way.
+        let margin = CLEARANCE + CELL;
+        let cells = |from: f32, to: f32, min: f32, count: usize| {
+            let index = |at: f32| ((at - min) / CELL).max(0.0) as usize;
+            index(from - margin).min(count)..(index(to + margin) + 2).min(count)
+        };
+        let mut grid = self.clone();
+        grid.sample(
+            scene,
+            cells(least.x, most.x, self.min.x, self.columns),
+            cells(least.z, most.z, self.min.z, self.rows),
+        );
+        grid
+    }
+
+    /// Samples the cells in `columns` and `rows`.
+    fn sample(&mut self, scene: &Scene, columns: Range<usize>, rows: Range<usize>) {
+        let surfaces = drive_surfaces(scene);
+        // A raised wall is gone again before the ground is next sampled.
+        let mut obstacles = hull_obstacles(scene);
+        obstacles.retain(|&obstacle| !scene.has::<ComponentRaisedWall>(obstacle));
+        for row in rows.clone() {
+            for column in columns.clone() {
+                let at = self.min + vec3(column as f32, 0.0, row as f32) * CELL;
+                self.heights[row * self.columns + column] =
+                    standing_height(scene, &surfaces, &obstacles, at);
+            }
+        }
+        // A cell beside the sampled ones may have gained or lost a neighbour.
+        for row in rows.start.saturating_sub(1)..(rows.end + 1).min(self.rows) {
+            for column in columns.start.saturating_sub(1)..(columns.end + 1).min(self.columns) {
+                let cell = row * self.columns + column;
+                self.tight[cell] = self.neighbours(cell).count() < 8;
+            }
+        }
     }
 
     fn center(&self, cell: usize) -> Vec3 {

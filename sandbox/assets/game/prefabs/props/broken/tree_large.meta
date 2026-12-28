@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "619a74f0-6e5c-5b88-b357-1bd6055367ba",
+    "name": "game/prefabs/props/broken/tree_large",
+    "display_name": "tree_large",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

@@ -1,0 +1,88 @@
+{
+  "main": {
+    "id": "c1b75435-bb33-22ae-530e-d47d8a9070df",
+    "name": "game/models/props/broken/tool_shed",
+    "display_name": "tool_shed",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "52065f66-8784-6b9f-02c6-12449c14c2cd",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "6f9cb8f0-5898-d8c6-26b0-149900003b4f",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a5f6aaa6-b6d4-4324-a1b8-8484507cab11",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "62caf5eb-e741-e0bb-a8bc-fd811480184e",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9ecbdcf5-5409-7c80-ed70-f396211f0229",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c8c7d6ae-6ef6-e77e-6ee1-c59363da2620",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e0c1e42d-6c4f-f224-c871-a4d005891442",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "cd4bcbcb-a0be-8c71-96f1-4030dfa60049",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "90cb0327-9a6f-cae7-e754-8055a7f96ab3",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "24d7db59-51cb-c424-db44-b97b16cc332f",
+      "name": "piece_09",
+      "display_name": "piece_09",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9b735320-a9ed-2f50-366f-b28747a83941",
+      "name": "piece_10",
+      "display_name": "piece_10",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "fe385ab1-b254-78f5-364d-84fe83520088",
+      "name": "piece_11",
+      "display_name": "piece_11",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0c14e121-f449-0cd3-a0d7-2d7ef381218e",
+      "name": "tool_shed",
+      "display_name": "tool_shed",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}
