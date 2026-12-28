@@ -65,8 +65,11 @@ pub(crate) fn package_project(
     output: Option<&Path>,
     build: BuildKind,
 ) -> Result<Package, String> {
-    if !cfg!(all(windows, target_arch = "x86_64")) {
-        return Err("Packaging works only on 64-bit Windows.".to_owned());
+    if !cfg!(all(
+        any(windows, target_os = "linux"),
+        target_arch = "x86_64"
+    )) {
+        return Err("Packaging works only on 64-bit Windows and Linux.".to_owned());
     }
     package_with(
         render_context,

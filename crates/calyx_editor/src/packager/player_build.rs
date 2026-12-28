@@ -1,5 +1,5 @@
-//! Finding a project's player binary and building it so that it needs no DLL
-//! of Rust's or of the C runtime.
+//! Finding a project's player binary and building it for Windows so that it
+//! needs no DLL of Rust's or of the C runtime.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,6 +13,9 @@ use super::failed;
 
 /// The DLL that a player with Steam support needs beside it.
 pub(super) const STEAM_DLL: &str = "steam_api64.dll";
+
+/// The platform every package is for.
+const TARGET: &str = "x86_64-pc-windows-msvc";
 
 /// The files a build of the player binary made.
 pub(super) struct BuiltPlayer {
@@ -42,8 +45,10 @@ pub(super) fn build_player(project: &Project, icon: &[u8]) -> Result<BuiltPlayer
     let icon = write_icon(&target_directory, icon)?;
 
     log::info!("Building the player binary {binary} of {}", root.display());
-    let messages = run_cargo(root, &build_args(&binary, &target_directory, &icon))
-        .map_err(explain_second_icon)?;
+    let args = build_args(&binary, &target_directory, &icon, !cfg!(windows));
+    let messages = run_cargo(root, &args)
+        .map_err(explain_second_icon)
+        .map_err(explain_missing_tools)?;
     let messages = parse_messages(&messages);
     let executable = built_executable(&messages, &binary)
         .ok_or_else(|| format!("cargo built {binary} without saying where its executable is"))?;
@@ -127,30 +132,52 @@ fn explain_second_icon(error: String) -> String {
     )
 }
 
+/// Puts what to install in front of an error about a tool that building for
+/// Windows on another platform needs.
+fn explain_missing_tools(error: String) -> String {
+    let missing = ["no such command: `xwin`", "target may not be installed"];
+    if !missing.iter().any(|message| error.contains(message)) {
+        return error;
+    }
+    format!(
+        "Building for Windows on this computer needs clang, lld, and:\n\n\
+         cargo install cargo-xwin\n\
+         rustup target add {TARGET}\n\n{error}"
+    )
+}
+
 /// Arguments of the `cargo` command that builds `binary` for a package. Those
-/// after `--` go to the binary's own compilation only, so another `icon` does
-/// not rebuild its dependencies.
-fn build_args(binary: &str, target_directory: &Path, icon: &Path) -> Vec<String> {
+/// after the last `--` go to the binary's own compilation only, so another
+/// `icon` does not rebuild its dependencies.
+///
+/// With `is_cross` it builds on another platform than Windows, through
+/// `cargo xwin`, which brings Microsoft's libraries and joins its flags to the
+/// ones here.
+fn build_args(binary: &str, target_directory: &Path, icon: &Path, is_cross: bool) -> Vec<String> {
+    let subcommand: &[&str] = match is_cross {
+        true => &["xwin", "rustc", "--target", TARGET],
+        false => &["rustc"],
+    };
     // Cargo joins these to the flags in the project's `.cargo/config.toml`
     // and puts them last, where they win over its `-Cprefer-dynamic`.
-    const STATIC_LINKING: &str = "target.x86_64-pc-windows-msvc.rustflags=\
-                                  ['-Cprefer-dynamic=no', '-Ctarget-feature=+crt-static']";
-    [
-        "rustc",
+    let static_linking = format!(
+        "target.{TARGET}.rustflags=['-Cprefer-dynamic=no', '-Ctarget-feature=+crt-static']"
+    );
+    let build = [
         "--release",
         "--quiet",
         "--bin",
         binary,
         "--message-format=json-render-diagnostics",
         "--config",
-        STATIC_LINKING,
+        &static_linking,
         "--target-dir",
         &target_directory.display().to_string(),
         "--",
         &format!("-Clink-arg={}", icon.display()),
-    ]
-    .map(String::from)
-    .to_vec()
+    ];
+    let args = subcommand.iter().chain(&build);
+    args.map(|arg| arg.to_string()).collect()
 }
 
 /// The JSON messages in what `cargo rustc` printed.
