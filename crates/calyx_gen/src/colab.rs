@@ -34,6 +34,7 @@ pub trait Machine {
 
 /// A Python script and its files.
 pub struct Job {
+    /// It may start twice, when the connection drops.
     pub script: String,
     /// Files of this PC and their paths on the machine.
     pub inputs: Vec<(PathBuf, String)>,
@@ -104,7 +105,12 @@ impl Machine for Colab {
                 colab(&["upload", "-s", SESSION, &text(local), remote])?;
             }
             let script = text(&script);
-            colab(&["exec", "-s", SESSION, "--timeout", SILENCE, "-f", &script])?;
+            let exec = ["exec", "-s", SESSION, "--timeout", SILENCE, "-f", &script];
+            match colab(&exec) {
+                // The machine often still runs then, and only this tool lost it.
+                Err(err) if err.contains("Connection was lost") => colab(&exec)?,
+                result => result?,
+            };
             for (remote, local) in &job.outputs {
                 colab(&["download", "-s", SESSION, remote, &text(local)])?;
             }
