@@ -924,6 +924,7 @@ fn collect_volume(scene: &Scene) -> Option<LightVolume> {
         });
     }
     Some(LightVolume::new(
+        scene.uuid(object),
         volume,
         scene.world_transform(object).position,
     ))

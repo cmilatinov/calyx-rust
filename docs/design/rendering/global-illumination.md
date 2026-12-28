@@ -121,13 +121,14 @@ them once. Nothing is saved to disk.
   `global_illumination/subject.rs`). After a change it measures 16 probes in
   each frame. The old light shows until the new light is complete. While an
   object is dragged nothing is measured, and the light follows when the object
-  stands still for a frame. A new volume shows no bounced light and the whole
+  stands still for a frame. Undo and leaving Play keep the old light in the same
+  way, because the object that holds the volume keeps its id. A new volume shows no bounced light and the whole
   sky until its first light is complete.
 - **Running.** `DrawCollection::collect` measures every probe before the first
   frame of a scene. This is for the player and for Play in the editor. The light
   then stays the same, whatever moves, unless the volume is switched off and on
   or its box or spacing changes. Play keeps the light of the edited scene when
-  it is complete.
+  it is complete and no asset has loaded since.
 - **Screenshots.** A headless editor finishes the light before it takes one.
 
 A room of 8 x 4 x 8 units with 256 probes takes 0.1 seconds in a debug build on

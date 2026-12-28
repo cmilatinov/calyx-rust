@@ -23,6 +23,7 @@ use egui_wgpu::wgpu;
 use nalgebra_glm::{vec3, Vec3};
 use std::num::NonZeroU64;
 use subject::Subject;
+use uuid::Uuid;
 
 mod subject;
 
@@ -36,16 +37,23 @@ const SHADOW_MARGIN: f32 = 50.0;
 /// The scene's global illumination volume, as the draw collection reads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LightVolume {
+    /// The object it is on.
+    pub object: Uuid,
     pub layout: ProbeLayout,
     pub strength: f32,
 }
 
 impl LightVolume {
-    /// The volume `component` describes on an object at `position`.
-    pub fn new(component: &ComponentGlobalIlluminationVolume, position: Vec3) -> Self {
+    /// The volume `component` describes on `object`, which is at `position`.
+    pub fn new(
+        object: Uuid,
+        component: &ComponentGlobalIlluminationVolume,
+        position: Vec3,
+    ) -> Self {
         let center = position + component.center;
         let half = component.size * 0.5;
         Self {
+            object,
             layout: ProbeLayout::filling(
                 [center - half, center + half],
                 component.probe_spacing.max(0.25),
@@ -71,6 +79,9 @@ pub(crate) enum LightUpdates {
 #[derive(Default)]
 pub(crate) struct GlobalIllumination {
     scene: Option<SceneId>,
+    /// The object of the volume, which the copies of a scene that Play and Undo
+    /// make keep.
+    object: Option<Uuid>,
     /// The light the views show, and what it was measured from.
     shown: Option<(Subject, ProbeGrid)>,
     /// The light that replaces it once every probe is measured.
@@ -108,6 +119,12 @@ impl GlobalIllumination {
             *self = Self::default();
             return;
         };
+        if self.object != Some(volume.object) {
+            *self = Self {
+                object: Some(volume.object),
+                ..Default::default()
+            };
+        }
         let is_same_scene = self.scene == draws.scene();
         self.scene = draws.scene();
         let is_measured = self
@@ -118,9 +135,6 @@ impl GlobalIllumination {
             updates == LightUpdates::BeforeTheFirstFrame && is_same_scene && is_measured;
         if !keeps_its_light {
             let subject = Subject::new(context, draws, volume.layout, fixed_lights());
-            if !is_same_scene {
-                self.enter_scene(&subject);
-            }
             self.follow(context, subject, updates);
             self.measure(context, draws, updates);
         }
@@ -128,17 +142,6 @@ impl GlobalIllumination {
         for (_, grid) in self.shown.iter().chain(&self.next) {
             grid.set_strength(queue, volume.strength);
         }
-    }
-
-    /// Keeps the light in a scene other than the last one only when it looks
-    /// like that one, as the copy that Play runs does.
-    fn enter_scene(&mut self, subject: &Subject) {
-        self.next = None;
-        self.shown = self
-            .shown
-            .take()
-            .filter(|(shown, _)| shown.looks_like(subject))
-            .map(|(_, grid)| (subject.clone(), grid));
     }
 
     /// Starts to measure the light of `subject` when neither the light shown

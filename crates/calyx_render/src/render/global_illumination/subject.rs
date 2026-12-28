@@ -72,15 +72,6 @@ impl Subject {
     pub fn lights(&self) -> &[Light] {
         &self.lights
     }
-
-    /// Whether `other` differs at most in which assets have loaded since, as
-    /// the copy of a scene that Play runs does.
-    pub fn looks_like(&self, other: &Self) -> bool {
-        Self {
-            assets: other.assets,
-            ..self.clone()
-        } == *other
-    }
 }
 
 fn material_hash(id: AssetId, material: &Material) -> u64 {

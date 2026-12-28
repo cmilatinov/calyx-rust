@@ -768,6 +768,40 @@ fn the_light_of_an_edited_scene_follows_each_edit_and_shows_the_old_light_until_
 }
 
 #[test]
+fn a_copy_of_the_scene_shows_the_old_light_until_the_new_one_is_ready() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mut edited = Edited::new(&context);
+    edited.settle();
+    let far = edited.wall();
+
+    // Undo restores a snapshot, which makes another scene.
+    edited.move_panel(-1.0);
+    let scene = &mut edited.lit.scene;
+    *scene = scene.restore_snapshot(scene.snapshot());
+    edited.draws.collect_while_editing(&edited.lit.scene);
+    assert!(edited.draws.measures_light());
+    assert_eq!(edited.wall(), far);
+    edited.settle();
+    assert!(edited.wall() > 1.5 * far);
+}
+
+#[test]
+fn the_light_is_measured_again_after_an_asset_loaded() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mut edited = Edited::new(&context);
+    edited.settle();
+    // Whatever loads may be a new version of a mesh or texture.
+    context
+        .assets()
+        .create_or_update("test/loaded".into(), Mesh::new())
+        .expect("mesh should be created");
+    edited.draws.collect_while_editing(&edited.lit.scene);
+    assert!(edited.draws.measures_light());
+}
+
+#[test]
 fn a_running_scene_has_all_of_its_light_at_once_and_keeps_it() {
     let assets = TestAssets::engine();
     let context = assets.registries();
