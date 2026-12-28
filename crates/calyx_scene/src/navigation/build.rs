@@ -111,7 +111,9 @@ impl StillCollider {
             .iter()
             .map(|point| (self.position * point).coords)
             .collect();
-        let is_flipped = is_triangle_mesh && self.is_mirrored;
+        // A mesh holds its triangles in the renderer's winding, which is the other
+        // way round. A mirroring scale turns them again.
+        let is_flipped = is_triangle_mesh && !self.is_mirrored;
         Some(Shape {
             triangles: triangles
                 .iter()
