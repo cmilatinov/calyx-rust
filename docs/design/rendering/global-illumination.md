@@ -24,6 +24,8 @@ To see it, open
 - `probe_spacing` is the greatest distance between two neighbouring probes. The
   probes sit in the middles of equal cells that fill the box. When that
   would take more than `MAX_PROBES` (65,536), the spacing is wider.
+  The default is 2 units. With 4 units, the first value tried, the wall beside
+  the demo's panel showed much less light than with 2.
 - `strength` multiplies the light.
 - Disabling the component turns the light off.
 - A scene uses its first enabled volume. A second one logs a warning.
@@ -93,7 +95,9 @@ The shared `DrawCollection` holds the probes, so the views that share it measure
 them once. Each `collect` measures 16 probes. Until all are measured, the scene
 shows no bounced light. A headless editor
 measures all of them before it takes a screenshot. The probes are measured again when the scene or the
-volume's box or spacing changes, and not when an object or a light changes.
+volume's box or spacing changes, and not when an object, a material or a light
+changes. After such an edit, disable the component and enable it again to
+measure the new light. In a headless editor, take a screenshot in between.
 
 ## Using the probes from another renderer
 

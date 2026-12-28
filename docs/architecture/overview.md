@@ -285,9 +285,15 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `draw_collection.rs` is the only render code that reads the scene, apart
   from the gizmo overlay, the particle simulation step and the water cache it
   fills, which finds the meshes that stand in the water: it gathers the
-  draws, lights, sky lights, grass field, particle emitters and post-process
-  volumes as plain values, and `draw_collection/` holds the static batches
-  and the light gathering. It reads terrain through `terrain_cache.rs`, which
+  draws, lights, sky lights, grass field, particle emitters, post-process
+  volumes and global illumination volume as plain values, and
+  `draw_collection/` holds the static batches and the light gathering.
+  Collecting also submits GPU work while the volume's light is incomplete:
+  `global_illumination.rs` draws the fixed objects into the next light probes.
+  `light_probes.rs` holds the probes themselves (`ProbeGrid`,
+  `ProbeRenderer`). It does not depend on the scene renderer, so a game with
+  its own renderer can draw its world into them. `draw_collection.rs` reads
+  terrain through `terrain_cache.rs`, which
   meshes each terrain, and water through `water_cache.rs`, which builds each
   water's draw. `scene_renderer.rs` is the frame graph, the passes one view
   records each frame, and `view_instances.rs` holds the view's instance
