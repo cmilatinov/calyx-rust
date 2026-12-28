@@ -866,6 +866,8 @@ class Studio:
             [np.convolve(padded[:, axis], share / share.sum(), "valid") for axis in range(3)], 1
         )
         self.high = figure.high
+        # How high the hips are at rest.
+        self.stands = (figure.rest["left_thigh"].z + figure.rest["right_thigh"].z) / 2
         lay_floor(float(np.abs(path[:, :2]).max()) + 2.5 * self.high)
         color_sides(figure)
 
@@ -875,7 +877,7 @@ class Studio:
         self.scene.frame_set(frame)
         way = self.figure.way(way).normalized()
         middle = Vector(self.path[frame])
-        middle.z = 0.52 * self.high + 0.5 * (middle.z - self.path[0][2])
+        middle.z = 0.52 * self.high + 0.5 * (middle.z - self.stands)
         lens = self.camera.data
         lens.type, lens.ortho_scale = "ORTHO", 1.3 * self.high
         self.camera.location = middle + way * 5 * self.high
