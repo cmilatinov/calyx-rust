@@ -469,7 +469,11 @@ impl EditorAppState {
         let particles = Some(&*particles);
         {
             profile_scope!("Draw collection");
-            draws.collect(scene);
+            if scenes.has_simulation_scene() {
+                draws.collect(scene);
+            } else {
+                draws.collect_while_editing(scene);
+            }
         }
         scene_renderer.render_scene_with(
             draws,

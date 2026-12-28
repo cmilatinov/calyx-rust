@@ -12,6 +12,7 @@
 //! which is merged again without it, and is drawn on its own from then on.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use legion::storage::ComponentTypeId;
 use legion::{Entity, IntoQuery};
@@ -45,14 +46,15 @@ pub(crate) type Bounds = [Vec3; 2];
 
 /// The objects where a mesh may draw differently after the journal's
 /// `changes`: an object whose mesh changed, and every object under one
-/// whose transform or id, which holds its visibility, changed or which left
-/// the scene.
+/// whose transform, rigid body or id, which holds its visibility, changed or
+/// which left the scene.
 pub(crate) fn touched_mesh_objects(
     scene: &Scene,
     changes: impl Iterator<Item = (Entity, ComponentTypeId)>,
 ) -> Vec<Entity> {
     let transform = ComponentTypeId::of::<ComponentTransform>();
     let id = ComponentTypeId::of::<ComponentID>();
+    let body = ComponentTypeId::of::<ComponentRigidBody>();
     let mesh = ComponentTypeId::of::<ComponentMesh>();
     let mut seen = HashSet::new();
     let mut touched = Vec::new();
@@ -64,7 +66,7 @@ pub(crate) fn touched_mesh_objects(
     for (entity, component) in changes {
         if component == mesh {
             touch(entity);
-        } else if component == transform || component == id {
+        } else if [transform, body, id].contains(&component) {
             match scene.game_object_from_entity(entity) {
                 Some(game_object) => {
                     for object in scene.descendants(game_object) {
@@ -147,7 +149,31 @@ pub(crate) struct Batch {
     pub bounds: Option<Bounds>,
     /// The members, in the order they merge.
     members: Vec<Entity>,
+    /// The sum of the members' [`draw_hash`]es.
+    content: u64,
     dirty: bool,
+}
+
+/// A hash of a draw, the same whether it is merged into a batch or not.
+pub(crate) fn draw_hash(
+    mesh: AssetId,
+    material: AssetId,
+    cast_shadows: bool,
+    transform: &[[f32; 4]; 4],
+) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (mesh, material, cast_shadows).hash(&mut hasher);
+    transform
+        .map(|column| column.map(f32::to_bits))
+        .hash(&mut hasher);
+    hasher.finish()
+}
+
+impl Batch {
+    /// The sum of the [`draw_hash`]es of the draws the batch merges.
+    pub fn content(&self) -> u64 {
+        self.content
+    }
 }
 
 /// What [`StaticBatches::update`] reads and resolves through.
@@ -274,11 +300,12 @@ impl StaticBatches {
     }
 
     /// Takes `entity` out of its batch when it no longer draws as it was
-    /// merged, and draws it on its own from then on if it still has a mesh.
+    /// merged or can move now, and draws it on its own from then on if it still has a mesh.
     fn refresh(&mut self, scene: &Scene, entity: Entity, context: &mut BatchContext) {
         let game_object = scene.game_object_from_entity(entity);
         if let Some(member) = self.members.get(&entity) {
-            let inputs = game_object.and_then(|game_object| {
+            let fixed = game_object.filter(|object| is_fixed(scene, *object));
+            let inputs = fixed.and_then(|game_object| {
                 let mut visibility = HierarchyVisibility::default();
                 draw_inputs(scene, game_object, &mut visibility, context)
                     .map(|(inputs, _, _)| inputs)
@@ -410,6 +437,7 @@ impl StaticBatches {
             mesh: None,
             bounds: None,
             members: Vec::new(),
+            content: 0,
             dirty: true,
         });
         batch.members.push(game_object.entity());
@@ -451,6 +479,19 @@ impl StaticBatches {
                 Some([least.inf(vertex), greatest.sup(vertex)])
             });
             batch.mesh = Some(BuiltMesh::new(render_context.device(), &merged));
+            batch.content = batch
+                .members
+                .iter()
+                .map(|member| {
+                    let inputs = &self.members[member].inputs;
+                    draw_hash(
+                        inputs.mesh,
+                        inputs.material,
+                        inputs.cast_shadows,
+                        &inputs.transform,
+                    )
+                })
+                .fold(0, u64::wrapping_add);
             batch.dirty = false;
             self.merges += 1;
         }

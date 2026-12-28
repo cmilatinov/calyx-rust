@@ -1,6 +1,7 @@
 use crate as calyx_engine;
-use crate::component::component;
-use nalgebra_glm::{vec3, Vec3};
+use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
+use crate::render::{GizmoCategory, Gizmos};
+use nalgebra_glm::{vec3, vec4, Vec3};
 
 /// Lights every surface in a box with the light that bounces off the fixed
 /// objects around it: a glowing panel lights the wall opposite, and a red
@@ -15,7 +16,11 @@ use nalgebra_glm::{vec3, Vec3};
 ///
 /// `docs/design/rendering/global-illumination.md` says which objects count as
 /// fixed and where the light can be wrong.
-#[component(uuid = "5b0e6c52-1f0a-4e0c-9d5f-3a7f6b8c2d41", can_disable)]
+#[component(
+    uuid = "5b0e6c52-1f0a-4e0c-9d5f-3a7f6b8c2d41",
+    hooks(Gizmos),
+    can_disable
+)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[reflect_attr(name = "Global Illumination Volume", category = "Rendering")]
 #[serde(default)]
@@ -45,6 +50,25 @@ impl Default for ComponentGlobalIlluminationVolume {
             size: vec3(20.0, 10.0, 20.0),
             probe_spacing: 2.0,
             strength: 1.0,
+        }
+    }
+}
+
+impl ComponentGizmos for ComponentGlobalIlluminationVolume {
+    const CATEGORY: GizmoCategory = GizmoCategory::Lights;
+
+    /// While the object is selected: the box.
+    fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
+        let ComponentReadContext {
+            scene, game_object, ..
+        } = ctx;
+        if gizmos.selected_object() != Some(scene.uuid(game_object)) {
+            return;
+        }
+        let position = scene.world_transform(game_object).position;
+        if let Some((center, size)) = this.read(scene, |volume| (volume.center, volume.size)) {
+            gizmos.set_color(&vec4(1.0, 0.85, 0.4, 1.0));
+            gizmos.wire_cube(&(position + center), &size);
         }
     }
 }

@@ -22,6 +22,10 @@ use crate::scene::SceneId;
 use egui_wgpu::wgpu;
 use nalgebra_glm::{vec3, Vec3};
 use std::num::NonZeroU64;
+use subject::Subject;
+use uuid::Uuid;
+
+mod subject;
 
 /// How many probes a collection measures each time it collects.
 const PROBES_PER_FRAME: u32 = 16;
@@ -33,16 +37,23 @@ const SHADOW_MARGIN: f32 = 50.0;
 /// The scene's global illumination volume, as the draw collection reads it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LightVolume {
+    /// The object it is on.
+    pub object: Uuid,
     pub layout: ProbeLayout,
     pub strength: f32,
 }
 
 impl LightVolume {
-    /// The volume `component` describes on an object at `position`.
-    pub fn new(component: &ComponentGlobalIlluminationVolume, position: Vec3) -> Self {
+    /// The volume `component` describes on `object`, which is at `position`.
+    pub fn new(
+        object: Uuid,
+        component: &ComponentGlobalIlluminationVolume,
+        position: Vec3,
+    ) -> Self {
         let center = position + component.center;
         let half = component.size * 0.5;
         Self {
+            object,
             layout: ProbeLayout::filling(
                 [center - half, center + half],
                 component.probe_spacing.max(0.25),
@@ -52,16 +63,31 @@ impl LightVolume {
     }
 }
 
+/// When the light of a volume is measured.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LightUpdates {
+    /// All of it before the scene is first drawn, and not again until the scene
+    /// or the volume's box or spacing changes. For a game that runs.
+    BeforeTheFirstFrame,
+    /// A few probes in each frame, and again after every edit. For a scene that
+    /// is being edited.
+    AfterEachEdit,
+}
+
 /// The light of a scene's global illumination volume, measured once for every
 /// view that draws the scene.
-///
-/// The probes are measured when the volume appears, and again when its box or
-/// spacing changes. Until all are, the scene shows no bounced light.
 #[derive(Default)]
 pub(crate) struct GlobalIllumination {
-    /// What [`Self::grid`] measures.
-    measures: Option<(SceneId, ProbeLayout)>,
-    grid: Option<ProbeGrid>,
+    scene: Option<SceneId>,
+    /// The object of the volume, which the copies of a scene that Play and Undo
+    /// make keep.
+    object: Option<Uuid>,
+    /// The light the views show, and what it was measured from.
+    shown: Option<(Subject, ProbeGrid)>,
+    /// The light that replaces it once every probe is measured.
+    next: Option<(Subject, ProbeGrid)>,
+    /// What the last update found, to tell when a drag has stopped.
+    last: Option<Subject>,
     /// What the measuring draws with, dropped once it is done.
     pictures: Option<ScenePictures>,
 }
@@ -69,48 +95,110 @@ pub(crate) struct GlobalIllumination {
 impl GlobalIllumination {
     /// The measured light, once it is complete.
     pub fn light(&self) -> Option<&ProbeGrid> {
-        self.grid.as_ref().filter(|grid| grid.is_complete())
+        self.shown.as_ref().map(|(_, grid)| grid)
     }
 
-    /// Whether some probes are still to be measured.
-    pub fn is_measuring(&self) -> bool {
-        self.pictures.is_some()
+    /// Whether [`Self::light`] is not yet the light of the scene as the last
+    /// update found it.
+    pub fn is_outdated(&self) -> bool {
+        self.last.as_ref() != self.shown.as_ref().map(|(subject, _)| subject)
     }
 
-    /// Measures the next probes of `volume`, the volume of the scene `draws`
-    /// was collected from. `fixed_lights` gives the lights that do not move.
+    /// Brings the light up to date with `volume`, the volume of the scene
+    /// `draws` was collected from. `fixed_lights` gives the lights that do not
+    /// move.
     pub fn update(
         &mut self,
         context: &Registries,
         draws: &DrawCollection,
         volume: Option<LightVolume>,
+        updates: LightUpdates,
         fixed_lights: impl FnOnce() -> Vec<Light>,
     ) {
-        let render_context = context.render_context();
-        let measures = draws.scene().zip(volume.map(|volume| volume.layout));
-        if self.measures != measures {
-            *self = Self {
-                measures,
-                ..Default::default()
-            };
-            if let Some((_, layout)) = measures {
-                match ScenePictures::new(context) {
-                    Ok(pictures) => {
-                        self.pictures = Some(pictures);
-                        self.grid = Some(ProbeGrid::new(render_context, layout, 0.0));
-                    }
-                    Err(error) => log::error!("No global illumination: {error}"),
-                }
-            }
-        }
-        let (Some(volume), Some(grid)) = (volume, &mut self.grid) else {
+        let Some(volume) = volume else {
+            *self = Self::default();
             return;
         };
-        grid.set_strength(render_context.queue(), volume.strength);
-        if let Some(pictures) = &mut self.pictures {
-            pictures.measure(context, draws, grid, fixed_lights);
+        if self.object != Some(volume.object) {
+            *self = Self {
+                object: Some(volume.object),
+                ..Default::default()
+            };
+        }
+        let is_same_scene = self.scene == draws.scene();
+        self.scene = draws.scene();
+        let is_measured = self
+            .shown
+            .as_ref()
+            .is_some_and(|(subject, _)| subject.layout() == volume.layout);
+        let keeps_its_light =
+            updates == LightUpdates::BeforeTheFirstFrame && is_same_scene && is_measured;
+        if !keeps_its_light {
+            let subject = Subject::new(context, draws, volume.layout, fixed_lights());
+            self.follow(context, subject, updates);
+            self.measure(context, draws, updates);
+        }
+        let queue = context.render_context().queue();
+        for (_, grid) in self.shown.iter().chain(&self.next) {
+            grid.set_strength(queue, volume.strength);
+        }
+    }
+
+    /// Starts to measure the light of `subject` when neither the light shown
+    /// nor the next one is of it.
+    fn follow(&mut self, context: &Registries, subject: Subject, updates: LightUpdates) {
+        let is_of = |light: &Option<(Subject, ProbeGrid)>| {
+            light.as_ref().is_some_and(|(other, _)| *other == subject)
+        };
+        if is_of(&self.shown) {
+            self.next = None;
+            self.pictures = None;
+        } else if !is_of(&self.next) {
+            self.next = None;
+            // Something dragged changes in every frame, so a new measurement
+            // waits until it stands still, unless there is no light at all.
+            let is_still = updates == LightUpdates::BeforeTheFirstFrame
+                || self.shown.is_none()
+                || self.last.as_ref() == Some(&subject);
+            if is_still {
+                self.start(context, subject.clone());
+            }
+        }
+        self.last = Some(subject);
+    }
+
+    fn start(&mut self, context: &Registries, subject: Subject) {
+        let render_context = context.render_context();
+        match &mut self.pictures {
+            Some(pictures) => pictures.shadows_drawn = false,
+            None => match ScenePictures::new(context) {
+                Ok(pictures) => self.pictures = Some(pictures),
+                Err(error) => {
+                    log::error!("No global illumination: {error}");
+                    self.shown = Some((subject, ProbeGrid::off(render_context)));
+                    return;
+                }
+            },
+        }
+        let grid = ProbeGrid::new(render_context, subject.layout(), 0.0);
+        self.next = Some((subject, grid));
+    }
+
+    /// Measures the next probes, or all of them before the first frame, and
+    /// shows the light once it is complete.
+    fn measure(&mut self, context: &Registries, draws: &DrawCollection, updates: LightUpdates) {
+        let (Some((subject, grid)), Some(pictures)) = (&mut self.next, &mut self.pictures) else {
+            return;
+        };
+        loop {
+            pictures.measure(context, draws, grid, subject.lights());
             if grid.is_complete() {
+                self.shown = self.next.take();
                 self.pictures = None;
+                return;
+            }
+            if updates == LightUpdates::AfterEachEdit {
+                return;
             }
         }
     }
@@ -218,7 +306,7 @@ impl ScenePictures {
         context: &Registries,
         draws: &DrawCollection,
         grid: &mut ProbeGrid,
-        fixed_lights: impl FnOnce() -> Vec<Light>,
+        fixed_lights: &[Light],
     ) {
         crate::profile_scope!("Global illumination");
         let render_context = context.render_context();
@@ -253,8 +341,9 @@ impl ScenePictures {
             let (camera, transform) = volume_camera(grid.layout());
             self.lights.build_data(
                 render_context,
-                &fixed_lights()
-                    .into_iter()
+                &fixed_lights
+                    .iter()
+                    .copied()
                     .map(Light::with_unlimited_shadow)
                     .collect::<Vec<_>>(),
                 draws.ambient_light,

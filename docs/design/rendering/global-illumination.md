@@ -113,12 +113,30 @@ albedo. Metals get none, since they have no diffuse reflection.
 ## When it is measured
 
 The shared `DrawCollection` holds the probes, so the views that share it measure
-them once. Each `collect` measures 16 probes. Until all are measured, the scene
-shows no bounced light and the whole sky. A headless editor measures all of them
-before it takes a screenshot. The probes are measured again when the scene or
-the volume's box or spacing changes, and not when an object, a material or a
-light changes. After such an edit, disable the component and enable it again to
-measure the new light. In a headless editor, take a screenshot in between.
+them once. Nothing is saved to disk.
+
+- **Editing.** `DrawCollection::collect_while_editing` compares what the probes
+  see with what they were measured from: the fixed draws, their materials, the
+  fixed lights, the box and spacing, and which assets have loaded (`Subject` in
+  `global_illumination/subject.rs`). After a change it measures 16 probes in
+  each frame. The old light shows until the new light is complete. While an
+  object is dragged nothing is measured, and the light follows when the object
+  stands still for a frame. Undo and leaving Play keep the old light in the same
+  way, because the object that holds the volume keeps its id. A new volume shows no bounced light and the whole
+  sky until its first light is complete.
+- **Running.** `DrawCollection::collect` measures every probe before the first
+  frame of a scene. This is for the player and for Play in the editor. The light
+  then stays the same, whatever moves, unless the volume is switched off and on
+  or its box or spacing changes. Play keeps the light of the edited scene when
+  it is complete and no asset has loaded since.
+- **Screenshots.** A headless editor finishes the light before it takes one.
+
+A room of 8 x 4 x 8 units with 256 probes takes 0.1 seconds in a debug build on
+an RTX 2070, and with 32 probes 0.03 seconds. The time grows with the number of
+probes and with the number of draws around them.
+
+The Scene view shows the box of the selected volume, with the Lights gizmos. A
+wall that lies exactly on the box hides its lines.
 
 ## Using the probes from another renderer
 
