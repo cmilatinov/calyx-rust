@@ -4,7 +4,8 @@
 //! tiling textures and [`sky`] skies. [`model`] turns a concept image into a
 //! prop, [`person`] makes people who stand and walk, and [`import`] adds both to the
 //! project as prefabs. [`sfx`] makes
-//! sound effects and [`music`] music tracks, both ready to play. [`pieces`]
+//! sound effects and [`music`] music tracks, both ready to play. [`clip`] makes
+//! animation clips for any rigged character. [`pieces`]
 //! makes walls, floors and ceilings that fit together. [`photo`] photographs the
 //! finished assets together in Calyx. A project's [`vibe`] keeps them all in one
 //! style, and [`correct`] moves their textures toward it.
@@ -12,15 +13,17 @@
 //! Each kind of generator is a trait, so that a model can be swapped and the
 //! tests can run without a GPU. Images are [`image::ImageTool`],
 //! 3D objects [`image_to_3d::ImageTo3d`], mesh work [`mesh::MeshTool`], people
-//! [`person::BodyTool`], their motions [`motion::MotionTool`], sounds
+//! [`person::BodyTool`], their motions [`motion::MotionTool`], clips [`clip::ClipTool`], sounds
 //! [`sound_tool::SoundTool`] and music [`music_tool::MusicTool`].
 
 pub mod audio;
 pub mod catalog;
+pub mod clip;
 pub mod concept;
 pub mod correct;
 pub mod doctor;
 pub mod editor;
+pub mod figure;
 mod glb;
 pub mod gpu;
 pub mod hash;

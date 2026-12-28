@@ -1,6 +1,6 @@
 # Asset Generator
 
-`calyx_gen` makes concept images, props, people, textures and skies from words, with
+`calyx_gen` makes concept images, props, people, animation clips, textures and skies from words, with
 models that run on the developer's own PC. It works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
@@ -398,6 +398,106 @@ a walk stays in its place. The other clip is kept.
 `<name>_review.png` shows the person from the front, back and side, the face, and eight
 moments of the walk below.
 
+## Motion
+
+`motion` makes a clip for any rigged character with two arms and two legs. The `/animate`
+skill in Claude Code runs it in a loop with a critic. Its instructions are in
+`.claude/skills/animate/`.
+
+```toml
+# asset_sources/ninja/kick.toml, for `motion`
+description = "kicks an enemy away and jumps back"  # for the reader
+
+[motion]
+character = "../../assets/models/ninja.glb"  # its path starts at this file
+says = "A fighter does a strong front push kick with the right leg."
+frames = 30          # at 30 in a second, from 15 to 300
+then = [{ says = "A person jumps backward and lands in a crouch.", frames = 45 }]
+seeds = [1, 2, 3]    # a take with each; 1 when left out
+cut = [14, 62]       # the first and last frame to keep; all when left out
+turn = 0             # degrees to the right
+loop = false         # the end goes over into the start
+in_place = false     # true when the game moves the character
+left_grip = 0.3      # from 0, a flat hand, to 1, a fist
+right_grip = 0.3
+
+[motion.bones]       # only the bones it does not find itself
+left_toe = "Bone.031"
+
+[[motion.key]]
+frame = 13           # of the clip, so 0 is the first frame of `cut`
+right_foot = [0.05, 1.1, 0.9]
+hips = [0, -0.05, 0.1]
+
+[[motion.key]]
+frame = 20
+free = ["right_foot", "hips"]
+```
+
+Kimodo makes the takes, on the processor, in 2 to 4 minutes each. They are
+[stored](#stored-stages), so another cut or key takes only the half minute in Blender.
+Without `says` the character stands still, and only the keys move it for `frames` frames.
+
+### What comes out
+
+In `assets/calyx_gen/<asset>/`, with the seed in the name of each take:
+
+| File | Holds |
+| --- | --- |
+| `<name>_1.glb` | The character with its own bones and the clip as its only animation |
+| `<name>_1_side.png`, `<name>_1_front.png` | At most 32 numbered frames, from the right side and the front left. The right limbs are orange, the left ones blue |
+| `<name>_1.mp4` | Both views, twice at full speed and once at a third of it |
+| `<name>_1_places.csv` | Where hips, hands and feet are in every frame, in the numbers of a key |
+| `motion-record.json` | Where the takes came from, and their measurements |
+
+`motion` prints which way the hips look at the start, in the middle and at the end, and
+what may be wrong: a foot that slides more than 5 cm, a character more than 4 cm in the
+floor, a bone that turns more than 50 degrees in one frame, a wrist bent more than 80, a
+key that a limb cannot reach, and a loop that jumps. It rejects nothing, since a slide can
+be meant. `import` does not take clips.
+
+### Keys
+
+A key has three numbers for each part that it moves. Places are `[right, up, ahead]` in
+meters, from the spot on the floor below the hips at the start of the clip.
+
+| Part | Numbers |
+| --- | --- |
+| `left_hand`, `right_hand`, `left_foot`, `right_foot` | The place of the wrist or ankle |
+| `hips` | How far they move away from where the take has them |
+| `hips_turn`, `chest_turn`, `head_turn`, `left_foot_turn`, `right_foot_turn` | How far they lean ahead, turn to the right and tilt to the right, in degrees, on top of the take |
+| `left_elbow`, `right_elbow`, `left_knee`, `right_knee` | The direction the joint points, for a hand or foot with a key |
+| `left_hand_aim`, `right_hand_aim` | The direction of a stick in the fist, on the side of the thumb |
+
+Between two keys a part moves on a smooth curve that never goes beyond them, so a foot
+with two equal keys stands still. Before its first key a part leaves the take slowly, from
+the start of the clip or from the last key that made it `free`. After its last key it stays
+there, until a key names it in `free`: at that frame it is back in the take. The feet stay
+where they are when only the hips move.
+
+### How a clip is made
+
+`clip.py` does it in one run of Blender.
+
+1. `figure.rs` finds the bones by the names that Mixamo, Unreal, Blender's Rigify and
+   MakeHuman use. A name it cannot read goes under `[motion.bones]`. Everything between
+   hips and head is spine, or neck when it is called so.
+2. Every bone takes the turn of the matching one of Kimodo's 30, as for a
+   [person](#how-a-person-is-made). The hips' path is scaled to the length of the legs,
+   and the feet are held where they stand, because recorded feet creep.
+3. The clip is turned so that the hips look ahead in its first frame. Kimodo's people
+   often begin turned away.
+4. A loop without a `cut` gets the part whose ends fit together best. Its end is blended
+   into what came before its start.
+5. The keys move the hips, chest and head, and the arms and legs bend to their places.
+
+"Right" is always the side whose bones are called so. The pictures show it that way for
+mirrored characters too, such as those of `person`.
+
+Kimodo can also fill in the motion between given poses. That is left out: when critics
+compared eight sword attacks made so with the same ones made of keys, without knowing
+which was which, they chose the keys every time.
+
 ## Textures
 
 ```toml
@@ -671,7 +771,8 @@ finishing of sounds, in a few seconds.
   2951 MiB for a barrel.
 - Kimodo runs on the processor. Its lock, `calyx_gen-motion.lock`, is another one, so
   people can be made while a GPU job runs or waits.
-- Blender does not use the GPU, and the lock is free while it works.
+- Blender does not use the GPU, and the lock is free while it works. Only the pictures of
+  `motion` are drawn on it, with Workbench, which needs little memory.
 - `calyx_gen` never closes another program. `photo` stops only the editor that it
   started, and holds the lock until that is closed, so no GPU job runs beside
   it.
@@ -691,6 +792,7 @@ and `MeshTool`. Its tests of `prop.py` need Blender and are ignored by
 default. Run them with `cargo test -p calyx_gen --test model -- --ignored`.
 `tests/person.rs` has the same two kinds of test for `person` and for `import` of a
 person. The one in Blender needs the installed MakeHuman too.
-`tests/pieces.rs` has the same two kinds of test for `pieces`.
+`tests/pieces.rs` and `tests/motion.rs` have the same two kinds of test for `pieces` and
+`motion`.
 `tests/vibe.rs` tests the style sheets and corrections, and `tests/photo.rs` tests
 `photo` with a fake `calyx_ctl`, which checks whose editor gets closed.

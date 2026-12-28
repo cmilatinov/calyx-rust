@@ -1,0 +1,998 @@
+"""Makes a clip for a rigged character: `calyx_gen` runs this in Blender.
+
+A clip starts from a base: a motion that Kimodo made, or the character standing still. The
+key poses of the job then move hips, chest, head, hands and feet away from it.
+
+Everything here happens with the character standing on Z = 0 at the origin, looking along -Y.
+A GLB that Calyx reads is mirrored, so a character's right may be at -X or at +X. `Figure.right`
+says which, and "right" always means the bones that are called so.
+
+usage: blender --background --python clip.py -- job.json
+"""
+
+import csv
+import json
+import math
+import sys
+from pathlib import Path
+
+# `calyx_gen` puts `recorded.py` beside this file.
+sys.path.insert(0, str(Path(__file__).parent))
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Quaternion, Vector
+
+import recorded
+from recorded import NUMBER, RECORDED
+
+FPS = 30
+SIDES = ("left", "right")
+AHEAD, UP = Vector((0, -1, 0)), Vector((0, 0, 1))
+TORSO = ("Spine1", "Spine2", "Chest")
+# The recorded bone that each bone of a limb follows, and where that one points.
+LIMBS = {
+    "upper_arm": ("Arm", "ForeArm"),
+    "forearm": ("ForeArm", "Hand"),
+    "hand": ("Hand", "HandMiddleEnd"),
+    "thigh": ("Leg", "Shin"),
+    "shin": ("Shin", "Foot"),
+}
+# A limb as its two bones, its end, the word for its joint, and where that one points at rest.
+CHAINS = {
+    "hand": ("upper_arm", "forearm", "elbow", Vector((0, 1, 0))),
+    "foot": ("thigh", "shin", "knee", AHEAD),
+}
+FINGERS = ("index", "middle", "ring", "pinky", "little")
+# How much higher than at rest an ankle that carries weight is, in meters.
+LOW = 0.025
+
+
+def smooth(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def unit(v):
+    v = Vector(v)
+    return v.normalized() if v.length > 1e-9 else v
+
+
+def heading(turn):
+    """The turn around Z that makes AHEAD look where `turn` does."""
+    way = turn @ AHEAD
+    return Quaternion(UP, math.atan2(way.x, -way.y))
+
+
+def degrees_between(a, b):
+    return math.degrees(2 * math.acos(min(1.0, abs(a.normalized().dot(b.normalized())))))
+
+
+# ---- The character ----
+
+
+class Figure:
+    """The character of the job, its bones by their roles, and where its joints are at rest."""
+
+    def __init__(self, job):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=job["character"])
+        roles = job["bones"]
+        self.roles = roles
+        self.rig = next(
+            obj
+            for obj in bpy.context.scene.objects
+            if obj.type == "ARMATURE" and roles["hips"] in obj.data.bones
+        )
+        for obj in list(bpy.context.scene.objects):
+            obj.animation_data_clear()
+        for action in list(bpy.data.actions):
+            bpy.data.actions.remove(action)
+        for pose in self.rig.pose.bones:
+            pose.matrix_basis = Matrix()
+        # The importer makes shapes for bones.
+        shapes = {pose.custom_shape for pose in self.rig.pose.bones if pose.custom_shape}
+        self.objects = [obj for obj in bpy.context.scene.objects if obj not in shapes]
+        self.meshes = [obj for obj in self.objects if obj.type == "MESH"]
+        bpy.context.view_layer.update()
+
+        # The bones from the hips up, and those of each side.
+        self.torso = ["hips", *(f"spine{n}" for n in range(len(roles["spine"])))]
+        self.neck = [f"neck{n}" for n in range(len(roles["neck"]))]
+        self.bone = {"hips": roles["hips"], "head": roles["head"]}
+        self.bone |= dict(zip(self.torso[1:], roles["spine"]))
+        self.bone |= dict(zip(self.neck, roles["neck"]))
+        for role, name in roles["limbs"].items():
+            self.bone[role] = name
+        self.parent = {"hips": None}
+        line = [*self.torso, *self.neck, "head"]
+        self.parent |= dict(zip(line[1:], line))
+        for side in SIDES:
+            arm = [f"{side}_{part}" for part in ("shoulder", "upper_arm", "forearm", "hand")]
+            leg = [f"{side}_{part}" for part in ("thigh", "shin", "foot", "toe")]
+            for start, limb in ((self.torso[-1], arm), ("hips", leg)):
+                limb = [role for role in limb if role in self.bone]
+                self.parent |= dict(zip(limb, [start, *limb]))
+
+        self.place_on_floor()
+        self.rest = {role: self.joint(name) for role, name in self.bone.items()}
+        self.right = 1 if self.rest["right_thigh"].x > self.rest["left_thigh"].x else -1
+        self.fingers = {side: self.fingers_of(side) for side in SIDES}
+        self.leg = sum(
+            (self.rest[s + "_shin"] - self.rest[s + "_thigh"]).length
+            + (self.rest[s + "_foot"] - self.rest[s + "_shin"]).length
+            for s in SIDES
+        ) / 2
+        self.ankle = sum(self.rest[s + "_foot"].z for s in SIDES) / 2
+
+    def joint(self, name):
+        return self.rig.matrix_world @ self.rig.data.bones[name].head_local
+
+    def place_on_floor(self):
+        """Holds the character by an object that makes it look along -Y on Z = 0."""
+        spot = {role: self.joint(name) for role, name in self.bone.items()}
+        toes = [side for side in SIDES if side + "_toe" in spot]
+        if toes:
+            ahead = sum((spot[s + "_toe"] - spot[s + "_foot"] for s in toes), Vector())
+        else:
+            # Without toes, it is taken for a character that is not mirrored.
+            ahead = (spot["left_thigh"] - spot["right_thigh"]).cross(UP) * -1
+        low, _ = self.height()
+        middle = (spot["left_thigh"] + spot["right_thigh"]) / 2
+        turn = Quaternion(UP, -math.atan2(ahead.x, -ahead.y)).to_matrix().to_4x4()
+        self.holder = bpy.data.objects.new("holder", None)
+        bpy.context.scene.collection.objects.link(self.holder)
+        for obj in self.objects:
+            if obj.parent is None:
+                obj.parent = self.holder
+        self.holder.matrix_world = turn @ Matrix.Translation((-middle.x, -middle.y, -low))
+        bpy.context.view_layer.update()
+
+    def height(self):
+        """How low and how high its meshes reach as they are now."""
+        graph = bpy.context.evaluated_depsgraph_get()
+        heights = []
+        for obj in self.meshes:
+            shown = obj.evaluated_get(graph)
+            mesh = shown.to_mesh()
+            co = np.empty(len(mesh.vertices) * 3, np.float32)
+            mesh.vertices.foreach_get("co", co)
+            world = np.array(shown.matrix_world)
+            heights.append(co.reshape(-1, 3) @ world[2, :3] + world[2, 3])
+            shown.to_mesh_clear()
+        heights = np.concatenate(heights)
+        return float(heights.min()), float(heights.max())
+
+    def fingers_of(self, side):
+        """The finger bones, the way along the hand, and the way to its thumb."""
+        hand = self.rig.data.bones[self.bone[side + "_hand"]]
+        found = [
+            bone
+            for bone in hand.children_recursive
+            if any(word in bone.name.lower() for word in (*FINGERS, "thumb"))
+        ]
+
+        def first(*words):
+            for word in words:
+                for bone in found:
+                    if word in bone.name.lower():
+                        return self.joint(bone.name)
+            return None
+
+        wrist = self.rest[side + "_hand"]
+        along = unit(wrist - self.rest[side + "_forearm"])
+        middle, index = first("middle", "index"), first("index")
+        last = first("pinky", "little", "ring")
+        if middle:
+            along = unit(middle - wrist)
+        # In a T-pose with the palms down, the thumbs point ahead.
+        thumb = index - last if index and last else AHEAD
+        return found, along, unit(thumb - along * along.dot(thumb))
+
+    def along(self, start, end):
+        return unit(self.rest[end] - self.rest[start])
+
+    def way(self, direction):
+        """A direction or place of a key, which is [right, up, ahead]."""
+        right, up, ahead = direction
+        return Vector((right * self.right, -ahead, up))
+
+    def shown(self, place):
+        """The reverse of `way`."""
+        return [place[0] * self.right, place[2], -place[1]]
+
+    def spin(self, lean, turn, tilt, facing):
+        """The turn of a key: it leans ahead, turns to the right and tilts to the right, for
+        somebody whose hips are turned by `facing`."""
+        parts = [
+            Quaternion((0, 0, 1), math.radians(self.right * turn)),
+            Quaternion((1, 0, 0), math.radians(lean)),
+            Quaternion((0, 1, 0), math.radians(self.right * tilt)),
+        ]
+        whole = parts[0] @ parts[1] @ parts[2]
+        return facing @ whole @ facing.inverted()
+
+
+# ---- The base ----
+
+
+class Base:
+    """The motion before any key: in every frame the middle of the hip joints, the two ankles,
+    and how far each bone is turned away from rest."""
+
+    def __init__(self, hips, ankles, turns):
+        self.hips, self.ankles, self.turns = hips, ankles, turns
+
+    def __len__(self):
+        return len(self.hips)
+
+    def part(self, start, end):
+        cut = slice(start, end + 1)
+        turns = {role: turn[cut].copy() for role, turn in self.turns.items()}
+        return Base(self.hips[cut].copy(), self.ankles[cut].copy(), turns)
+
+    def move(self, way):
+        """Moves every frame by its row of `way`."""
+        self.hips += way
+        self.ankles += way[:, None] if way.ndim > 1 else way
+
+    def rotate(self, turn):
+        matrix = np.array(turn.to_matrix())
+        self.hips, self.ankles = self.hips @ matrix.T, self.ankles @ matrix.T
+        for role, turns in self.turns.items():
+            self.turns[role] = np.array([turn @ Quaternion(t) for t in turns])
+
+
+def standing(figure, frames):
+    """Somebody who stands still with hanging arms."""
+    turns = {role: Quaternion() for role in figure.bone}
+    for side in SIDES:
+        out = 1 if figure.rest[side + "_thigh"].x > 0 else -1
+        upper = figure.along(side + "_upper_arm", side + "_forearm")
+        lower = figure.along(side + "_forearm", side + "_hand")
+        hangs = upper.rotation_difference(Vector((0.22 * out, 0.05, -1)).normalized())
+        turns[side + "_upper_arm"] = hangs
+        bent = lower.rotation_difference(Vector((0.12 * out, -0.25, -1)).normalized())
+        turns[side + "_forearm"] = turns[side + "_hand"] = bent
+    hips = (figure.rest["left_thigh"] + figure.rest["right_thigh"]) / 2
+    ankles = np.array([figure.rest[side + "_foot"] for side in SIDES])
+    return Base(
+        np.tile(np.array(hips), (frames, 1)),
+        np.tile(ankles, (frames, 1, 1)),
+        {role: np.tile(np.array(turn), (frames, 1)) for role, turn in turns.items()},
+    )
+
+
+def followed(figure, rest):
+    """For each bone the recorded one that it follows, and the turn from its own rest pose to
+    the recorded T-pose."""
+    points = {name: unit(rest[n]) for name, n in NUMBER.items() if n}
+    found = {"hips": ("Hips", Quaternion()), "head": ("Head", Quaternion())}
+    spine = figure.torso[1:]
+    for number, role in enumerate(spine):
+        share = number / (len(spine) - 1) if len(spine) > 1 else 1
+        found[role] = (TORSO[round(share * 2)], Quaternion())
+    for number, role in enumerate(figure.neck):
+        last = number == len(figure.neck) - 1
+        found[role] = ("Neck2" if last else "Neck1", Quaternion())
+    for side in SIDES:
+        own = side.capitalize()
+        ends = ("upper_arm", "forearm", "hand", None), ("thigh", "shin", "foot")
+        for line in ends:
+            for part, end in zip(line, line[1:]):
+                name, to = LIMBS[part]
+                role = f"{side}_{part}"
+                along = figure.along(role, f"{side}_{end}") if end else figure.fingers[side][1]
+                found[role] = (own + name, along.rotation_difference(points[own + to]))
+        # The hand has its thumb on the right side too.
+        name, turn = found[side + "_hand"]
+        along, thumb = points[own + "HandMiddleEnd"], points[own + "HandThumbEnd"]
+        thumb = unit(thumb - along * along.dot(thumb))
+        twist = (turn @ figure.fingers[side][2]).rotation_difference(thumb)
+        found[side + "_hand"] = (name, twist @ turn)
+        if side + "_shoulder" in figure.bone:
+            found[side + "_shoulder"] = (own + "Shoulder", Quaternion())
+        straight = Quaternion()
+        if side + "_toe" in figure.bone:
+            way = figure.rest[side + "_toe"] - figure.rest[side + "_foot"]
+            straight = Quaternion(UP, -math.atan2(way.x, -way.y))
+            found[side + "_toe"] = (own + "ToeBase", straight)
+        found[side + "_foot"] = (own + "Foot", straight)
+    return found
+
+
+def recorded_base(figure, folder):
+    """The motion in `folder` on this character."""
+    points, turns, rest = recorded.read(folder, mirrored=figure.right > 0)
+    sizes = [np.linalg.norm(rest[NUMBER["Left" + name]]) for name in ("Shin", "Foot")]
+    scale = figure.leg / sum(sizes)
+
+    def spots(name):
+        return points[:, [NUMBER[side.capitalize() + name] for side in SIDES]] * scale
+
+    hips, ankles = spots("Leg").mean(1), spots("Foot")
+    up = (0, 0, figure.ankle - float(np.percentile(ankles[..., 2], 5)))
+    base = Base(hips + up, ankles + up, {})
+    for role, (name, own) in followed(figure, rest).items():
+        base.turns[role] = np.array([Quaternion(t) @ own for t in turns[:, NUMBER[name]]])
+    plant(base, figure.ankle)
+    return base
+
+
+def plant(base, floor):
+    """Holds each foot where it stands. Recorded feet creep while they carry weight."""
+    frames = len(base)
+    for foot in range(2):
+        path = base.ankles[:, foot]
+        speed = np.linalg.norm(np.gradient(path[:, :2], axis=0), axis=1) * FPS
+        still = (path[:, 2] < floor + LOW) & (speed < 0.3)
+        knots, first = {}, None
+        for frame in range(frames + 1):
+            if frame < frames and still[frame]:
+                first = frame if first is None else first
+            elif first is not None:
+                if frame - first >= 3:
+                    held = np.median(path[first:frame, :2], axis=0)
+                    for now in range(first, frame):
+                        knots[now] = held - path[now, :2]
+                first = None
+        for now in list(knots):
+            for beside in (now - 5, now + 5):
+                near = range(min(now, beside) + 1, max(now, beside))
+                if beside not in knots and not any(n in knots for n in near):
+                    knots[beside] = np.zeros(2)
+        if knots:
+            at = sorted(knots)
+            for axis in range(2):
+                path[:, axis] += np.interp(range(frames), at, [knots[n][axis] for n in at])
+
+
+def best_loop(base):
+    """The first and last frame of the part whose ends fit together best."""
+    hips = base.hips * (0, 0, 1)
+    middle = (base.hips * (1, 1, 0))[:, None]
+    bones = [np.array([Quaternion(t).to_matrix() for t in turns]) for turns in base.turns.values()]
+    shape = np.concatenate(
+        [hips, ((base.ankles - middle) * 4).reshape(len(base), -1)]
+        + [matrix.reshape(len(base), 9) * 0.3 for matrix in bones],
+        axis=1,
+    )
+    state = np.concatenate([shape, np.gradient(shape, axis=0) * 4], axis=1)
+    shortest, best = 20, (math.inf, 0, len(base) - 1)
+    for start in range(min(8, len(base) - shortest - 1), len(base) - shortest):
+        apart = np.linalg.norm(state[start + shortest :] - state[start], axis=1)
+        # Of two loops that fit as well, the shorter one has fewer steps.
+        apart = apart + 0.002 * np.arange(len(apart))
+        end = int(apart.argmin())
+        best = min(best, (float(apart[end]), start, start + shortest + end))
+    return best[1:]
+
+
+def prepare(whole, job):
+    """The part of a take that the job wants, where and how it wants it."""
+    start, end = job["cut"] or (best_loop(whole) if job["loop"] else (0, len(whole) - 1))
+    if end >= len(whole):
+        raise SystemExit(f"error: cut ends at {end}, but the last frame is {len(whole) - 1}")
+    base = whole.part(start, end)
+    frames = end - start
+    drift = (base.hips[-1] - base.hips[0]) * (1, 1, 0) / max(1, frames)
+    if job["loop"]:
+        # The end turns into what came before the start.
+        base.move(-np.arange(len(base))[:, None] * drift)
+        blend = min(8, frames // 3)
+        for late in range(blend + 1):
+            now, before = frames - blend + late, start - blend + late
+            part = float(smooth(late / blend))
+            move = (now - frames) * drift
+            hips, ankles = base.hips[0], base.ankles[0]
+            if before >= 0:
+                hips = whole.hips[before] - move
+                ankles = whole.ankles[before] - move
+            base.hips[now] = base.hips[now] * (1 - part) + hips * part
+            base.ankles[now] = base.ankles[now] * (1 - part) + ankles * part
+            for role, turns in base.turns.items():
+                other = whole.turns[role][before] if before >= 0 else turns[0]
+                turns[now] = Quaternion(turns[now]).slerp(Quaternion(other), part)
+        base.move(np.arange(len(base))[:, None] * drift)
+    if job["in_place"]:
+        base.move(-np.arange(len(base))[:, None] * drift)
+    begins = heading(Quaternion(base.turns["hips"][0]))
+    base.move(-base.hips[0] * (1, 1, 0))
+    return base, begins, (start, end), float(np.linalg.norm(drift)) * FPS
+
+
+# ---- The keys ----
+
+
+def curve(at, values, frames):
+    """A smooth curve through `values` that never goes beyond them, so that a foot with two
+    equal keys stands still between them."""
+    at, values = np.array(at, float), np.array(values, float)
+    if len(at) == 1:
+        return np.tile(values[0], (frames, 1))
+    gap = np.diff(at)[:, None]
+    slope = np.diff(values, axis=0) / gap
+    speed = np.zeros_like(values)
+    for n in range(1, len(at) - 1):
+        a, b = slope[n - 1], slope[n]
+        before, after = gap[n - 1], gap[n]
+        w = 2 * after + before, after + 2 * before
+        same = a * b > 0
+        speed[n][same] = sum(w)[0] / (w[0] / a[same] + w[1] / b[same])
+    now = np.clip(np.arange(frames), at[0], at[-1])
+    n = np.clip(np.searchsorted(at, now, "right") - 1, 0, len(at) - 2)
+    h = gap[n]
+    x = ((now - at[n]) / (at[n + 1] - at[n]))[:, None]
+    return (
+        values[n] * (1 + 2 * x) * (1 - x) ** 2
+        + speed[n] * h * x * (1 - x) ** 2
+        + values[n + 1] * x * x * (3 - 2 * x)
+        + speed[n + 1] * h * x * x * (x - 1)
+    )
+
+
+def track(job, name, frames, base=None):
+    """What the keys say about `name`: a value for every frame, and how much it counts there
+    against the base. None without a key. A run of keys begins and ends at the values of
+    `base`, if there is one, else at its own first and last key."""
+    events = [(key["frame"], key[name]) for key in job["keys"] if name in key]
+    events += [(key["frame"], None) for key in job["keys"] if name in key["free"]]
+    events.sort(key=lambda event: event[0])
+    if not any(value for _, value in events):
+        return None
+    if events[0][0] > 0:
+        events.insert(0, (0, None))
+    values, weight = np.zeros((frames, 3)), np.zeros(frames)
+    n = 0
+    while n < len(events):
+        if events[n][1] is None:
+            n += 1
+            continue
+        last = n
+        while last + 1 < len(events) and events[last + 1][1] is not None:
+            last += 1
+        run = events[n : last + 1]
+        first, end = run[0][0], run[-1][0]
+        before = events[n - 1][0] if n else first
+        after = events[last + 1][0] if last + 1 < len(events) else frames - 1
+        at, through = [f for f, _ in run], [value for _, value in run]
+        if base is not None:
+            if before < first:
+                at, through = [before, *at], [base[before], *through]
+            if last + 1 < len(events):
+                at, through = [*at, after], [*through, base[after]]
+        part = slice(before, after + 1)
+        values[part] = curve(at, through, frames)[part]
+        now = np.arange(frames)
+        counts = np.ones(frames)
+        if before < first:
+            counts = np.minimum(counts, smooth((now - before) / (first - before)))
+        if last + 1 < len(events):
+            counts = np.minimum(counts, smooth((after - now) / (after - end)))
+        weight[part] = np.maximum(weight[part], counts[part])
+        n = last + 1
+    return values, weight
+
+
+def frame_of(along, normal):
+    """The axes of a bone in a limb that bends around `normal`."""
+    normal = unit(normal - along * along.dot(normal))
+    return Matrix((along, normal, along.cross(normal))).transposed().to_quaternion()
+
+
+class Pose:
+    """One frame while it is worked on: the turn of every bone and the place of its joint."""
+
+    def __init__(self, figure, base, frame):
+        self.figure = figure
+        self.turn = {role: Quaternion(base.turns[role][frame]) for role in figure.bone}
+        self.hips = Vector(base.hips[frame])
+        self.place = {}
+        self.missed = {}
+        self.update()
+
+    def update(self):
+        rest = self.figure.rest
+        middle = (rest["left_thigh"] + rest["right_thigh"]) / 2 - rest["hips"]
+        self.place["hips"] = self.hips - self.turn["hips"] @ middle
+        for role, parent in self.figure.parent.items():
+            if parent:
+                self.place[role] = self.place[parent] + self.turn[parent] @ (
+                    rest[role] - rest[parent]
+                )
+
+    def spin(self, roles, by):
+        for role in roles:
+            self.turn[role] = by @ self.turn[role]
+
+    def reach(self, side, end, target, joint=None):
+        """Bends a limb until its end is at `target`. `joint` is where its elbow or knee
+        points, and how much that counts."""
+        figure = self.figure
+        upper, lower, _, back = CHAINS[end]
+        upper, lower, end = f"{side}_{upper}", f"{side}_{lower}", f"{side}_{end}"
+        root = self.place[upper]
+        ways = [unit(self.place[lower] - root), unit(self.place[end] - self.place[lower])]
+        sizes = [
+            (figure.rest[lower] - figure.rest[upper]).length,
+            (figure.rest[end] - figure.rest[lower]).length,
+        ]
+
+        def across(v, along):
+            return v - along * along.dot(v)
+
+        was = unit(self.place[end] - root)
+        bent = across(self.place[lower] - root, was) + 0.03 * across(self.turn[upper] @ back, was)
+        normal = was.cross(unit(bent))
+        far = (target - root).length
+        near = min(max(far, abs(sizes[0] - sizes[1]) + 0.02), 0.998 * sum(sizes))
+        self.missed[end] = max(0.0, far - near)
+        now = unit(target - root)
+        pole = was.rotation_difference(now) @ unit(bent)
+        if joint and joint[1] > 0:
+            wanted = unit(across(joint[0], now))
+            angle = math.atan2(pole.cross(wanted).dot(now), pole.dot(wanted))
+            pole = Quaternion(now, angle * joint[1]) @ pole
+        cos = (sizes[0] ** 2 + near**2 - sizes[1] ** 2) / (2 * sizes[0] * near)
+        cos = max(-1.0, min(1.0, cos))
+        middle = root + sizes[0] * (now * cos + pole * math.sqrt(1 - cos * cos))
+        turned = [unit(middle - root), unit(root + now * near - middle)]
+        for role, old, new in zip((upper, lower), ways, turned):
+            by = frame_of(new, now.cross(pole)) @ frame_of(old, normal).inverted()
+            self.turn[role] = by @ self.turn[role]
+        if "hand" in end:
+            self.turn[end] = by @ self.turn[end]
+        self.update()
+
+    def aim(self, side, way, counts):
+        """Turns the hand until what it holds points along `way`."""
+        hand, lower = side + "_hand", side + "_forearm"
+        held = self.turn[hand] @ self.figure.fingers[side][2]
+        by = Quaternion().slerp(held.rotation_difference(unit(way)), counts)
+        self.turn[hand] = by @ self.turn[hand]
+        # The forearm twists with it.
+        axis = self.turn[lower] @ self.figure.along(lower, hand)
+        angle = 2 * math.atan2(Vector(by[1:]).dot(axis), by.w)
+        angle = (angle + math.pi) % (2 * math.pi) - math.pi
+        self.turn[lower] = Quaternion(axis, angle / 2) @ self.turn[lower]
+        self.update()
+
+    def wrist(self, side):
+        hand, lower = side + "_hand", side + "_forearm"
+        along = self.turn[lower] @ self.figure.along(lower, hand)
+        return math.degrees(along.angle(self.turn[hand] @ self.figure.fingers[side][1]))
+
+
+def key(figure, base, job):
+    """The poses of `base` with the keys of the job in them."""
+    frames = len(base)
+    hips = track(job, "hips", frames, np.zeros((frames, 3)))
+    spins = {
+        name: track(job, name, frames, np.zeros((frames, 3)))
+        for name in ("hips_turn", "chest_turn", "head_turn", "left_foot_turn", "right_foot_turn")
+    }
+    poses = []
+    for frame in range(frames):
+        pose = Pose(figure, base, frame)
+        faces = heading(pose.turn["hips"])
+        if hips:
+            pose.hips += figure.way(hips[0][frame])
+        legs = ("thigh", "shin", "foot", "toe")
+        above = [role for role in figure.bone if not role.endswith(legs)]
+        if spins["hips_turn"]:
+            pose.spin(above, figure.spin(*spins["hips_turn"][0][frame], faces))
+            for side in SIDES:
+                pose.spin(
+                    [f"{side}_{part}" for part in ("thigh", "shin")],
+                    figure.spin(*spins["hips_turn"][0][frame], faces),
+                )
+        spine = figure.torso[1:]
+        if spins["chest_turn"]:
+            whole = figure.spin(*spins["chest_turn"][0][frame], heading(pose.turn["hips"]))
+            for number, role in enumerate(spine):
+                pose.spin([role], Quaternion().slerp(whole, (number + 1) / len(spine)))
+            pose.spin([r for r in above if r not in figure.torso], whole)
+        if spins["head_turn"]:
+            whole = figure.spin(*spins["head_turn"][0][frame], heading(pose.turn[spine[-1]]))
+            for number, role in enumerate(figure.neck):
+                pose.spin([role], Quaternion().slerp(whole, (number + 1) / (len(figure.neck) + 1)))
+            pose.spin(["head"], whole)
+        pose.update()
+        poses.append(pose)
+
+    limbs = [(side, end) for end in ("foot", "hand") for side in SIDES]
+    for side, end in limbs:
+        role = f"{side}_{end}"
+        if end == "foot":
+            was = base.ankles[:, SIDES.index(side)]
+        else:
+            was = np.array([pose.place[role] for pose in poses])
+        moved = track(job, role, frames, [figure.shown(place) for place in was])
+        points = track(job, f"{side}_{CHAINS[end][2]}", frames)
+        aims = track(job, f"{side}_hand_aim", frames) if end == "hand" else None
+        for frame, pose in enumerate(poses):
+            target, wanted = Vector(was[frame]), 0
+            if moved:
+                wanted = moved[1][frame]
+                target = target.lerp(figure.way(moved[0][frame]), wanted)
+            joint = points and (figure.way(points[0][frame]), points[1][frame])
+            if end == "foot" or wanted > 0 or (joint and joint[1] > 0):
+                pose.reach(side, end, target, joint)
+            if end == "foot" and spins[role + "_turn"]:
+                by = figure.spin(*spins[role + "_turn"][0][frame], heading(pose.turn[role]))
+                pose.spin([r for r in (role, side + "_toe") if r in pose.turn], by)
+            if aims and aims[1][frame] > 0:
+                pose.aim(side, figure.way(aims[0][frame]), aims[1][frame])
+    return poses
+
+
+# ---- The result ----
+
+
+def finger_turns(figure, job):
+    """The turn of each finger bone against the hand, for hands as closed as the job says."""
+    turns = {}
+    for side in SIDES:
+        bones, along, thumb = figure.fingers[side]
+        names = {bone.name for bone in bones}
+        # The palm looks down in the T-pose.
+        palm = along.cross(thumb)
+        palm = -palm if palm.z > 0 else palm
+        closed = job[side + "_grip"]
+        for bone in bones:
+            depth, above = 1, bone.parent
+            while above.name in names:
+                depth, above = depth + 1, above.parent
+            if "thumb" in bone.name.lower():
+                # It lies across the fingers of a fist.
+                points = figure.rig.matrix_world.to_3x3() @ (bone.tail_local - bone.head_local)
+                over = unit(0.5 * along + 0.7 * palm - 0.3 * thumb * (depth - 1))
+                turn = unit(points).rotation_difference(over)
+                turns[bone.name] = (side + "_hand", Quaternion().slerp(turn, 0.9 * closed))
+            else:
+                angle = math.radians(80 * closed * min(depth, 3))
+                turns[bone.name] = (side + "_hand", Quaternion(along.cross(palm), angle))
+    return turns
+
+
+def save(figure, poses, fingers, name):
+    """Bakes the poses as the action `name`."""
+    rig = figure.rig
+    action = bpy.data.actions.new(name)
+    rig.animation_data_create().action = action
+    world = rig.matrix_world
+    into, spin = world.inverted(), world.to_quaternion()
+    roles = {bone: role for role, bone in figure.bone.items()}
+    order = [b for b in rig.data.bones if b.parent is None]
+    for bone in order:
+        order.extend(bone.children)
+    moved = [bone.name for bone in order if bone.name in roles or bone.name in fingers]
+    for pose in rig.pose.bones:
+        pose.rotation_mode = "QUATERNION"
+    for frame, now in enumerate(poses):
+        whole = {}
+        for bone in order:
+            rest = bone.matrix_local
+            held = rest
+            if bone.parent:
+                held = whole[bone.parent.name] @ bone.parent.matrix_local.inverted() @ rest
+            turn = None
+            if bone.name in roles:
+                turn = now.turn[roles[bone.name]]
+            elif bone.name in fingers:
+                hand, bent = fingers[bone.name]
+                turn = now.turn[hand] @ bent
+            matrix = held.copy()
+            if turn is not None:
+                own = spin.inverted() @ turn @ spin @ rest.to_quaternion()
+                matrix = own.to_matrix().to_4x4()
+                matrix.translation = held.translation
+                if roles.get(bone.name) == "hips":
+                    matrix.translation = into @ now.place["hips"]
+            whole[bone.name] = matrix
+            if bone.name in moved:
+                pose = rig.pose.bones[bone.name]
+                basis = held.inverted() @ matrix
+                turned = basis.to_quaternion()
+                turned.make_compatible(pose.rotation_quaternion)
+                pose.rotation_quaternion = turned
+                pose.keyframe_insert("rotation_quaternion", frame=frame)
+                if roles.get(bone.name) == "hips":
+                    pose.location = basis.translation
+                    pose.keyframe_insert("location", frame=frame)
+    return action
+
+
+def measure(figure, poses, job, travels):
+    """What shows whether the clip is good."""
+    way = [heading(pose.turn["hips"]) @ AHEAD for pose in poses]
+    faces = [math.degrees(math.atan2(w.x * figure.right, -w.y)) for w in way]
+    faces = np.degrees(np.unwrap(np.radians(faces)))
+    drift = travels / FPS if job["in_place"] else 0.0
+    skid = {"meters": 0.0, "frame": 0, "limb": ""}
+    for side in SIDES:
+        start = None
+        for frame, pose in enumerate(poses):
+            place = pose.place[side + "_foot"]
+            if place.z > figure.ankle + LOW:
+                start = None
+                continue
+            start = (frame, place) if start is None else start
+            slid = Vector((place - start[1])[:2]).length - drift * (frame - start[0])
+            if slid > skid["meters"]:
+                skid = {"meters": slid, "frame": frame, "limb": side + "_foot"}
+    snaps = []
+    for role in figure.bone:
+        for frame in range(1, len(poses)):
+            angle = degrees_between(poses[frame - 1].turn[role], poses[frame].turn[role])
+            snaps.append({"limb": role, "frame": frame, "degrees": angle})
+    wrists = [
+        {"limb": side + "_hand", "frame": frame, "degrees": pose.wrist(side)}
+        for side in SIDES
+        for frame, pose in enumerate(poses)
+    ]
+    missed = [
+        {"limb": limb, "frame": frame, "meters": meters}
+        for frame, pose in enumerate(poses)
+        for limb, meters in pose.missed.items()
+    ]
+    sink = {"meters": 0.0, "frame": 0, "limb": "the character"}
+    for frame in range(len(poses)):
+        bpy.context.scene.frame_set(frame)
+        low, _ = figure.height()
+        if -low > sink["meters"]:
+            sink["meters"], sink["frame"] = -low, frame
+    seam = max(degrees_between(poses[0].turn[r], poses[-1].turn[r]) for r in figure.bone)
+    return {
+        "frames": len(poses),
+        "faces": [float(faces[0]), float(faces[len(faces) // 2]), float(faces[-1])],
+        "speed": travels,
+        "skid": skid,
+        "sink": sink,
+        "snap": max(snaps, key=lambda s: s["degrees"]),
+        "wrist": max(wrists, key=lambda w: w["degrees"]),
+        "missed": max(missed, key=lambda m: m["meters"]),
+        "seam": seam if job["loop"] else 0.0,
+    }
+
+
+def save_places(figure, poses, path):
+    """Where everything a key can move is in each frame, in the numbers of a key."""
+    roles = ["left_hand", "right_hand", "left_foot", "right_foot"]
+    with open(path, "w", newline="", encoding="utf-8") as file:
+        table = csv.writer(file)
+        head = [f"{role}_{axis}" for role in ("hips", *roles) for axis in ("right", "up", "ahead")]
+        table.writerow(["frame", *head])
+        for frame, pose in enumerate(poses):
+            places = [pose.hips, *(pose.place[role] for role in roles)]
+            numbers = [round(n, 3) for place in places for n in figure.shown(place)]
+            table.writerow([frame, *numbers])
+
+
+# ---- The pictures ----
+
+DIGITS = ("75557", "26227", "71747", "71717", "55711", "74717", "74757", "71111", "75757", "75717")
+ORANGE, BLUE, GRAY = (1, 0.45, 0.2, 1), (0.25, 0.55, 1, 1), (0.42, 0.4, 0.42, 1)
+
+
+def paint(mesh, colors):
+    layer = mesh.color_attributes.new("side", "FLOAT_COLOR", "POINT")
+    layer.data.foreach_set("color", np.asarray(colors, np.float32).ravel())
+    mesh.color_attributes.active_color = layer
+
+
+def color_sides(figure):
+    """Paints what belongs to the right limbs orange and to the left ones blue."""
+    side_of = {}
+    for side, color in (("right", ORANGE), ("left", BLUE)):
+        for part in ("upper_arm", "thigh"):
+            bone = figure.rig.data.bones[figure.bone[f"{side}_{part}"]]
+            for name in (bone.name, *(b.name for b in bone.children_recursive)):
+                side_of[name] = color
+    for obj in figure.meshes:
+        groups = {g.index: side_of.get(g.name) for g in obj.vertex_groups}
+        colors = np.tile(side_of.get(obj.parent_bone, GRAY), (len(obj.data.vertices), 1))
+        for vertex in obj.data.vertices:
+            for group in vertex.groups:
+                if color := groups.get(group.group):
+                    colors[vertex.index] += (np.array(color) - GRAY) * group.weight
+        paint(obj.data, np.clip(colors, 0, 1))
+
+
+def lay_floor(size):
+    """Tiles of 25 cm that stand still, so that a sliding foot shows."""
+    points, faces, colors = [], [], []
+    count = math.ceil(size / 0.25)
+    for i in range(-count, count):
+        for j in range(-count, count):
+            start = len(points)
+            for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                points.append(((i + x) * 0.25, (j + y) * 0.25, -0.004))
+            faces.append(tuple(range(start, start + 4)))
+            colors += [(0.1, 0.1, 0.12, 1) if (i + j) % 2 else (0.2, 0.2, 0.23, 1)] * 4
+    mesh = bpy.data.meshes.new("floor")
+    mesh.from_pydata(points, [], faces)
+    paint(mesh, colors)
+    floor = bpy.data.objects.new("floor", mesh)
+    bpy.context.scene.collection.objects.link(floor)
+
+
+def stamp(pixels, number):
+    """Writes `number` into the upper left corner."""
+    dot, left = 3, 6
+    for digit in str(number):
+        for row, bits in enumerate(DIGITS[int(digit)]):
+            for column in range(3):
+                if int(bits) >> (2 - column) & 1:
+                    top = len(pixels) - 6 - row * dot
+                    at = left + column * dot
+                    pixels[top - dot : top, at : at + dot] = 1
+        left += 4 * dot
+
+
+class Studio:
+    """Takes the pictures of a clip with Workbench, which needs hardly any GPU memory."""
+
+    def __init__(self, figure, poses, size):
+        self.figure, self.size = figure, size
+        scene = self.scene = bpy.context.scene
+        scene.render.engine = "BLENDER_WORKBENCH"
+        scene.display.render_aa = "8"
+        shading = scene.display.shading
+        shading.light, shading.color_type, shading.show_cavity = "STUDIO", "VERTEX", True
+        shading.background_type, shading.background_color = "VIEWPORT", (0.3, 0.32, 0.36)
+        scene.world = bpy.data.worlds.new("world")
+        scene.view_settings.view_transform = "Standard"
+        scene.render.resolution_x = scene.render.resolution_y = size
+        self.camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
+        scene.collection.objects.link(self.camera)
+        scene.camera = self.camera
+        # The camera goes along without shaking.
+        path = np.array([pose.hips for pose in poses])
+        reach = np.arange(-12, 13)
+        share = np.exp(-((reach / 5) ** 2) / 2)
+        padded = np.pad(path, ((12, 12), (0, 0)), "edge")
+        self.path = np.stack(
+            [np.convolve(padded[:, axis], share / share.sum(), "valid") for axis in range(3)], 1
+        )
+        _, self.high = figure.height()
+        lay_floor(float(np.abs(path[:, :2]).max()) + 2.5 * self.high)
+        color_sides(figure)
+
+    def picture(self, frame, way, path):
+        """One frame, seen from `way`, which is [right, up, ahead]. Left and right are as
+        the character has them."""
+        self.scene.frame_set(frame)
+        way = self.figure.way(way).normalized()
+        middle = Vector(self.path[frame])
+        middle.z = 0.52 * self.high + 0.5 * (middle.z - self.path[0][2])
+        lens = self.camera.data
+        lens.type, lens.ortho_scale = "ORTHO", 1.3 * self.high
+        self.camera.location = middle + way * 5 * self.high
+        lens.clip_end = 20 * self.high
+        self.camera.rotation_euler = way.to_track_quat("Z", "Y").to_euler()
+        self.scene.render.filepath = str(path)
+        bpy.ops.render.render(write_still=True)
+        image = bpy.data.images.load(str(path))
+        pixels = np.empty(self.size * self.size * 4, np.float32)
+        image.pixels.foreach_get(pixels)
+        bpy.data.images.remove(image)
+        pixels = pixels.reshape(self.size, self.size, 4)
+        # Blender shows the mirrored characters of Calyx the wrong way around.
+        return pixels[:, ::-1].copy() if self.figure.right > 0 else pixels
+
+
+def save_image(pixels, path):
+    image = bpy.data.images.new("picture", pixels.shape[1], pixels.shape[0])
+    image.pixels.foreach_set(pixels.astype(np.float32).ravel())
+    image.filepath_raw, image.file_format = str(path), "PNG"
+    image.save()
+    bpy.data.images.remove(image)
+
+
+SIDE, FRONT = (1, 0.1, 0.12), (-0.75, 0.22, 1)
+
+
+def save_sheets(studio, folder, frames):
+    """At most 32 moments of the clip from its right side, and from its front left."""
+    columns, step = 8, math.ceil(frames / 32)
+    shown = range(0, frames, step)
+    rows, size = math.ceil(len(shown) / columns), studio.size
+    for name, way in (("side", SIDE), ("front", FRONT)):
+        sheet = np.zeros((rows * size, columns * size, 4), np.float32)
+        sheet[..., 3] = 1
+        for number, frame in enumerate(shown):
+            pixels = studio.picture(frame, way, folder / "view.png")
+            stamp(pixels, frame)
+            row, column = rows - 1 - number // columns, number % columns
+            sheet[row * size : (row + 1) * size, column * size : (column + 1) * size] = pixels
+        save_image(sheet, folder / f"{name}.png")
+
+
+def save_film(studio, folder, frames):
+    """Both views beside each other, twice at full speed and once at a third of it."""
+    views = folder / "views"
+    views.mkdir(exist_ok=True)
+    for frame in range(frames):
+        both = [studio.picture(frame, way, folder / "view.png") for way in (SIDE, FRONT)]
+        save_image(np.hstack(both), views / f"{frame:04}.png")
+    order = [*range(frames)] * 2 + [frame for frame in range(frames) for _ in range(3)]
+    scene = bpy.data.scenes.new("film")
+    bpy.context.window.scene = scene
+    strips = scene.sequence_editor_create().strips
+    strip = strips.new_image("film", str(views / "0000.png"), 1, 1)
+    for frame in order[1:]:
+        strip.elements.append(f"{frame:04}.png")
+    strip.frame_final_duration = len(order)
+    scene.render.resolution_x, scene.render.resolution_y = 2 * studio.size, studio.size
+    scene.render.fps, scene.frame_start, scene.frame_end = FPS, 1, len(order)
+    scene.view_settings.view_transform = "Standard"
+    settings = scene.render.image_settings
+    if hasattr(settings, "media_type"):
+        settings.media_type = "VIDEO"
+    settings.file_format = "FFMPEG"
+    video = scene.render.ffmpeg
+    video.format, video.codec, video.constant_rate_factor = "MPEG4", "H264", "HIGH"
+    scene.render.use_file_extension = False
+    scene.render.filepath = str(folder / "film.mp4")
+    bpy.ops.render.render(animation=True, scene=scene.name)
+
+
+# ---- All together ----
+
+
+def make_clip(job):
+    folder = Path(job["folder"])
+    figure = Figure(job)
+    if job["motion"]:
+        whole = recorded_base(figure, job["motion"])
+        base, begins, cut, travels = prepare(whole, job)
+    else:
+        base = standing(figure, job["frames"])
+        begins, cut, travels = Quaternion(), (0, job["frames"] - 1), 0.0
+    turn = Quaternion(UP, math.radians(figure.right * job["turn"]))
+    base.rotate(turn @ begins.inverted())
+    poses = key(figure, base, job)
+    scene = bpy.context.scene
+    scene.render.fps, scene.frame_start, scene.frame_end = FPS, 0, len(poses) - 1
+    save(figure, poses, finger_turns(figure, job), job["name"])
+    report = {"cut": cut, **measure(figure, poses, job, travels)}
+    save_places(figure, poses, folder / "places.csv")
+
+    # The file keeps the character where and how it was.
+    held = figure.holder.matrix_world.copy()
+    figure.holder.matrix_world = Matrix()
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in figure.objects:
+        if obj.parent == figure.holder:
+            obj.parent = None
+        obj.select_set(True)
+    scene.frame_set(0)
+    bpy.ops.export_scene.gltf(
+        filepath=str(folder / "clip.glb"),
+        use_selection=True,
+        export_format="GLB",
+        export_image_format="AUTO",
+        export_animations=True,
+        export_animation_mode="ACTIONS",
+    )
+    for obj in figure.objects:
+        if obj.parent is None:
+            obj.parent = figure.holder
+    figure.holder.matrix_world = held
+
+    studio = Studio(figure, poses, 240)
+    save_sheets(studio, folder, len(poses))
+    studio.size = scene.render.resolution_x = scene.render.resolution_y = 480
+    save_film(studio, folder, len(poses))
+    return report
+
+
+def main():
+    job = json.loads(Path(sys.argv[sys.argv.index("--") + 1]).read_text(encoding="utf-8"))
+    report = make_clip(job)
+    Path(job["folder"], "report.json").write_text(json.dumps(report), encoding="utf-8")
+    print("finished clip", report, flush=True)
+
+
+main()

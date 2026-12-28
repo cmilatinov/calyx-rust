@@ -121,7 +121,7 @@ impl Report {
     }
 }
 
-/// `prop.py` and `pieces.py` in Blender, on the CPU.
+/// `prop.py`, `pieces.py` and `clip.py` in Blender, on the CPU.
 pub struct Blender {
     path: PathBuf,
     version: String,
@@ -137,6 +137,11 @@ impl Blender {
         file_name: "pieces.py",
         source: include_str!("pieces.py"),
         done: "finished pieces",
+    };
+    pub(crate) const CLIP: Script = Script {
+        file_name: "clip.py",
+        source: include_str!("clip.py"),
+        done: "finished clip",
     };
 
     /// `chosen`, or the newest Blender installed.
@@ -163,7 +168,7 @@ impl Blender {
     }
 
     /// Runs `script` on `job` in `folder` and reads the report it writes there.
-    fn run<R: DeserializeOwned>(
+    pub(crate) fn run<R: DeserializeOwned>(
         &self,
         script: &Script,
         folder: &Path,

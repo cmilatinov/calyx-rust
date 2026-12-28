@@ -16,6 +16,9 @@ import math
 import sys
 from pathlib import Path
 
+# `calyx_gen` puts `recorded.py` beside this file.
+sys.path.insert(0, str(Path(__file__).parent))
+
 import addon_utils
 import bmesh
 import bpy
@@ -23,6 +26,9 @@ import numpy as np
 from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
+
+import recorded
+from recorded import NUMBER, RECORDED
 
 FPS = 30
 # Each bone with its parent and the joints it goes between. The bones of `ARM`, `HAND` and
@@ -74,42 +80,6 @@ JOINTS = {
     "ball": "ball",
 }
 
-# The skeleton of Kimodo's motions: every bone with its parent and its place in that one
-# while they stand in a T-pose, in meters, with Y up and the front at +Z. From
-# scripts/export_bvh.py of https://github.com/localai-org/kimodo.cpp (Apache-2.0).
-RECORDED = [
-    ("Hips", None, (0, 0, 0)),
-    ("Spine1", "Hips", (-0.00014, 0.05004, -0.00054)),
-    ("Spine2", "Spine1", (0, 0.07125, -0.0003)),
-    ("Chest", "Spine2", (0, 0.0755, -0.00816)),
-    ("Neck1", "Chest", (-0.00182, 0.26311, -0.00553)),
-    ("Neck2", "Neck1", (0, 0.07709, 0.02303)),
-    ("Head", "Neck2", (0, 0.06129, 0.01954)),
-    ("Jaw", "Head", (0.00003, 0.00476, 0.03095)),
-    ("LeftEye", "Head", (0.03206, 0.0538, 0.07587)),
-    ("RightEye", "Head", (-0.03222, 0.05362, 0.07558)),
-    ("LeftShoulder", "Chest", (0.01622, 0.23237, 0.05113)),
-    ("LeftArm", "LeftShoulder", (0.1492, 0, -0.05502)),
-    ("LeftForeArm", "LeftArm", (0.28739, 0, -0.00003)),
-    ("LeftHand", "LeftForeArm", (0.27094, 0, 0.00003)),
-    ("LeftHandThumbEnd", "LeftHand", (0.12269, -0.0322, 0.04833)),
-    ("LeftHandMiddleEnd", "LeftHand", (0.19012, -0.00313, -0.00034)),
-    ("RightShoulder", "Chest", (-0.0138, 0.2318, 0.05214)),
-    ("RightArm", "RightShoulder", (-0.15037, 0, -0.05546)),
-    ("RightForeArm", "RightArm", (-0.28737, 0, -0.00003)),
-    ("RightHand", "RightForeArm", (-0.27134, 0, 0.00003)),
-    ("RightHandThumbEnd", "RightHand", (-0.12264, -0.03211, 0.04804)),
-    ("RightHandMiddleEnd", "RightHand", (-0.19001, -0.00307, -0.00032)),
-    ("LeftLeg", "Hips", (0.10043, -0.08435, 0.02596)),
-    ("LeftShin", "LeftLeg", (0, -0.43222, -0.00803)),
-    ("LeftFoot", "LeftShin", (0, -0.42155, -0.03482)),
-    ("LeftToeBase", "LeftFoot", (0, -0.05059, 0.13232)),
-    ("RightLeg", "Hips", (-0.10047, -0.08295, 0.0262)),
-    ("RightShin", "RightLeg", (0, -0.43362, -0.00806)),
-    ("RightFoot", "RightShin", (0, -0.42117, -0.03478)),
-    ("RightToeBase", "RightFoot", (0, -0.0508, 0.13284)),
-]
-NUMBER = {name: number for number, (name, *_) in enumerate(RECORDED)}
 # The recorded bone whose turn each bone of the body takes, and those of the limbs without
 # their "Left" or "Right".
 BODY_FROM = {
@@ -624,34 +594,8 @@ class Motion:
     turn is one away from the T-pose."""
 
     def __init__(self, folder, walks):
-        root = np.fromfile(Path(folder, "root_positions.f32"), "<f4").reshape(-1, 3)
-        self.frames = len(root)
-        local = np.fromfile(Path(folder, "local_rotations_xyzw.f32"), "<f4")
-        local = local.reshape(self.frames, len(RECORDED), 4).astype(float)
-        # From Y up to Z up, and mirrored on X.
-        upright = Quaternion((1, 0, 0), math.pi / 2)
-        points = np.zeros((self.frames, len(RECORDED), 3))
-        turns = np.zeros((self.frames, len(RECORDED), 4))
-        mirrored = np.array((-1, 1, 1))
-        for frame in range(self.frames):
-            whole = []
-            for number, (_, parent, offset) in enumerate(RECORDED):
-                x, y, z, w = local[frame, number]
-                turn = Quaternion((w, x, y, z))
-                place = Vector(root[frame].tolist())
-                if parent:
-                    above = NUMBER[parent]
-                    place = Vector(points[frame, above]) + whole[above] @ Vector(offset)
-                    turn = whole[above] @ turn
-                whole.append(turn)
-                points[frame, number] = place
-                w, x, y, z = upright @ turn @ upright.inverted()
-                turns[frame, number] = w, x, -y, -z
-        points = np.stack([points[..., 0], -points[..., 2], points[..., 1]], -1) * mirrored
-        rest = np.array([upright @ Vector(offset) for *_, offset in RECORDED]) * mirrored
-        # What was the left is at the place of the right now.
-        other = [NUMBER[self.other(name)] for name, *_ in RECORDED]
-        points, turns, rest = points[:, other], turns[:, other], rest[other]
+        points, turns, rest = recorded.read(folder, mirrored=True)
+        self.frames = len(points)
         self.rest = {name: Vector(rest[n]).normalized() for name, n in NUMBER.items() if n}
 
         def spot(*names):
@@ -673,12 +617,6 @@ class Motion:
         self.turns = np.array([[heading @ Quaternion(t) for t in frame] for frame in turns])
         self.floor = float(np.percentile(self.ankles[..., 2], 5))
         self.walks = walks
-
-    @staticmethod
-    def other(name):
-        if name.startswith("Left"):
-            return "Right" + name[4:]
-        return "Left" + name[5:] if name.startswith("Right") else name
 
     def leg(self):
         """How long its legs are."""
