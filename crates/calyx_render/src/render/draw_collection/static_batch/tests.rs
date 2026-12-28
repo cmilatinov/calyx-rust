@@ -237,7 +237,7 @@ fn moving_or_deleting_a_batched_object_merges_its_batch_again_without_it() {
 }
 
 #[test]
-fn hiding_disabling_or_repainting_a_batched_object_takes_it_out() {
+fn an_edit_to_how_a_batched_object_shows_takes_it_out() {
     let assets = TestAssets::engine();
     let context = assets.registries();
     let context = context;
@@ -252,6 +252,7 @@ fn hiding_disabling_or_repainting_a_batched_object_takes_it_out() {
     let hidden = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let disabled = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let repainted = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
+    let shadow = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let kept = spawn_mesh(&mut builder, None, &cube, &first, Vec3::zeros());
     let mut scene = builder.finish();
     let mut draws = DrawCollection::new(&context).expect("white texture loads");
@@ -263,14 +264,20 @@ fn hiding_disabling_or_repainting_a_batched_object_takes_it_out() {
     let _ = scene.write_component::<ComponentMesh, _>(repainted, |mesh| {
         mesh.material = AssetRef::from_id(second.id());
     });
+    let _ = scene.write_component::<ComponentMesh, _>(shadow, |mesh| mesh.shadow_only = true);
     draws.collect(&scene);
-    for edited in [hidden, disabled, repainted] {
+    for edited in [hidden, disabled, repainted, shadow] {
         assert!(!draws.static_batches.is_batched(edited.entity()));
     }
     assert!(draws.static_batches.is_batched(kept.entity()));
-    let drawn: Vec<_> = draws.draw_list.iter().map(|draw| draw.mat_id).collect();
-    assert_eq!(drawn.len(), 2, "the batch and the repainted object");
-    assert!(drawn.contains(&second.id()));
+    let drawn: Vec<_> = draws
+        .draw_list
+        .iter()
+        .map(|draw| (draw.mat_id, draw.shadow_only))
+        .collect();
+    assert_eq!(drawn.len(), 3, "the batch, the repainted one and a shadow");
+    assert!(drawn.contains(&(second.id(), false)));
+    assert!(drawn.contains(&(first.id(), true)));
 }
 
 #[test]

@@ -554,13 +554,15 @@ impl SceneRenderer {
             &mut self.instances,
             &pick_levels(blended, &lod_view, &draws.meshes),
         );
-        // The camera passes skip the static batches out of the view; the
-        // shadow maps, which see what the camera does not, draw them all.
+        // The camera passes skip the static batches out of the view and what
+        // shows only as a shadow; the shadow maps, which see what the camera
+        // does not, draw them all.
         let view_draw_list = {
             crate::profile_scope!("Culling");
             let clip_from_world = camera.projection * camera_transform.inverse_matrix();
             draw_list
                 .iter()
+                .filter(|batch| !batch.shadow_only)
                 .filter(|batch| {
                     draws
                         .batch_bounds
@@ -1357,8 +1359,15 @@ fn pick_levels<'a>(
 /// Orders each run of `draws` that could share a batch by level, so it makes
 /// one batch per level.
 fn batch_levels(draws: &mut [LeveledDraw]) {
-    let key =
-        |draw: &DrawListElement| (draw.shader_id, draw.mat_id, draw.mesh_id, draw.cast_shadows);
+    let key = |draw: &DrawListElement| {
+        (
+            draw.shader_id,
+            draw.mat_id,
+            draw.mesh_id,
+            draw.cast_shadows,
+            draw.shadow_only,
+        )
+    };
     for run in draws.chunk_by_mut(|(a, _), (b, _)| key(a) == key(b)) {
         run.sort_by_key(|(_, level)| *level);
     }
@@ -1366,8 +1375,8 @@ fn batch_levels(draws: &mut [LeveledDraw]) {
 
 /// Batches the frame's draw-list elements, in their order, appending their instances to
 /// the view's instance list of each mesh. A batch is a run of one shader,
-/// material, mesh and level of detail that all cast shadows or all do not, so
-/// the shadow pass can skip whole batches.
+/// material, mesh and level of detail that all cast shadows or all do not, and
+/// that all show or all do not, so each pass can skip whole batches.
 pub(crate) fn build_draw_list(
     view_instances: &mut ViewInstances,
     draws: &[LeveledDraw],
@@ -1382,6 +1391,7 @@ pub(crate) fn build_draw_list(
             object_id,
             transform,
             cast_shadows,
+            shadow_only,
             has_lods: _,
             fixed: _,
         },
@@ -1405,7 +1415,8 @@ pub(crate) fn build_draw_list(
                     batch.mesh_id,
                     batch.level,
                     batch.cast_shadows,
-                ) == (shader_id, mat_id, mesh_id, level, cast_shadows)
+                    batch.shadow_only,
+                ) == (shader_id, mat_id, mesh_id, level, cast_shadows, shadow_only)
                     && batch.instances.end == index =>
             {
                 batch.instances.end += 1;
@@ -1417,6 +1428,7 @@ pub(crate) fn build_draw_list(
                 level,
                 instances: index..index + 1,
                 cast_shadows,
+                shadow_only,
             }),
         }
     }

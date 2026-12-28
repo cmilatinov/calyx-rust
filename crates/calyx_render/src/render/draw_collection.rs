@@ -52,6 +52,8 @@ pub(crate) struct DrawListElement {
     pub object_id: u32,
     pub transform: [[f32; 4]; 4],
     pub cast_shadows: bool,
+    /// Whether no view shows the draw, only shadow maps.
+    pub shadow_only: bool,
     /// Whether each view picks the level of detail it draws the mesh with, or
     /// draws the most detailed one.
     pub has_lods: bool,
@@ -404,16 +406,19 @@ impl DrawCollection {
                     continue;
                 };
                 let transform = scene.world_transform(game_object);
-                let cast_shadows = c_mesh.cast_shadows;
                 let object_id = self.object_id(scene.uuid(game_object));
                 self.insert(
                     &mesh_ref,
                     &mat_ref,
-                    object_id,
                     DrawKind::Object,
-                    transform.matrix().into(),
-                    cast_shadows,
-                    self.is_fixed(scene, game_object),
+                    DrawListElement {
+                        object_id,
+                        transform: transform.matrix().into(),
+                        cast_shadows: c_mesh.cast_shadows,
+                        shadow_only: c_mesh.shadow_only,
+                        fixed: self.is_fixed(scene, game_object),
+                        ..Default::default()
+                    },
                 );
             }
         }
@@ -481,8 +486,9 @@ impl DrawCollection {
                  mat_id,
                  mesh_id,
                  cast_shadows,
+                 shadow_only,
                  ..
-             }| (*shader_id, *mat_id, *mesh_id, *cast_shadows),
+             }| (*shader_id, *mat_id, *mesh_id, *cast_shadows, *shadow_only),
         );
         // Taken out for the time it reads the rest of the collection.
         let mut global_illumination = std::mem::take(&mut self.global_illumination);
@@ -567,6 +573,7 @@ impl DrawCollection {
                                 resolved.resolve(registries, &part.material)?,
                                 part.transform,
                                 part.cast_shadows,
+                                part.shadow_only,
                             ))
                         })
                         .collect()
@@ -577,15 +584,21 @@ impl DrawCollection {
             let fixed = self.is_fixed(scene, owner);
             for instance in instances.iter() {
                 let placement = world * instance.transform;
-                for (mesh, material, transform, cast_shadows) in &parts_by_prefab[instance.prefab] {
+                for (mesh, material, transform, cast_shadows, shadow_only) in
+                    &parts_by_prefab[instance.prefab]
+                {
                     self.insert(
                         mesh,
                         material,
-                        object_id,
                         DrawKind::Scattered,
-                        (placement * transform).into(),
-                        foliage.cast_shadows && *cast_shadows,
-                        fixed,
+                        DrawListElement {
+                            object_id,
+                            transform: (placement * transform).into(),
+                            cast_shadows: foliage.cast_shadows && *cast_shadows,
+                            shadow_only: *shadow_only,
+                            fixed,
+                            ..Default::default()
+                        },
                     );
                 }
             }
@@ -751,11 +764,14 @@ impl DrawCollection {
             self.insert(
                 &mesh_ref,
                 &mat_ref,
-                object_id,
                 DrawKind::Skinned(bone_transform_index as i32),
-                transform.matrix().into(),
-                c_skinned_mesh.cast_shadows,
-                false,
+                DrawListElement {
+                    object_id,
+                    transform: transform.matrix().into(),
+                    cast_shadows: c_skinned_mesh.cast_shadows,
+                    shadow_only: c_skinned_mesh.shadow_only,
+                    ..Default::default()
+                },
             );
         }
     }
@@ -766,23 +782,19 @@ impl DrawCollection {
         self.object_ids.id(game_object_id)
     }
 
-    /// Draws the asset mesh `mesh_ref` with `mat_ref`.
-    #[allow(clippy::too_many_arguments)]
+    /// Draws the asset mesh `mesh_ref` with `mat_ref`, as `draw` says.
     fn insert(
         &mut self,
         mesh_ref: &AssetHandle<Mesh>,
         mat_ref: &AssetHandle<Material>,
-        object_id: u32,
         kind: DrawKind,
-        transform: [[f32; 4]; 4],
-        cast_shadows: bool,
-        fixed: bool,
+        draw: DrawListElement,
     ) {
         let (has_lods, fixed) = {
             let mesh = mesh_ref.read();
             (
                 matches!(kind, DrawKind::Object) && mesh.lods.is_some(),
-                fixed && mesh.bones.is_empty(),
+                draw.fixed && mesh.bones.is_empty(),
             )
         };
         let added = self.insert_draw(
@@ -793,12 +805,9 @@ impl DrawCollection {
                     DrawKind::Skinned(index) => index,
                     DrawKind::Object | DrawKind::Scattered => -1,
                 },
-                object_id,
-                transform,
-                cast_shadows,
                 has_lods,
                 fixed,
-                ..Default::default()
+                ..draw
             },
         );
         if added {
@@ -837,7 +846,8 @@ impl DrawCollection {
     }
 
     /// Adds `draw` with `mat_ref` and its shader, holding both, or nothing when
-    /// the shader does not resolve. Returns whether it added the draw.
+    /// the shader does not resolve or the draw would show nowhere: a blended
+    /// draw casts no shadow. Returns whether it added the draw.
     fn insert_draw(&mut self, mat_ref: &AssetHandle<Material>, draw: DrawListElement) -> bool {
         let registries = &self.asset_context;
         let resolved = &mut self.resolved;
@@ -854,6 +864,9 @@ impl DrawCollection {
         };
         let blends = self.pbr_shader == Some(shader_ref.id())
             && mat_ref.read().blend_mode() == MaterialBlendMode::Alpha;
+        if blends && draw.shadow_only {
+            return false;
+        }
         let draws = if blends {
             &mut self.blended_draws
         } else {
