@@ -127,7 +127,7 @@ fn the_pictures_are_beside_the_developers_own_image() {
     std::fs::create_dir_all(&output).unwrap();
     std::fs::write(output.join("concept-1.png"), "own").unwrap();
     let project = game.project();
-    let mut run = || {
+    let run = || {
         measure(
             &project,
             &FakeSurveyor,
@@ -184,14 +184,27 @@ fn an_asset_without_a_script_is_an_error() {
 fn blender_builds_measures_and_repairs() {
     let game = Game::new("blender build");
     let blender = Blender::find(None).unwrap();
-    let lamp = game.asset("lamp.toml", LAMP);
+    // The vibe gives the size of the texture, which is not the 1024 of a first guess.
+    let vibe = include_str!("support/vibe.toml");
+    let vibe = vibe.replace("texture_density = 512", "texture_density = 200");
+    game.asset("vibe.toml", &vibe);
+    let lamp = game.asset(
+        "lamp.toml",
+        &LAMP
+            .replace("triangles = 400", "triangles = 1000")
+            .replace("texture = 256\n", ""),
+    );
     // A bevel stays inside its box. The small box is on the object's left, near its
     // front, and the last box is hidden in the first one.
     game.asset(
         "lamp.py",
         "box((-0.3, 0.3), (-0.2, 0.2), (0, 0.7), '#308040', 0.03)\n\
          box((0.1, 0.3), (-0.2, 0), (0.7, 1.0), '#c02020')\n\
-         box((-0.1, 0.1), (-0.1, 0.1), (0.2, 0.4), '#ffffff')\n",
+         box((-0.1, 0.1), (-0.1, 0.1), (0.2, 0.4), '#ffffff')\n\
+         for i in range(5):\n\
+         \x20   for j in range(5):\n\
+         \x20       x, y = i * 0.07 - 0.26, j * 0.07 - 0.16\n\
+         \x20       box((x, x + 0.04), (y, y + 0.04), (0.7, 0.76), '#c02020')\n",
     );
     let (done, said) = run(&game, &blender, &lamp);
     done.unwrap_or_else(|err| panic!("{err}: {said}"));
@@ -207,9 +220,30 @@ fn blender_builds_measures_and_repairs() {
     let mesh = output.join("lamp_mesh.glb");
     let glb = std::fs::read(&mesh).unwrap();
     let (gltf, bin) = contents(&glb);
+    let color = gltf["images"].as_array().unwrap().iter();
+    let color = color.clone().find(|i| i["name"] == "lamp_color").unwrap();
+    let view = &gltf["bufferViews"][color["bufferView"].as_u64().unwrap() as usize];
+    let start = view["byteOffset"].as_u64().unwrap_or(0) as usize;
+    let png = &bin[start..start + view["byteLength"].as_u64().unwrap() as usize];
+    let color = image::load_from_memory(png).unwrap().to_rgb8();
+    assert!(color.width() < 1024, "{}", color.width());
     // Mirrored on X for Calyx, as `model` does.
     for (name, triangles) in triangles(&gltf, bin) {
         assert_unmirrored(&name, &triangles);
+        // Everything on the green box is red.
+        for corners in &triangles {
+            let height = corners.iter().map(|corner| corner.at[1]).sum::<f64>() / 3.0;
+            // Where the boxes touch, both have a face.
+            if (height - 0.7).abs() < 0.01 {
+                continue;
+            }
+            let middle =
+                |of: &dyn Fn(&meshes::Corner) -> f64| corners.iter().map(of).sum::<f64>() / 3.0;
+            let pixel = |at: f64| (at * f64::from(color.width())) as u32;
+            let [x, y] = [0, 1].map(|axis| pixel(middle(&|corner| corner.texture[axis])));
+            let [red, green, _] = color[(x, y)].0;
+            assert_eq!(red > green, height > 0.7, "{name}: the paint at {height} m");
+        }
         for corner in triangles.iter().flatten().filter(|c| c.at[1] > 0.9) {
             let [x, _, z] = corner.at;
             assert!(x < 0.0 && z > -0.01, "the box of {name} is at {x}, {z}");

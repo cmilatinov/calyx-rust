@@ -104,7 +104,7 @@ def shade(part):
 
 def unwrap_onto(low, texture):
     """Gives `low` a new layout for all its parts. The bake reads the old ones."""
-    layer = low.data.uv_layers.new(name="baked", do_init=False)
+    layer = low.data.uv_layers.get("baked") or low.data.uv_layers.new(name="baked", do_init=False)
     low.data.uv_layers.active = layer
     activate(low)
     bpy.ops.object.mode_set(mode="EDIT")

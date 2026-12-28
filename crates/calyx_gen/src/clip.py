@@ -308,6 +308,10 @@ def followed(figure, rest):
 def recorded_base(figure, folder):
     """The motion in `folder` on this character."""
     points, turns, rest = recorded.read(folder, mirrored=figure.right > 0)
+    if figure.right > 0:
+        # `read` calls the side at +X the left one, and here "right" is what the bones say.
+        named = [NUMBER[recorded.other(name)] for name, *_ in RECORDED]
+        points, turns, rest = points[:, named], turns[:, named], rest[named]
     sizes = [np.linalg.norm(rest[NUMBER["Left" + name]]) for name in ("Shin", "Foot")]
     scale = figure.leg / sum(sizes)
 
