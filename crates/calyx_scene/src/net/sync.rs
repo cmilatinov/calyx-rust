@@ -7,6 +7,7 @@ use crate::net::{
 };
 use crate::resource::Resources;
 use lerp::Lerp;
+use renet::ClientId;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use typed_builder::TypedBuilder;
@@ -27,6 +28,9 @@ pub struct SynchronizationOptions {
 #[derive(Clone)]
 pub struct Synchronized<T> {
     options: SynchronizationOptions,
+    /// The peer that owned the object in the last update.
+    owner: Option<ClientId>,
+    /// What that peer sent.
     playback: Playback<T>,
 }
 
@@ -34,6 +38,7 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
     pub fn new(options: SynchronizationOptions) -> Self {
         Self {
             options,
+            owner: None,
             playback: Playback::default(),
         }
     }
@@ -49,12 +54,18 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
         let value = getter(ctx);
         self.update_owner(ctx, resources, &value);
         let Resources { network, time, .. } = resources;
-        if let Some(network_object_id) = ctx.scene.entry(ctx.game_object).and_then(|entry| {
-            entry
-                .get_component::<ComponentNetworkObject>()
-                .ok()
-                .map(|c_netobj| c_netobj.id)
-        }) {
+        if let Some((network_object_id, owner_id)) =
+            ctx.scene.entry(ctx.game_object).and_then(|entry| {
+                entry
+                    .get_component::<ComponentNetworkObject>()
+                    .ok()
+                    .map(|c_netobj| (c_netobj.id, c_netobj.owner_id))
+            })
+        {
+            // What an earlier owner sent is old by now, and has another clock.
+            if self.owner.replace(owner_id) != Some(owner_id) {
+                self.playback = Playback::default();
+            }
             let route = MessageRoute {
                 network_object_id,
                 component_uuid: self.options.component_uuid,

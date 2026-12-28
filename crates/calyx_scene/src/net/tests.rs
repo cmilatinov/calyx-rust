@@ -795,6 +795,48 @@ fn apply_server_queue(net: &mut TestNetwork, scene: &mut Scene) {
     );
 }
 
+#[test]
+fn a_synchronized_value_forgets_what_an_earlier_owner_sent() {
+    const CLIENT: u64 = 7;
+    let component_uuid = ComponentCamera::type_uuid();
+    let (mut scene, game_object) = scene_with_object(1, CLIENT);
+    let mut game = test_game_context();
+    let network = &mut game.resources.network;
+    network.host("127.0.0.1:0".parse().unwrap()).unwrap();
+    let host = network.local_id().unwrap();
+    let options = SynchronizationOptions::builder().component_uuid(component_uuid);
+    let mut shown = Synchronized::<f32>::new(options.build());
+
+    let registries = test_registries();
+    let mut update = |owner_id: u64, sent: Option<f32>| {
+        scene.write_component::<ComponentNetworkObject, _>(game_object, |object| {
+            object.owner_id = owner_id;
+        });
+        if let Some(value) = sent {
+            let message = GameMessage::SyncComponent {
+                time: game.resources.time.static_time(),
+                from_client_id: CLIENT,
+                network_object_id: 1,
+                component_uuid,
+                data: bincode::serde::encode_to_vec(value, bincode::config::standard()).unwrap(),
+            };
+            let queue = &mut game.resources.network.queue;
+            queue.queue_message(MessageSender::Client(CLIENT), message);
+        }
+        let mut context = ComponentEventContext {
+            registries: &registries,
+            scene: &mut scene,
+            game_object,
+        };
+        shown.update(&mut context, &mut game.resources, |_| 0.0)
+    };
+    assert_eq!(update(CLIENT, Some(1.0)), Some(1.0));
+    assert_eq!(update(CLIENT, None), Some(1.0));
+    assert_eq!(update(host, None), None, "the owner shows its own value");
+    assert_eq!(update(CLIENT, None), None, "nothing came since");
+    assert_eq!(update(CLIENT, Some(5.0)), Some(5.0));
+}
+
 /// A peer that neither hosts nor is connected, for driving the replication
 /// handlers directly.
 struct UnconnectedPeer {

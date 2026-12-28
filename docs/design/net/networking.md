@@ -45,7 +45,10 @@ update while this peer owns the object, and show what its owner sent otherwise.
   sets. The receiver measures how far behind its clock the syncs arrive that take
   the least time, and shows the value three network ticks behind those
   (`playback.rs`). So the motion is even at any latency, and right after a peer
-  joined. Only syncs that take over 30 ms longer than the fastest make it uneven.
+  joined. Only syncs that take over 30 ms longer than the fastest of the last one to
+  two seconds make it uneven.
+- When the object gets another owner, it stays where it is until the first sync of
+  that one.
 - Until the playback reaches the first sync, that one shows.
 - `Network::instantiate_prefab_at` spawns a prefab in a place, on every peer from
   the first frame. `instantiate_prefab` leaves it where the prefab has it until the
