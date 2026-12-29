@@ -274,6 +274,60 @@ impl InputState {
     }
 }
 
+/// Releases the mouse buttons that are held when the window loses the focus, where the
+/// pointer is, as the system does with keys. The window may never hear of a button that is
+/// released over another one, and it would stay down until the next click. A host calls it
+/// for every frame, on all the input that egui gets then.
+pub fn release_buttons_without_focus(ctx: &egui::Context, raw: &mut egui::RawInput) {
+    let is_lost = |event: &egui::Event| matches!(event, egui::Event::WindowFocused(false));
+    if !raw.events.iter().any(is_lost) {
+        return;
+    }
+    let (mut held, mut pos) = ctx.input(|input| {
+        let mut held = MOUSE_BUTTONS.to_vec();
+        held.retain(|&button| input.pointer.button_down(button));
+        (held, input.pointer.latest_pos().unwrap_or_default())
+    });
+    let mut events = Vec::with_capacity(raw.events.len() + held.len());
+    for event in std::mem::take(&mut raw.events) {
+        match &event {
+            egui::Event::PointerMoved(to) => pos = *to,
+            egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                ..
+            } => {
+                pos = *at;
+                held.retain(|held| held != button);
+                if *pressed {
+                    held.push(*button);
+                }
+            }
+            _ => {}
+        }
+        let is_lost = is_lost(&event);
+        events.push(event);
+        if is_lost {
+            events.extend(held.drain(..).map(|button| egui::Event::PointerButton {
+                pos,
+                button,
+                pressed: false,
+                modifiers: raw.modifiers,
+            }));
+        }
+    }
+    raw.events = events;
+}
+
+const MOUSE_BUTTONS: [PointerButton; egui::NUM_POINTER_BUTTONS] = [
+    PointerButton::Primary,
+    PointerButton::Secondary,
+    PointerButton::Middle,
+    PointerButton::Extra1,
+    PointerButton::Extra2,
+];
+
 /// Whether the game gets the gamepad. Gamepads are read whichever window has the
 /// keyboard, so the host's has to be focused.
 fn gamepad_active(ctx: &egui::Context, is_active: bool) -> bool {
@@ -383,6 +437,12 @@ impl<'a> Input<'a> {
                 .unwrap_or_default()
             })
         })
+    }
+
+    /// Whether the window of the game has the focus and the game has the input. A button that
+    /// is released in the frame in which that ends was not let go of by the player.
+    pub fn has_focus(&self) -> bool {
+        self.read(|input| input.focused)
     }
 
     /// Returns pointer movement since the previous frame.

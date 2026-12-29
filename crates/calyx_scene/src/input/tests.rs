@@ -1,6 +1,6 @@
 use super::{
-    ActionMap, GamepadAxisBinding, GamepadButton, GamepadState, GamepadStickAxis, Input,
-    InputBinding, InputState, ModifierBinding, DEFAULT_DEAD_ZONE,
+    release_buttons_without_focus, ActionMap, GamepadAxisBinding, GamepadButton, GamepadState,
+    GamepadStickAxis, Input, InputBinding, InputState, ModifierBinding, DEFAULT_DEAD_ZONE,
 };
 use crate::assets::{Asset, LoadedAsset};
 use crate::context::GameContext;
@@ -488,6 +488,52 @@ fn gamepad_input_is_ignored_while_the_window_is_not_focused() {
 
     assert_eq!(frame(false), (false, 0.0));
     assert_eq!(frame(true), (true, 1.0));
+}
+
+#[test]
+fn a_mouse_button_is_released_when_the_window_loses_the_focus() {
+    let mut map = ActionMap::new();
+    map.bind_action("shoot", InputBinding::PointerButton(PointerButton::Primary));
+    map.bind_action("aim", InputBinding::PointerButton(PointerButton::Secondary));
+    let mut state = InputState::new(map);
+    let ctx = egui::Context::default();
+    let button = |button, pressed| Event::PointerButton {
+        pos: Pos2::new(5.0, 5.0),
+        button,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let mut frame = |focused, events| {
+        let mut raw = RawInput {
+            focused,
+            ..pass(events, Modifiers::NONE)
+        };
+        release_buttons_without_focus(&ctx, &mut raw);
+        ctx.begin_pass(raw);
+        let input = Input::from_ctx(&ctx, None, &mut state, true);
+        let actions = ["shoot", "aim"].map(|name| input.action(name));
+        let read = (
+            actions.map(|it| it.pressed()),
+            actions.map(|it| it.just_released()),
+            input.has_focus(),
+        );
+        let _ = ctx.end_pass();
+        read
+    };
+
+    let press = vec![button(PointerButton::Primary, true)];
+    assert_eq!(frame(true, press), ([true, false], [false; 2], true));
+    // Both that was held before and that was pressed in the same frame.
+    let lost = vec![
+        button(PointerButton::Secondary, true),
+        Event::WindowFocused(false),
+    ];
+    assert_eq!(frame(false, lost), ([false; 2], [true; 2], false));
+    // Nothing is held when the player is back, until it presses the button again.
+    let back = vec![Event::WindowFocused(true)];
+    assert_eq!(frame(true, back), ([false; 2], [false; 2], true));
+    let press = vec![button(PointerButton::Primary, true)];
+    assert_eq!(frame(true, press), ([true, false], [false; 2], true));
 }
 
 /// Runs a frame of a host whose window is `focused`, and returns the cursor grabs it

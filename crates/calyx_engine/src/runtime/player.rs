@@ -17,6 +17,7 @@ use crate::assets::{engine_assets_directory, AssetFiles};
 use crate::audio::AudioOutput;
 use crate::context::GameContext;
 use crate::error::{BoxedError, DynError};
+use crate::input::release_buttons_without_focus;
 use crate::logging::{log_panics, DefaultLogger, Log};
 use crate::plugin::PluginMain;
 use crate::profiler;
@@ -262,10 +263,11 @@ impl eframe::App for GameApp {
         ctx.request_repaint();
     }
 
-    fn raw_input_hook(&mut self, _ctx: &Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &Context, raw_input: &mut egui::RawInput) {
         if let Some(running) = &mut self.running {
             running.game.inject_input(raw_input);
         }
+        release_buttons_without_focus(ctx, raw_input);
         // After the scripted input, which can use the view too.
         if let Some(overlay) = &mut self.overlay {
             overlay.take_pointer(raw_input);
