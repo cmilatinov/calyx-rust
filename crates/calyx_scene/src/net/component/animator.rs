@@ -43,7 +43,7 @@ impl ComponentUpdate for ComponentNetworkAnimator {
         let Some(mut net_animator) = this.read(ctx.scene, |c| c.clone()) else {
             return;
         };
-        if let Some(AnimationParameters(value)) = net_animator.parameters.update(
+        if let Some(value) = net_animator.parameters.update(
             &mut ctx,
             resources,
             |ComponentEventContext {
@@ -55,12 +55,12 @@ impl ComponentUpdate for ComponentNetworkAnimator {
                 let Ok(c_animator) = entry.get_component::<ComponentAnimator>() else {
                     return Default::default();
                 };
-                AnimationParameters(c_animator.parameters.clone())
+                AnimationParameters(c_animator.parameters().clone())
             },
         ) {
             ctx.scene
                 .write_component::<ComponentAnimator, _>(ctx.game_object, |c_animator| {
-                    c_animator.parameters = value;
+                    *c_animator.parameters_mut() = value.0;
                 });
         }
         this.write(ctx.scene, |c| {
