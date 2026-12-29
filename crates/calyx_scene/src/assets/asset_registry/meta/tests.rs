@@ -391,6 +391,13 @@ impl ListedModel {
             .recv_notify_event(modified(&meta_path));
     }
 
+    /// Has the model reload with only the sub-assets `left`.
+    fn lose_all_but(&self, left: &[Uuid]) {
+        let registry = self.registries.assets();
+        let mut data = registry.asset_data_mut();
+        registry.load_sub_asset_meta_locked(&mut data, self.id, left.to_vec());
+    }
+
     fn children(&self) -> Vec<Uuid> {
         let meta = self.registries.assets().asset_meta_from_id(self.id);
         meta.expect("the model has metadata").children
@@ -441,19 +448,15 @@ fn a_lost_sub_asset_that_comes_back_has_the_id_the_meta_names() {
         &[(body, "Body"), (old_hat, "Hat")],
     );
     let registry = model.registries.assets();
-    let lose_the_hat = || {
-        let mut data = registry.asset_data_mut();
-        registry.load_sub_asset_meta_locked(&mut data, model.id, vec![body]);
-    };
 
-    lose_the_hat();
+    model.lose_all_but(&[body]);
     model.list(&[(body, "Body"), (hat, "Hat")]);
     assert_eq!(registry.asset_id("parent/Hat"), Some(hat));
     assert_eq!(model.children(), [body, hat]);
     // What was saved with the old id finds it.
     assert_eq!(registry.resolve_asset_id(old_hat), hat);
 
-    lose_the_hat();
+    model.lose_all_but(&[body]);
     model.list(&[(body, "Body"), (hat, "Hat")]);
     assert_eq!(registry.asset_id("parent/Hat"), Some(hat));
     assert_eq!(model.children(), [body, hat]);
@@ -476,6 +479,49 @@ fn a_renamed_sub_asset_keeps_its_id() {
     model.list(&[(body, "Cap"), (hat, "Cap"), (new_hat, "Hat")]);
     assert_eq!(registry.asset_id("parent/Body"), Some(body));
     assert_eq!(registry.asset_id("parent/Cap"), Some(hat));
+}
+
+#[test]
+fn sub_assets_that_take_each_others_names_keep_their_ids() {
+    let (body, hat, boot) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let model = ListedModel::new(
+        "calyx-meta-names-move",
+        &[(body, "Body"), (hat, "Hat"), (boot, "Boot")],
+    );
+    let registry = model.registries.assets();
+    let ids = || {
+        ["parent/Body", "parent/Hat", "parent/Boot", "parent/Cap"]
+            .map(|name| registry.asset_id(name))
+    };
+
+    // One takes the name that the next one leaves.
+    model.list(&[(body, "Hat"), (hat, "Cap"), (boot, "Boot")]);
+    assert_eq!(ids(), [None, Some(body), Some(boot), Some(hat)]);
+
+    // Two swap theirs.
+    model.list(&[(body, "Cap"), (hat, "Hat"), (boot, "Boot")]);
+    assert_eq!(ids(), [None, Some(hat), Some(boot), Some(body)]);
+
+    // The hat keeps its name, so the boot does too, and the body.
+    model.list(&[(body, "Boot"), (boot, "Hat"), (hat, "Hat")]);
+    assert_eq!(ids(), [None, Some(hat), Some(boot), Some(body)]);
+    assert_eq!(model.children(), [body, hat, boot]);
+}
+
+#[test]
+fn a_lost_sub_asset_that_comes_back_renamed_keeps_its_id() {
+    let (body, hat, new_hat) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let model = ListedModel::new(
+        "calyx-meta-lost-and-renamed",
+        &[(body, "Body"), (hat, "Hat")],
+    );
+    let registry = model.registries.assets();
+
+    model.lose_all_but(&[body]);
+    model.list(&[(body, "Body"), (new_hat, "Hat"), (hat, "Cap")]);
+    assert_eq!(registry.asset_id("parent/Cap"), Some(hat));
+    assert_eq!(registry.asset_id("parent/Hat"), Some(new_hat));
+    assert_eq!(registry.resolve_asset_id(hat), hat);
 }
 
 /// The import has made the hat and not told its model yet, which looks as if the

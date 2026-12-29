@@ -623,7 +623,7 @@ impl AssetRegistry {
     /// - One that the model lost before, and that is back under another id, gets
     ///   that one, and its old id resolves to it.
     /// - One that is listed under a new name keeps its id, unless another
-    ///   sub-asset has that name.
+    ///   sub-asset has that name and does not leave it.
     ///
     /// Every other sub-asset keeps the id it has. While a thread imports the
     /// model it is making sub-assets, so only new names get an id then.
@@ -657,27 +657,16 @@ impl AssetRegistry {
         }
 
         let mut data = self.asset_meta_mut();
-        let (known, new): (Vec<_>, Vec<_>) = listed
+        let (mut known, new): (Vec<_>, Vec<_>) = listed
             .into_iter()
             .partition(|child| data.meta.contains_key(&child.id));
         // The renamed ones first, since a new one may have the name they leave.
-        for child in known {
-            if slot.is_none() || !is_known(&data, &child.id) {
-                continue;
+        if slot.is_some() {
+            known.retain(|child| is_known(&data, &child.id));
+            for child in &known {
+                Self::add_child_locked(&mut data, parent.id, child.id);
             }
-            let name = name_of(&child.name);
-            let old_name = name_of(&data.meta[&child.id].name);
-            if name != old_name && !data.names.contains_key(&name) {
-                if data.names.get(&old_name) == Some(&child.id) {
-                    data.names.remove(&old_name);
-                }
-                data.names.insert(name, child.id);
-                if let Some(meta) = data.meta.get_mut(&child.id) {
-                    meta.name = child.name;
-                    meta.display_name = child.display_name;
-                }
-            }
-            Self::add_child_locked(&mut data, parent.id, child.id);
+            Self::rename_children_locked(&mut data, known, name_of);
         }
         for mut child in new {
             let name = name_of(&child.name);
@@ -691,6 +680,52 @@ impl AssetRegistry {
         }
         for (old, new) in lost {
             Self::add_alias_locked(&mut data.aliases, old, new);
+        }
+    }
+
+    /// Gives the sub-assets `listed` the names they are listed under, which
+    /// `name_of` spells in full. They move together, so one can take the name
+    /// that another leaves, and two can swap theirs. One whose new name stays
+    /// taken keeps the name it has.
+    fn rename_children_locked(
+        data: &mut ChangeGuard<AssetData>,
+        listed: Vec<AssetMeta>,
+        name_of: impl Fn(&str) -> RelativePathBuf,
+    ) {
+        let mut renames: Vec<(RelativePathBuf, RelativePathBuf, AssetMeta)> = Vec::new();
+        for child in listed {
+            let Some(meta) = data.meta.get(&child.id) else {
+                continue;
+            };
+            let (old, new) = (name_of(&meta.name), name_of(&child.name));
+            let mut others = renames.iter();
+            if old != new && others.all(|(_, name, other)| *name != new && other.id != child.id) {
+                renames.push((old, new, child));
+            }
+        }
+        // One that stays keeps its name taken, so another may have to stay too.
+        loop {
+            let count = renames.len();
+            let leaving: HashSet<_> = renames.iter().map(|(.., child)| child.id).collect();
+            renames.retain(|(_, new, _)| {
+                let owner = data.names.get(new);
+                owner.is_none_or(|owner| leaving.contains(owner))
+            });
+            if renames.len() == count {
+                break;
+            }
+        }
+        for (old, _, child) in &renames {
+            if data.names.get(old) == Some(&child.id) {
+                data.names.remove(old);
+            }
+        }
+        for (_, new, child) in renames {
+            data.names.insert(new, child.id);
+            if let Some(meta) = data.meta.get_mut(&child.id) {
+                meta.name = child.name;
+                meta.display_name = child.display_name;
+            }
         }
     }
 
