@@ -55,6 +55,14 @@ replaces by an alias of `u32` and a constant per variant:
 - WGSL tools that do not run the preprocessor report the generated names as
   unknown.
 
+## Arrays in functions
+
+A function reads an array from its binding and never takes it as an argument, alone or
+inside a struct. WGSL passes arguments by value, and the compilers of older AMD cards keep
+the copy in registers. With the grass's sixteen benders, one of ten waves ran at a time on
+an RX 570. A new card hides this, so `no_shader_passes_an_array_by_value` checks every
+shader (`render/shader/tests.rs`).
+
 ## Compute
 
 - `Shader::compute_pipeline(entry_point)` builds and caches one compute
