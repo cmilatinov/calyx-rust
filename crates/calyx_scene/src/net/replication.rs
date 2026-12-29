@@ -41,6 +41,16 @@ pub(crate) struct ReplicationContext<'a> {
     pub(crate) registries: &'a Registries,
 }
 
+impl ReplicationContext<'_> {
+    /// What the log calls the peer `id`.
+    pub(crate) fn player(&self, id: ClientId) -> String {
+        match &self.server {
+            Some(server) => server.player(id),
+            None => self.client.player(id),
+        }
+    }
+}
+
 /// Message handler that offers each message to [`NetworkSceneSync`], then to
 /// [`NetworkPrefabSync`], then to [`NetworkGameMessages`], so every scene
 /// replication message and game message is handled in one FIFO pass over the
@@ -115,30 +125,30 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkSceneSync {
                 MessageHandlerResult::Consume
             }
             GameMessage::SelfConnected {
-                client_ids,
+                clients,
                 id_range,
                 host_id: session_host_id,
+                session,
             } => {
-                let self_client_id = client.client_id();
-                **local_id = self_client_id;
+                **local_id = client.client_id();
                 **host_id = Some(*session_host_id);
-                client.network_ids.assign(*id_range);
-                client.client_ids = client_ids.clone();
-                client.client_ids.retain(|cid| self_client_id != Some(*cid));
+                client.enter(*id_range, *session_host_id, clients, *session);
                 inbox.push_event(NetEvent::Connected);
-                log::trace!("Self connected, local_id: {self_client_id:?}");
                 MessageHandlerResult::Consume
             }
-            GameMessage::ClientConnected { client_id } => {
-                client.client_ids.push(*client_id);
+            GameMessage::ClientConnected {
+                client_id,
+                id_range,
+            } => {
+                client.meet(*client_id, *id_range);
                 inbox.push_event(NetEvent::PeerConnected { peer: *client_id });
-                log::trace!("Client Connected: {client_id:?}");
+                log::info!("{} is in the session", client.player(*client_id));
                 MessageHandlerResult::Consume
             }
             GameMessage::ClientDisconnected { client_id } => {
                 client.client_ids.retain(|&id| id != *client_id);
                 inbox.push_event(NetEvent::PeerDisconnected { peer: *client_id });
-                log::trace!("Client Disconnected: {client_id:?}");
+                log::info!("{} is no longer in the session", client.player(*client_id));
                 MessageHandlerResult::Consume
             }
             GameMessage::TransferOwnership {
@@ -194,6 +204,8 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkPrefabSync {
                 prefab_id,
                 place,
             } => {
+                let acting_client_id = sender.acting_client(*from_client_id);
+                let spawner = context.player(acting_client_id);
                 let ReplicationContext {
                     server,
                     local_id,
@@ -202,7 +214,6 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkPrefabSync {
                     registries,
                     ..
                 } = context;
-                let acting_client_id = sender.acting_client(*from_client_id);
                 // The server checks the ids before it instantiates or relays
                 // anything, so a refused spawn reaches no peer.
                 if let Some(server) = server {
@@ -213,9 +224,7 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkPrefabSync {
                         acting_client_id,
                         network_object_ids,
                     ) {
-                        log::warn!(
-                            "Refused spawn of prefab {prefab_id} from {acting_client_id}: {reason}"
-                        );
+                        log::warn!("Refused spawn of prefab {prefab_id} from {spawner}: {reason}");
                         return MessageHandlerResult::Consume;
                     }
                 }
@@ -229,9 +238,7 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkPrefabSync {
                         network_object_ids,
                         *place,
                     ) {
-                        log::warn!(
-                            "Refused spawn of prefab {prefab_id} from {acting_client_id}: {reason}"
-                        );
+                        log::warn!("Refused spawn of prefab {prefab_id} from {spawner}: {reason}");
                         return MessageHandlerResult::Consume;
                     }
                 }
@@ -305,8 +312,9 @@ pub(crate) fn handle_destroy(
     if let Some((_, owner_id)) = target {
         if owner_id != acting_client_id {
             log::warn!(
-                "Rejected destroy of network object {network_object_id} owned by {owner_id} \
-                 from {acting_client_id}"
+                "Rejected destroy of network object {network_object_id} of {} from {}",
+                context.player(owner_id),
+                context.player(acting_client_id)
             );
             return;
         }
@@ -347,7 +355,10 @@ pub(crate) fn handle_component_enabled(
     if let Some((_, owner_id)) = target {
         if owner_id != acting_client_id {
             log::warn!(
-                "Rejected change of component {component_uuid} on network object                  {network_object_id} owned by {owner_id} from {acting_client_id}"
+                "Rejected change of component {component_uuid} on network object \
+                 {network_object_id} of {} from {}",
+                context.player(owner_id),
+                context.player(acting_client_id)
             );
             return;
         }

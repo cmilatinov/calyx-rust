@@ -14,6 +14,11 @@ pub fn network_id_range(network_object_id: NetworkObjectId) -> NetworkIdRange {
     (network_object_id >> 32) as NetworkIdRange
 }
 
+/// Returns the id of object `number` in `range`.
+pub(crate) fn network_object_id(range: NetworkIdRange, number: u32) -> NetworkObjectId {
+    (NetworkObjectId::from(range) << 32) | NetworkObjectId::from(number)
+}
+
 /// Allocates network object ids for the local peer from the range the server
 /// assigned it.
 #[derive(Debug, Default)]
@@ -44,7 +49,7 @@ impl NetworkIdAllocator {
         if self.next == u32::MAX {
             return None;
         }
-        let id = (NetworkObjectId::from(range) << 32) | NetworkObjectId::from(self.next);
+        let id = network_object_id(range, self.next);
         self.next += 1;
         Some(id)
     }

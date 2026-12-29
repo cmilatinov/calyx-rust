@@ -183,13 +183,14 @@ impl Launch {
     }
 
     fn start(self, network: &mut Network) {
-        let started = match self {
-            Self::Host(address) => network.host(address),
-            Self::Join(address) => network.connect(address),
+        // Not where, as the address may be a friend's home.
+        let (started, what) = match self {
+            Self::Host(address) => (network.host(address), "host"),
+            Self::Join(address) => (network.connect(address), "join"),
         };
         match started {
-            Ok(()) => log::info!("Starting a session: {self:?}"),
-            Err(error) => log::error!("Failed to start the session {self:?}: {error}"),
+            Ok(()) => log::info!("Starting to {what} a session"),
+            Err(error) => log::error!("Failed to {what} a session: {error}"),
         }
     }
 }

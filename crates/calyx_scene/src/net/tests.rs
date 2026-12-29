@@ -11,7 +11,8 @@ use crate::net::sync::{SynchronizationOptions, Synchronized};
 use crate::net::{
     network_id_range, Client, ComponentNetworkObject, GameChannel, GameMessage, MessageHandler,
     MessageHandlerResult, MessageQueue, MessageRoute, MessageSender, Network, NetworkIdAllocator,
-    ReplicationRecord, ServerEvent, SnapshotEntry, SnapshotPlan, SNAPSHOT_CHUNK_BYTES,
+    ReplicationRecord, ServerEvent, SessionStamp, SnapshotEntry, SnapshotPlan,
+    SNAPSHOT_CHUNK_BYTES,
 };
 use crate::scene::{ComponentEdit, GameObject, Prefab, Scene};
 use crate::test_support::NetworkTestHarness as TestHarness;
@@ -19,6 +20,10 @@ use crate::test_support::{test_game_context, test_registries, test_scene};
 use crate::utils::TypeUuid;
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
+
+mod journal;
+mod repair;
+mod returning;
 
 const TICK: Duration = Duration::from_millis(16);
 
@@ -315,7 +320,7 @@ fn unconsumed_messages_expire_at_end_of_tick() {
 #[test]
 fn protocol_id_is_schema_derived() {
     assert_ne!(GameMessage::PROTOCOL_ID, 42069);
-    assert_eq!(GameMessage::PROTOCOL_ID, 0x3c66_7d0a_ce0e_a800);
+    assert_eq!(GameMessage::PROTOCOL_ID, 0xa956_b329_06d7_6e91);
 }
 
 #[test]
@@ -339,9 +344,10 @@ fn messages_choose_delivery_channels() {
 
     assert_eq!(
         GameMessage::SelfConnected {
-            client_ids: Vec::new(),
+            clients: Vec::new(),
             id_range: 1,
             host_id: 1,
+            session: SessionStamp::now(1),
         }
         .channel(),
         GameChannel::ReliableOrdered
@@ -430,7 +436,11 @@ fn client_origin_requires_own_sender_id() {
         to_client_id: 3,
     };
     assert!(transfer(1).check_client_origin(1).is_ok());
-    assert!(transfer(2).check_client_origin(1).is_err());
+    let forged = transfer(76_561).check_client_origin(1).unwrap_err();
+    assert_eq!(
+        forged, "claims to be from another peer",
+        "ids stay out of the log"
+    );
     assert!(GameMessage::SyncTime { current_time: 1.0 }
         .check_client_origin(1)
         .is_err());
@@ -1144,7 +1154,7 @@ pub(super) fn setup_spawn_harness(name: &str) -> (TestHarness, Vec<AssetHandle<P
 }
 
 /// [`setup_spawn_harness`] with a prefab root that `build` adds to.
-fn setup_spawn_harness_with(
+pub(super) fn setup_spawn_harness_with(
     name: &str,
     build: impl Fn(&mut Scene, GameObject),
 ) -> (TestHarness, Vec<AssetHandle<Prefab>>) {
@@ -1274,7 +1284,7 @@ fn camera_enabled(scene: &Scene, network_object_id: u64) -> Option<bool> {
 }
 
 /// The object carrying network object `network_object_id` in `scene`.
-fn network_object(scene: &Scene, network_object_id: u64) -> Option<GameObject> {
+pub(super) fn network_object(scene: &Scene, network_object_id: u64) -> Option<GameObject> {
     scene.objects().find(|go| {
         scene
             .read_component::<ComponentNetworkObject, _, _>(*go, |c| c.id == network_object_id)
@@ -2050,9 +2060,10 @@ fn relayed_spawn_without_ids_is_refused_by_receiving_clients() {
 fn join_snapshot_messages_travel_ordered_and_only_from_the_server() {
     let messages = [
         GameMessage::SelfConnected {
-            client_ids: Vec::new(),
+            clients: Vec::new(),
             id_range: 1,
             host_id: 1,
+            session: SessionStamp::now(1),
         },
         GameMessage::JoinSnapshot {
             entries: Vec::new(),
