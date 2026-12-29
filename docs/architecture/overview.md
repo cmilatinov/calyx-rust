@@ -210,7 +210,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`math`**: `Transform`, `Color`, the 8-bit sRGB colour with premultiplied
   alpha that components and assets store, `Curve` and `Gradient` (keys over
   time, evaluated on the CPU and, through `render`, the GPU), `ScalarValue` (a
-  constant, a random value or a curve), and Bezier and Catmull-Rom helpers. The
+  constant, a random value or a curve), Bezier and Catmull-Rom helpers, and `ik`,
+  inverse kinematics on bare joints
+  ([Animation](../design/scene/animation.md#inverse-kinematics)). The
   runtime UI's `UiColor` is not premultiplied.
 - **`net`**: Renet client/server multiplayer with the server as the only
   relay, per-peer network id ranges, transform sync and join snapshots.

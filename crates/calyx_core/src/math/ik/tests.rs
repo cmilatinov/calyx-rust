@@ -232,3 +232,64 @@ fn a_foot_stands_on_a_wall() {
     });
     assert_abs_diff_eq!((pose.ankle + pose.rotation * SOLE).x, 0.3, epsilon = 1e-5);
 }
+
+#[test]
+fn a_foot_that_lets_go_comes_back_without_a_jump() {
+    let mut foot = FootPlacement::default();
+    let at = |z: f32, yaw: f32| FootStep {
+        pose: FootPose {
+            ankle: vec3(0.0, 0.1, z),
+            rotation: UnitQuaternion::from_axis_angle(&Vec3::y_axis(), yaw),
+        },
+        leg: 0.95,
+        hip: vec3(0.0, 1.0, z),
+        ..walk(0.0)
+    };
+    let mut was = foot.step(&at(0.0, 0.0), DT, slope);
+    let (mut far, mut turn) = (0.0f32, 0.0f32);
+    // Its body goes on and turns while the foot is still down, until the leg is too short.
+    for i in 1..120 {
+        let t = (i as f32 * 0.02).min(1.0);
+        let pose = foot.step(&at(0.5 * t, 0.7 * t), DT, slope);
+        far = far.max((pose.ankle - was.ankle).norm());
+        turn = turn.max(pose.rotation.angle_to(&was.rotation));
+        was = pose;
+    }
+    assert!(foot.held().is_none());
+    assert!(
+        far < 0.12 && turn < 0.25,
+        "it jumped {far} m and {turn} radians"
+    );
+    let end = at(0.5, 0.7).pose;
+    assert_abs_diff_eq!(was.ankle.z, end.ankle.z, epsilon = 0.03);
+}
+
+#[test]
+fn a_foot_lands_on_the_ground_where_it_is_and_not_where_its_animation_is() {
+    let mut foot = FootPlacement::default();
+    let stair = |p: &Vec3| {
+        Some(Ground {
+            rise: if p.z > 0.2 { 0.2 } else { 0.0 } - p.y,
+            normal: Vec3::y(),
+        })
+    };
+    let at = |z: f32, down: bool| {
+        let height = if down { 0.0 } else { 0.05 };
+        FootStep {
+            pose: FootPose {
+                ankle: vec3(0.0, 0.1 + height, z),
+                rotation: UnitQuaternion::identity(),
+            },
+            down,
+            height,
+            hip: vec3(0.0, 0.8, 0.1),
+            ..walk(0.0)
+        }
+    };
+    foot.step(&at(0.0, true), DT, stair);
+    foot.step(&at(0.4, false), DT, stair);
+    let pose = foot.step(&at(0.4, true), DT, stair);
+    let sole = pose.ankle + pose.rotation * SOLE;
+    assert!(sole.z < 0.2, "it is still on its way");
+    assert_abs_diff_eq!(sole.y, 0.0, epsilon = 1e-5);
+}

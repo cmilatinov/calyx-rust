@@ -152,6 +152,18 @@ const FOLLOWS: f32 = 14.0;
 /// Seconds in which a foot that has let go comes back to its animation.
 const LEAVES: f32 = 0.12;
 
+/// What is left of the place where a foot stood, which dies away in [`LEAVES`] seconds.
+#[derive(Clone, Copy, Debug)]
+struct Left {
+    /// How far off along the ground it was from the animation.
+    beside: Vec3,
+    /// How the ankle and the foot were held against a foot in the air at that place.
+    way: Vec3,
+    turn: UnitQuaternion<f32>,
+    /// Seconds since.
+    age: f32,
+}
+
 /// Keeps one foot on uneven ground and in place while it stands. Use one for each foot.
 ///
 /// In the air the foot follows its animation, raised or lowered by the ground below it. While it
@@ -165,9 +177,7 @@ pub struct FootPlacement {
     held: Option<FootPose>,
     /// It was down in the last frame.
     down: bool,
-    /// What is left of the place it stood in: how far off that was and the turn from the animation,
-    /// and the seconds since.
-    left: Option<(Vec3, UnitQuaternion<f32>, f32)>,
+    left: Option<Left>,
 }
 
 impl FootPlacement {
@@ -186,55 +196,60 @@ impl FootPlacement {
     ) -> FootPose {
         let lands = step.down && !self.down;
         self.down = step.down;
+        let reaches = |pose: &FootPose| (pose.ankle - step.hip).norm() <= step.leg;
         if let Some(held) = self.held {
-            if step.down && (held.ankle - step.hip).norm() <= step.leg {
+            if step.down && reaches(&held) {
                 return held;
             }
             self.held = None;
-            let (free, _) = self.free(step, seconds, ground);
-            let turn = held.rotation * free.rotation.inverse();
-            self.left = Some((held.ankle - free.ankle, turn, 0.0));
+            let off = held.ankle + held.rotation * step.sole
+                - (step.pose.ankle + step.pose.rotation * step.sole);
+            let beside = off - step.up * off.dot(&step.up);
+            let (free, _) = self.free(step, &beside, seconds, ground);
+            self.left = Some(Left {
+                beside,
+                way: held.ankle - free.ankle,
+                turn: held.rotation * free.rotation.inverse(),
+                age: 0.0,
+            });
             return held;
         }
-        let (free, stands) = self.free(step, seconds, ground);
-        let left = self
+        self.left = self.left.and_then(|left| {
+            let age = left.age + seconds;
+            (age < LEAVES).then_some(Left { age, ..left })
+        });
+        let share = |left: &Left| 1.0 - smooth(left.age / LEAVES);
+        let beside = self
             .left
-            .take()
-            .map(|(way, turn, age)| (way, turn, age + seconds));
-        self.left = left.filter(|(_, _, age)| *age < LEAVES);
-        let mut pose = free;
-        if let Some((way, turn, age)) = self.left {
-            let share = 1.0 - smooth(age / LEAVES);
-            // On the ground only the way along it is left, or the foot would stand above or in it.
-            let way = if stands {
-                way - step.up * way.dot(&step.up)
-            } else {
-                way
-            };
-            pose.ankle += way * share;
-            if !stands {
-                let turn = UnitQuaternion::identity().try_slerp(&turn, share, 1e-6);
-                pose.rotation = turn.unwrap_or_else(UnitQuaternion::identity) * pose.rotation;
-            }
-        }
-        if lands && stands && (pose.ankle - step.hip).norm() <= step.leg {
-            self.held = Some(pose);
+            .map_or_else(Vec3::zeros, |it| it.beside * share(&it));
+        let (free, stands) = self.free(step, &beside, seconds, ground);
+        if lands && stands && reaches(&free) {
+            self.held = Some(free);
             self.left = None;
+            return free;
         }
-        pose
+        self.left.map_or(free, |left| {
+            let share = share(&left);
+            let turn = UnitQuaternion::identity().try_slerp(&left.turn, share, 1e-6);
+            FootPose {
+                ankle: free.ankle + left.way * share,
+                rotation: turn.unwrap_or_else(UnitQuaternion::identity) * free.rotation,
+            }
+        })
     }
 
-    /// The foot without what is left of its last place, and whether it is on the ground.
+    /// The foot as animated but `beside` it along the ground, and whether it is on the ground.
     fn free(
         &mut self,
         step: &FootStep,
+        beside: &Vec3,
         seconds: f32,
         ground: impl FnOnce(&Vec3) -> Option<Ground>,
     ) -> (FootPose, bool) {
         let FootPose { ankle, rotation } = step.pose;
         let height = if step.down { 0.0 } else { step.height.max(0.0) };
         // The point of the flat ground that is below the sole.
-        let below = ankle + rotation * step.sole - step.up * step.height;
+        let below = ankle + beside + rotation * step.sole - step.up * step.height;
         let found = ground(&below);
         let goal = found.map_or(0.0, |ground| ground.rise);
         let was = self.rise.unwrap_or(goal);
