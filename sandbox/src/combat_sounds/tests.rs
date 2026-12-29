@@ -505,3 +505,15 @@ fn a_destroyed_sentry_or_practice_target_is_heard_too() {
     runner.step();
     assert_eq!(heard(&runner), [at(DESTROYED[0], 8.0)]);
 }
+
+#[test]
+fn a_charge_sound_waits_and_slows_with_its_charge() {
+    let sound = ChargeSound {
+        id: AudioManager::default().play(Sound::new(&clip(RAIL_CHARGE))),
+        charged: 0.1,
+        pitch: 1.0,
+    };
+    assert_eq!(sound.pitch_at(0.12, 1.0), 1.0);
+    assert_eq!(sound.pitch_at(0.104, 0.25), 0.25, "in slow motion");
+    assert_eq!(sound.pitch_at(0.1, 1.0), 0.0, "behind a block");
+}

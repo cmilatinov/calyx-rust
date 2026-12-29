@@ -42,6 +42,27 @@ pub(crate) enum CombatSound {
     Destroyed(usize),
 }
 
+/// The sound of one rail gun's charge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ChargeSound {
+    id: SoundId,
+    /// Seconds into the charge at the last update.
+    charged: f32,
+    pitch: f32,
+}
+
+impl ChargeSound {
+    /// The pitch that keeps the sound with its charge, now at `charged`. Slow motion
+    /// slows both, and a charge that waits, as behind a block, holds its sound.
+    fn pitch_at(&self, charged: f32, time_scale: f32) -> f32 {
+        if charged > self.charged {
+            time_scale
+        } else {
+            0.0
+        }
+    }
+}
+
 /// Plays the scene's tank and combat sounds. A scene without one has none, and a clip
 /// that is not set is silent.
 #[component(uuid = "4f0f3d0b-6f0e-4c57-9b0d-2a86c1d7e3f5", hooks(Update))]
@@ -93,7 +114,7 @@ pub struct ComponentCombatSounds {
     /// The sound of each tank whose rail gun charges.
     #[serde(skip)]
     #[reflect_skip]
-    charge_sounds: HashMap<Uuid, SoundId>,
+    charge_sounds: HashMap<Uuid, ChargeSound>,
     /// Whether combat was paused at the last update.
     #[serde(skip)]
     #[reflect_skip]
@@ -151,7 +172,7 @@ impl ComponentUpdate for ComponentCombatSounds {
             sounds.play(&mut resources.audio, sound, position);
         }
         sounds.update_reload(&mut resources.audio, scene);
-        sounds.update_charges(&mut resources.audio, scene);
+        sounds.update_charges(&mut resources.audio, scene, resources.time.time_scale);
         let engines = sounds.update_engines(scene, paused);
         let _ = this.write(scene, |component| {
             component.reload_sound = sounds.reload_sound;
@@ -233,33 +254,47 @@ impl ComponentCombatSounds {
 
     /// Starts the sound of a rail gun with its charge, and stops it when the charge
     /// ends, also when the gun was put away or the tank knocked down.
-    fn update_charges(&mut self, audio: &mut AudioManager, scene: &Scene) {
+    fn update_charges(&mut self, audio: &mut AudioManager, scene: &Scene, time_scale: f32) {
         if !is_set(&self.rail_charge) {
             return;
         }
         let mut before = std::mem::take(&mut self.charge_sounds);
         for tank in scene.objects_with::<ComponentTankGuns>() {
-            let charges = scene
+            let charged = scene
                 .read_component::<ComponentTankGuns, _, _>(tank, |guns| {
-                    guns.state.current == Gun::RailGun && guns.state.charging.is_some()
+                    let rail = guns.state.current == Gun::RailGun;
+                    guns.state.charging.filter(|_| rail)
                 })
-                .unwrap_or(false);
-            if !charges {
+                .flatten();
+            let Some(charged) = charged else {
                 continue;
-            }
+            };
             let id = scene.uuid(tank);
-            let sound = before.remove(&id).unwrap_or_else(|| {
+            let sound = if let Some(mut sound) = before.remove(&id) {
+                let pitch = sound.pitch_at(charged, time_scale);
+                if pitch != sound.pitch {
+                    audio.set_pitch(sound.id, pitch);
+                }
+                sound.charged = charged;
+                sound.pitch = pitch;
+                sound
+            } else {
                 let (loudest, silent) = SHOT_DISTANCES;
                 let position = scene.world_transform(tank).position;
                 let sound = Sound::new(&self.rail_charge)
                     .volume(self.rail_volume)
+                    .pitch(time_scale)
                     .at(position, loudest, silent);
-                audio.play(sound)
-            });
+                ChargeSound {
+                    id: audio.play(sound),
+                    charged,
+                    pitch: time_scale,
+                }
+            };
             self.charge_sounds.insert(id, sound);
         }
         for sound in before.into_values() {
-            audio.stop(sound);
+            audio.stop(sound.id);
         }
     }
 
@@ -405,7 +440,7 @@ pub(crate) fn start_over(scene: &mut Scene, audio: &mut AudioManager) {
             audio.stop(sound);
         }
         for (_, sound) in sounds.charge_sounds.drain() {
-            audio.stop(sound);
+            audio.stop(sound.id);
         }
     });
 }

@@ -163,7 +163,8 @@ not set. The knockout match's Domination object has one with only the rail gun's
   reload, and plays again, faster, when the reload goes on after the respawn with at least
   half of it left.
 - The rail gun's `rail_charge` starts with its charge and is as long as one, so
-  `rail_shot` follows it without a gap. It stops when the charge is dropped. Both are cut
+  `rail_shot` follows it without a gap. It stops when the charge is
+  dropped, waits while a block holds the charge, and slows with slow motion. Both are cut
   from one mix, so they share `rail_volume`.
 - Each kill plays the next of the three `destroyed` clips, and later ones the
   third. The streak ends when the killer is destroyed or another match begins.
