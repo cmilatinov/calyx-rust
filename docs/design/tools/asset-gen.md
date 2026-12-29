@@ -477,7 +477,7 @@ moments of the walk below.
 ## Motion
 
 `motion` makes a clip for any rigged character with two arms and two legs. The `/animate`
-skill in Claude Code runs it in a loop with a critic. Its instructions are in
+skill in Claude Code runs it in a loop with three critics. Its instructions are in
 `.claude/skills/animate/`.
 
 ```toml
@@ -527,6 +527,7 @@ In `assets/calyx_gen/<asset>/`, with the seed in the name of each take:
 | --- | --- |
 | `<name>_1.glb` | The character with its own bones and the clip as its only animation |
 | `<name>_1_side.png`, `<name>_1_front.png` | At most 32 numbered frames, from the right side and the front left. The right limbs are orange, the left ones blue |
+| `<name>_1_left_hand.png`, `<name>_1_right_hand.png` | The same frames of each hand from close by, first from its outer side and then from the front |
 | `<name>_1.mp4` | Both views, twice at full speed and once at a third of it |
 | `<name>_1_places.csv` | Where hips, hands and feet are in every frame, in the numbers of a key |
 | `motion-record.json` | Where the takes came from, and their measurements |
