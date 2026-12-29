@@ -373,6 +373,31 @@ fn a_character_without_toes_looks_the_same_way() {
     assert!(alike.abs() > 0.999, "{with:?} and {without:?}");
 }
 
+/// Calyx reads a mirrored GLB, whose right side is where the left one of others is.
+#[test]
+#[ignore = "needs Blender"]
+fn a_mirrored_character_stretches_its_arms_outward() {
+    let setup = Setup::new("mirrored");
+    let blender = Blender::find(None, &tools::default_folder()).unwrap();
+    let swapped = BONES.replace("left_", "side_").replace("right_", "left_");
+    let swapped = swapped.replace("side_", "right_");
+    for bones in [BONES, &swapped] {
+        setup.run_with(&blender, SAYS, bones).unwrap();
+        let table = std::fs::read_to_string(setup.output().join("kick_1_places.csv")).unwrap();
+        let columns = table.lines().next().unwrap().split(',');
+        let first = places(&table, 0);
+        for (column, place) in columns.zip(first) {
+            let far = match column {
+                "right_hand_right" | "right_foot_right" => place,
+                "left_hand_right" | "left_foot_right" => -place,
+                _ => continue,
+            };
+            let least = if column.contains("hand") { 0.3 } else { 0.0 };
+            assert!(far > least, "{column} is {place} with {bones}");
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs Blender"]
 fn a_foot_that_does_not_go_back_with_the_floor_slides() {

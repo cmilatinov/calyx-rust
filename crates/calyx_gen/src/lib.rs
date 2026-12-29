@@ -3,7 +3,8 @@
 //! [`catalog`], [`concept`] makes concept images from asset files, [`texture`]
 //! tiling textures and [`sky`] skies. [`model`] turns a concept image into a
 //! prop, [`person`] makes people who stand and walk, and [`import`] adds both to the
-//! project as prefabs. [`sfx`] makes
+//! project as prefabs. [`measure`] photographs a generated object with rulers
+//! and [`build`] makes a prop from a Blender script instead. [`sfx`] makes
 //! sound effects and [`music`] music tracks, both ready to play. [`clip`] makes
 //! animation clips for any rigged character. [`pieces`]
 //! makes walls, floors and ceilings that fit together. [`photo`] photographs the
@@ -17,6 +18,7 @@
 //! [`sound_tool::SoundTool`] and music [`music_tool::MusicTool`].
 
 pub mod audio;
+pub mod build;
 pub mod catalog;
 pub mod clip;
 pub mod concept;
@@ -32,6 +34,7 @@ pub mod image_to_3d;
 pub mod import;
 pub mod listen;
 mod material;
+pub mod measure;
 pub mod mesh;
 pub mod model;
 pub mod motion;

@@ -4,7 +4,7 @@ images = 2
 
 [model]
 size = 4
-triangles = 5000
-texture = 1024
+triangles = 30000
+texture = 2048
 concept = 1
 collider = "box"
