@@ -376,7 +376,7 @@ fn an_elbow_bends_no_further_than_it_may() {
         let scene = figure.scene();
         scene.set_transform(near, &nalgebra_glm::translation(&(shoulder + across)));
         let hand = figure.bones["hand"];
-        let mut was: Option<Vec3> = None;
+        let mut was: Option<[Vec3; 2]> = None;
         for percent in 0..=100 {
             figure
                 .scene()
@@ -386,9 +386,11 @@ fn an_elbow_bends_no_further_than_it_may() {
             figure.step(1);
             let bend = elbow(&figure);
             assert!(bend < 90.5, "{bend} at {percent} %");
-            let at = figure.at("hand");
-            let step = was.replace(at).map_or(0.0, |was| (at - was).norm());
-            assert!(step < 0.03, "it jumps by {step} m at {percent} %");
+            let at = ["hand", "forearm"].map(|bone| figure.at(bone));
+            for (at, was) in at.iter().zip(was.replace(at).unwrap_or(at)) {
+                let step = (at - was).norm();
+                assert!(step < 0.03, "it jumps by {step} m at {percent} %");
+            }
         }
     }
 }
@@ -427,32 +429,45 @@ fn a_wrist_turns_no_further_than_it_may() {
 
 #[test]
 fn a_wrist_turns_no_further_on_the_way_to_its_target() {
-    for limit in [0.0_f32, 40.0] {
-        let mut figure = Figure::person();
-        // Far from where the arm is animated, so the forearm turns a lot.
-        let (_, target) = figure.mark(figure.at("upper arm") + vec3(-0.1, 0.1, 0.4));
-        figure.give(
-            "hand",
-            with(|it: &mut ComponentLimbIk| {
-                it.target = target;
-                it.match_rotation = true;
-                it.max_turn = limit;
-            }),
-        );
-        let hand = figure.bones["hand"];
-        for percent in 0..=20 {
-            figure
-                .scene()
-                .write_component::<ComponentLimbIk, _>(hand, |ik| {
-                    ik.weight = percent as f32 / 20.0
-                });
-            figure.step(1);
-            let scene = figure.runner.scene();
-            let [hand, forearm] =
-                ["hand", "forearm"].map(|it| scene.world_transform(figure.bones[it]).rotation);
-            // The hand is animated as it is at rest, in line with the forearm.
-            let angle = hand.angle_to(&forearm).to_degrees();
-            assert!(angle < limit + 0.5, "{angle} at {percent}, limit {limit}");
+    for limit in [0.0_f32, 40.0, 70.0] {
+        for turn in [0.0_f32, 100.0, 150.0, 180.0, -100.0, -150.0] {
+            let mut figure = Figure::person();
+            // Far from where the arm is animated, so the forearm turns a lot.
+            let place = figure.at("upper arm") + vec3(-0.1, 0.1, 0.4);
+            let (object, target) = figure.mark(place);
+            let rotation = UnitQuaternion::from_axis_angle(&Vec3::y_axis(), turn.to_radians());
+            let to = Transform::from_components(place, rotation, Vec3::repeat(1.0));
+            figure.scene().set_transform(object, &to.matrix());
+            figure.give(
+                "hand",
+                with(|it: &mut ComponentLimbIk| {
+                    it.target = target;
+                    it.match_rotation = true;
+                    it.max_turn = limit;
+                }),
+            );
+            let hand = figure.bones["hand"];
+            let mut was = None;
+            for percent in 0..=100 {
+                figure
+                    .scene()
+                    .write_component::<ComponentLimbIk, _>(hand, |ik| {
+                        ik.weight = percent as f32 / 100.0
+                    });
+                figure.step(1);
+                let scene = figure.runner.scene();
+                let [hand, forearm] =
+                    ["hand", "forearm"].map(|it| scene.world_transform(figure.bones[it]).rotation);
+                // The hand is animated as it is at rest, in line with the forearm.
+                let angle = hand.angle_to(&forearm).to_degrees();
+                assert!(angle < limit + 0.5, "{angle} at {percent} %, limit {limit}");
+                let step = was.replace(hand).unwrap_or(hand).angle_to(&hand);
+                let step = step.to_degrees();
+                assert!(
+                    step < 6.0,
+                    "it turns by {step} at {percent} %, limit {limit}"
+                );
+            }
         }
     }
 }
