@@ -43,8 +43,10 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
         }
     }
 
-    /// Sends the value `getter` returns to the other peers if this peer owns
-    /// the object. Otherwise returns what its owner sent, once anything came.
+    /// Sends the value `getter` returns to the other peers with the next network
+    /// tick if this peer owns the object. Otherwise returns what its owner sent,
+    /// once anything came. Only the last value before a tick leaves, so one that
+    /// is there for a moment only must stay in it until then.
     pub fn update<F: FnOnce(&mut ComponentEventContext) -> T>(
         &mut self,
         ctx: &mut ComponentEventContext,
@@ -63,8 +65,9 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
             })
         {
             // What an earlier owner sent is old by now, and has another clock.
-            if self.owner.replace(owner_id) != Some(owner_id) {
-                self.playback = Playback::default();
+            let before = self.owner.replace(owner_id);
+            if before.is_some_and(|before| before != owner_id) {
+                self.playback.start_anew();
             }
             let route = MessageRoute {
                 network_object_id,
@@ -104,9 +107,9 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
         else {
             return;
         };
-        let Some(self_client_id) = network.local_id else {
+        if network.local_id.is_none() {
             return;
-        };
+        }
         let Ok(data) = bincode::serde::encode_to_vec(value, bincode::config::standard()) else {
             return;
         };
@@ -116,21 +119,23 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
                 .record_mut()
                 .component_sync(c_netobj_id, self.options.component_uuid, &data);
         }
-        let message = GameMessage::SyncComponent {
-            // The clock that the session does not set, so its syncs are even.
-            time: time.static_time(),
-            from_client_id: self_client_id,
+        let route = MessageRoute {
             network_object_id: c_netobj_id,
             component_uuid: self.options.component_uuid,
-            data,
         };
-        if let Some(server) = &mut network.server {
-            if let Err(e) = server.broadcast_message_except(self_client_id, &message) {
-                log::warn!("Failed to broadcast SyncComponent: {e}");
-            }
-        } else if let Err(e) = network.client.send_message(&message) {
-            log::warn!("Failed to send SyncComponent: {e}");
-        }
+        // The clock that the session does not set, so its syncs are even.
+        network.syncs.put(route, time.static_time(), data);
+    }
+
+    /// Forgets what the owner sent, as if nothing had come yet.
+    pub fn start_anew(&mut self) {
+        self.playback.start_anew();
+    }
+
+    /// How often what the owner sent was timed anew, as it suddenly took another
+    /// time to get here.
+    pub fn restarts(&self) -> u32 {
+        self.playback.restarts()
     }
 
     fn update_remote(

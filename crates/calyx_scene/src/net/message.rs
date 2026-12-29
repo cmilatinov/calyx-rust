@@ -1,7 +1,8 @@
 use crate::core::AbsoluteTime;
 use crate::math::Transform;
+use crate::net::ids::network_object_id;
 use crate::net::{NetworkIdRange, NetworkObjectId, RelayTarget, SnapshotEntry};
-use renet::{ClientId, DefaultChannel};
+use renet::{ClientId, ConnectionConfig, DefaultChannel};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use uuid::Uuid;
@@ -26,6 +27,18 @@ impl GameChannel {
     ];
 }
 
+/// How renet runs the connections. The reliable channels come first: a tick carries only
+/// so many bytes, and what may get lost must not hold up what may not.
+pub(crate) fn connection_config() -> ConnectionConfig {
+    let mut channels = DefaultChannel::config();
+    channels.reverse();
+    ConnectionConfig {
+        server_channels_config: channels.clone(),
+        client_channels_config: channels,
+        ..ConnectionConfig::default()
+    }
+}
+
 impl From<GameChannel> for u8 {
     fn from(channel: GameChannel) -> Self {
         match channel {
@@ -46,6 +59,34 @@ pub enum ServerEvent {
     ClientDisconnected { client_id: ClientId },
 }
 
+/// What the logs of two peers in a session are put together by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionStamp {
+    /// A short number that the host made up.
+    pub number: u32,
+    /// What the clock in the host's log reads, in milliseconds since 1970 in the
+    /// host's own time zone.
+    pub clock: i64,
+}
+
+impl SessionStamp {
+    /// Session `number`, now.
+    pub fn now(number: u32) -> Self {
+        let clock = chrono::Local::now().naive_local().and_utc();
+        Self {
+            number,
+            clock: clock.timestamp_millis(),
+        }
+    }
+
+    /// The host's clock as its log writes it.
+    pub fn clock(&self) -> String {
+        chrono::DateTime::from_timestamp_millis(self.clock)
+            .map(|clock| clock.format("%Y-%m-%d %H:%M:%S%.3f").to_string())
+            .unwrap_or_default()
+    }
+}
+
 /// Messages exchanged between clients and the server.
 #[derive(Debug, Serialize, Deserialize)]
 pub enum GameMessage {
@@ -53,15 +94,20 @@ pub enum GameMessage {
     /// Wrapped server lifecycle event.
     ServerEvent(ServerEvent),
     // CLIENT EVENTS
-    /// Sent to a newly connected client with its peer list, the range it
-    /// allocates network object ids from and the host's id.
+    /// Sent to a newly connected client with the clients in the session and the
+    /// range of each, the range it allocates network object ids from, and which
+    /// session it is.
     SelfConnected {
-        client_ids: Vec<ClientId>,
+        clients: Vec<(ClientId, NetworkIdRange)>,
         id_range: NetworkIdRange,
         host_id: ClientId,
+        session: SessionStamp,
     },
     /// Broadcast when a new peer joins.
-    ClientConnected { client_id: ClientId },
+    ClientConnected {
+        client_id: ClientId,
+        id_range: NetworkIdRange,
+    },
     /// Broadcast when a peer disconnects.
     ClientDisconnected { client_id: ClientId },
     // SYNCHRONIZATION EVENTS
@@ -75,6 +121,17 @@ pub enum GameMessage {
         from_client_id: ClientId,
         component_uuid: Uuid,
         data: Vec<u8>,
+    },
+    /// What `SyncComponent` says of one object, for many at once. They have the same
+    /// component, their ids are in the same range, and their owner's clock read the
+    /// same. Whoever gets it [splits](Self::split) it up.
+    SyncGroup {
+        time: AbsoluteTime,
+        from_client_id: ClientId,
+        component_uuid: Uuid,
+        id_range: NetworkIdRange,
+        /// The last half of each object's id, and the component's data.
+        values: Vec<(u32, Vec<u8>)>,
     },
     /// Ownership transfer for a replicated object.
     TransferOwnership {
@@ -131,12 +188,15 @@ impl GameMessage {
         "ServerEvent{ClientConnected(client_id:ClientId),",
         "ClientDisconnected(client_id:ClientId)};",
         "GameMessage{ServerEvent(ServerEvent),",
-        "SelfConnected(client_ids:Vec<ClientId>,id_range:NetworkIdRange,host_id:ClientId),",
-        "ClientConnected(client_id:ClientId),",
+        "SelfConnected(clients:Vec<(ClientId,NetworkIdRange)>,id_range:NetworkIdRange,",
+        "host_id:ClientId,session:SessionStamp(number:u32,clock:i64)),",
+        "ClientConnected(client_id:ClientId,id_range:NetworkIdRange),",
         "ClientDisconnected(client_id:ClientId),",
         "SyncTime(current_time:AbsoluteTime),",
         "SyncComponent(time:AbsoluteTime,network_object_id:NetworkObjectId,",
         "from_client_id:ClientId,component_uuid:Uuid,data:Vec<u8>),",
+        "SyncGroup(time:AbsoluteTime,from_client_id:ClientId,component_uuid:Uuid,",
+        "id_range:NetworkIdRange,values:Vec<(u32,Vec<u8>)>),",
         "TransferOwnership(network_object_id:NetworkObjectId,",
         "from_client_id:ClientId,to_client_id:ClientId),",
         "SpawnPrefab(network_object_ids:HashMap<u32,NetworkObjectId>,",
@@ -167,6 +227,7 @@ impl GameMessage {
     pub fn claimed_sender(&self) -> Option<ClientId> {
         match self {
             Self::SyncComponent { from_client_id, .. }
+            | Self::SyncGroup { from_client_id, .. }
             | Self::TransferOwnership { from_client_id, .. }
             | Self::SpawnPrefab { from_client_id, .. }
             | Self::DestroyGameObject { from_client_id, .. }
@@ -191,17 +252,57 @@ impl GameMessage {
     pub fn check_client_origin(&self, sender: ClientId) -> Result<(), String> {
         match self.claimed_sender() {
             Some(claimed) if claimed == sender => Ok(()),
-            Some(claimed) => Err(format!(
-                "claims sender {claimed} but the transport reports {sender}"
-            )),
+            // Without the ids, as the log has the reason.
+            Some(_) => Err(String::from("claims to be from another peer")),
             None => Err(String::from("is a server-only message")),
         }
+    }
+
+    /// The messages to handle in place of this one: those of a group, or only itself.
+    pub(crate) fn split(self) -> Vec<Self> {
+        let Self::SyncGroup {
+            time,
+            from_client_id,
+            component_uuid,
+            id_range,
+            values,
+        } = self
+        else {
+            return vec![self];
+        };
+        let split = values.into_iter().map(|(number, data)| {
+            let network_object_id = network_object_id(id_range, number);
+            Self::SyncComponent {
+                time,
+                network_object_id,
+                from_client_id,
+                component_uuid,
+                data,
+            }
+        });
+        split.collect()
+    }
+
+    /// How many network objects a part of a join snapshot brings.
+    pub(crate) fn spawned_objects(&self) -> usize {
+        let Self::JoinSnapshot { entries } = self else {
+            return 0;
+        };
+        let objects = entries.iter().map(|entry| match entry {
+            SnapshotEntry::Spawn {
+                network_object_ids, ..
+            } => network_object_ids.len(),
+            _ => 0,
+        });
+        objects.sum()
     }
 
     /// Returns the transport channel to use for this message type.
     pub fn channel(&self) -> GameChannel {
         match self {
-            Self::SyncTime { .. } | Self::SyncComponent { .. } => GameChannel::Unreliable,
+            Self::SyncTime { .. } | Self::SyncComponent { .. } | Self::SyncGroup { .. } => {
+                GameChannel::Unreliable
+            }
             // `SelfConnected` shares the ordered channel with the join
             // snapshot and live lifecycle messages, so a client always knows
             // its id before it applies any of them.
