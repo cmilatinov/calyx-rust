@@ -71,9 +71,6 @@ pub(super) struct ProfilerOverlay {
     pointer: Option<Pos2>,
     /// The buttons that went down on the view and have not come up.
     held: Vec<PointerButton>,
-    /// Those that were held when the window lost the focus. Their releases may still come,
-    /// and are not the game's either.
-    forgotten: Vec<PointerButton>,
     /// Whether the window lost the focus during a press since the last frame.
     is_cancelled: bool,
     /// How far the wheel moved over the view since the last frame.
@@ -107,19 +104,18 @@ impl ProfilerOverlay {
                 ..
             } => {
                 self.pointer = Some(*pos);
-                let was_held =
-                    self.held.contains(button) || (!*pressed && self.forgotten.contains(button));
+                let was_held = self.held.contains(button);
                 self.held.retain(|held| held != button);
-                self.forgotten.retain(|forgotten| forgotten != button);
                 if *pressed && self.is_under_pointer() {
                     self.held.push(*button);
                     return false;
                 }
                 !was_held
             }
+            // A release that comes later is dropped by `release_buttons_without_focus`.
             Event::WindowFocused(false) => {
                 self.is_cancelled |= !self.held.is_empty();
-                self.forgotten.append(&mut self.held);
+                self.held.clear();
                 true
             }
             Event::MouseWheel { unit, delta, .. } if self.is_under_pointer() => {

@@ -220,9 +220,9 @@ the frame:
 
 When the window loses the focus, the system releases the keys. The host releases the mouse
 buttons (`release_buttons_without_focus`), as the window may never hear of a button that is
-released over another one. `UiInput::pointer_cancelled` tells the HUD, which then lets go of
-everything the pointer holds: a pressed element is not clicked, and a drag ends as
-`DragPhase::Cancelled`.
+released over another one. When it does, that second release is dropped.
+`UiInput::pointer_cancelled` tells the HUD, which then lets go of everything the pointer
+holds: a pressed element is not clicked, and a drag ends as `DragPhase::Cancelled`.
 
 ## Keyboard focus
 

@@ -529,11 +529,20 @@ fn a_mouse_button_is_released_when_the_window_loses_the_focus() {
         Event::WindowFocused(false),
     ];
     assert_eq!(frame(false, lost), ([false; 2], [true; 2], false));
-    // Nothing is held when the player is back, until it presses the button again.
-    let back = vec![Event::WindowFocused(true)];
+    // The window may hear of the button after all, also once the player is back. It was
+    // released already.
+    let late = vec![button(PointerButton::Primary, false)];
+    assert_eq!(frame(false, late), ([false; 2], [false; 2], false));
+    let back = vec![
+        Event::WindowFocused(true),
+        button(PointerButton::Secondary, false),
+    ];
     assert_eq!(frame(true, back), ([false; 2], [false; 2], true));
+    // Nothing is held until the player presses the button again.
     let press = vec![button(PointerButton::Primary, true)];
     assert_eq!(frame(true, press), ([true, false], [false; 2], true));
+    let release = vec![button(PointerButton::Primary, false)];
+    assert_eq!(frame(true, release), ([false; 2], [true, false], true));
 }
 
 #[test]

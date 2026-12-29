@@ -267,11 +267,12 @@ impl eframe::App for GameApp {
         if let Some(running) = &mut self.running {
             running.game.inject_input(raw_input);
         }
-        release_buttons_without_focus(ctx, raw_input);
         // After the scripted input, which can use the view too.
         if let Some(overlay) = &mut self.overlay {
             overlay.take_pointer(raw_input);
         }
+        // After the view took its presses, which egui never sees held.
+        release_buttons_without_focus(ctx, raw_input);
     }
 }
 

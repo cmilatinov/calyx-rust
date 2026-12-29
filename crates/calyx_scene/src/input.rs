@@ -277,14 +277,17 @@ impl InputState {
 /// Releases the mouse buttons that are held when the window loses the focus, where the
 /// pointer is or was before it left the window, as the system does with keys. The window may
 /// never hear of a button that is released over another one, and it would stay down until the
-/// next click. A host calls it for every frame, on all the input that egui gets then. The HUD
-/// takes such a release for no click ([`UiInput::pointer_cancelled`]).
+/// next click. When the window does hear of it, that release is dropped, so that a press has
+/// one. A host calls it for every frame, on all the input that egui gets then. The HUD takes
+/// a release without the player for no click ([`UiInput::pointer_cancelled`]).
 pub fn release_buttons_without_focus(ctx: &egui::Context, raw: &mut egui::RawInput) {
     let is_lost = |event: &egui::Event| matches!(event, egui::Event::WindowFocused(false));
-    if !raw.events.iter().any(is_lost) {
+    let is_release =
+        |event: &egui::Event| matches!(event, egui::Event::PointerButton { pressed: false, .. });
+    if !raw.events.iter().any(|it| is_lost(it) || is_release(it)) {
         return;
     }
-    let (mut held, mut pos, mut is_gone) = ctx.input(|input| {
+    let (mut held, mut pos, mut is_gone) = ctx.input_for(raw.viewport_id, |input| {
         let mut held = MOUSE_BUTTONS.to_vec();
         held.retain(|&button| input.pointer.button_down(button));
         // This one stays when the pointer leaves the window.
@@ -302,11 +305,14 @@ pub fn release_buttons_without_focus(ctx: &egui::Context, raw: &mut egui::RawInp
                 pressed,
                 ..
             } => {
-                (pos, is_gone) = (*at, false);
+                let was_held = held.contains(button);
                 held.retain(|held| held != button);
                 if *pressed {
                     held.push(*button);
+                } else if !was_held {
+                    continue;
                 }
+                (pos, is_gone) = (*at, false);
             }
             _ => {}
         }
