@@ -1,7 +1,7 @@
 use super::*;
 use crate::assets::animation::{AnimationKeyFrames, VectorKeyFrame};
 use crate::assets::animation_graph::{
-    AnimationClip, AnimationNode, AnimationParameter, BlendTree, BlendTreeMotion,
+    AnimationNode, AnimationParameter, BlendTree, BlendTreeMotion,
 };
 
 type Clips = HashMap<Uuid, Arc<Animation>>;
@@ -444,7 +444,7 @@ fn a_state_whose_clip_does_not_loop_stays_past_its_exit_time() {
 }
 
 /// States that move one bone along x: `Low` stays at 0, `High` at 1, `Rise` goes from 0 to 1 in
-/// a second and then stays, `Run` does so in a loop.
+/// a second and then stays, `Run` does so in a loop and `Back` is `Run` backwards.
 struct Moving {
     clips: Clips,
     graph: AnimationGraph,
@@ -463,6 +463,7 @@ impl Moving {
             ("High", [1.0, 1.0], true),
             ("Rise", [0.0, 1.0], false),
             ("Run", [0.0, 1.0], true),
+            ("Back", [0.0, 1.0], true),
         ];
         for (name, ends, looped) in states {
             let [from, to] = ends.map(|x| Vec3::new(x, 0.0, 0.0));
@@ -484,7 +485,7 @@ impl Moving {
                 id,
                 name: name.to_string(),
                 motion: AnimationMotion::AnimationClip(AnimationClip {
-                    speed: 1.0,
+                    speed: if name == "Back" { -1.0 } else { 1.0 },
                     animation: AssetRef::from_id(id),
                     looped,
                 }),
@@ -580,6 +581,32 @@ fn a_transition_goes_on_from_the_middle_of_another() {
     path.extend(moving.play(0.5));
     // It moves by up to three a second, which a blend that starts again would drop in a frame.
     assert!(hardest_jolt(&path) < 1.0, "{path:?}");
+}
+
+#[test]
+fn where_a_loop_starts_again_is_no_speed() {
+    // Left in each of the frames around the one in which the clip goes from 1 back to 0.
+    for frames in 62..=67 {
+        for state in ["Run", "Back"] {
+            let mut moving = Moving::new();
+            moving.go(state, 0.0, 0.0);
+            moving.play(frames as f32 * Moving::FRAME);
+            moving.go("Low", 0.5, 0.0);
+            let path = moving.play(0.5);
+            let far = path.iter().all(|x| (-0.2..=1.2).contains(x));
+            assert!(far, "{state} left after {frames} frames: {path:?}");
+        }
+    }
+    // Entered where it is about to. The clip itself then goes from one end to the other.
+    for (state, offset) in [("Back", 0.0), ("Run", 0.999), ("Run", 1.0)] {
+        let mut moving = Moving::new();
+        moving.go("Low", 0.0, 0.0);
+        moving.play(0.25);
+        moving.go(state, 0.5, offset);
+        let path = moving.play(0.5);
+        let far = path.iter().all(|x| (-1.2..=1.2).contains(x));
+        assert!(far, "{state} entered at {offset}: {path:?}");
+    }
 }
 
 #[test]

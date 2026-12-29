@@ -3,8 +3,9 @@
 
 use crate::assets::animation::Animation;
 use crate::assets::animation_graph::{
-    AnimationCondition, AnimationGraph, AnimationMotion, AnimationParameterCondition,
-    AnimationParameterValue, AnimationTransition, BoolCondition, FloatCondition, IntCondition,
+    AnimationClip, AnimationCondition, AnimationGraph, AnimationMotion,
+    AnimationParameterCondition, AnimationParameterValue, AnimationTransition, BoolCondition,
+    FloatCondition, IntCondition,
 };
 use crate::assets::{AssetAccess, AssetRef};
 use crate::math::Transform;
@@ -230,8 +231,7 @@ impl AnimationPlayer {
         bind_pose: &Transform,
     ) -> Option<Transform> {
         let motion = &graph.node_weight(self.state?)?.motion;
-        let target = |time| self.motion_transform(clips, motion, name, time, bind_pose);
-        let now = target(self.state_time);
+        let now = self.motion_transform(clips, motion, name, self.state_time, bind_pose);
         let Some(bone) = skeleton.bones.get_mut(name) else {
             let bone = BoneMotion {
                 held: now,
@@ -244,10 +244,7 @@ impl AnimationPlayer {
             return Some(now);
         };
         let passed = (self.clock - bone.clock) as f32;
-        let own_speed = || {
-            let next = target(self.state_time + SPEED_STEP);
-            BoneSpeed::between(&now, &next, SPEED_STEP)
-        };
+        let own_speed = || self.motion_speed(clips, motion, name, self.state_time, bind_pose);
         if bone.entered != self.entered {
             bone.entered = self.entered;
             if self.fade_duration > 0.0 {
@@ -275,8 +272,9 @@ impl AnimationPlayer {
         let held = bone.left.as_ref().map_or(now, |left| {
             left.over(&now, self.fade_time / self.fade_duration)
         });
-        // Without time passed, as in a pause, it still has the speed it had.
-        if passed > 0.0 {
+        // Without time passed, as in a pause, it still has the speed it had. So it has where a clip
+        // starts again: the way from its last pose to its first is no speed.
+        if passed > 0.0 && !self.starts_again(clips, motion, self.state_time - passed) {
             bone.speed = BoneSpeed::between(&bone.held, &held, passed);
         }
         bone.held = held;
@@ -322,6 +320,60 @@ impl AnimationPlayer {
         }
     }
 
+    /// Whether a clip of `motion` started again since the state's time was `before`.
+    fn starts_again(
+        &self,
+        clips: &impl AnimationClips,
+        motion: &AnimationMotion,
+        before: f32,
+    ) -> bool {
+        if let AnimationMotion::AnimationClip(clip) = motion {
+            return clip.looped
+                && clips
+                    .with_clip(&clip.animation, |animation| {
+                        let lap = |time: f32| (clip.speed * time / animation.seconds()).floor();
+                        lap(before) != lap(self.state_time)
+                    })
+                    .unwrap_or(false);
+        }
+        self.blended(motion)
+            .into_iter()
+            .any(|(_, motion)| self.starts_again(clips, motion, before))
+    }
+
+    /// How fast `motion` moves a bone at `time`.
+    fn motion_speed(
+        &self,
+        clips: &impl AnimationClips,
+        motion: &AnimationMotion,
+        name: &str,
+        time: f32,
+        bind_pose: &Transform,
+    ) -> BoneSpeed {
+        if let AnimationMotion::AnimationClip(clip) = motion {
+            return clips
+                .with_clip(&clip.animation, |animation| {
+                    let now = seconds_into(clip, animation, time);
+                    let step = clip.speed * SPEED_STEP;
+                    // Where the clip starts again, it is measured up to there and not across.
+                    let ends = !(0.0..=animation.seconds()).contains(&(now + step));
+                    let from = if clip.looped && ends { now - step } else { now };
+                    let at = |time| animation.bone_transform(name, time, bind_pose);
+                    BoneSpeed::between(&at(from), &at(from + step), SPEED_STEP)
+                })
+                .unwrap_or_default();
+        }
+        self.blended(motion)
+            .into_iter()
+            .fold(BoneSpeed::default(), |sum, (weight, motion)| {
+                let speed = self.motion_speed(clips, motion, name, time, bind_pose);
+                BoneSpeed {
+                    way: sum.way + speed.way * weight,
+                    turn: sum.turn + speed.turn * weight,
+                }
+            })
+    }
+
     fn motion_transform(
         &self,
         clips: &impl AnimationClips,
@@ -333,15 +385,7 @@ impl AnimationPlayer {
         if let AnimationMotion::AnimationClip(clip) = motion {
             return clips
                 .with_clip(&clip.animation, |animation| {
-                    let (time, length) = (clip.speed * time, animation.seconds());
-                    let time = if clip.looped {
-                        time.rem_euclid(length)
-                    } else if clip.speed < 0.0 {
-                        length + time
-                    } else {
-                        time
-                    };
-                    animation.bone_transform(name, time, bind_pose)
+                    animation.bone_transform(name, seconds_into(clip, animation, time), bind_pose)
                 })
                 .unwrap_or(*bind_pose);
         }
@@ -356,6 +400,18 @@ impl AnimationPlayer {
             let transform = self.motion_transform(clips, motion, name, time, bind_pose);
             (weight, transform)
         }))
+    }
+}
+
+/// How far into `animation` a state that plays it as `clip` is after `time`.
+fn seconds_into(clip: &AnimationClip, animation: &Animation, time: f32) -> f32 {
+    let (time, length) = (clip.speed * time, animation.seconds());
+    if clip.looped {
+        time.rem_euclid(length)
+    } else if clip.speed < 0.0 {
+        length + time
+    } else {
+        time
     }
 }
 
