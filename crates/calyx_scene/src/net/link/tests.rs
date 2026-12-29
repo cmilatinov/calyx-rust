@@ -8,8 +8,6 @@ fn good() -> LinkState {
         loss: 0.0,
         received: 6000.0,
         sent: 11_200.0,
-        silent: 0.03,
-        quality: None,
     }
 }
 
@@ -29,16 +27,7 @@ fn lines(watch: &mut LinkWatch, seconds: f32, state: LinkState) -> Vec<(f32, Str
 fn a_line_says_what_the_connection_is_like() {
     assert_eq!(
         good().to_string(),
-        "ping 48 ms, loss 0 %, in 6.0 kB/s, out 11.2 kB/s, heard 0.03 s ago"
-    );
-    let over_steam = LinkState {
-        quality: Some((0.99, 0.875)),
-        ..good()
-    };
-    let line = over_steam.to_string();
-    assert!(
-        line.ends_with(", quality 99 % here and 88 % there"),
-        "{line}"
+        "ping 48 ms, loss 0 %, in 6.0 kB/s, out 11.2 kB/s"
     );
 }
 
@@ -64,13 +53,6 @@ fn trouble_has_a_line_at_once_and_only_one() {
             "losing packets",
             LinkState {
                 loss: 0.07,
-                ..good()
-            },
-        ),
-        (
-            "silent",
-            LinkState {
-                silent: 2.1,
                 ..good()
             },
         ),
@@ -120,10 +102,6 @@ fn lines_come_at_most_once_a_second() {
                 loss: 0.5,
                 ..good()
             },
-            6..=8 => LinkState {
-                silent: 9.0,
-                ..good()
-            },
             _ => good(),
         };
         if watch.update(FRAME, state).is_some() {
@@ -140,14 +118,14 @@ fn it_remembers_the_last_thirty_seconds() {
     let mut watch = LinkWatch::default();
     lines(&mut watch, 40.0, good());
     let gone = LinkState {
-        silent: 5.0,
+        loss: 1.0,
         ..good()
     };
     lines(&mut watch, 5.0, gone);
     let history = watch.history("Player 2");
     assert_eq!(history.len(), 30);
     assert!(history[0].starts_with("Player 2, 30 s before: ping 48 ms"));
-    assert!(history[24].ends_with("heard 0.03 s ago"), "{history:?}");
+    assert!(history[24].contains("loss 0 %"), "{history:?}");
     assert!(history[29].starts_with("Player 2, 1 s before: "));
-    assert!(history[29].ends_with("heard 5.00 s ago"), "{history:?}");
+    assert!(history[29].contains("loss 100 %"), "{history:?}");
 }

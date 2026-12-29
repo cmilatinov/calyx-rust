@@ -15,38 +15,25 @@ pub struct LinkState {
     pub received: f32,
     /// Bytes per second to the peer.
     pub sent: f32,
-    /// Seconds since anything came from the peer.
-    pub silent: f32,
-    /// How Steam rates the connection from 0 to 1, at this end and at the other.
-    /// `None` for a peer at an address, and while Steam does not know.
-    pub quality: Option<(f32, f32)>,
 }
 
 impl fmt::Display for LinkState {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(
             f,
-            "ping {:.0} ms, loss {:.0} %, in {:.1} kB/s, out {:.1} kB/s, heard {:.2} s ago",
+            "ping {:.0} ms, loss {:.0} %, in {:.1} kB/s, out {:.1} kB/s",
             self.ping * 1000.0,
             self.loss * 100.0,
             self.received / 1000.0,
-            self.sent / 1000.0,
-            self.silent
-        )?;
-        if let Some((here, there)) = self.quality {
-            let [here, there] = [here, there].map(|quality| quality * 100.0);
-            write!(f, ", quality {here:.0} % here and {there:.0} % there")?;
-        }
-        Ok(())
+            self.sent / 1000.0
+        )
     }
 }
 
 /// What is wrong with a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkTrouble {
-    /// Nothing comes from the peer.
-    Silent,
-    /// Packets get lost.
+    /// Packets get lost, all of them if the peer is gone.
     Lossy,
     /// Packets take long.
     Slow,
@@ -55,7 +42,6 @@ pub enum LinkTrouble {
 impl fmt::Display for LinkTrouble {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
-            Self::Silent => "silent",
             Self::Lossy => "losing packets",
             Self::Slow => "slow",
         })
@@ -63,8 +49,6 @@ impl fmt::Display for LinkTrouble {
 }
 
 impl LinkState {
-    /// Seconds without anything from a peer that are too many.
-    pub const SILENT: f32 = 2.0;
     /// The share of lost packets that is too much.
     pub const LOSSY: f32 = 0.05;
     /// The ping in seconds that is too much.
@@ -78,7 +62,6 @@ impl LinkState {
     /// Whether the connection is past `part` of the limit for `trouble`.
     fn exceeds(&self, trouble: LinkTrouble, part: f32) -> bool {
         match trouble {
-            LinkTrouble::Silent => self.silent > Self::SILENT * part,
             LinkTrouble::Lossy => self.loss > Self::LOSSY * part,
             LinkTrouble::Slow => self.ping > Self::SLOW * part,
         }
@@ -86,7 +69,7 @@ impl LinkState {
 }
 
 impl LinkTrouble {
-    pub const ALL: [Self; 3] = [Self::Silent, Self::Lossy, Self::Slow];
+    pub const ALL: [Self; 2] = [Self::Lossy, Self::Slow];
 }
 
 /// A line for the log about a connection.

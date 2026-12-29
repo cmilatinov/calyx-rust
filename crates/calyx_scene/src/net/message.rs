@@ -1,7 +1,7 @@
 use crate::core::AbsoluteTime;
 use crate::math::Transform;
 use crate::net::ids::network_object_id;
-use crate::net::{Departure, NetworkIdRange, NetworkObjectId, RelayTarget, SnapshotEntry};
+use crate::net::{NetworkIdRange, NetworkObjectId, RelayTarget, SnapshotEntry};
 use renet::{ClientId, ConnectionConfig, DefaultChannel};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
@@ -55,8 +55,8 @@ impl From<GameChannel> for u8 {
 pub enum ServerEvent {
     /// A client joined the session.
     ClientConnected { client_id: ClientId },
-    /// A client left the session or was lost.
-    ClientDisconnected { client_id: ClientId, why: Departure },
+    /// A client left the session.
+    ClientDisconnected { client_id: ClientId },
 }
 
 /// What the logs of two peers in a session are put together by.
@@ -109,7 +109,7 @@ pub enum GameMessage {
         id_range: NetworkIdRange,
     },
     /// Broadcast when a peer disconnects.
-    ClientDisconnected { client_id: ClientId, why: Departure },
+    ClientDisconnected { client_id: ClientId },
     // SYNCHRONIZATION EVENTS
     /// Periodic host-to-client clock synchronization message.
     SyncTime { current_time: AbsoluteTime },
@@ -186,12 +186,12 @@ pub enum GameMessage {
 impl GameMessage {
     const PROTOCOL_SCHEMA: &str = concat!(
         "ServerEvent{ClientConnected(client_id:ClientId),",
-        "ClientDisconnected(client_id:ClientId,why:Departure)};",
+        "ClientDisconnected(client_id:ClientId)};",
         "GameMessage{ServerEvent(ServerEvent),",
         "SelfConnected(clients:Vec<(ClientId,NetworkIdRange)>,id_range:NetworkIdRange,",
         "host_id:ClientId,session:SessionStamp(number:u32,clock:i64)),",
         "ClientConnected(client_id:ClientId,id_range:NetworkIdRange),",
-        "ClientDisconnected(client_id:ClientId,why:Departure),",
+        "ClientDisconnected(client_id:ClientId),",
         "SyncTime(current_time:AbsoluteTime),",
         "SyncComponent(time:AbsoluteTime,network_object_id:NetworkObjectId,",
         "from_client_id:ClientId,component_uuid:Uuid,data:Vec<u8>),",
@@ -208,7 +208,6 @@ impl GameMessage {
         "SnapshotComponent(network_object_id:NetworkObjectId,component_uuid:Uuid,data:Vec<u8>),",
         "Custom(from_client_id:ClientId,target:RelayTarget,channel:GameChannel,kind:Uuid,",
         "payload:Vec<u8>)};",
-        "Departure{Left,Lost,Refused};",
         "GameChannel{Unreliable,ReliableUnordered,ReliableOrdered};",
         "RelayTarget{ToAll,ToHost,ToPeer(ClientId),ToOwnerOf(NetworkObjectId)};",
         "SnapshotEntry{Destroy(network_object_id:NetworkObjectId),",

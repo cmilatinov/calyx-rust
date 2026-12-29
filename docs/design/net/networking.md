@@ -7,10 +7,9 @@ snapshot of the replicated state.
 
 Code: `crates/calyx_scene/src/net/` (`network.rs`, `replication.rs`,
 `game_message.rs`, `server.rs`, `client.rs`, `message.rs`, `ids.rs`,
-`snapshot.rs`, `sync.rs`, `outgoing_syncs.rs`, `playback.rs`, `link.rs`, `ending.rs`,
-`steam.rs`, and the network components in `component/`). The lobby calls are in
-`crates/calyx_scene/src/steam.rs`, and `vendor/renet_steam` is a patched copy of that crate
-(its `README.md` lists the changes).
+`snapshot.rs`, `sync.rs`, `outgoing_syncs.rs`, `playback.rs`, `link.rs`, `steam.rs`,
+and the network components in `component/`). The lobby calls are in
+`crates/calyx_scene/src/steam.rs`.
 
 ## Model
 
@@ -120,8 +119,6 @@ value's `Relay`:
   [Steam lobby](#steam-sessions) could not open. `Network::local_id`, `host_id`,
   `is_host` and `peers` tell a game who it is and who else is in the
   session; clients learn the host's id from `SelfConnected`.
-- `PeerDisconnected` and `Disconnected` carry a `Departure`: the peer `Left`, was `Lost`, or
-  was `Refused`.
 - A game that tells something only when it changes has to tell it again to whoever joins.
   `Network::arrivals` counts them. The number of peers does not show it when one comes as
   another leaves.
@@ -135,17 +132,19 @@ Players send their logs around after a play test, so the logs of all peers can b
 together and say nothing about who somebody is.
 
 - A peer is a number, `Player 2`, which is its [id range](#ids) (`Network::number_of`). No
-  Steam id, address or name is logged.
+  Steam id, address or name is logged. The errors of renet and its transports can name them,
+  and the default log filter leaves those out.
 - Both sides write the short number of the session (`Network::session`) and what the host's
   clock reads.
 - Each step of joining has a line with the time since it began. A game adds its own with
   `Network::log_join_step`.
-- Every ten seconds there is a line about each connection: ping, loss, bytes in and out,
-  the time since the peer was heard, and over Steam its quality rating. One that gets
-  silent, loses packets or gets slow has a warning at once (`link.rs`). `Network::link` gives
+- Every ten seconds there is a line about each connection: ping, loss, and bytes in and out.
+  One that loses packets or gets slow has a warning at once (`link.rs`). `Network::link` gives
   a game the same numbers.
-- When a connection ends, the log says why, with the library's own reason (`ending.rs`). For
-  one that was lost, the state of each of the last 30 seconds follows.
+- When a connection ends, the log says so, and the state of each of the last 30 seconds
+  follows. `renet_steam` does not tell the host whether a player left or was lost, so no
+  `NetEvent` does either. The seconds before show it: a connection that broke lost ever more
+  packets, up to all of them, and one that was closed did not.
 - A frame of over a quarter of a second has a warning, since the others hear nothing
   meanwhile.
 

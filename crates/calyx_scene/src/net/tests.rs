@@ -9,9 +9,9 @@ use crate::net::replication::{
 };
 use crate::net::sync::{SynchronizationOptions, Synchronized};
 use crate::net::{
-    network_id_range, Client, ComponentNetworkObject, Departure, GameChannel, GameMessage,
-    MessageHandler, MessageHandlerResult, MessageQueue, MessageRoute, MessageSender, Network,
-    NetworkIdAllocator, ReplicationRecord, ServerEvent, SessionStamp, SnapshotEntry, SnapshotPlan,
+    network_id_range, Client, ComponentNetworkObject, GameChannel, GameMessage, MessageHandler,
+    MessageHandlerResult, MessageQueue, MessageRoute, MessageSender, Network, NetworkIdAllocator,
+    ReplicationRecord, ServerEvent, SessionStamp, SnapshotEntry, SnapshotPlan,
     SNAPSHOT_CHUNK_BYTES,
 };
 use crate::scene::{ComponentEdit, GameObject, Prefab, Scene};
@@ -320,7 +320,7 @@ fn unconsumed_messages_expire_at_end_of_tick() {
 #[test]
 fn protocol_id_is_schema_derived() {
     assert_ne!(GameMessage::PROTOCOL_ID, 42069);
-    assert_eq!(GameMessage::PROTOCOL_ID, 0x1754_6b44_a7f5_98e7);
+    assert_eq!(GameMessage::PROTOCOL_ID, 0xa956_b329_06d7_6e91);
 }
 
 #[test]
@@ -1601,7 +1601,6 @@ fn client_disconnect_reaches_the_remaining_clients() {
         MessageSender::Local,
         GameMessage::ServerEvent(ServerEvent::ClientDisconnected {
             client_id: leaving_id,
-            why: Departure::Left,
         }),
     );
     network.update_scene(scenes.current_scene_mut(), registries);

@@ -1,5 +1,4 @@
 use crate::error::BoxedError;
-use crate::net::ending::Ending;
 use crate::net::link::{LinkState, LinkWatch};
 use crate::net::message::{connection_config, GameChannel, GameMessage};
 use crate::net::server::player;
@@ -7,14 +6,14 @@ use crate::net::server::player;
 use crate::net::steam::SteamGuest;
 use crate::net::{MessageQueue, MessageSender, NetworkIdAllocator, NetworkIdRange, SessionStamp};
 use crate::steam::{LobbyId, Steam};
-use renet::{ClientId, DisconnectReason, RenetClient};
-use renet_netcode::{ClientAuthentication, NetcodeClientTransport, NetcodeDisconnectReason};
+use renet::{ClientId, RenetClient};
+use renet_netcode::{ClientAuthentication, NetcodeClientTransport};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, SystemTime};
 
 /// What a client's log calls the host.
-pub(crate) const THE_HOST: &str = "The host";
+const THE_HOST: &str = "The host";
 
 /// The host reserves its id range first.
 const HOST_ID_RANGE: NetworkIdRange = 1;
@@ -45,8 +44,6 @@ pub struct Client {
     /// Whether the log knows that the connection is open.
     was_open: bool,
     link: LinkWatch,
-    /// Why the connection is over.
-    ending: Option<Ending>,
 }
 
 impl Default for Client {
@@ -62,7 +59,6 @@ impl Default for Client {
             joining_for: Duration::ZERO,
             was_open: false,
             link: LinkWatch::default(),
-            ending: None,
         }
     }
 }
@@ -175,16 +171,12 @@ impl Client {
 
     /// Advances the client and queues any received messages.
     pub fn update(&mut self, queue: &mut MessageQueue, duration: Duration) {
-        if self.ending.is_some() {
+        if self.client.is_disconnected() {
             return;
         }
         self.joining_for += duration;
-        let silent = self.silence() + duration;
         let Self {
-            client,
-            transport,
-            ending,
-            ..
+            client, transport, ..
         } = self;
 
         client.update(duration);
@@ -192,26 +184,21 @@ impl Client {
         // Only a guest over Steam has any.
         #[cfg_attr(not(feature = "steam"), allow(unused_mut))]
         let mut steps: Vec<String> = Vec::new();
+        // What netcode says about the end of the connection, which renet does not know.
+        let mut why = None;
         match transport {
             Some(ClientTransport::Udp(transport)) => {
-                // Without a connection both fail, and the ending says why.
-                let updated = transport.update(duration, client);
+                match transport.update(duration, client) {
+                    Err(err) if client.is_disconnected() => why = Some(err.to_string()),
+                    Err(err) => log::error!("Error updating transport: {err}"),
+                    Ok(()) => {}
+                }
                 if client.is_disconnected() {
-                    *ending = Some(match transport.disconnect_reason() {
-                        None | Some(NetcodeDisconnectReason::DisconnectedByClient) => {
-                            let reason = client.disconnect_reason();
-                            Ending::broken(reason.unwrap_or(DisconnectReason::Transport))
-                        }
-                        Some(reason) => Ending::of_host(reason, silent),
-                    });
-                } else {
-                    if let Err(err) = updated {
-                        log::error!("Error updating transport: {err}");
-                    }
-                    if transport.disconnect_reason().is_none() {
-                        if let Err(err) = transport.send_packets(client) {
-                            log::error!("Error sending packets: {err}");
-                        }
+                    // This was its last update, and the host may not know yet.
+                    transport.disconnect();
+                } else if transport.disconnect_reason().is_none() {
+                    if let Err(err) = transport.send_packets(client) {
+                        log::error!("Error sending packets: {err}");
                     }
                 }
             }
@@ -219,13 +206,16 @@ impl Client {
             Some(ClientTransport::Steam(guest)) => {
                 guest.update(duration, client);
                 steps.append(&mut guest.take_steps());
-                *ending = guest.take_ending();
             }
             None => {}
         }
         let is_open = client.is_connected();
+        let over = client.disconnect_reason();
         for step in steps {
             self.log_join_step(&step);
+        }
+        if let Some(reason) = over {
+            self.log_end(&why.unwrap_or_else(|| reason.to_string()));
         }
         self.receive_messages(queue, is_open);
     }
@@ -268,16 +258,6 @@ impl Client {
             self.log_join_step(&format!(
                 "got {objects} objects and {size:.1} kB of the snapshot in {messages} messages"
             ));
-        }
-    }
-
-    /// How long nothing came from the host.
-    fn silence(&self) -> Duration {
-        match &self.transport {
-            Some(ClientTransport::Udp(transport)) => transport.time_since_last_received_packet(),
-            #[cfg(feature = "steam")]
-            Some(ClientTransport::Steam(guest)) => guest.silence(),
-            None => Duration::ZERO,
         }
     }
 
@@ -337,9 +317,15 @@ impl Client {
         log::info!("Joining, {:.2} s: {step}", self.joining_for.as_secs_f32());
     }
 
-    /// Why the connection is over, once it is.
-    pub(crate) fn ending(&self) -> Option<&Ending> {
-        self.ending.as_ref()
+    /// Writes into the log that the connection is over, and what it was like before.
+    /// Whoever never got in finds no host, again and again, and has only the first line.
+    fn log_end(&self, why: &str) {
+        log::info!("The connection to the host is over: {why}");
+        if self.session.is_some() {
+            for second in self.link.history(THE_HOST) {
+                log::info!("{second}");
+            }
+        }
     }
 
     /// How the connection to the host is.
@@ -347,15 +333,10 @@ impl Client {
         self.link.state()
     }
 
-    /// What the connection was like in the last seconds, for the log.
-    pub(crate) fn link_history(&self) -> Vec<String> {
-        self.link.history(THE_HOST)
-    }
-
     /// Looks at the connection, `passed` seconds after the last time, and writes
     /// into the log what it has to know.
     pub(crate) fn watch(&mut self, passed: f32) {
-        if self.ending.is_some() || !self.client.is_connected() {
+        if !self.client.is_connected() {
             return;
         }
         let info = self.client.network_info();
@@ -364,12 +345,6 @@ impl Client {
             loss: info.packet_loss as f32,
             received: info.bytes_received_per_second as f32,
             sent: info.bytes_sent_per_second as f32,
-            silent: self.silence().as_secs_f32(),
-            quality: match &self.transport {
-                #[cfg(feature = "steam")]
-                Some(ClientTransport::Steam(guest)) => guest.quality(),
-                _ => None,
-            },
         };
         if let Some(line) = self.link.update(passed, state) {
             line.log(THE_HOST);

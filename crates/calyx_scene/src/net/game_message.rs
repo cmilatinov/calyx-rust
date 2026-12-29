@@ -9,8 +9,8 @@
 
 use crate::net::replication::{find_network_object, ReplicationContext};
 use crate::net::{
-    ComponentNetworkObject, Departure, GameChannel, GameMessage, MessageHandler,
-    MessageHandlerResult, MessageSender, NetworkObjectId,
+    ComponentNetworkObject, GameChannel, GameMessage, MessageHandler, MessageHandlerResult,
+    MessageSender, NetworkObjectId,
 };
 use crate::scene::GameObject;
 use crate::utils::TypeUuid;
@@ -145,12 +145,12 @@ pub enum NetEvent {
     Connected,
     /// Another peer joined the session.
     PeerConnected { peer: ClientId },
-    /// Another peer left the session or was lost.
-    PeerDisconnected { peer: ClientId, why: Departure },
+    /// Another peer left the session or timed out.
+    PeerDisconnected { peer: ClientId },
     /// This client lost its connection to the host, or never made it. A host
     /// gets this when Steam could not open its lobby. Either way the peer is
     /// no longer in a Steam lobby.
-    Disconnected { why: Departure },
+    Disconnected,
 }
 
 /// Most game messages kept unread before the oldest is dropped.

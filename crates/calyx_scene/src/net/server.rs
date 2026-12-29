@@ -1,14 +1,12 @@
 use crate::error::BoxedError;
-use crate::net::ending::Ending;
 use crate::net::link::{LinkState, LinkWatch};
 use crate::net::message::{connection_config, GameChannel, GameMessage};
 use crate::net::outgoing_syncs::{grouped, Sample};
 #[cfg(feature = "steam")]
 use crate::net::steam::SteamHost;
 use crate::net::{
-    Departure, MessageQueue, MessageRoute, MessageSender, NetworkIdRange, NetworkObjectId,
-    ReplicationRecord, ServerEvent, SessionStamp, SnapshotPlan, SNAPSHOT_CHUNK_BYTES,
-    SNAPSHOT_LIVE_HEADROOM_BYTES,
+    MessageQueue, MessageRoute, MessageSender, NetworkIdRange, NetworkObjectId, ReplicationRecord,
+    ServerEvent, SessionStamp, SnapshotPlan, SNAPSHOT_CHUNK_BYTES, SNAPSHOT_LIVE_HEADROOM_BYTES,
 };
 use crate::steam::{LobbyId, Steam};
 use renet::{ClientId, RenetServer};
@@ -27,54 +25,11 @@ enum ServerTransport {
     Steam(Box<SteamHost>),
 }
 
-impl ServerTransport {
-    /// How long nothing came from a connected client.
-    fn silence(&self, client_id: ClientId) -> Option<Duration> {
-        match self {
-            Self::Udp { transport, .. } => transport.time_since_last_received_packet(client_id),
-            #[cfg(feature = "steam")]
-            Self::Steam(host) => host.silence(client_id),
-        }
-    }
-
-    /// How Steam rates the connection to a client, at this end and at the other.
-    fn quality(&self, client_id: ClientId) -> Option<(f32, f32)> {
-        match self {
-            Self::Udp { .. } => {
-                let _ = client_id;
-                None
-            }
-            #[cfg(feature = "steam")]
-            Self::Steam(host) => host.quality(client_id),
-        }
-    }
-
-    /// Why a client that had been `silent` for so long is gone, which renet puts
-    /// down to `reason`.
-    fn ending(
-        &mut self,
-        client_id: ClientId,
-        reason: renet::DisconnectReason,
-        silent: Duration,
-    ) -> Ending {
-        match self {
-            Self::Udp { .. } => {
-                let _ = client_id;
-                Ending::of_client(reason, silent)
-            }
-            #[cfg(feature = "steam")]
-            Self::Steam(host) => host.ending(client_id, reason, silent),
-        }
-    }
-}
-
 /// A connected client, for the log.
 #[derive(Default)]
 struct Guest {
     /// How long it has been connected.
     here_for: Duration,
-    /// How long nothing had come from it at the last look.
-    silent: Duration,
     link: LinkWatch,
 }
 
@@ -203,14 +158,11 @@ impl Server {
             let Ok(info) = self.server.network_info(client_id) else {
                 continue;
             };
-            let silent = self.transport.silence(client_id).unwrap_or_default();
             let state = LinkState {
                 ping: info.rtt as f32,
                 loss: info.packet_loss as f32,
                 received: info.bytes_received_per_second as f32,
                 sent: info.bytes_sent_per_second as f32,
-                silent: silent.as_secs_f32(),
-                quality: self.transport.quality(client_id),
             };
             if let Some(line) = guest.link.update(passed, state) {
                 line.log(&player(self.id_ranges.get(&client_id).copied()));
@@ -257,9 +209,8 @@ impl Server {
     /// snapshot, and the snapshot holds every change relayed before it.
     pub fn update(&mut self, queue: &mut MessageQueue, duration: Duration) {
         self.server.update(duration);
-        for (&client_id, guest) in &mut self.guests {
+        for guest in self.guests.values_mut() {
             guest.here_for += duration;
-            guest.silent = self.transport.silence(client_id).unwrap_or_default() + duration;
         }
         match &mut self.transport {
             ServerTransport::Udp { transport, .. } => {
@@ -280,17 +231,11 @@ impl Server {
                     ServerEvent::ClientConnected { client_id }
                 }
                 renet::ServerEvent::ClientDisconnected { client_id, reason } => {
-                    let why = self.part_with(client_id, reason);
-                    ServerEvent::ClientDisconnected { client_id, why }
+                    self.part_with(client_id, reason);
+                    ServerEvent::ClientDisconnected { client_id }
                 }
             };
             queue.queue_message(MessageSender::Local, GameMessage::ServerEvent(event));
-        }
-        #[cfg(feature = "steam")]
-        if let ServerTransport::Steam(host) = &mut self.transport {
-            for client_id in host.take_lobby_leavers() {
-                self.log_join_step(client_id, "Steam says that it is no longer in the lobby");
-            }
         }
 
         let Self {
@@ -350,22 +295,16 @@ impl Server {
         }
     }
 
-    /// Writes into the log why a client is gone, and what its connection was like
-    /// before if it was lost.
-    fn part_with(&mut self, client_id: ClientId, reason: renet::DisconnectReason) -> Departure {
+    /// Writes into the log that a client is gone, and what its connection was like before:
+    /// one that broke lost ever more packets, and one that was closed did not.
+    fn part_with(&mut self, client_id: ClientId, reason: renet::DisconnectReason) {
         let guest = self.guests.remove(&client_id).unwrap_or_default();
-        let ending = self.transport.ending(client_id, reason, guest.silent);
         let player = self.player(client_id);
         let here_for = guest.here_for.as_secs();
-        if ending.departure == Departure::Lost {
-            log::warn!("{player} {ending}, after {here_for} s in the session");
-            for second in guest.link.history(&player) {
-                log::info!("{second}");
-            }
-        } else {
-            log::info!("{player} {ending}, after {here_for} s in the session");
+        log::info!("{player} is gone after {here_for} s in the session: {reason}");
+        for second in guest.link.history(&player) {
+            log::info!("{second}");
         }
-        ending.departure
     }
 
     /// Sends a client that just connected its `SelfConnected`, then its join

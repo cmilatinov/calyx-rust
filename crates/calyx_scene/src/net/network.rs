@@ -3,7 +3,7 @@ use crate::assets::AssetHandle;
 use crate::core::{AbsoluteTime, Time, TimeType};
 use crate::error::BoxedError;
 use crate::math::Transform;
-use crate::net::client::{Client, THE_HOST};
+use crate::net::client::Client;
 use crate::net::game_message::{encode, send_outgoing, GameInbox, OutgoingMessage};
 use crate::net::object_index::NetworkObjectIndex;
 use crate::net::outgoing_syncs::OutgoingSyncs;
@@ -13,7 +13,7 @@ use crate::net::replication::{
 };
 use crate::net::server::Server;
 use crate::net::{
-    network_id_range, ComponentNetworkObject, Departure, GameMessage, LinkState, MessageHandler,
+    network_id_range, ComponentNetworkObject, GameMessage, LinkState, MessageHandler,
     MessageHandlerResult, MessageQueue, MessageSender, NetEvent, NetMessage, NetworkIdRange,
     NetworkObjectId, Relay,
 };
@@ -251,13 +251,11 @@ impl Network {
             && self.client.is_disconnected()
         {
             self.reported_disconnect = true;
-            let why = self.part_with_host();
-            self.inbox.push_event(NetEvent::Disconnected { why });
+            self.inbox.push_event(NetEvent::Disconnected);
         }
         if self.server.as_ref().is_some_and(Server::has_failed) {
             self.leave();
-            let why = Departure::Refused;
-            self.inbox.push_event(NetEvent::Disconnected { why });
+            self.inbox.push_event(NetEvent::Disconnected);
         }
         self.watch(time.static_delta_time());
         self.queue.receive_messages(
@@ -309,26 +307,8 @@ impl Network {
         !messages.is_empty()
     }
 
-    /// Writes into the log why the connection to the host is over, and what it was
-    /// like before if it was lost.
-    fn part_with_host(&self) -> Departure {
-        let Some(ending) = self.client.ending() else {
-            return Departure::Lost;
-        };
-        // Whoever never got in finds no host, again and again.
-        if ending.departure == Departure::Lost && self.local_id.is_some() {
-            log::warn!("{THE_HOST} {ending}");
-            for second in self.client.link_history() {
-                log::info!("{second}");
-            }
-        } else {
-            log::info!("{THE_HOST} {ending}");
-        }
-        ending.departure
-    }
-
     /// Looks at the connections to the other peers, `passed` seconds after the last
-    /// time, and at how long this peer itself was silent.
+    /// time, and at how long this peer itself stood still.
     fn watch(&mut self, passed: TimeType) {
         match &mut self.server {
             Some(server) => server.watch(passed),

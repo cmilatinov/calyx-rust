@@ -109,19 +109,15 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkSceneSync {
                 }
                 MessageHandlerResult::Consume
             }
-            GameMessage::ServerEvent(ServerEvent::ClientDisconnected { client_id, why }) => {
+            GameMessage::ServerEvent(ServerEvent::ClientDisconnected { client_id }) => {
                 let Some(server) = server else {
                     return MessageHandlerResult::Consume;
                 };
-                inbox.push_event(NetEvent::PeerDisconnected {
-                    peer: *client_id,
-                    why: *why,
-                });
+                inbox.push_event(NetEvent::PeerDisconnected { peer: *client_id });
                 if let Err(e) = server.broadcast_message_except(
                     *client_id,
                     &GameMessage::ClientDisconnected {
                         client_id: *client_id,
-                        why: *why,
                     },
                 ) {
                     log::warn!("Failed to broadcast ClientDisconnected: {e}");
@@ -149,13 +145,10 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkSceneSync {
                 log::info!("{} is in the session", client.player(*client_id));
                 MessageHandlerResult::Consume
             }
-            GameMessage::ClientDisconnected { client_id, why } => {
+            GameMessage::ClientDisconnected { client_id } => {
                 client.client_ids.retain(|&id| id != *client_id);
-                inbox.push_event(NetEvent::PeerDisconnected {
-                    peer: *client_id,
-                    why: *why,
-                });
-                log::info!("The host says: {} {why}", client.player(*client_id));
+                inbox.push_event(NetEvent::PeerDisconnected { peer: *client_id });
+                log::info!("{} is no longer in the session", client.player(*client_id));
                 MessageHandlerResult::Consume
             }
             GameMessage::TransferOwnership {

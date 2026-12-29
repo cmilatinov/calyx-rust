@@ -1,6 +1,6 @@
 use crate as calyx_engine;
 use crate::net::tests::{pump_until, setup_spawn_harness, spawn_from_client};
-use crate::net::{Departure, GameChannel, GameMessage, NetEvent, NetMessage, Relay, RelayTarget};
+use crate::net::{GameChannel, GameMessage, NetEvent, NetMessage, Relay, RelayTarget};
 use crate::scene::GameObject;
 use crate::test_support::NetworkTestHarness as TestHarness;
 use crate::utils::TypeUuid;
@@ -454,10 +454,7 @@ fn peers_learn_ids_and_connection_events() {
 
     // A client that leaves is reported to the host and the other client.
     harness.client_mut(1).resources.network = Default::default();
-    let left = NetEvent::PeerDisconnected {
-        peer: second,
-        why: Departure::Left,
-    };
+    let left = NetEvent::PeerDisconnected { peer: second };
     let mut seen = [false; 2];
     for _ in 0..400 {
         harness.pump();
@@ -490,9 +487,7 @@ fn peers_learn_ids_and_connection_events() {
             .resources
             .network
             .take_events()
-            .contains(&NetEvent::Disconnected {
-                why: Departure::Left,
-            });
+            .contains(&NetEvent::Disconnected);
         if disconnected {
             break;
         }
