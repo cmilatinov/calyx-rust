@@ -372,8 +372,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
 - **`steam`**: `Steam`, the connection to the Steam client that the player
-  starts when the `steam` feature is on, with the friends' join requests and
-  the invite dialog. `steam/lobby.rs` leaves a lobby when nothing uses it. See
+  starts when the `steam` feature is on, with the friends who are online, their
+  join requests, and invites with and without Steam's dialog. `steam/lobby.rs`
+  leaves a lobby when nothing uses it. See
   [Steam](../design/project/standalone-player.md#steam).
 - **`terrain`**: heightmap terrain as one feature module: the `Heightfield`
   read from a heightmap image (`heightfield.rs`), `ComponentTerrain` and its

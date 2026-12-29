@@ -173,5 +173,6 @@ env_filter = "1.0.0"
 pollster = "0.4"
 resvg = { version = "0.37.0", default-features = false }
 puffin = "0.19.1"
-steamworks = "0.12.2"
+# Its safe calls cannot invite a friend to a lobby.
+steamworks = { version = "0.12.2", features = ["raw-bindings"] }
 zstd = { version = "0.14", default-features = false }

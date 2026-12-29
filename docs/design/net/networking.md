@@ -140,6 +140,14 @@ if let Some(request) = steam.take_join_request() {
 }
 ```
 
+- `Steam::online_friends` lists the friends who are online, each with the lobby of
+  this game it is in. So a game can offer to join a friend, and `Steam::invite`
+  sends one an invite. Both work without Steam's overlay, which `open_invite_dialog`
+  needs. `Steam::name_of` gives the name of a peer.
+- An accepted invite reaches a game that runs as a `JoinRequest`. Otherwise Steam
+  starts the game with `+connect_lobby <id>` on its command line, which the game
+  reads itself. With Valve's test ID it starts Valve's test game instead, so there
+  the invited friend needs to have the game running.
 - `steam` is `Resources::steam`. Without Steam, `host_steam` and `join_steam`
   return an error and `take_join_request` returns nothing, also in an engine
   built without the `steam` feature.
