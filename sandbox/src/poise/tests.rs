@@ -1169,3 +1169,80 @@ fn the_knockout_arena_has_fog_brush_and_cover_that_blocks_sight() {
     }
     assert!(volumes > 0 && blocking > 0 && low > 0);
 }
+
+/// The knockout match's rail gun is heard as it charges and as it shoots, and its other
+/// guns, which have no sounds yet, are silent.
+#[test]
+fn the_rail_gun_is_heard_from_its_trigger_to_its_shot() {
+    use crate::combat_sounds::ComponentCombatSounds;
+    use calyx_engine::assets::AssetAccess;
+    use calyx_engine::component::ComponentID;
+    use calyx_engine::utils::Uuid;
+    let copy = calyx_engine::test_support::TestAssets::game();
+    let game = game_scene(&copy);
+    let registries = copy.registries();
+    let (_, sounds) = game.query::<ComponentCombatSounds>().next().unwrap();
+    let player = crate::vision::local_player(&game).expect("a player");
+    let settings = game
+        .read_component::<guns::ComponentTankGuns, _, _>(player, |guns| *guns)
+        .unwrap();
+    const NONE: [Uuid; 0] = [];
+    let clips = [sounds.rail_charge.id(), sounds.rail_shot.id()];
+    let charge = settings.rail_gun.charge;
+    let clip = sounds.rail_charge.get_ref(&registries).unwrap();
+    let length = clip.read().duration().as_secs_f32();
+    assert!((length - charge).abs() < 0.01, "{length} s for {charge} s");
+    assert!(sounds.rail_shot.get_ref(&registries).is_some());
+
+    let mut scene = registries.scene();
+    let speaker = scene.create(None, None);
+    scene.add_component(speaker, sounds.clone());
+    let shooter = tank(&mut scene, "Shooter", Vec3::zeros());
+    let barrel = scene.create(
+        Some(ComponentID {
+            name: "Barrel".into(),
+            ..Default::default()
+        }),
+        Some(shooter),
+    );
+    let barrel = GameObjectRef::new(scene.uuid(barrel));
+    scene.write_component::<crate::tank::ComponentTankController, _>(shooter, |controller| {
+        controller.barrel = barrel;
+    });
+    let mut guns = settings;
+    guns.reset();
+    scene.add_component(shooter, guns);
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step();
+
+    let grant = |runner: &mut HeadlessSceneRunner| {
+        runner
+            .scene_mut()
+            .write_component::<guns::ComponentTankGuns, _>(shooter, |guns| {
+                guns.reset();
+                guns.grant(guns::Gun::RailGun, 4);
+            });
+    };
+    let shoot = |runner: &mut HeadlessSceneRunner, dt: f32| {
+        guns::fire(runner.scene_mut(), shooter, true, None, dt);
+        runner.step();
+        let started = runner.started_sounds().iter();
+        started.map(|sound| sound.clip).collect::<Vec<Uuid>>()
+    };
+    grant(&mut runner);
+    assert_eq!(shoot(&mut runner, 0.0), clips[..1]);
+    assert_eq!(shoot(&mut runner, charge * 0.5), NONE, "it starts once");
+    assert_eq!(shoot(&mut runner, charge * 0.6), clips[1..]);
+
+    // Putting the gun away ends the charge without a shot, and the next one is heard again.
+    grant(&mut runner);
+    assert_eq!(shoot(&mut runner, 0.0), clips[..1]);
+    runner
+        .scene_mut()
+        .write_component::<guns::ComponentTankGuns, _>(shooter, |guns| {
+            guns.choose(guns::Gun::Rifle);
+        });
+    assert_eq!(shoot(&mut runner, 0.1), NONE, "the rifle has no sound yet");
+    grant(&mut runner);
+    assert_eq!(shoot(&mut runner, 0.0), clips[..1]);
+}
