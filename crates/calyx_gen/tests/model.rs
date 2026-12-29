@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use calyx_authoring::tools;
 use calyx_engine::utils::uuid_from_str;
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
@@ -610,7 +611,7 @@ fn a_prop_from_blender_follows_the_vibe() {
     let shop = Workshop {
         project: &game.project(),
         tool: &Carpenter::new(table_boxes()),
-        mesh: &Blender::find(None).unwrap(),
+        mesh: &Blender::find(None, &tools::default_folder()).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
     };
@@ -635,7 +636,7 @@ fn blender_makes_a_prop_and_rejects_a_broken_one() {
     let said = setup
         .model(
             &Carpenter::new(table_boxes()),
-            &Blender::find(None).unwrap(),
+            &Blender::find(None, &tools::default_folder()).unwrap(),
             &table,
         )
         .unwrap();
@@ -701,7 +702,7 @@ fn narrow_gaps_do_not_tear_a_prop() {
     let said = setup
         .model(
             &Carpenter::new(drawer_boxes()),
-            &Blender::find(None).unwrap(),
+            &Blender::find(None, &tools::default_folder()).unwrap(),
             &chest,
         )
         .unwrap();

@@ -29,7 +29,7 @@ impl Server {
         lock: &GpuLock,
     ) -> Result<Self, String> {
         let failed = |err: std::io::Error| format!("cannot run {name}: {err}");
-        end_children_with_this_process().map_err(failed)?;
+        end_with_this_process(&mut command).map_err(failed)?;
         lock.share_with(&mut command)?;
         let port = free_port().map_err(failed)?;
         let output = File::create(log).map_err(failed)?;
@@ -123,7 +123,7 @@ fn free_port() -> std::io::Result<u16> {
 /// also when it is killed, so that no server is left holding the GPU. Cargo
 /// does the same with a job object that holds its own process.
 #[cfg(windows)]
-fn end_children_with_this_process() -> std::io::Result<()> {
+fn end_with_this_process(_: &mut Command) -> std::io::Result<()> {
     use std::io::Error;
     use std::sync::OnceLock;
     use windows_sys::Win32::System::JobObjects::{
@@ -166,9 +166,35 @@ fn end_children_with_this_process() -> std::io::Result<()> {
     held.map_err(|code| code.map_or(Error::other("no job object"), Error::from_raw_os_error))
 }
 
-/// The servers are Windows programs, so nothing needs this elsewhere.
-#[cfg(not(windows))]
-fn end_children_with_this_process() -> std::io::Result<()> {
+/// Makes Linux kill the program `command` starts when the thread that starts it
+/// ends, also when this process is killed, so that no server is left holding the
+/// GPU.
+#[cfg(target_os = "linux")]
+fn end_with_this_process(command: &mut Command) -> std::io::Result<()> {
+    use std::io::Error;
+    use std::os::unix::process::{parent_id, CommandExt};
+
+    let starter = std::process::id();
+    // SAFETY: between fork and exec only async-signal-safe calls are allowed.
+    // `prctl` and `getppid` are plain system calls, and an error from a number
+    // allocates nothing.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
+                return Err(Error::last_os_error());
+            }
+            // This process may have ended before the call.
+            if parent_id() != starter {
+                return Err(Error::from_raw_os_error(libc::ESRCH));
+            }
+            Ok(())
+        });
+    }
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn end_with_this_process(_: &mut Command) -> std::io::Result<()> {
     Ok(())
 }
 

@@ -83,6 +83,9 @@ impl SoundTool for MossSoundEffect {
                     .join("models/moss-soundeffect/moss-soundeffect-2.0.gguf"),
             )
             .args(&self.info.arguments)
+            // It would choose the GPU with the most free memory, which can be the one in
+            // the processor, because that counts the RAM. It then fails to start.
+            .args(["--main-gpu", "0"])
             // The text encoder then does not use the GPU for longer prompts
             // either, for which it would keep 0.9 GB.
             .env("GGML_OP_OFFLOAD_MIN_BATCH", i32::MAX.to_string());

@@ -144,9 +144,9 @@ impl Blender {
         done: "finished clip",
     };
 
-    /// `chosen`, or the newest Blender installed.
-    pub fn find(chosen: Option<PathBuf>) -> Result<Self, String> {
-        let path = blender::find(chosen)?;
+    /// `chosen`, or the newest Blender installed or in the Calyx Tools folder `tools`.
+    pub fn find(chosen: Option<PathBuf>, tools: &Path) -> Result<Self, String> {
+        let path = blender::find(chosen, tools)?;
         let output = Command::new(&path)
             .arg("--version")
             .output()

@@ -216,6 +216,17 @@ fn a_tool_may_replace_files_with_those_of_another_download() {
 }
 
 #[test]
+fn the_built_in_catalog_has_the_programs_of_this_system() {
+    let tools = Catalog::built_in().tools;
+    let urls: Vec<_> = tools.iter().flat_map(|tool| &tool.files).collect();
+    let named = |word: &str| urls.iter().any(|file| file.url.contains(word));
+    assert_eq!(named("cuda"), cfg!(windows));
+    assert_eq!(named("linux"), !cfg!(windows));
+    // The models are the same everywhere.
+    assert!(named("flux-2-klein-4b") && named("moss-soundeffect-2.0.gguf"));
+}
+
+#[test]
 fn the_built_in_catalog_pins_every_file() {
     for tool in Catalog::built_in().tools {
         assert!(!tool.license.is_empty() && !tool.files.is_empty());
@@ -227,13 +238,11 @@ fn the_built_in_catalog_pins_every_file() {
 }
 
 /// Source code in a folder, beside a file that nobody needs.
-#[cfg(windows)]
 fn source_zip() -> Vec<u8> {
     zip_of(&[("src/deep/main.c", "a program"), ("notes.txt", "")])
 }
 
 /// A tool that comes as source code, which `script` builds.
-#[cfg(windows)]
 fn source_catalog(address: &str, script: &str) -> Catalog {
     let zip = source_zip();
     Catalog::parse(&format!(
@@ -259,14 +268,17 @@ fn source_catalog(address: &str, script: &str) -> Catalog {
     .unwrap()
 }
 
-#[cfg(windows)]
 #[test]
 fn a_tool_that_comes_as_source_code_is_built_once() {
     let root = tools_folder("source code");
     let address = serve(MODEL, source_zip());
     let program = root.join("tools/mover/bin/mover.exe");
     let log = root.join("tools/mover/log.txt");
-    let script = r"@mkdir bin 2>nul\r\n@copy src\\deep\\main.c bin\\mover.exe\r\n@echo x>>log.txt";
+    let script = if cfg!(windows) {
+        r"@mkdir bin 2>nul\r\n@copy src\\deep\\main.c bin\\mover.exe\r\n@echo x>>log.txt"
+    } else {
+        r"mkdir -p bin\ncp src/deep/main.c bin/mover.exe\necho x >> log.txt"
+    };
     let catalog = source_catalog(&address, script);
     let (result, said) = run(&catalog, &root, "yes\n");
     result.unwrap();
@@ -278,7 +290,12 @@ fn a_tool_that_comes_as_source_code_is_built_once() {
     assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1);
 
     // A new script builds again, and a program is never left from the old one.
-    let broken = source_catalog(&address, "@echo no compiler & exit /b 1");
+    let script = if cfg!(windows) {
+        "@echo no compiler & exit /b 1"
+    } else {
+        "echo no compiler; exit 1"
+    };
+    let broken = source_catalog(&address, script);
     let failed = run(&broken, &root, "").0.unwrap_err();
     assert!(failed.contains("no compiler"), "{failed}");
     assert!(!program.exists());

@@ -385,9 +385,9 @@ fn blender_dresses_a_person_who_moves() {
     let _ = std::fs::remove_dir_all(&folder);
     write_motion(&folder.join("idle"), 90, 0.0);
     write_motion(&folder.join("walk"), 150, 1.0);
-    let tools = Path::new("C:/Program Files/Calyx Tools");
-    let blender = Blender::find(None).unwrap();
-    let tool = MakeHuman::installed(&Catalog::built_in(), tools, blender).unwrap();
+    let tools = calyx_authoring::tools::default_folder();
+    let blender = Blender::find(None, &tools).unwrap();
+    let tool = MakeHuman::installed(&Catalog::built_in(), &tools, blender).unwrap();
     let trousers = Garment {
         wear: "toigo_wool_pants".to_string(),
         color: Some([0.2, 0.4, 0.6]),

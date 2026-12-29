@@ -7,7 +7,7 @@ command -v cygpath >/dev/null && libraries=$(cygpath "$libraries")
 programs=${CARGO_TARGET_DIR:-$PWD/target}/release
 command -v cygpath >/dev/null && programs=$(cygpath "$programs")
 export PATH="$programs:$programs/deps:$libraries:$PATH"
-export LD_LIBRARY_PATH="$libraries:${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="$programs/deps:$libraries:${LD_LIBRARY_PATH:-}"
 
 # Runs calyx_gen on the project: gen <command> <asset file>...
 gen() { local command=$1; shift; calyx_gen "$command" --project "$CALYX_VIBE_PROJECT" "$@"; }
