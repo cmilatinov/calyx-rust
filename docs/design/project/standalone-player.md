@@ -38,7 +38,8 @@ manifest through `calyx_project::package`.
   written to the log as well as to stderr. A packaged game that opens a window
   also shows the error in a message box, but not a panic.
 - Game code reaches the player through `runtime::HostCommand`; the player
-  closes its window on `Quit`.
+  closes its window on `Quit`, and on `Fullscreen` the window fills the screen
+  or is a window again.
 - Its window opens before the game loads, and a scene's assets load before
   its first frame; see [Loading a scene](#loading-a-scene).
 - F3 shows where its frames go; see [Profiler view](#profiler-view).

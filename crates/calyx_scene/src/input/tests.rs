@@ -489,3 +489,75 @@ fn gamepad_input_is_ignored_while_the_window_is_not_focused() {
     assert_eq!(frame(false), (false, 0.0));
     assert_eq!(frame(true), (true, 1.0));
 }
+
+/// Runs a frame of a host whose window is `focused`, and returns the cursor grabs it
+/// asked the window for and the cursor it shows.
+fn mouse_frame(
+    ctx: &egui::Context,
+    state: &mut InputState,
+    focused: bool,
+    is_active: bool,
+) -> (Vec<egui::CursorGrab>, egui::CursorIcon) {
+    ctx.begin_pass(RawInput {
+        focused,
+        ..pass(Vec::new(), Modifiers::NONE)
+    });
+    state.apply_mouse_capture(ctx, is_active);
+    let output = ctx.end_pass();
+    let grabs = output.viewport_output[&egui::ViewportId::ROOT]
+        .commands
+        .iter()
+        .filter_map(|command| match command {
+            egui::ViewportCommand::CursorGrab(grab) => Some(*grab),
+            _ => None,
+        })
+        .collect();
+    (grabs, output.platform_output.cursor_icon)
+}
+
+#[test]
+fn the_mouse_is_captured_for_as_long_as_the_game_asks() {
+    use egui::{CursorGrab, CursorIcon};
+    let ctx = egui::Context::default();
+    let mut state = InputState::default();
+    assert_eq!(
+        mouse_frame(&ctx, &mut state, true, true),
+        (vec![], CursorIcon::Default)
+    );
+    state.capture_mouse();
+    assert_eq!(
+        mouse_frame(&ctx, &mut state, true, true),
+        (
+            vec![CursorGrab::Confined, CursorGrab::Locked],
+            CursorIcon::None
+        )
+    );
+    // The window is told once, and the cursor is hidden in every frame.
+    state.capture_mouse();
+    assert_eq!(
+        mouse_frame(&ctx, &mut state, true, true),
+        (vec![], CursorIcon::None)
+    );
+    assert!(state.mouse_is_captured());
+    assert_eq!(
+        mouse_frame(&ctx, &mut state, true, true),
+        (vec![CursorGrab::None], CursorIcon::Default)
+    );
+    assert!(!state.mouse_is_captured());
+}
+
+#[test]
+fn the_mouse_is_free_without_the_input_or_the_window() {
+    let ctx = egui::Context::default();
+    for (focused, is_active) in [(false, true), (true, false)] {
+        let mut state = InputState::default();
+        state.capture_mouse();
+        mouse_frame(&ctx, &mut state, true, true);
+        assert!(state.mouse_is_captured());
+        state.capture_mouse();
+        let (grabs, _) = mouse_frame(&ctx, &mut state, focused, is_active);
+        assert_eq!(grabs, [egui::CursorGrab::None]);
+        // A request of a frame that could not have it does not wait for a later one.
+        assert_eq!(mouse_frame(&ctx, &mut state, true, true).0, []);
+    }
+}
