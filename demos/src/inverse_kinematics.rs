@@ -23,7 +23,7 @@ const RISE: f32 = 12.0;
 const AHEAD: f32 = 0.27;
 /// Seconds until the hand is on a rail, or back at its side.
 const GRAB: f32 = 0.35;
-/// How far the hand is raised on its way, so that it comes down on the rail from above.
+/// How far the hand is raised on its way to a rail, so that it comes down on the rail from above.
 const OVER: f32 = 0.2;
 /// How far beside the rail, toward the body, the hand rises.
 const BESIDE: f32 = 0.15;
@@ -140,7 +140,8 @@ impl ComponentCourseWalker {
         let shoulder = scene.parent(scene.parent(hand)?)?;
         let shoulder = scene.world_transform(shoulder).position;
         let hold = self.hold(&children(scene, &self.rails), &shoulder, body);
-        let step = if hold.is_some() { seconds } else { -seconds } / GRAB;
+        let holds = hold.is_some();
+        let step = if holds { seconds } else { -seconds } / GRAB;
         // Once let go, it goes along with the body, so that the hand does not reach back for it.
         let place = hold.unwrap_or_else(|| {
             let mut place = scene.world_transform(grip);
@@ -155,7 +156,9 @@ impl ComponentCourseWalker {
         let target = scene.children_ordered(grip).next()?;
         let mut palm = scene.transform(target);
         palm.position.x = -BESIDE * (1.0 - share);
-        palm.position.y = PALM + OVER * (share * std::f32::consts::PI).sin();
+        // It lets go past the end of a rail, with nothing to rise over.
+        let over = if holds { OVER } else { 0.0 };
+        palm.position.y = PALM + over * (share * std::f32::consts::PI).sin();
         scene.set_transform(target, &palm.matrix());
         Some(())
     }
