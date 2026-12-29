@@ -46,6 +46,8 @@ CHAINS = {
 FINGERS = ("index", "middle", "ring", "pinky", "little")
 # How far the bones of a finger in a fist turn from the way along the hand, in degrees.
 FIST = (88, 178, 235)
+# How much more than the middle finger the others bend in a loose hand. In a fist all are alike.
+LOOSE = {"index": 0.7, "ring": 1.2, "pinky": 1.4, "little": 1.4}
 # How much higher than at rest an ankle that carries weight is, in meters.
 LOW = 0.025
 
@@ -168,7 +170,8 @@ class Figure:
         return float(heights.min()), float(heights.max())
 
     def fingers_of(self, side):
-        """The finger bones, the way along the hand, and the way to its thumb."""
+        """The finger bones, the way along the hand, the way across it to its thumb, and the
+        way its palm looks."""
         hand = self.rig.data.bones[self.bone[side + "_hand"]]
         found = [
             bone
@@ -191,7 +194,10 @@ class Figure:
             along = unit(middle - wrist)
         # In a T-pose with the palms down, the thumbs point ahead.
         thumb = index - last if index and last else AHEAD
-        return found, along, unit(thumb - along * along.dot(thumb))
+        thumb = unit(thumb - along * along.dot(thumb))
+        # Not every character has its palms down at rest, but no hand is the other one.
+        palm = along.cross(thumb) * (1 if wrist.x > 0 else -1)
+        return found, along, thumb, palm
 
     def along(self, start, end):
         return unit(self.rest[end] - self.rest[start])
@@ -288,11 +294,12 @@ def followed(figure, rest):
                 role = f"{side}_{part}"
                 along = figure.along(role, f"{side}_{end}") if end else figure.fingers[side][1]
                 found[role] = (own + name, along.rotation_difference(points[own + to]))
-        # The hand has its thumb on the right side too.
+        # The hand has its index finger on the right side too. The recorded thumb is lower
+        # than that finger, so it does not show the way across the hand.
         name, turn = found[side + "_hand"]
-        along, thumb = points[own + "HandMiddleEnd"], points[own + "HandThumbEnd"]
-        thumb = unit(thumb - along * along.dot(thumb))
-        twist = (turn @ figure.fingers[side][2]).rotation_difference(thumb)
+        along = points[own + "HandMiddleEnd"]
+        across = unit(AHEAD - along * along.dot(AHEAD))
+        twist = (turn @ figure.fingers[side][2]).rotation_difference(across)
         found[side + "_hand"] = (name, twist @ turn)
         if side + "_shoulder" in figure.bone:
             found[side + "_shoulder"] = (own + "Shoulder", Quaternion())
@@ -323,8 +330,31 @@ def recorded_base(figure, folder):
     base = Base(hips + up, ankles + up, {})
     for role, (name, own) in followed(figure, rest).items():
         base.turns[role] = np.array([Quaternion(t) @ own for t in turns[:, NUMBER[name]]])
+    for side in SIDES:
+        share_twist(figure, base, side)
     plant(base, figure.ankle)
     return base
+
+
+def twist_around(turn, axis):
+    """How far `turn` goes around `axis`, from half a circle back to half a circle ahead."""
+    angle = 2 * math.atan2(Vector(turn[1:]).dot(axis), turn.w)
+    return (angle + math.pi) % (2 * math.pi) - math.pi
+
+
+def share_twist(figure, base, side):
+    """Gives the forearm half of the hand's twist, or the sleeve would wring at the wrist."""
+    hand, lower = base.turns[side + "_hand"], base.turns[side + "_forearm"]
+    axis = figure.along(side + "_forearm", side + "_hand")
+    last = None
+    for frame, turn in enumerate(lower):
+        turn = Quaternion(turn)
+        angle = twist_around(turn.inverted() @ Quaternion(hand[frame]), axis)
+        if last is not None:
+            # A twist by about half a circle stays on its side.
+            angle += 2 * math.pi * round((last - angle) / (2 * math.pi))
+        last = angle
+        lower[frame] = turn @ Quaternion(axis, angle / 2)
 
 
 def plant(base, floor):
@@ -560,9 +590,7 @@ class Pose:
         self.turn[hand] = by @ self.turn[hand]
         # The forearm twists with it.
         axis = self.turn[lower] @ self.figure.along(lower, hand)
-        angle = 2 * math.atan2(Vector(by[1:]).dot(axis), by.w)
-        angle = (angle + math.pi) % (2 * math.pi) - math.pi
-        self.turn[lower] = Quaternion(axis, angle / 2) @ self.turn[lower]
+        self.turn[lower] = Quaternion(axis, twist_around(by, axis) / 2) @ self.turn[lower]
         self.update()
 
     def wrist(self, side):
@@ -674,10 +702,7 @@ def finger_turns(figure, job):
     """The turn of each finger bone against the hand, for hands as closed as the job says."""
     turns = {}
     for side in SIDES:
-        _, along, thumb = figure.fingers[side]
-        # The palm looks down in the T-pose.
-        palm = along.cross(thumb)
-        palm = -palm if palm.z > 0 else palm
+        _, along, thumb, palm = figure.fingers[side]
         closed = job[side + "_grip"]
         digits = digits_of(figure, side)
         points = {
@@ -690,14 +715,15 @@ def finger_turns(figure, job):
             spots = points[word]
             ways = [unit(end - start) for start, end in zip(spots, spots[1:])]
             ways = [*ways, ways[-1]] if ways else [along]
+            bends = closed * (1 + (LOOSE.get(word, 1) - 1) * (1 - closed))
             for number, bone in enumerate(bones):
-                # Fingers that are spread at rest lie side by side from half a fist on.
+                # Fingers that are spread at rest lie side by side in a loose hand already.
                 way = ways[number]
                 angle = math.atan2(way.dot(palm), way.dot(along))
                 flat = along * math.cos(angle) + palm * math.sin(angle)
-                beside = Quaternion().slerp(way.rotation_difference(flat), min(1, 2 * closed))
+                beside = Quaternion().slerp(way.rotation_difference(flat), min(1, 4 * closed))
                 # The ends turn by more than half a circle, so the angle grows, not a slerp.
-                bent = closed * (math.radians(FIST[min(number, 2)]) - angle)
+                bent = bends * (math.radians(FIST[min(number, 2)]) - angle)
                 turn = Quaternion(along.cross(palm), bent) @ beside
                 turns[bone.name] = (side + "_hand", turn)
         bones, spots = digits.get("thumb", []), points.get("thumb", [])

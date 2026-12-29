@@ -466,7 +466,7 @@ cut = [14, 62]       # the first and last frame to keep; all when left out
 turn = 0             # degrees to the right
 loop = false         # the end goes over into the start
 in_place = false     # true when the game moves the character
-left_grip = 0.3      # from 0, a flat hand, to 1, a fist
+left_grip = 0.3      # from 0, as at rest, to 1, a fist; 0.2 to 0.3 for a loose hand
 right_grip = 0.3
 
 [motion.bones]       # only the bones it does not find itself
