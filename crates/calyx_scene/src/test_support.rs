@@ -6,7 +6,7 @@ use crate::component::{
 };
 use crate::context::{update_scene, GameContext, HostCommand};
 use crate::error::BoxedError;
-use crate::input::{GamepadState, Input};
+use crate::input::{release_buttons_without_focus, GamepadState, Input};
 use crate::math::{ScalarValue, Transform};
 use crate::registries::Registries;
 use crate::render::{ParticleSimulation, RenderContext, Shader};
@@ -489,6 +489,7 @@ pub struct HeadlessSceneRunner {
     pending_events: Vec<Event>,
     modifiers: Modifiers,
     gamepad: GamepadState,
+    has_focus: bool,
     screen_rect: Rect,
     step_seconds: f64,
     audio: AudioOutput,
@@ -533,6 +534,7 @@ impl HeadlessSceneRunner {
             pending_events: Vec::new(),
             modifiers: Modifiers::default(),
             gamepad: GamepadState::default(),
+            has_focus: true,
             screen_rect: Rect::from_min_size(Pos2::ZERO, DEFAULT_TEST_SCREEN_SIZE),
             step_seconds: FIXED_TEST_STEP_SECONDS,
             audio: AudioOutput::silent(),
@@ -654,6 +656,13 @@ impl HeadlessSceneRunner {
         });
     }
 
+    /// Gives the focus to the window, or takes it away, which releases the mouse buttons as
+    /// in the player.
+    pub fn focus_window(&mut self, has_focus: bool) {
+        self.has_focus = has_focus;
+        self.enqueue_event(Event::WindowFocused(has_focus));
+    }
+
     /// The fake gamepad, which keeps its state between steps. Setting it to
     /// its default disconnects it.
     pub fn gamepad_mut(&mut self) -> &mut GamepadState {
@@ -672,14 +681,16 @@ impl HeadlessSceneRunner {
         self.prepare();
         self.resources.time.advance_by(self.step_seconds);
 
-        let raw_input = RawInput {
+        let mut raw_input = RawInput {
             screen_rect: Some(self.screen_rect),
             time: Some(self.resources.time.static_time()),
             predicted_dt: self.step_seconds as f32,
             modifiers: self.modifiers,
+            focused: self.has_focus,
             events: std::mem::take(&mut self.pending_events),
             ..Default::default()
         };
+        release_buttons_without_focus(&self.input_context, &mut raw_input);
         self.input_context.begin_pass(raw_input);
 
         // Bind the whole screen as the input surface, as the editor's game

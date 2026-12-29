@@ -183,6 +183,18 @@ impl UiRuntime {
         self.state.captured = None;
         self.state.drag_started = false;
     }
+
+    /// Lets go of everything that the pointer holds, which is no click and no drop.
+    pub(super) fn let_go(&mut self, frame: &mut FrameContext) {
+        self.release(&[], frame);
+        self.state.scroll_drag = None;
+        self.state.slider_drag = None;
+        self.state.split_drag = None;
+        self.cancel_drag(frame);
+        self.drop_value_drags(frame);
+        self.state.pressed_outside = false;
+        self.state.right_pressed = None;
+    }
 }
 
 impl FrameContext<'_> {
