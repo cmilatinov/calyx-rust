@@ -1709,6 +1709,8 @@
         "bend_toward": "b9d6e104-f6e2-4a35-99db-6b69d21ee7e1",
         "lower": "2d6f77f1-54f7-41f7-91c9-767157304c22",
         "match_rotation": true,
+        "max_bend": 180.0,
+        "max_turn": 180.0,
         "target": "17dad36a-b63c-4f83-ba0d-9331d35611ee",
         "upper": "00000000-0000-0000-0000-000000000000",
         "weight": 0.0
