@@ -108,17 +108,21 @@ def workflow(image, seed):
         "BakeTextureFromVoxel", mesh=(mesh, 0), voxel_colors=(colors, 0),
         reference_mesh=(dense, 0), texture_size=JOB["texture"],
     )
-    normals = add(
-        "BakeNormalMapFromMesh", low_poly=(mesh, 0), high_poly=(closed, 0),
-        resolution=JOB["texture"], cage_distance=0.05, ignore_backfaces=True,
-    )
+    details = {}
+    # Where hair or a collar lies close over skin, it would show the wrong one of the two.
+    if view is None:
+        normals = add(
+            "BakeNormalMapFromMesh", low_poly=(mesh, 0), high_poly=(closed, 0),
+            resolution=JOB["texture"], cage_distance=0.05, ignore_backfaces=True,
+        )
+        details["normal_map"] = (normals, 0)
     occlusion = add(
         "BakeAmbientOcclusion", low_poly=(mesh, 0), high_poly=(closed, 0), resolution=1024,
         samples=64, max_distance=0.71, strength=1.0, bias=0.01,
     )
     mesh = add(
         "ApplyTextureToMesh", mesh=(mesh, 0), base_color=(baked, 0), metallic=(baked, 1),
-        roughness=(baked, 2), occlusion=(occlusion, 0), normal_map=(normals, 0),
+        roughness=(baked, 2), occlusion=(occlusion, 0), **details,
     )
     mesh = add("MeshSmoothNormals", mesh=(mesh, 0), crease_angle=180.0)
     add("SaveGLB", mesh=(mesh, 0), filename_prefix="3d/calyx")

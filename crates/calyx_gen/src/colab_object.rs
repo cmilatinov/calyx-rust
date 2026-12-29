@@ -90,7 +90,10 @@ pub fn info(catalog: &Catalog, kind: Kind) -> Result<ToolInfo, String> {
         // Objects that were made before it are not enough.
         "with an outline".to_string(),
     ];
-    arguments.extend(recipe.view.map(|view| format!("seen at {view} degrees")));
+    if let Some(view) = recipe.view {
+        arguments.push(format!("seen at {view} degrees"));
+        arguments.push("no normal map".to_string());
+    }
     ToolInfo::on_colab(catalog, recipe.model, &PARTS, &arguments)
 }
 
