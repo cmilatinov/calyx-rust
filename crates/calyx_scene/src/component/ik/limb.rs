@@ -8,6 +8,8 @@ use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec4, Vec3};
 
 const GIZMO_TARGET_RADIUS: f32 = 0.04;
+/// Degrees from which on a limit is none.
+const OFF: f32 = 180.0;
 
 /// Brings a hand, a foot or the end of any other limb to a target object, by bending the two bones
 /// above it. It sits on the bone at the end, under a [`ComponentAnimator`] that plays a graph.
@@ -113,46 +115,66 @@ impl ComponentLimbIk {
             let share = |way: Vec3| way.try_normalize(1e-6).unwrap_or(way);
             bend = share(bend) * (1.0 - weight) + share(to) * weight;
         }
-        let nearest = Limb::nearest(limb.lengths(), self.max_bend.to_radians());
-        let aim = no_nearer(&limb, &target.position, nearest);
-        // On the way there it folds no further either, unless it is animated to.
-        let nearest = nearest.min((limb.end - limb.root).norm());
-        let goal = no_nearer(&limb, &(limb.end + (aim - limb.end) * weight), nearest);
+        let goal = if self.max_bend < OFF {
+            let nearest = Limb::nearest(limb.lengths(), self.max_bend.to_radians());
+            part_round(&limb, &target.position, nearest, &bend, weight)
+        } else {
+            limb.end + (target.position - limb.end) * weight
+        };
+        let animated = held_at_rest(scene, chain).angle_to(&was);
         chain.reach(scene, &goal, &bend);
         if self.match_rotation {
-            let to = self.within_turn(scene, chain, &target.rotation);
-            turn_to(scene, chain.end, &part(&was, &to, weight));
-        }
-    }
-
-    /// `rotation` for the bone at the end, or as much of it as `max_turn` allows.
-    fn within_turn(
-        &self,
-        scene: &Scene,
-        chain: &Chain,
-        rotation: &UnitQuaternion<f32>,
-    ) -> UnitQuaternion<f32> {
-        let limit = self.max_turn.to_radians();
-        let rest = scene.world_transform(chain.middle).rotation
-            * rest_pose(scene, chain.middle, chain.end).rotation;
-        let angle = rest.angle_to(rotation);
-        if angle > limit {
-            part(&rest, rotation, limit / angle)
-        } else {
-            *rotation
+            let mut to = target.rotation;
+            if self.max_turn < OFF {
+                let (rest, limit) = (held_at_rest(scene, chain), self.max_turn.to_radians());
+                to = part(&was, &within(&rest, &to, limit), weight);
+                // The arm moved under the animated rotation, so what is between the two can be
+                // turned further than either.
+                to = within(&rest, &to, limit.max(animated));
+            } else {
+                to = part(&was, &to, weight);
+            }
+            turn_to(scene, chain.end, &to);
         }
     }
 }
 
-/// `place`, or if it is nearer to the root of `limb` than `nearest`, the place that far away.
-fn no_nearer(limb: &Limb, place: &Vec3, nearest: f32) -> Vec3 {
-    let to = place - limb.root;
-    if to.norm() >= nearest {
-        return *place;
+/// How the lower bone of `chain` holds the end bone in the rest pose, in the world.
+fn held_at_rest(scene: &Scene, chain: &Chain) -> UnitQuaternion<f32> {
+    scene.world_transform(chain.middle).rotation
+        * rest_pose(scene, chain.middle, chain.end).rotation
+}
+
+/// `rotation`, or as much of the way to it from `rest` as `limit` radians allow.
+fn within(
+    rest: &UnitQuaternion<f32>,
+    rotation: &UnitQuaternion<f32>,
+    limit: f32,
+) -> UnitQuaternion<f32> {
+    let angle = rest.angle_to(rotation);
+    if angle > limit {
+        part(rest, rotation, limit / angle)
+    } else {
+        *rotation
     }
-    let way = to.try_normalize(1e-6);
-    let way = way.or_else(|| (limb.end - limb.root).try_normalize(1e-6));
-    way.map_or(*place, |way| limb.root + way * nearest)
+}
+
+/// The place `weight` of the way from the end of `limb` to `target`, but no nearer to its root
+/// than `nearest`. The way goes round the root: straight past it, it would fold the limb.
+fn part_round(limb: &Limb, target: &Vec3, nearest: f32, bend: &Vec3, weight: f32) -> Vec3 {
+    let (from, to) = (limb.end - limb.root, target - limb.root);
+    let far = from.norm() + (to.norm().max(nearest) - from.norm()) * weight;
+    let Some(way) = from.try_normalize(1e-6) else {
+        return limb.root + to.try_normalize(1e-6).unwrap_or(*bend) * far;
+    };
+    let round = UnitQuaternion::rotation_between(&way, &to).unwrap_or_else(|| {
+        // Right behind the root every way round is as long: take the one on the side of the bend.
+        let side = way.cross(bend).try_normalize(1e-6);
+        let side = side.unwrap_or_else(|| way.cross(&way.map(|it| 1.0 - it.abs())));
+        UnitQuaternion::new(side.normalize() * std::f32::consts::PI)
+    });
+    let turn = part(&UnitQuaternion::identity(), &round, weight);
+    limb.root + turn * way * far
 }
 
 impl ComponentGizmos for ComponentLimbIk {

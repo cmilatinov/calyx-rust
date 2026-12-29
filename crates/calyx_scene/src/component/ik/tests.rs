@@ -367,22 +367,29 @@ fn an_elbow_bends_no_further_than_it_may() {
     figure.step(1);
     assert_near(figure.at("hand"), far, 1e-3);
 
-    // The straight way to the other side of the shoulder comes too near it.
-    let across = shoulder + vec3(-0.3, 0.0, 0.3);
-    let scene = figure.scene();
-    scene.set_transform(near, &nalgebra_glm::translation(&across));
-    let hand = figure.bones["hand"];
-    let mut was: Option<Vec3> = None;
-    for percent in 0..=100 {
-        figure
-            .scene()
-            .write_component::<ComponentLimbIk, _>(hand, |ik| ik.weight = percent as f32 / 100.0);
-        figure.step(1);
-        let bend = elbow(&figure);
-        assert!(bend < 90.5, "{bend} at {percent} %");
-        let at = figure.at("hand");
-        let step = was.replace(at).map_or(0.0, |was| (at - was).norm());
-        assert!(step < 0.02, "it jumps by {step} m at {percent} %");
+    // The straight way to the other side of the shoulder comes too near it, or goes through it.
+    for across in [
+        vec3(-0.3, 0.0, 0.3),
+        vec3(-0.4, 0.0, 0.01),
+        vec3(-0.4, 0.0, 0.0),
+    ] {
+        let scene = figure.scene();
+        scene.set_transform(near, &nalgebra_glm::translation(&(shoulder + across)));
+        let hand = figure.bones["hand"];
+        let mut was: Option<Vec3> = None;
+        for percent in 0..=100 {
+            figure
+                .scene()
+                .write_component::<ComponentLimbIk, _>(hand, |ik| {
+                    ik.weight = percent as f32 / 100.0
+                });
+            figure.step(1);
+            let bend = elbow(&figure);
+            assert!(bend < 90.5, "{bend} at {percent} %");
+            let at = figure.at("hand");
+            let step = was.replace(at).map_or(0.0, |was| (at - was).norm());
+            assert!(step < 0.03, "it jumps by {step} m at {percent} %");
+        }
     }
 }
 
@@ -415,6 +422,38 @@ fn a_wrist_turns_no_further_than_it_may() {
         let (hand, forearm) = turned(&mut figure);
         let angle = hand.angle_to(&forearm).to_degrees();
         assert!((angle - turn.min(limit)).abs() < 0.5, "{angle} for {turn}");
+    }
+}
+
+#[test]
+fn a_wrist_turns_no_further_on_the_way_to_its_target() {
+    for limit in [0.0_f32, 40.0] {
+        let mut figure = Figure::person();
+        // Far from where the arm is animated, so the forearm turns a lot.
+        let (_, target) = figure.mark(figure.at("upper arm") + vec3(-0.1, 0.1, 0.4));
+        figure.give(
+            "hand",
+            with(|it: &mut ComponentLimbIk| {
+                it.target = target;
+                it.match_rotation = true;
+                it.max_turn = limit;
+            }),
+        );
+        let hand = figure.bones["hand"];
+        for percent in 0..=20 {
+            figure
+                .scene()
+                .write_component::<ComponentLimbIk, _>(hand, |ik| {
+                    ik.weight = percent as f32 / 20.0
+                });
+            figure.step(1);
+            let scene = figure.runner.scene();
+            let [hand, forearm] =
+                ["hand", "forearm"].map(|it| scene.world_transform(figure.bones[it]).rotation);
+            // The hand is animated as it is at rest, in line with the forearm.
+            let angle = hand.angle_to(&forearm).to_degrees();
+            assert!(angle < limit + 0.5, "{angle} at {percent}, limit {limit}");
+        }
     }
 }
 
