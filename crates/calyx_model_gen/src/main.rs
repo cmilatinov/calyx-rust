@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use calyx_authoring::blender::find;
+use calyx_authoring::{blender::find, tools};
 use calyx_model_gen::layout::Layout;
 use calyx_model_gen::{blender, credits, generate, params};
 use clap::Parser;
@@ -44,7 +44,7 @@ fn run(cli: Cli) -> Result<(), String> {
         .map_err(|err| format!("cannot read {}: {err}", cli.credits.display()))?;
     credits::check(&credit_text, &models)?;
     let layout = Layout::new(&cli.out)?;
-    let blender = find(cli.blender)?;
+    let blender = find(cli.blender, &tools::default_folder())?;
     let work = cli
         .work
         .unwrap_or_else(|| cli.models.parent().unwrap_or(&cli.models).to_path_buf())

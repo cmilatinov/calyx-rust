@@ -1,5 +1,6 @@
 use super::{
-    test_registries, test_registries_with_assets, HeadlessSceneRunner, SceneBuilder, TestAssets,
+    test_registries, test_registries_with_assets, test_render_context, HeadlessSceneRunner,
+    SceneBuilder, TestAssets,
 };
 use crate as calyx_engine;
 use crate::assets::material::Material;
@@ -15,6 +16,7 @@ use crate::resource::{Resource, Resources};
 use crate::scene::Prefab;
 use crate::utils::TypeUuid;
 use egui::{Key, PointerButton, Pos2, RawInput};
+use egui_wgpu::wgpu;
 use nalgebra_glm::Vec2;
 
 #[derive(Default, Resource, TypeUuid)]
@@ -543,4 +545,27 @@ fn a_project_beside_the_tracked_assets_can_change_and_they_cannot() {
 
     drop(registries);
     std::fs::remove_dir_all(project).unwrap();
+}
+
+/// wgpu gives all of them the same sampler. If the driver hears their labels, it frees the last
+/// one twice, and the whole test program ends.
+#[test]
+fn threads_can_label_equal_samplers_at_the_same_time() {
+    let context = test_render_context();
+    let sampler = |label: &str| {
+        context.device().create_sampler(&wgpu::SamplerDescriptor {
+            label: Some(label),
+            ..Default::default()
+        })
+    };
+    let _shared = sampler("kept");
+    std::thread::scope(|scope| {
+        for thread in 0..8 {
+            scope.spawn(move || {
+                for nth in 0..2000 {
+                    sampler(&format!("sampler {nth} of thread {thread}"));
+                }
+            });
+        }
+    });
 }

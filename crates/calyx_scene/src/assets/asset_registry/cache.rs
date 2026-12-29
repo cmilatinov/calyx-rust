@@ -130,9 +130,19 @@ impl LoadSlots {
                 .unwrap_or_else(|err| err.into_inner());
         }
     }
+
+    /// Claims `id` unless a thread is loading it.
+    pub(super) fn try_acquire(&self, id: Uuid) -> Option<LoadSlotGuard<'_>> {
+        let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+        if state.owners.contains_key(&id) {
+            return None;
+        }
+        state.owners.insert(id, std::thread::current().id());
+        Some(LoadSlotGuard { slots: self, id })
+    }
 }
 
-struct LoadSlotGuard<'a> {
+pub(super) struct LoadSlotGuard<'a> {
     slots: &'a LoadSlots,
     id: Uuid,
 }

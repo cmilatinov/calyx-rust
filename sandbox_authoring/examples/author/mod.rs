@@ -289,6 +289,7 @@ impl Author {
                 mesh: calyx_engine::assets::AssetRef::from_id(CUBE_MESH.parse().unwrap()),
                 material: calyx_engine::assets::AssetRef::from_id(material),
                 cast_shadows: false,
+                shadow_only: false,
             },
         );
     }

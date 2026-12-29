@@ -3,6 +3,7 @@
 
 use super::{accounts_to_admit, JoinAttempts};
 use crate::error::BoxedError;
+use crate::net::message::connection_config;
 use crate::steam::{LobbyId, LobbyMembership, Steam};
 use renet::{ClientId, RenetClient, RenetServer};
 use renet_steam::{
@@ -82,6 +83,9 @@ pub(in crate::net) struct SteamGuest {
     /// `None` until the lobby is entered and between two attempts.
     transport: Option<SteamClientTransport>,
     attempts: JoinAttempts,
+    was_in_lobby: bool,
+    /// What it did since the log was told.
+    steps: Vec<String>,
 }
 
 impl SteamGuest {
@@ -91,6 +95,8 @@ impl SteamGuest {
             lobby: Some(steam.join_lobby(lobby)?),
             transport: None,
             attempts: JoinAttempts::default(),
+            was_in_lobby: false,
+            steps: Vec::new(),
         })
     }
 
@@ -102,6 +108,11 @@ impl SteamGuest {
         self.lobby.as_ref()?.lobby()
     }
 
+    /// What it did since the last call, for the log.
+    pub(in crate::net) fn take_steps(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.steps)
+    }
+
     /// Goes on joining, or receives and sends. `renet` is disconnected once
     /// the session is over.
     pub(in crate::net) fn update(&mut self, duration: Duration, renet: &mut RenetClient) {
@@ -111,6 +122,9 @@ impl SteamGuest {
         let Some(lobby) = self.lobby() else {
             return;
         };
+        if !std::mem::replace(&mut self.was_in_lobby, true) {
+            self.steps.push("in the friend's lobby".into());
+        }
         self.attempts.wait(duration);
         if self.transport.is_none() && self.attempts.is_due() {
             let host = self.client.matchmaking().lobby_owner(lobby.into());
@@ -137,10 +151,11 @@ impl SteamGuest {
 
     fn connection_lost(&mut self, renet: &mut RenetClient) {
         if self.attempts.try_again() {
-            log::info!("The lobby's host did not accept the connection, trying again");
+            self.steps
+                .push("the host did not accept the connection, trying again".into());
             self.disconnect();
             // A renet client that disconnected stays so.
-            *renet = RenetClient::new(Default::default());
+            *renet = RenetClient::new(connection_config());
         } else {
             self.end(renet);
         }

@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use calyx_authoring::blender::find;
+use calyx_authoring::{blender::find, tools};
 use calyx_model_gen::layout::Layout;
 use calyx_model_gen::{blender, generate, params};
 
@@ -17,7 +17,11 @@ fn blender_builds_every_sandbox_model_and_each_passes_the_checks() {
     let _ = std::fs::remove_dir_all(&root);
     let layout = Layout::new(&root.join("assets").join("generated")).unwrap();
     let report = generate(&layout, &models, |jobs| {
-        blender::build(&find(None).unwrap(), &root.join("work"), jobs)
+        blender::build(
+            &find(None, &tools::default_folder()).unwrap(),
+            &root.join("work"),
+            jobs,
+        )
     })
     .unwrap();
     assert_eq!(report.models, models.len());
@@ -40,7 +44,11 @@ fn a_mirrored_source_part_keeps_its_faces_out() {
     let _ = std::fs::remove_dir_all(&root);
     let layout = Layout::new(&root.join("assets").join("generated")).unwrap();
     generate(&layout, &[model], |jobs| {
-        blender::build(&find(None).unwrap(), &root.join("work"), jobs)
+        blender::build(
+            &find(None, &tools::default_folder()).unwrap(),
+            &root.join("work"),
+            jobs,
+        )
     })
     .unwrap();
 }

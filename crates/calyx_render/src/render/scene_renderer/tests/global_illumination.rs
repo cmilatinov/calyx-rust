@@ -372,6 +372,30 @@ fn a_mesh_with_bones_adds_no_light() {
 }
 
 #[test]
+fn a_mesh_that_shows_only_its_shadow_adds_no_light_after_an_edit() {
+    let assets = TestAssets::engine();
+    let context = assets.registries();
+    let mut edited = Edited::new(&context);
+    edited.settle();
+    let far = edited.wall();
+    assert!(far > 0.05, "the panel lights the wall, got {far}");
+    let set_shadow_only = |edited: &mut Edited, shadow_only: bool| {
+        edited
+            .lit
+            .scene
+            .write_component(edited.panel, |mesh: &mut ComponentMesh| {
+                mesh.shadow_only = shadow_only;
+            })
+            .expect("the panel has a mesh");
+        edited.settle();
+    };
+    set_shadow_only(&mut edited, true);
+    assert_eq!(edited.wall(), 0.0);
+    set_shadow_only(&mut edited, false);
+    assert_eq!(edited.wall(), far);
+}
+
+#[test]
 fn a_surface_shaded_from_the_sun_outside_the_box_adds_nothing() {
     let assets = TestAssets::engine();
     let context = assets.registries();

@@ -104,6 +104,58 @@ fn every_shader_of_the_assets_loads() {
     assert!(shaders.len() > 10, "only {} shaders", shaders.len());
 }
 
+/// Whether a value of `ty` holds an array.
+fn holds_an_array(module: &naga::Module, ty: naga::Handle<naga::Type>) -> bool {
+    match &module.types[ty].inner {
+        naga::TypeInner::Array { .. } => true,
+        naga::TypeInner::Struct { members, .. } => members
+            .iter()
+            .any(|member| holds_an_array(module, member.ty)),
+        _ => false,
+    }
+}
+
+/// An array that a function takes by value is copied into it. Some drivers,
+/// such as those of older AMD cards, keep the copy in registers, and a shader
+/// that indexes it runs many times slower there. Such a function reads the
+/// binding itself.
+#[test]
+fn no_shader_passes_an_array_by_value() {
+    let assets = TestAssets::game();
+    let context = assets.registries();
+    let mut files = Vec::new();
+    for root in assets.roots() {
+        wgsl_files(&root, &mut files);
+    }
+    let loader = AssetShaderLoader::new(context.assets());
+    let mut checked = 0;
+    let mut copies = Vec::new();
+    for path in &files {
+        // A module that needs what its includer declares does not parse alone.
+        let Ok(shader) = loader.preprocess(path) else {
+            continue;
+        };
+        let Ok(module) = naga::front::wgsl::parse_str(&shader.source) else {
+            continue;
+        };
+        checked += 1;
+        for (_, function) in module.functions.iter() {
+            for argument in &function.arguments {
+                if holds_an_array(&module, argument.ty) {
+                    copies.push(format!(
+                        "{}: {} takes {}",
+                        path.display(),
+                        function.name.as_deref().unwrap_or("?"),
+                        argument.name.as_deref().unwrap_or("?"),
+                    ));
+                }
+            }
+        }
+    }
+    assert!(checked > 10, "only {checked} shaders");
+    assert!(copies.is_empty(), "{copies:#?}");
+}
+
 #[test]
 fn each_compute_entry_point_binds_only_what_it_uses_and_is_cached() {
     let assets = TestAssets::engine().copied();

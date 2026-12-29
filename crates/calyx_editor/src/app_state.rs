@@ -357,8 +357,12 @@ impl EditorAppState {
                         self.session.game.scenes.stop_simulation();
                     }
                 }
+                // The game has a panel and no window of its own.
+                HostCommand::Fullscreen(_) => {}
             }
         }
+        let input = &mut self.session.game.resources.input;
+        input.apply_mouse_capture(ctx, is_active);
         let preview = self.view.audio_preview.take();
         self.session.game.audio.set_preview(preview);
         self.session.game.update_audio(target, AudioHold::Nothing);
@@ -404,6 +408,7 @@ impl EditorAppState {
             };
             game.update_audio(target, AudioHold::Nothing);
             game.resources.audio.volumes = project.runtime_settings().volume.into();
+            game.resources.audio.device = None;
         }
         match project.start_simulation(&mut game.scenes, scene) {
             Ok(Some(path)) => log::info!("Loaded scene for simulation: {}", path.display()),

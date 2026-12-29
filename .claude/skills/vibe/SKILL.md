@@ -15,7 +15,8 @@ agents named `vibe-*` do the work, and you decide everything the stops below do
 not cover.
 
 - **Show images.** Open each one on their screen (`Invoke-Item <file>` on
-  Windows) and give its absolute path. One line of text per image is enough.
+  Windows, `xdg-open <file>` on Linux) and give its absolute path. One line of
+  text per image is enough.
 - **Say plainly what looks bad**, before they find it. No one but them can hear
   the sounds, so report only what was measured, and ask them to listen.
 

@@ -27,6 +27,7 @@ Use these files for Calyx-specific context:
 - [docs/design/rendering/foliage.md](docs/design/rendering/foliage.md) - prefab scatter drawn through the mesh batches.
 - [docs/design/post-processing/architecture.md](docs/design/post-processing/architecture.md) - the post-processing chain, its passes, volumes and profiles.
 - [docs/design/scene/components.md](docs/design/scene/components.md) - component traits, lifecycle hooks and `HookTarget`, built-ins and the camera path.
+- [docs/design/scene/animation.md](docs/design/scene/animation.md) - animation states: how transitions blend, going to a state from code, clips that end, and playing a graph without a scene.
 - [docs/design/scene/component-enabled-state.md](docs/design/scene/component-enabled-state.md) - disabling components: what skips them and how a type opts in.
 - [docs/design/scene/prefab-links.md](docs/design/scene/prefab-links.md) - linked prefab instances, overrides and updating them.
 - [docs/design/editor/prefab-mode.md](docs/design/editor/prefab-mode.md) - editing a prefab asset as the authoring scene.

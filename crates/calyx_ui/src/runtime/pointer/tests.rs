@@ -437,3 +437,38 @@ fn a_double_click_is_reported_on_the_element_it_ends_on_with_the_place_of_the_po
     assert!(!outside.double_clicked("one"));
     assert_eq!(outside.pointer, Some(UiPoint::new(200.0, 20.0)));
 }
+
+#[test]
+fn a_press_is_no_click_when_the_window_loses_the_focus() {
+    let theme = Theme::default();
+    let mut runtime = UiRuntime::default();
+    let size = |element: Element| {
+        element
+            .width(UiLength::Px(100.0))
+            .height(UiLength::Px(40.0))
+    };
+    let root = size(button("Quit")).id("quit");
+    let mut frame = |input: UiInput| {
+        let view = viewport(120.0, 60.0);
+        runtime.frame(&root, &UiContext::default(), view, input, &theme)
+    };
+    let cancelled = |input: UiInput| UiInput {
+        pointer_cancelled: true,
+        ..input
+    };
+    let right = |secondary_down| UiInput {
+        secondary_down,
+        ..pointer(20.0, 20.0, false)
+    };
+
+    assert!(frame(pointer(20.0, 20.0, true)).response("quit").pressed);
+    let lost = frame(cancelled(pointer(20.0, 20.0, false)));
+    assert!(!lost.clicked("quit"));
+    assert!(!lost.response("quit").pressed);
+    frame(right(true));
+    let lost = frame(cancelled(right(false)));
+    assert_eq!(lost.right_clicked("quit"), None);
+    // The next press is one again.
+    frame(pointer(20.0, 20.0, true));
+    assert!(frame(pointer(20.0, 20.0, false)).clicked("quit"));
+}

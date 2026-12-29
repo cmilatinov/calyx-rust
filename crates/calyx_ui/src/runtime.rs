@@ -604,6 +604,9 @@ impl UiRuntime {
         if let Some(change) = dialog_change {
             self.change_dialog(change, &mut input, &mut frame);
         }
+        if input.pointer_cancelled {
+            self.let_go(&mut frame);
+        }
         if self.pointer_moved(&input) || self.starts_press(&input) {
             self.state.menu.by_keys = false;
         }

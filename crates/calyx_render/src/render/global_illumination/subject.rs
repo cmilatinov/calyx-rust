@@ -43,6 +43,7 @@ impl Subject {
                 draw.mesh_id,
                 draw.mat_id,
                 draw.cast_shadows,
+                draw.shadow_only,
                 &draw.transform,
             ));
         }

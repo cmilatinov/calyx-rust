@@ -114,8 +114,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Asset Generator](../design/tools/asset-gen.md).
 - **`calyx_authoring`** (library): what `calyx_unity_import`,
   `calyx_model_gen` and `calyx_gen` share: version 5 ids, the headless Blender runner, which
-  finds the newest installed Blender, the ordered JSON writer, and the asset
-  type UUIDs, re-exported from the engine's `constants`. It adds no features
+  finds the newest installed Blender, the place of the Calyx Tools folder, the
+  ordered JSON writer, and the asset type UUIDs, re-exported from the engine's
+  `constants`. It adds no features
   to the engine's dependencies.
 - **`calyx_icon_atlas`** (binary): packs SVG or PNG icons into one PNG atlas
   and JSON manifest; its `README.md` documents the options.
@@ -195,8 +196,10 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `InputState::set_gamepad` every frame (`GamepadState` and the other plain
   gamepad types come from `calyx_ui`), and a project's DLL only ever sees
   that state. Gamepad bindings act only while the game holds input focus, as
-  keys do, and the host's window is focused. The HUD takes some of the inputs
-  while it uses them ([Gamepad](../design/hud-ui/runtime.md#gamepad)). A pad that disconnects releases
+  keys do, and the host's window is focused. A mouse button that is held when
+  the window loses the focus is released (`release_buttons_without_focus`). The
+  HUD takes some of the inputs while it uses them
+  ([Gamepad](../design/hud-ui/runtime.md#gamepad)). A pad that disconnects releases
   what it held. Game code needs no egui: `Input` returns movement as
   `nalgebra_glm::Vec2`, and the pointer position and the game view's
   rectangle as `UiPoint` and `UiRect`. The module re-exports `Key`,
@@ -223,7 +226,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `Network::receive::<M>()`, with connection `NetEvent`s from
   `Network::take_events`. A session runs over UDP or through a Steam lobby:
   `client.rs` and `server.rs` each hold an enum over the two transports, and
-  `steam.rs` holds the Steam ones. See [Networking](../design/net/networking.md).
+  `steam.rs` holds the Steam ones. `link.rs` watches each connection for the
+  log. See [Networking](../design/net/networking.md).
 - **`navigation`**: `ComponentNavMeshSurface`, which generates a navigation
   mesh from the scene's colliders with `calyx_navigation`, the meshes a scene
   holds (`Scene::nav_mesh`), and `ComponentNavMeshAgent`, which walks on them.
@@ -372,8 +376,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   [Component Enabled State](../design/scene/component-enabled-state.md) and
   [Prefab Links](../design/scene/prefab-links.md).
 - **`steam`**: `Steam`, the connection to the Steam client that the player
-  starts when the `steam` feature is on, with the friends' join requests and
-  the invite dialog. `steam/lobby.rs` leaves a lobby when nothing uses it. See
+  starts when the `steam` feature is on, with the friends who are online, their
+  join requests, and invites with and without Steam's dialog. `steam/lobby.rs`
+  leaves a lobby when nothing uses it. See
   [Steam](../design/project/standalone-player.md#steam).
 - **`terrain`**: heightmap terrain as one feature module: the `Heightfield`
   read from a heightmap image (`heightfield.rs`), `ComponentTerrain` and its
@@ -706,12 +711,13 @@ The interfaces that hold between modules. Extend through them.
 - **`UiHost`** (`calyx_ui_egui`): runs and paints one UI for an owner that gives
   it the elements, the input and the textures of the images. `SceneHud` is one.
 - **`HostCommand`** (`context/host_command.rs`): the one channel from game
-  code to its host (today only `Quit`). A hook pushes a command into the
+  code to its host (`Quit` and `Fullscreen`). A hook pushes a command into the
   `HostCommands` resource (`Resources::host_commands`), and
   `GameContext::update_scene` returns the frame's commands, in order and once
   each. The editor's `update_game` and the player match on every command
   without a catch-all, so a new variant has to be handled by each host:
-  `Quit` stops play in the editor and closes the player's window.
+  `Quit` stops play in the editor and closes the player's window, and
+  `Fullscreen` is for the player's window alone.
 - **`Project`** (`calyx_project`): the one owner of the `project.toml`
   schema. Only `calyx_project` parses and writes the file; the player reads
   its startup scene and window through `Project::load`, and the editor's

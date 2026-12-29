@@ -55,6 +55,10 @@ pub struct InputState {
     hud_gamepad: HudGamepad,
     /// The gamepad state of this frame and of the last.
     gamepad: GamepadFrame,
+    /// Whether the game asked for the mouse since the host last looked.
+    mouse_requested: bool,
+    /// Whether the host's window holds the mouse for the game.
+    mouse_captured: bool,
 }
 
 /// Cursor movement sampled during one egui pass, shared by every input surface in it.
@@ -100,6 +104,54 @@ impl InputState {
             hud_scroll_requests: Vec::new(),
             hud_gamepad: HudGamepad::default(),
             gamepad: GamepadFrame::default(),
+            mouse_requested: false,
+            mouse_captured: false,
+        }
+    }
+
+    /// Keeps the mouse for the game in this frame: the cursor hides and stays in
+    /// place, and [`Input::pointer_motion`] goes on reporting how the mouse moves,
+    /// as looking around in first person needs. A game calls it on every update
+    /// for as long as it wants the mouse. In a frame without the call, while it is
+    /// paused, and while its window or the editor's Game panel does not have the
+    /// input, the mouse is free.
+    ///
+    /// ```ignore
+    /// if !self.menu_open {
+    ///     resources.input.capture_mouse();
+    ///     self.look(input.pointer_motion());
+    /// }
+    /// ```
+    pub fn capture_mouse(&mut self) {
+        self.mouse_requested = true;
+    }
+
+    /// Whether the game holds the mouse, as of the last frame.
+    pub fn mouse_is_captured(&self) -> bool {
+        self.mouse_captured
+    }
+
+    /// Captures or frees the mouse of `ctx`'s window, as the game asked since the
+    /// last call. A host calls it once a frame, after the update and before
+    /// [`UiHost::show_cursor`](crate::ui::UiHost::show_cursor), with whether the
+    /// game has the input.
+    pub fn apply_mouse_capture(&mut self, ctx: &egui::Context, is_active: bool) {
+        let requested = std::mem::take(&mut self.mouse_requested);
+        let capture = requested && is_active && ctx.input(|input| input.focused);
+        if capture != self.mouse_captured {
+            // A window on X11 cannot lock the mouse, so it at least keeps it in.
+            let grabs: &[_] = if capture {
+                &[egui::CursorGrab::Confined, egui::CursorGrab::Locked]
+            } else {
+                &[egui::CursorGrab::None]
+            };
+            for &grab in grabs {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
+            }
+            self.mouse_captured = capture;
+        }
+        if capture {
+            ctx.set_cursor_icon(egui::CursorIcon::None);
         }
     }
 
@@ -222,6 +274,72 @@ impl InputState {
     }
 }
 
+/// Releases the mouse buttons that are held when the window loses the focus, where the
+/// pointer is or was before it left the window, as the system does with keys. The window may
+/// never hear of a button that is released over another one, and it would stay down until the
+/// next click. When the window does hear of it, that release is dropped, so that a press has
+/// one. A host calls it for every frame, on all the input that egui gets then. The HUD takes
+/// a release without the player for no click ([`UiInput::pointer_cancelled`]).
+pub fn release_buttons_without_focus(ctx: &egui::Context, raw: &mut egui::RawInput) {
+    let is_lost = |event: &egui::Event| matches!(event, egui::Event::WindowFocused(false));
+    let is_release =
+        |event: &egui::Event| matches!(event, egui::Event::PointerButton { pressed: false, .. });
+    if !raw.events.iter().any(|it| is_lost(it) || is_release(it)) {
+        return;
+    }
+    let (mut held, mut pos, mut is_gone) = ctx.input_for(raw.viewport_id, |input| {
+        let mut held = MOUSE_BUTTONS.to_vec();
+        held.retain(|&button| input.pointer.button_down(button));
+        // This one stays when the pointer leaves the window.
+        let pos = input.pointer.interact_pos().unwrap_or_default();
+        (held, pos, input.pointer.latest_pos().is_none())
+    });
+    let mut events = Vec::with_capacity(raw.events.len() + held.len());
+    for event in std::mem::take(&mut raw.events) {
+        match &event {
+            egui::Event::PointerMoved(to) => (pos, is_gone) = (*to, false),
+            egui::Event::PointerGone => is_gone = true,
+            egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                ..
+            } => {
+                let was_held = held.contains(button);
+                held.retain(|held| held != button);
+                if *pressed {
+                    held.push(*button);
+                } else if !was_held {
+                    continue;
+                }
+                (pos, is_gone) = (*at, false);
+            }
+            _ => {}
+        }
+        let is_lost = is_lost(&event);
+        events.push(event);
+        if is_lost && !held.is_empty() {
+            events.extend(held.drain(..).map(|button| egui::Event::PointerButton {
+                pos,
+                button,
+                pressed: false,
+                modifiers: raw.modifiers,
+            }));
+            // Egui takes the pointer to be where a button was released.
+            events.extend(is_gone.then_some(egui::Event::PointerGone));
+        }
+    }
+    raw.events = events;
+}
+
+const MOUSE_BUTTONS: [PointerButton; egui::NUM_POINTER_BUTTONS] = [
+    PointerButton::Primary,
+    PointerButton::Secondary,
+    PointerButton::Middle,
+    PointerButton::Extra1,
+    PointerButton::Extra2,
+];
+
 /// Whether the game gets the gamepad. Gamepads are read whichever window has the
 /// keyboard, so the host's has to be focused.
 fn gamepad_active(ctx: &egui::Context, is_active: bool) -> bool {
@@ -331,6 +449,12 @@ impl<'a> Input<'a> {
                 .unwrap_or_default()
             })
         })
+    }
+
+    /// Whether the window of the game has the focus and the game has the input. A button that
+    /// is released in the frame in which that ends was not let go of by the player.
+    pub fn has_focus(&self) -> bool {
+        self.read(|input| input.focused)
     }
 
     /// Returns pointer movement since the previous frame.

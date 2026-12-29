@@ -181,6 +181,27 @@ fn a_scene_with_a_mesh_and_a_light_renders_the_mesh() {
 }
 
 #[test]
+fn a_mesh_that_shows_only_its_shadow_does_not_widen_the_fit() {
+    let fixture = SceneFixture::new();
+    let registries = fixture.context();
+    let mut scene = fixture.scene();
+    let near = fixture.add_sphere(&mut scene, Vec3::zeros());
+    let far = fixture.add_sphere(&mut scene, vec3(50.0, 0.0, 0.0));
+    scene.set_parent(far, Some(near)).unwrap();
+    let radii = |scene: &Scene| {
+        [
+            scene_mesh_camera_fit(&registries, scene, near),
+            scene_bounds_camera_fit(&registries, scene),
+        ]
+        .map(|fit| fit.expect("a mesh shows").radius())
+    };
+    let both = radii(&scene);
+    scene.write_component::<ComponentMesh, _>(far, |mesh| mesh.shadow_only = true);
+    let one = radii(&scene);
+    assert!(one[0] < both[0] / 5.0 && one[1] < both[1] / 5.0);
+}
+
+#[test]
 fn a_scene_with_a_main_camera_renders_from_that_camera_not_the_fit() {
     let fixture = SceneFixture::new();
     let mut scene = fixture.scene();

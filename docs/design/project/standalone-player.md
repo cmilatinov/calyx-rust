@@ -38,7 +38,8 @@ manifest through `calyx_project::package`.
   written to the log as well as to stderr. A packaged game that opens a window
   also shows the error in a message box, but not a panic.
 - Game code reaches the player through `runtime::HostCommand`; the player
-  closes its window on `Quit`.
+  closes its window on `Quit`, and on `Fullscreen` the window fills the screen
+  or is a window again.
 - Its window opens before the game loads, and a scene's assets load before
   its first frame; see [Loading a scene](#loading-a-scene).
 - F3 shows where its frames go; see [Profiler view](#profiler-view).
@@ -245,7 +246,11 @@ covers lobbies, invites and playing over Steam. When Steam does not start, the l
 with the reason and the game runs without it. An app ID without the feature
 gives such a warning too.
 
-The editor never starts Steam, so Steam is unavailable in play mode.
+The editor never starts Steam, so Steam is unavailable in play mode. Neither does
+the [headless player](../../process/agent-loop.md#without-a-window).
+
+On Linux the overlay is only in a game that Steam itself started. Another one, such
+as from `cargo run`, connects to Steam and has everything but the overlay.
 
 With the feature on, the player needs `steam_api64.dll` to start, and the
 editor needs it to load the project assembly of a game that uses Steam or
@@ -314,7 +319,8 @@ directly, only for `cargo run`.
 ## Making a package
 
 The Package page of the editor's [settings](#the-settings-dialog) packages the
-project, on Windows x64 only. Ctrl+Shift+B opens it.
+project for Windows x64, on Windows or [on Linux](#packaging-on-linux).
+Ctrl+Shift+B opens it.
 
 `calyx_ctl package` has a running editor do the same. `--build debug` makes a
 debug package and `--out` names the folder, which is `dist/<game>-release` or
@@ -408,6 +414,23 @@ so the packager removes it from cargo's environment.
 
 The build uses `calyx-package/` in the project's target directory, so it
 neither rebuilds nor waits for the editor's builds.
+
+### Packaging on Linux
+
+The package is the same one, for Windows. The build goes through
+[`cargo-xwin`](https://github.com/rust-cross/cargo-xwin), which links with
+Microsoft's C runtime and Windows SDK. It downloads them, about 1 GB, on its
+first use, under Microsoft's license. It needs clang and lld, and:
+
+```sh
+cargo install cargo-xwin
+rustup target add x86_64-pc-windows-msvc
+```
+
+`cargo-xwin` hands its flags to Cargo in an environment variable, which Cargo
+puts between those of `.cargo/config.toml` and the packager's, so the packager's
+still win. Its linker, `lld-link`, takes the place of the one named in
+`.cargo/config.toml`.
 
 ### The executable's icon
 

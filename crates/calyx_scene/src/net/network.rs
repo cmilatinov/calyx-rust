@@ -2,17 +2,20 @@ use crate as calyx_engine;
 use crate::assets::AssetHandle;
 use crate::core::{AbsoluteTime, Time, TimeType};
 use crate::error::BoxedError;
+use crate::math::Transform;
 use crate::net::client::Client;
 use crate::net::game_message::{encode, send_outgoing, GameInbox, OutgoingMessage};
 use crate::net::object_index::NetworkObjectIndex;
+use crate::net::outgoing_syncs::OutgoingSyncs;
 use crate::net::replication::{
-    assign_network_ids, discard_instance, find_network_object, prefab_network_objects,
-    NetworkReplicationSync, ReplicationContext,
+    assign_network_ids, discard_instance, find_network_object, place_instance,
+    prefab_network_objects, NetworkReplicationSync, ReplicationContext,
 };
 use crate::net::server::Server;
 use crate::net::{
-    ComponentNetworkObject, GameMessage, MessageHandler, MessageHandlerResult, MessageQueue,
-    MessageSender, NetEvent, NetMessage, Relay,
+    network_id_range, ComponentNetworkObject, GameMessage, LinkState, MessageHandler,
+    MessageHandlerResult, MessageQueue, MessageSender, NetEvent, NetMessage, NetworkIdRange,
+    NetworkObjectId, Relay,
 };
 use crate::registries::Registries;
 use crate::scene::{GameObject, Prefab, Scene};
@@ -33,6 +36,9 @@ use std::time::Duration;
 pub struct Network {
     /// Local client connection and transport state.
     pub(super) client: Client,
+    /// The id that a test gave this peer.
+    #[cfg(any(test, feature = "test-support"))]
+    test_id: Option<ClientId>,
     /// Local host server when running in listen-server mode.
     pub(super) server: Option<Server>,
     /// Shared queue of decoded protocol messages.
@@ -48,6 +54,8 @@ pub struct Network {
     /// Game messages the local peer sent, sent on by the next
     /// [`Network::update_scene`].
     outbox: Vec<OutgoingMessage>,
+    /// The values of this peer's synchronized components, sent by the next tick.
+    pub(super) syncs: OutgoingSyncs,
     /// Whether the loss of the client's connection was reported as a
     /// [`NetEvent::Disconnected`].
     reported_disconnect: bool,
@@ -67,11 +75,16 @@ impl Default for Network {
 impl Network {
     const DEFAULT_TICK_RATE_HZ: f32 = 30.0;
 
+    /// A frame of so many seconds looks like a bad connection to everybody else.
+    const LONG_FRAME: TimeType = 0.25;
+
     /// Creates a network resource with a fixed replication tick rate.
     pub fn new(tick_rate: f32) -> Self {
         assert!(tick_rate > 0.0);
         Self {
             client: Default::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            test_id: None,
             server: None,
             queue: Default::default(),
             local_id: None,
@@ -79,6 +92,7 @@ impl Network {
             host_id: None,
             inbox: GameInbox::default(),
             outbox: Vec::new(),
+            syncs: OutgoingSyncs::default(),
             reported_disconnect: false,
             tick_rate,
             tick_period: 1.0 / tick_rate,
@@ -112,6 +126,15 @@ impl Network {
         let range = server
             .reserve_id_range(local_id)
             .ok_or("no network object id range left for the host")?;
+        log::info!(
+            "Hosting session {} {} as {}",
+            server.session(),
+            match server.udp_addr() {
+                Some(address) => format!("at port {}", address.port()),
+                None => "over Steam".into(),
+            },
+            server.player(local_id)
+        );
         self.client = Client::default();
         self.client.network_ids.assign(range);
         self.server = Some(server);
@@ -123,7 +146,11 @@ impl Network {
     /// Leaves the session and its Steam lobby, if any. A host ends the
     /// session for everyone. Dropping the network does the same.
     pub fn leave(&mut self) {
-        *self = Self::new(self.tick_rate);
+        *self = Self {
+            #[cfg(any(test, feature = "test-support"))]
+            test_id: self.test_id,
+            ..Self::new(self.tick_rate)
+        };
     }
 
     /// Forgets the game messages and events of any earlier session.
@@ -131,6 +158,7 @@ impl Network {
         self.host_id = host_id;
         self.inbox.clear();
         self.outbox.clear();
+        self.syncs.clear();
         self.reported_disconnect = false;
     }
 
@@ -200,6 +228,7 @@ impl Network {
         while self.accumulated_time >= self.tick_period {
             self.accumulated_time -= self.tick_period;
             let duration = Duration::from_secs_f32(self.tick_period);
+            self.send_syncs();
             if let Some(server) = &mut self.server {
                 server.update(&mut self.queue, duration);
                 if self.tick_sync_timer >= 1.0 {
@@ -228,6 +257,7 @@ impl Network {
             self.leave();
             self.inbox.push_event(NetEvent::Disconnected);
         }
+        self.watch(time.static_delta_time());
         self.queue.receive_messages(
             None,
             &mut TimeSyncContext {
@@ -236,6 +266,57 @@ impl Network {
             },
             &mut NetworkTimeSync,
         );
+    }
+
+    /// How many ticks have sent what the synchronized components of this peer have to say.
+    pub(crate) fn sync_ticks(&self) -> u64 {
+        self.syncs.ticks()
+    }
+
+    /// Sends what the synchronized components of this peer have to say in this tick.
+    fn send_syncs(&mut self) {
+        let Some(local_id) = self.local_id else {
+            return;
+        };
+        for message in self.syncs.tick(local_id) {
+            let result = match &mut self.server {
+                Some(server) => server.broadcast_message_except(local_id, &message),
+                None => self.client.send_message(&message),
+            };
+            if let Err(e) = result {
+                log::warn!("Failed to send SyncComponent: {e}");
+            }
+        }
+    }
+
+    /// Sends `peer` the spawn that made the network object once more, with everything
+    /// that changed about it since, as a client that joins gets it. A peer that still
+    /// has the object ignores it. Only for the host. Returns whether there was such a
+    /// spawn.
+    pub fn spawn_again(&mut self, peer: ClientId, network_object_id: NetworkObjectId) -> bool {
+        let Some(server) = &mut self.server else {
+            return false;
+        };
+        let messages = server.record().messages_of(network_object_id);
+        for message in &messages {
+            if let Err(e) = server.send_message(peer, message) {
+                log::warn!("Failed to send a spawn again: {e}");
+                return false;
+            }
+        }
+        !messages.is_empty()
+    }
+
+    /// Looks at the connections to the other peers, `passed` seconds after the last
+    /// time, and at how long this peer itself stood still.
+    fn watch(&mut self, passed: TimeType) {
+        match &mut self.server {
+            Some(server) => server.watch(passed),
+            None => self.client.watch(passed),
+        }
+        if passed > Self::LONG_FRAME && !self.peers().is_empty() {
+            log::warn!("This game stood still for {passed:.2} s, so nobody heard it");
+        }
     }
 
     /// Applies queued scene-related replication messages.
@@ -274,9 +355,10 @@ impl Network {
     /// Destroys `game_object` locally and tells the other peers to destroy
     /// their copy.
     ///
-    /// Only the owner of a network object may destroy it. Returns `false`,
-    /// leaving the object in place, when the local peer has no id yet, the
-    /// object has no [`ComponentNetworkObject`], or another peer owns it.
+    /// Only the owner of a network object may destroy it, and the host may do it
+    /// with one that a peer [left behind](Self::is_left_behind). Returns
+    /// `false`, leaving the object in place, when the local peer has no id yet,
+    /// the object has no [`ComponentNetworkObject`], or another peer owns it.
     pub fn destroy_game_object(&mut self, scene: &mut Scene, game_object: GameObject) -> bool {
         let Some(client_id) = self.local_id else {
             return false;
@@ -286,16 +368,18 @@ impl Network {
         else {
             return false;
         };
-        if owner_id != client_id {
+        if owner_id != client_id && !self.is_left_behind(scene, game_object) {
             log::warn!(
-                "Refusing to destroy network object {network_object_id} owned by {owner_id}"
+                "Refusing to destroy network object {network_object_id} of {}",
+                self.player(owner_id)
             );
             return false;
         }
         scene.delete(game_object);
         let message = GameMessage::DestroyGameObject {
             network_object_id,
-            from_client_id: client_id,
+            // The others check that its owner wants that.
+            from_client_id: owner_id,
         };
         let result = match &mut self.server {
             Some(server) => {
@@ -308,6 +392,26 @@ impl Network {
             log::warn!("Failed to send DestroyGameObject: {e}");
         }
         true
+    }
+
+    /// Whether the owner of `game_object` is gone, as far as the host knows. Also if
+    /// that peer went and came back with the same id, as over Steam, and was not given
+    /// the object since.
+    /// Such an object stays in every scene, and in the snapshot for those who join,
+    /// until the host [destroys](Self::destroy_game_object) it.
+    pub fn is_left_behind(&self, scene: &Scene, game_object: GameObject) -> bool {
+        let Some(server) = &self.server else {
+            return false;
+        };
+        let object = scene
+            .read_component::<ComponentNetworkObject, _, _>(game_object, |c| (c.id, c.owner_id));
+        let Some((id, owner)) = object else {
+            return false;
+        };
+        let mut here = server.client_ids_iter().chain([server.host_id()]);
+        let is_here = here.any(|peer| peer == owner);
+        // Those of range 0 belong to the scene.
+        network_id_range(id) != 0 && (!is_here || server.record().is_left_behind(id))
     }
 
     /// Enables or disables `game_object`'s component of type `component_uuid`
@@ -335,7 +439,9 @@ impl Network {
         };
         if owner_id != client_id {
             log::warn!(
-                "Refusing to change component {component_uuid} of network object                  {network_object_id} owned by {owner_id}"
+                "Refusing to change component {component_uuid} of network object \
+                 {network_object_id} of {}",
+                self.player(owner_id)
             );
             return false;
         }
@@ -386,10 +492,22 @@ impl Network {
     /// The connection completes over the following [`Network::update`]
     /// calls; [`Network::is_connected`] tells when it has.
     pub fn connect(&mut self, server_addr: SocketAddr) -> Result<(), BoxedError> {
-        self.client.connect(server_addr)?;
+        #[cfg(any(test, feature = "test-support"))]
+        let client_id = self.test_id;
+        #[cfg(not(any(test, feature = "test-support")))]
+        let client_id = None;
+        let client_id = client_id.unwrap_or_else(Client::generate_client_id);
+        self.client.connect_as(server_addr, client_id)?;
         self.server = None;
         self.start_session(None);
         Ok(())
+    }
+
+    /// From now on this peer always [connects](Self::connect) with the id
+    /// `client_id`, as it does over Steam. At an address it has a new one each time.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn always_be(&mut self, client_id: ClientId) {
+        self.test_id = Some(client_id);
     }
 
     /// Enters the Steam `lobby` and connects to its host.
@@ -447,6 +565,61 @@ impl Network {
         }
     }
 
+    /// How many peers have come into the session since this one did. Whoever tells the
+    /// others something only when it changes has to tell it again when this does: the
+    /// newest has not heard it. The number of [peers](Self::peers) does not say so, as
+    /// another one may have left at the same time.
+    pub fn arrivals(&self) -> u32 {
+        match &self.server {
+            Some(server) => server.arrivals(),
+            None => self.client.arrivals(),
+        }
+    }
+
+    /// The number of a peer in the session, this one included, under which the log
+    /// has it: the host is 1. `None` for a peer that is not known.
+    pub fn number_of(&self, peer: ClientId) -> Option<NetworkIdRange> {
+        match &self.server {
+            Some(server) => server.id_range(peer),
+            None => self.client.id_range(peer),
+        }
+    }
+
+    /// What the log calls the peer. An id or a name does not belong into a log, as
+    /// players send theirs around.
+    fn player(&self, peer: ClientId) -> String {
+        match &self.server {
+            Some(server) => server.player(peer),
+            None => self.client.player(peer),
+        }
+    }
+
+    /// The short number the session has in the logs of all its peers.
+    pub fn session(&self) -> Option<u32> {
+        match &self.server {
+            Some(server) => Some(server.session()),
+            None => self.client.session(),
+        }
+    }
+
+    /// How the connection to `peer` is. A client is only connected to its host.
+    pub fn link(&self, peer: ClientId) -> Option<LinkState> {
+        match &self.server {
+            Some(server) => server.link(peer),
+            None => (Some(peer) == self.host_id && self.is_connected()).then(|| self.client.link()),
+        }
+    }
+
+    /// Writes into the log how far a peer is with joining the session, with the time
+    /// since it began: on the host one of the clients, and on a client itself. The
+    /// engine writes the steps until the join snapshot arrived.
+    pub fn log_join_step(&self, peer: ClientId, step: &str) {
+        match &self.server {
+            Some(server) => server.log_join_step(peer, step),
+            None => self.client.log_join_step(step),
+        }
+    }
+
     /// Returns the address the local host server is bound to, or `None` when
     /// this peer is not hosting or hosts over Steam.
     pub fn host_addr(&self) -> Option<SocketAddr> {
@@ -478,6 +651,26 @@ impl Network {
         scene: &mut Scene,
         prefab_ref: AssetHandle<Prefab>,
     ) -> Option<GameObject> {
+        self.spawn_prefab(scene, prefab_ref, None)
+    }
+
+    /// [`Self::instantiate_prefab`] with the instance's root at `place`, on
+    /// this peer and on every other from the first frame it is there.
+    pub fn instantiate_prefab_at(
+        &mut self,
+        scene: &mut Scene,
+        prefab_ref: AssetHandle<Prefab>,
+        place: Transform,
+    ) -> Option<GameObject> {
+        self.spawn_prefab(scene, prefab_ref, Some(place))
+    }
+
+    fn spawn_prefab(
+        &mut self,
+        scene: &mut Scene,
+        prefab_ref: AssetHandle<Prefab>,
+        place: Option<Transform>,
+    ) -> Option<GameObject> {
         let client_id = self.local_id?;
         self.client.network_ids.range()?;
         let prefab = prefab_ref.read();
@@ -502,15 +695,17 @@ impl Network {
             network_object_ids.insert(index, id);
         }
         assign_network_ids(scene, &objects, client_id, &network_object_ids);
+        place_instance(scene, prefab_root, place);
         if let Some(server) = &mut self.server {
             server
                 .record_mut()
-                .spawn(client_id, prefab_ref.id(), &network_object_ids);
+                .spawn(client_id, prefab_ref.id(), &network_object_ids, place);
         }
         let message = GameMessage::SpawnPrefab {
             network_object_ids,
             from_client_id: client_id,
             prefab_id: prefab_ref.id(),
+            place,
         };
         // A listen-server host has no connection of its own to send through.
         let result = match &mut self.server {

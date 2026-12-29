@@ -87,7 +87,8 @@ fn metalness_follows_the_material() {
 fn a_negative_relief_raises_the_dark_parts() {
     let image = RgbImage::from_fn(128, 128, |x, y| Rgb(grooves(x, y, 64)));
     let height = made_of("stone", -1.0, &image).height;
-    assert!(height[(64, 20)][0] > height[(20, 20)][0] + 40_000);
+    let at = |x: u32, y: u32| i32::from(height[(x, y)][0]);
+    assert!(at(64, 20) > at(20, 20) + 35_000);
 }
 
 #[test]

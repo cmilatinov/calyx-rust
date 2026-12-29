@@ -18,9 +18,7 @@ use uuid::Uuid;
 use crate::assets::animation::Animation;
 use crate::assets::mesh::Mesh;
 use crate::assets::Asset;
-use crate::component::{
-    ComponentAnimator, ComponentBone, ComponentMesh, ComponentSkinnedMesh, ComponentTransform,
-};
+use crate::component::{ComponentBone, ComponentMesh, ComponentSkinnedMesh, ComponentTransform};
 use crate::math::Transform;
 use crate::registries::Registries;
 use crate::scene::Prefab;
@@ -494,10 +492,7 @@ impl PrefabSummary {
                                 return nodes.static_local(id);
                             };
                             let bind_pose = nodes.transforms.get(&id).copied().unwrap_or_default();
-                            ComponentAnimator::animation_local_bone_transform(
-                                keyframes, ticks, &bind_pose,
-                            )
-                            .matrix()
+                            keyframes.transform(ticks, &bind_pose).matrix()
                         };
                         let pose = nodes.pose(&local);
                         AnimationSample {

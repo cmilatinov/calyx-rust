@@ -6,6 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use amd::AmdGpu;
+
+mod amd;
+
 /// Reads how much GPU memory is free and who uses the GPU.
 pub trait GpuProbe {
     fn free_mib(&self) -> Result<u64, String>;
@@ -25,11 +29,17 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    /// This PC's NVIDIA GPU. Its lock file does not depend on the Calyx
-    /// Tools folder, so processes that use different folders still take turns.
-    pub fn nvidia() -> Self {
+    /// This PC's GPU: the AMD or NVIDIA one with the most memory on Linux, and the
+    /// NVIDIA one on Windows. Its lock file does not depend on the Calyx Tools
+    /// folder, so processes that use different folders still take turns.
+    pub fn of_this_pc() -> Self {
+        let amd = AmdGpu::with_most_memory(Path::new("/sys/class/drm"))
+            .filter(|amd| amd.has_at_least(first_mib("--query-gpu=memory.total").ok()));
         Self {
-            probe: Box::new(NvidiaSmi),
+            probe: match amd {
+                Some(amd) => Box::new(amd),
+                None => Box::new(NvidiaSmi),
+            },
             lock_file: lock_file("gpu"),
             poll: POLL,
         }
@@ -175,12 +185,7 @@ struct NvidiaSmi;
 
 impl GpuProbe for NvidiaSmi {
     fn free_mib(&self) -> Result<u64, String> {
-        let text = nvidia_smi("--query-gpu=memory.free")?;
-        // One line per GPU. The tools run on the first.
-        let first = text.lines().next().unwrap_or_default().trim();
-        first
-            .parse()
-            .map_err(|_| format!("nvidia-smi gave {first:?} as the free memory"))
+        first_mib("--query-gpu=memory.free")
     }
 
     fn programs(&self) -> Result<Vec<String>, String> {
@@ -188,6 +193,16 @@ impl GpuProbe for NvidiaSmi {
             "--query-compute-apps=process_name",
         )?))
     }
+}
+
+/// The memory that `nvidia-smi` gives for `query`.
+fn first_mib(query: &str) -> Result<u64, String> {
+    let text = nvidia_smi(query)?;
+    // One line per GPU. The tools run on the first.
+    let first = text.lines().next().unwrap_or_default().trim();
+    first
+        .parse()
+        .map_err(|_| format!("nvidia-smi gave {first:?} for {query}"))
 }
 
 fn nvidia_smi(query: &str) -> Result<String, String> {
@@ -204,12 +219,16 @@ fn nvidia_smi(query: &str) -> Result<String, String> {
 /// The names in `nvidia-smi`'s list of program paths, each once. It gives a
 /// text in brackets for a program it may not look at.
 fn program_names(paths: &str) -> Vec<String> {
-    let mut names: Vec<String> = paths
+    let names = paths
         .lines()
         .map(str::trim)
         .filter(|path| !path.is_empty() && !path.starts_with('['))
-        .map(|path| path.rsplit(['\\', '/']).next().unwrap_or(path).to_string())
-        .collect();
+        .map(|path| path.rsplit(['\\', '/']).next().unwrap_or(path).to_string());
+    each_once(names.collect())
+}
+
+/// `names` in alphabetical order, each once.
+fn each_once(mut names: Vec<String>) -> Vec<String> {
     names.sort_by_key(|name| name.to_lowercase());
     names.dedup();
     names

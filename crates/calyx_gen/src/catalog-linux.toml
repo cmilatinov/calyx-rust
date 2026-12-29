@@ -1,0 +1,118 @@
+# The programs of `catalog.toml` for Linux on x86-64. Each takes the place of the
+# one with the same name there, and the models are those of `catalog.toml`. They
+# are the same versions, but compute with Vulkan, which runs on the drivers of AMD,
+# Intel and NVIDIA without another download.
+
+[[tool]]
+name = "stable-diffusion.cpp"
+version = "master-1307-0a45f1e, for Vulkan"
+license = "MIT"
+unpack = "tools/sd"
+unpacked_bytes = 139428943
+
+[[tool.file]]
+path = "downloads/sd-vulkan-linux-x64.zip"
+bytes = 48913075
+sha256 = "1ad5020b26750e9002e33926f6bcf2f9b94e9c5c3c0e83c04da697ddec0c31e8"
+url = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1307-0a45f1e/sd-master-0a45f1e-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip"
+
+[[tool]]
+name = "trellis.cpp"
+version = "v0.8.1, for Vulkan"
+license = "MIT"
+unpack = "tools/trellis"
+unpacked_bytes = 48947664
+
+[[tool.file]]
+path = "downloads/trellis-vulkan-linux-x64.tar.gz"
+bytes = 16128213
+sha256 = "8c2ed7f76ab9f09d3e24dae82b1a52a75d308e853bdfd289e26d57b1f422f33b"
+url = "https://github.com/pwilkin/trellis.cpp/releases/download/v0.8.1/trellis-vulkan-linux-x64.tar.gz"
+
+[[tool]]
+name = "openmoss"
+version = "v0.3.0, for Vulkan"
+license = "Apache-2.0 and MIT"
+unpack = "tools/moss"
+unpacked_bytes = 56426029
+
+[[tool.file]]
+path = "downloads/moss-tts-vulkan-linux-x64.tar.gz"
+bytes = 17810759
+sha256 = "1288a22295451d0e5d8bd707ef79ea324e1c7b5f1cd9bfbdab2167a388fe3af7"
+url = "https://github.com/pwilkin/openmoss/releases/download/v0.3.0/moss-tts-vulkan-linux-x64.tar.gz"
+
+[[tool]]
+name = "acestep.cpp"
+version = "v0.1.2, for Vulkan"
+license = "MIT"
+unpack = "tools/acestep"
+unpacked_bytes = 45285368
+
+[[tool.file]]
+path = "downloads/acestep-vulkan-linux-x64.tar.gz"
+bytes = 14530999
+sha256 = "fc9c4e4b6c9a31cf4844d1e05ee56bd68655fb3f70b8fe65049a5926a09672ff"
+url = "https://github.com/pwilkin/acestep.cpp/releases/download/v0.1.2/acestep-vulkan-linux-x64.tar.gz"
+
+[[tool]]
+name = "kimodo.cpp"
+version = "75ed52d2, with ggml 8c63e709"
+license = "Apache-2.0 and MIT"
+unpack = "tools/kimodo"
+unpacked_bytes = 20466004
+
+[[tool.file]]
+path = "downloads/kimodo-cpp.zip"
+bytes = 365078
+sha256 = "d323a9a98b783b0566d752eddf1258a8d4885f27989c630d39b8890ebcb37eab"
+url = "https://github.com/localai-org/kimodo.cpp/archive/75ed52d2d3ec767a9bac79d11060b65d99f61a89.zip"
+
+[[tool.file]]
+path = "downloads/kimodo-ggml.zip"
+bytes = 4857866
+sha256 = "b029d986468ea08a7aa5b9dfb17355691fb119e64126a87d556b3a6c35a13adf"
+url = "https://github.com/ggml-org/ggml/archive/8c63e70982c95ceb862e3a1073a2c1beef75d60a.zip"
+unpack_only = ["ggml-8c63e70982c95ceb862e3a1073a2c1beef75d60a/LICENSE", "ggml-8c63e70982c95ceb862e3a1073a2c1beef75d60a/include/", "ggml-8c63e70982c95ceb862e3a1073a2c1beef75d60a/src/"]
+
+# It has no releases. This compiles the same files as the script for Windows.
+[tool.build]
+makes = "bin/kmd-generate"
+script = '''
+# Compiles kimodo.cpp for the CPU with the system's C++ compiler, without CMake.
+set -eu
+CC=${CC:-cc} CXX=${CXX:-c++}
+export CC CXX
+for compiler in "$CC" "$CXX"; do
+  command -v "$compiler" >/dev/null || { echo "It needs a C and C++ compiler, such as gcc 14 or later."; exit 1; }
+done
+K=kimodo.cpp-75ed52d2d3ec767a9bac79d11060b65d99f61a89
+G=ggml-8c63e70982c95ceb862e3a1073a2c1beef75d60a/src
+C=$G/ggml-cpu
+S=$K/src
+rm -rf build
+mkdir -p build bin
+F="-O3 -DNDEBUG -w -pthread -D_GNU_SOURCE -DGGML_USE_CPU -DGGML_USE_CPU_REPACK -DGGML_USE_LLAMAFILE -DGGML_VERSION=\\\"kimodo\\\" -DGGML_COMMIT=\\\"8c63e70\\\" -I$G/../include -I$G -I$C"
+A="-mavx2 -mfma -mf16c -mbmi2 -msse4.2 -DGGML_SSE42 -DGGML_AVX -DGGML_AVX2 -DGGML_FMA -DGGML_F16C -DGGML_BMI2"
+
+# compile <folder> <flags> <file>...: a file of C or C++, as its ending says.
+compile() {
+  folder=build/$1 flags=$2
+  shift 2
+  mkdir -p "$folder"
+  printf '%s\n' "$@" | xargs -P "$(nproc)" -I '{}' sh -c "
+    case {} in
+      *.c) $CC -std=c11 $flags -c {} -o $folder/\$(basename {}).o ;;
+      *) $CXX $flags -c {} -o $folder/\$(basename {}).o ;;
+    esac"
+}
+compile base "-std=c++17 $F" $G/ggml.cpp $G/ggml-backend.cpp $G/ggml-backend-meta.cpp $G/ggml-backend-reg.cpp $G/ggml-backend-dl.cpp $G/ggml-opt.cpp $G/ggml-threading.cpp $G/gguf.cpp
+compile c "$F" $G/ggml.c $G/ggml-alloc.c $G/ggml-quants.c
+compile cpu-c "$F $A" $C/ggml-cpu.c $C/quants.c
+compile cpu "-std=c++17 $F $A" $C/ggml-cpu.cpp $C/binary-ops.cpp $C/unary-ops.cpp $C/ops.cpp $C/vec.cpp $C/traits.cpp $C/repack.cpp $C/hbm.cpp $C/llamafile/sgemm.cpp $C/amx/amx.cpp $C/amx/mmq.cpp
+compile x86-c "$F $A" $C/arch/x86/quants.c
+compile x86 "-std=c++17 $F $A" $C/arch/x86/repack.cpp
+compile app "-std=c++23 $F -DKIMODO_HAVE_GGML=1 -I$K/include -I$S" $S/capi.cpp $S/model.cpp $S/gguf.cpp $S/diffusion.cpp $S/motion_rep.cpp $S/motion_decode.cpp $S/ggml_weights.cpp $S/denoiser.cpp $S/sequence.cpp $S/llm_tokenizer.cpp $S/llm_text_encoder.cpp $S/generate.cpp
+$CXX -pthread -o bin/kmd-generate build/*/*.o -ldl
+rm -rf build
+'''

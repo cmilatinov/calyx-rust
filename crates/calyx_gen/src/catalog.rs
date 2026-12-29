@@ -10,10 +10,10 @@ use serde::Deserialize;
 use zip::ZipArchive;
 
 use crate::hash;
+use crate::tarball;
 
-/// The folder of the tools, the models and the stored stages, outside the
-/// repository so that all worktrees share it.
-pub const DEFAULT_ROOT: &str = r"C:\Program Files\Calyx Tools";
+/// NVIDIA's libraries for stable-diffusion.cpp, which only the Windows build needs.
+pub const CUDA_RUNTIME: &str = "CUDA runtime for stable-diffusion.cpp";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -31,8 +31,8 @@ pub struct Tool {
     pub license: String,
     #[serde(rename = "file")]
     pub files: Vec<RemoteFile>,
-    /// The folder its files, which are then zips, are unpacked to in order. A
-    /// file in a later zip replaces one with the same name.
+    /// The folder its files, which are then zips or `.tar.gz` files, are unpacked
+    /// to in order. A file in a later one replaces one with the same name.
     pub unpack: Option<String>,
     #[serde(default)]
     pub unpacked_bytes: u64,
@@ -44,14 +44,19 @@ pub struct Tool {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Build {
-    /// A batch file for Windows, which runs in the folder of the unpacked files.
+    /// A batch file for Windows, or a shell script elsewhere, which runs in the
+    /// folder of the unpacked files.
     pub script: String,
     /// The program it makes there.
     pub makes: String,
 }
 
 /// The script in the folder of a tool that was built with it.
-const BUILT_WITH: &str = "build.bat";
+const BUILT_WITH: &str = if cfg!(windows) {
+    "build.bat"
+} else {
+    "build.sh"
+};
 
 /// A file to download, and where it goes in the Calyx Tools folder.
 #[derive(Debug, Deserialize)]
@@ -61,7 +66,7 @@ pub struct RemoteFile {
     pub bytes: u64,
     pub sha256: String,
     pub url: String,
-    /// The files to unpack from this zip, instead of all. A name that ends with
+    /// The files to unpack from this archive, instead of all. A name that ends with
     /// `/` is a folder.
     #[serde(default)]
     pub unpack_only: Vec<String>,
@@ -85,9 +90,26 @@ pub enum FileState {
 }
 
 impl Catalog {
-    /// The catalog this version of `calyx_gen` is tested with.
+    /// The catalog this version of `calyx_gen` is tested with. The programs in it
+    /// are for this operating system, and the models are the same on all.
     pub fn built_in() -> Self {
-        Self::parse(include_str!("catalog.toml")).expect("the built-in catalog is valid")
+        let parse = |text| Self::parse(text).expect("the built-in catalog is valid");
+        let catalog = parse(include_str!("catalog.toml"));
+        if cfg!(windows) {
+            return catalog;
+        }
+        catalog.with_programs(parse(include_str!("catalog-linux.toml")))
+    }
+
+    /// This catalog with each tool of `programs` in place of the one with its name,
+    /// and without what only the Windows programs need.
+    fn with_programs(mut self, programs: Self) -> Self {
+        self.tools.retain(|tool| tool.name != CUDA_RUNTIME);
+        for program in programs.tools {
+            let own = self.tools.iter_mut().find(|tool| tool.name == program.name);
+            *own.expect("the catalog has every program") = program;
+        }
+        self
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -167,7 +189,14 @@ impl Tool {
         }
         let script = folder.join(BUILT_WITH);
         std::fs::write(&script, &build.script).map_err(|err| failed(err.to_string()))?;
-        let output = Command::new(&script)
+        let mut command = if cfg!(windows) {
+            Command::new(&script)
+        } else {
+            let mut shell = Command::new("sh");
+            shell.arg(BUILT_WITH);
+            shell
+        };
+        let output = command
             .current_dir(&folder)
             .output()
             .map_err(|err| failed(err.to_string()))?;
@@ -189,7 +218,12 @@ impl Tool {
     fn unpacked_files(&self, root: &Path) -> Result<BTreeMap<PathBuf, u64>, String> {
         let mut files = BTreeMap::new();
         for file in &self.files {
-            let mut zip = open_zip(&root.join(&file.path))?;
+            let path = root.join(&file.path);
+            if tarball::is_one(&path) {
+                files.extend(tarball::files(&path, &|name| file.unpacks(name))?);
+                continue;
+            }
+            let mut zip = open_zip(&path)?;
             for index in 0..zip.len() {
                 let bad = || format!("cannot read {}", file.path);
                 let entry = zip.by_index_raw(index).map_err(|_| bad())?;
@@ -201,19 +235,24 @@ impl Tool {
         Ok(files)
     }
 
-    /// Unpacks its zips into its folder.
+    /// Unpacks its archives into its folder.
     pub fn unpack(&self, root: &Path) -> Result<(), String> {
         let Some(folder) = &self.unpack else {
             return Ok(());
         };
         let folder = root.join(folder);
         for file in &self.files {
-            let mut zip = open_zip(&root.join(&file.path))?;
-            let unpacked = if file.unpack_only.is_empty() {
-                zip.extract(&folder).map_err(|err| err.to_string())
+            let path = root.join(&file.path);
+            let unpacked = if tarball::is_one(&path) {
+                tarball::unpack(&path, &folder, &|name| file.unpacks(name))
             } else {
-                let mut names = file.unpack_only.iter();
-                names.try_for_each(|name| unpack_some(&mut zip, name, &folder))
+                let mut zip = open_zip(&path)?;
+                if file.unpack_only.is_empty() {
+                    zip.extract(&folder).map_err(|err| err.to_string())
+                } else {
+                    let mut names = file.unpack_only.iter();
+                    names.try_for_each(|name| unpack_some(&mut zip, name, &folder))
+                }
             };
             unpacked.map_err(|err| {
                 format!("cannot unpack {} to {}: {err}", file.path, folder.display())

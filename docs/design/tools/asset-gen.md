@@ -15,10 +15,14 @@ skill makes [one clean model by hand](#modelled-by-hand).
 ## Tools and licenses
 
 `catalog.toml` pins every tool and model to its version, license, URL, size and
-SHA-256. They are in `C:\Program Files\Calyx Tools`, outside the repository, so
-that all worktrees share them. `--tools` names another folder.
-Every run writes to the folder, and Windows protects `C:\Program Files`. On a
-new PC, create it once as administrator and give your user write access to it.
+SHA-256. They are in the Calyx Tools folder, outside the repository, so that all
+worktrees share them. `--tools` names another folder.
+
+- **On Windows** it is `C:\Program Files\Calyx Tools`. Every run writes to it, and
+  Windows protects `C:\Program Files`. On a new PC, create it once as
+  administrator and give your user write access to it.
+- **On Linux** it is `~/.local/share/calyx-tools`, or `calyx-tools` in
+  `$XDG_DATA_HOME`. See [Linux](#linux).
 
 `calyx_gen doctor` hashes the downloads and lists each tool with its state. It
 then shows what is missing or damaged, and downloads it only when the answer is
@@ -44,6 +48,30 @@ Kimodo, and Meta's for its text encoder. MPFB is GPL, which covers the add-on an
 what it makes.
 
 To replace a model, change its catalog entry and the code that starts it.
+
+### Linux
+
+`catalog-linux.toml` has the programs for Linux on x86-64, which take the place of
+those with the same name in `catalog.toml`. A new version of a program has to go
+into both. The models are the same.
+
+- **GPU.** The programs compute with Vulkan, so they need a Vulkan driver and
+  neither CUDA nor ROCm. They were tested on a Radeon RX 9070 XT with Mesa's RADV.
+  All use the first GPU, which is not the one in the processor.
+- **Free memory** comes from the files of the `amdgpu` driver for an AMD GPU, and
+  from `nvidia-smi` for an NVIDIA one. With both, the larger one counts. Without
+  either, GPU jobs do not start.
+- **Blender.** Unpack the archive from blender.org into `tools/blender/` of the
+  Calyx Tools folder, so that `tools/blender/blender-5.3.1-linux-x64/blender`
+  exists. The newest one there is used, or else the `blender` on the `PATH`.
+- **kimodo.cpp** is compiled with `cc` and `c++`, which have to know C++23, such as
+  gcc 14 or later.
+- **A killed `calyx_gen`** takes its sound server with it, through the signal that
+  Linux sends when a parent ends.
+- **Stored stages** are not shared with Windows, since the programs differ.
+
+Times on that GPU with a Ryzen 7 7800X3D: an image or texture 6 to 13 s, a sky 13 s,
+a prop 3 minutes, a sound 80 s, half a minute of music 20 s, and a person 100 s.
 
 ## Asset files
 
@@ -399,7 +427,7 @@ by people and fit each other. What TRELLIS.2 made of a photo of a person had a m
 face and fingers grown together. The motions are generated from the two sentences.
 
 - **Skins, hair and clothes** are folders in
-  `C:\Program Files\Calyx Tools\tools\makehuman\extensions\.user\user_default\mpfb\data`.
+  `tools/makehuman/extensions/.user/user_default/mpfb/data` of the Calyx Tools folder.
   A wrong name makes `person` list the right ones. It leaves out 39 assets with a file
   that names the AGPL or CC BY, although their packs are listed as CC0. The `.thumb` file in a folder is a PNG
   of it.
@@ -810,9 +838,10 @@ finishing of sounds, in a few seconds.
 ## Sharing the GPU
 
 - One GPU job runs at a time. The lock is the file
-  `C:\ProgramData\calyx_gen\calyx_gen-gpu.lock`, opened so that no other
-  process can open it. The started generator holds it too, so killing
-  `calyx_gen` does not let a second job start beside it.
+  `C:\ProgramData\calyx_gen\calyx_gen-gpu.lock`, opened so that no other process
+  can open it, and on Linux `/tmp/calyx_gen-gpu.lock` with a file lock. The
+  started generator holds it too, so killing `calyx_gen` does not let a second
+  job start beside it.
 - A job then waits until enough GPU memory is free, and names the programs
   using the GPU. The limits are the `NEEDS_MIB` constants beside each tool,
   measured on an RTX 2070. A 3D object waits for 3300 MiB and takes 2 to 5
@@ -827,7 +856,8 @@ finishing of sounds, in a few seconds.
   it.
 - The sound tools are web servers. `server.rs` starts one for a single job, on a
   free port that only this PC can reach, and stops it afterwards. Windows ends
-  it when `calyx_gen` is killed, through a job object.
+  it when `calyx_gen` is killed, through a job object, and so does
+  [Linux](#linux).
 
 ## Tests
 

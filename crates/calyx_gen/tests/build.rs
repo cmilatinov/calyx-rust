@@ -8,6 +8,7 @@ mod painted;
 use std::cell::RefCell;
 use std::path::Path;
 
+use calyx_authoring::tools;
 use calyx_gen::build::{build, BuildJob, Builder, Built};
 use calyx_gen::import::import;
 use calyx_gen::measure::{measure, MeasureJob, Measured, Surveyor};
@@ -183,7 +184,7 @@ fn an_asset_without_a_script_is_an_error() {
 #[ignore = "needs an installed Blender"]
 fn blender_builds_measures_and_repairs() {
     let game = Game::new("blender build");
-    let blender = Blender::find(None).unwrap();
+    let blender = Blender::find(None, &tools::default_folder()).unwrap();
     // The vibe gives the size of the texture, which is not the 1024 of a first guess.
     let vibe = include_str!("support/vibe.toml");
     let vibe = vibe.replace("texture_density = 512", "texture_density = 200");
@@ -282,7 +283,11 @@ fn blender_names_the_line_of_a_part_with_a_hole() {
          part = box((0.5, 0.6), (-0.2, 0.2), (0, 1), '#308040')\n\
          remove(part, lambda x, y, z: z > 0.99)\n",
     );
-    let (done, said) = run(&game, &Blender::find(None).unwrap(), &lamp);
+    let (done, said) = run(
+        &game,
+        &Blender::find(None, &tools::default_folder()).unwrap(),
+        &lamp,
+    );
     assert!(done.is_err());
     assert!(
         said.contains("the part of line 2 (4 edges) has a hole"),
