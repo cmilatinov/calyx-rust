@@ -23381,9 +23381,21 @@
         "visible": true
       },
       "4f0f3d0b-6f0e-4c57-9b0d-2a86c1d7e3f5": {
+        "cannon_fire": "00000000-0000-0000-0000-000000000000",
+        "cannon_volume": 1.0,
+        "cover_hit": "00000000-0000-0000-0000-000000000000",
+        "cover_hit_volume": 1.0,
+        "destroyed": [],
+        "engine_idle": "00000000-0000-0000-0000-000000000000",
+        "engine_idle_volume": 0.5,
+        "engine_moving": "00000000-0000-0000-0000-000000000000",
+        "engine_moving_volume": 0.5,
         "rail_charge": "379e08c1-360f-46fd-81b6-e4c23247ee7b",
         "rail_shot": "a35d8c57-a62e-41c4-ad20-47b206d5e864",
-        "rail_volume": 0.55
+        "rail_volume": 0.550000011920929,
+        "reload": "00000000-0000-0000-0000-000000000000",
+        "reload_volume": 1.0,
+        "target_hit": "00000000-0000-0000-0000-000000000000"
       },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
         "transform": {
