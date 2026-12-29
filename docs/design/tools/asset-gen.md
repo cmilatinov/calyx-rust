@@ -515,6 +515,10 @@ Kimodo makes the takes, on the processor, in 2 to 4 minutes each. They are
 Without `says` the character stands still, and only the keys move it for `frames` frames.
 That needs Blender only. A loop without a `cut` needs 45 frames to look in.
 
+Kimodo knows no fingers, so the grips shape them. In a loose hand they fan out a little, but
+never more than the model's own, and they and the wrist follow the swing of the arm a moment
+later. Fingers bend badly when their joints are not in the middle of them.
+
 ### What comes out
 
 In `assets/calyx_gen/<asset>/`, with the seed in the name of each take:
