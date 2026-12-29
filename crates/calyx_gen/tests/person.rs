@@ -541,3 +541,23 @@ fn a_finished_character_becomes_a_prefab_who_stands_and_walks() {
     assert!(setup.output().join("sailor.cxprefab").is_file());
     assert!(setup.output().join("sailor_moves.cxanim").is_file());
 }
+
+#[test]
+#[ignore = "needs Blender"]
+fn blender_joins_the_clips_of_a_character() {
+    let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("character in blender");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let blender = Blender::find(None, &calyx_authoring::tools::default_folder()).unwrap();
+    let output = std::process::Command::new(blender.path())
+        .args(["--background", "--python-exit-code", "1", "--python"])
+        .arg(crate_folder.join("tests/support/character.py"))
+        .arg("--")
+        .arg(crate_folder.join("src"))
+        .arg(&folder)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("the clips join"), "{said}");
+}

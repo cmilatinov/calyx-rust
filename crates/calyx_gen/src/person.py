@@ -23,7 +23,7 @@ import addon_utils
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Quaternion, Vector
+from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
@@ -988,9 +988,20 @@ def load_clip(path, name):
     return skeleton, meshes, clips[0]
 
 
+def check_place(path, skeleton, meshes):
+    """Fails when the character in `path` is not where Calyx needs them: standing on the
+    origin, with no object moved, turned or scaled."""
+    for obj in [skeleton, *meshes]:
+        if any((obj.matrix_world.col[n] - Matrix.Identity(4).col[n]).length > 1e-4 for n in range(4)):
+            raise SystemExit(f"{path}: {obj.name} is moved, turned or scaled. Apply that first")
+    low = min(float(positions(obj.data)[:, 2].min()) for obj in meshes)
+    if abs(low) > 0.03:
+        raise SystemExit(f"{path}: the feet are {low:.2f} m above the origin instead of on it")
+
+
 def stay(skeleton, action, hips):
     """Takes the way that `action` goes out of it, since the game moves whoever walks.
-    Returns how fast that was, in meters per second."""
+    Returns that way in a second."""
     bone = skeleton.pose.bones[hips]
     last = round(action.frame_range[1])
     places, heads = [], []
@@ -1006,17 +1017,46 @@ def stay(skeleton, action, hips):
     for frame, place in enumerate(places):
         bone.location = place - turn @ (middle + way * frame / last)
         bone.keyframe_insert("location", frame=frame)
-    return way.length / last * FPS
+    return way / last * FPS
 
 
-def slip(points, speed):
-    """How fast the feet move over the floor while they are on it. The floor goes back
-    under whoever walks along -Y at `speed`."""
-    moved = np.diff(points, axis=0) * FPS
-    moved[..., 1] -= speed
-    down = points[..., 2] < 0.02
-    held = np.linalg.norm(moved[..., :2], axis=-1)[down[1:] & down[:-1]]
-    return float(np.median(held)) if len(held) else math.inf
+def on_floor(feet):
+    """How the points of the feet that are on the floor move, in meters per second."""
+    moves = []
+    for points in feet:
+        down = points[..., 2] < 0.02
+        moved = np.diff(points[..., :2], axis=0) * FPS
+        moves.append(moved[down[1:] & down[:-1]])
+    return np.vstack(moves)
+
+
+def clip_report(parts, skeleton, action, name, bones):
+    """Keeps a clip in its place and measures it. The person has to walk along -Y."""
+    way = np.array(stay(skeleton, action, bones["hips"]))[:2]
+    slide, sink = feet(parts, skeleton, action)
+    moves = on_floor(soles(parts, skeleton, action))
+    if not len(moves):
+        raise SystemExit(f"the feet never touch the floor in {name}")
+    if name == "walk" and np.linalg.norm(way) < 0.1:
+        # The clip was made in its place already. The floor goes back under the feet.
+        way = -np.median(moves, axis=0)
+    speed = float(np.linalg.norm(way))
+    if speed >= 0.1 and -way[1] < 0.9 * speed:
+        raise SystemExit(f"they do not go straight ahead, along +Z, in {name}")
+    chest = skeleton.pose.bones[bones["spine"][-1]]
+    up, lean = Vector((0, 0, 1)), []
+    for frame in range(round(action.frame_range[1])):
+        play(skeleton, action, frame)
+        rest = chest.bone.matrix_local.to_quaternion().inverted()
+        lean.append(math.degrees((chest.matrix.to_quaternion() @ rest @ up).angle(up)))
+    return {
+        "seconds": action.frame_range[1] / FPS,
+        "speed": speed,
+        "slip": float(np.median(np.linalg.norm(moves + way, axis=1))),
+        "slide": slide,
+        "sink": sink,
+        "lean": float(np.median(lean)),
+    }
 
 
 def split_parts(meshes, name):
@@ -1030,13 +1070,15 @@ def split_parts(meshes, name):
         bpy.ops.mesh.select_all(action="SELECT")
         bpy.ops.mesh.separate(type="MATERIAL")
         bpy.ops.object.mode_set(mode="OBJECT")
-    parts, about = {}, []
+    parts, about, seen = {}, [], set()
     for obj in list(bpy.context.selected_objects):
         material = obj.data.materials[obj.data.polygons[0].material_index]
         part = material.name.removeprefix(name).strip("_") or "body"
         textures = []
         for node in material.node_tree.nodes:
-            if node.type == "TEX_IMAGE" and node.image and node.image.name not in textures:
+            # A texture that two materials share belongs to the first one.
+            if node.type == "TEX_IMAGE" and node.image and node.image not in seen:
+                seen.add(node.image)
                 node.image.name = f"{name}_{part}_{len(textures)}"
                 textures.append(node.image.name)
         material.name = f"{name}_{part}"
@@ -1055,6 +1097,7 @@ def make_character(job):
     folder, bones = Path(job["folder"]), job["bones"]
     skeleton, meshes, idle = load_clip(job["idle"], "idle")
     other, spare, walk = load_clip(job["walk"], "walk")
+    check_place(job["idle"], skeleton, meshes)
     rest = {bone.name: bone.matrix_local for bone in skeleton.data.bones}
     same = {bone.name: bone.matrix_local for bone in other.data.bones}
     if rest.keys() != same.keys() or any(
@@ -1068,25 +1111,11 @@ def make_character(job):
         bpy.data.objects.remove(obj)
     parts, about = split_parts(meshes, job["name"])
 
-    actions, clips = {"idle": idle, "walk": walk}, {}
-    for clip, action in actions.items():
-        speed = stay(skeleton, action, bones["hips"])
-        slide, sink = feet(parts, skeleton, action)
-        lean = []
-        chest = skeleton.pose.bones[bones["spine"][-1]]
-        up = Vector((0, 0, 1))
-        for frame in range(round(action.frame_range[1])):
-            play(skeleton, action, frame)
-            turn = chest.matrix.to_quaternion() @ chest.bone.matrix_local.to_quaternion().inverted()
-            lean.append(math.degrees((turn @ up).angle(up)))
-        clips[clip] = {
-            "seconds": action.frame_range[1] / FPS,
-            "speed": speed,
-            "slip": max(slip(foot, speed) for foot in soles(parts, skeleton, action)),
-            "slide": slide,
-            "sink": sink,
-            "lean": float(np.median(lean)),
-        }
+    actions = {"idle": idle, "walk": walk}
+    clips = {
+        name: clip_report(parts, skeleton, action, name, bones)
+        for name, action in actions.items()
+    }
     points = np.vstack([positions(obj.data) for obj in parts.values()])
     width, depth, height = np.ptp(points, axis=0).tolist()
     save_review(folder, skeleton, actions, height, bones["head"])
@@ -1101,4 +1130,5 @@ def main():
     print("finished person", report, flush=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

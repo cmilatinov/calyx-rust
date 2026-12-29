@@ -465,8 +465,11 @@ walk = "fisherman_walk.glb"  # the take in which they walk
 
 - Both files hold the character and one clip. They have to have the same skeleton, and the
   mesh comes from `idle`. `[character.bones]` names bones as `[motion.bones]` does.
+- They stand on the origin and walk along +Z, and no object in the file is moved, turned or
+  scaled. `character` refuses a file where that is not so.
 - The way a clip goes is taken out of it, since the game moves the object. `character`
-  prints the speed of the walk.
+  prints the speed of the walk, which it reads from the feet when the clip has
+  `in_place = true`.
 - It writes the same files as `person`, with a mesh for each material, and `import` makes
   the same prefab of them.
 - The feet are checked as those of a person are. A fault is printed and stops nothing.
