@@ -55,10 +55,9 @@ LOOSE = {
     "pinky": (25, 57, 74),
     "little": (25, 57, 74),
 }
-# How much closer to the middle finger than the knuckles the rest of a finger would be in a
-# flat hand, where it lies along its neighbour. It is half as much in a loose one, and nothing
-# from half a fist on, where the tips point back.
-GATHERED = {"index": 0.2, "ring": 0.45, "pinky": 0.4, "little": 0.4}
+# How far a loose finger points away from the middle one at most, in degrees, if it was modelled
+# to. It is less in half a fist and nothing from 0.7 of one on, where the tips point back.
+FANS = {"index": 9, "ring": 4, "pinky": 10, "little": 10}
 # Where the bones of a thumb point in a loose hand: along it, across to the thumb, to the palm.
 LOOSE_THUMB = ((0.78, 0.5, 0.38), (0.93, 0.2, 0.3), (0.92, -0.15, 0.36))
 # How often a loose finger would swing in a second on its own. The slower, the later it follows.
@@ -790,10 +789,12 @@ def finger_turns(figure, job, sways=None, frame=0):
             spots = points[word]
             ways = [unit(end - start) for start, end in zip(spots, spots[1:])]
             ways = [*ways, ways[-1]] if ways else [along]
-            off = (spots[0] - center).dot(thumb) * GATHERED.get(word, 0) * loose * max(0, 1 - 2 * closed)
-            first = next(iter(lengths_of(spots)), 0)
-            # Only the first bone leans, or the fingers would meet at their tips with holes between.
-            leans = along.rotation_difference(along * first - thumb * off) if first else Quaternion()
+            outward = math.copysign(1, (spots[0] - center).dot(thumb))
+            modelled = math.atan2(ways[0].dot(thumb) * outward, ways[0].dot(along))
+            fan = min(math.radians(FANS.get(word, 0)), max(0, modelled))
+            fan *= loose * min(1, max(0, 1.4 - 2 * closed))
+            away = thumb * outward * math.sin(fan)
+            leans = along.rotation_difference(along * math.cos(fan) + away)
             for number, bone in enumerate(bones):
                 way = ways[number]
                 angle = math.atan2(way.dot(palm), way.dot(along))
@@ -805,9 +806,7 @@ def finger_turns(figure, job, sways=None, frame=0):
                 bent = loose * (math.radians(wanted) - angle)
                 if sways:
                     bent += sways[side, word][frame] * JOINTS[min(number, 2)]
-                turn = Quaternion(along.cross(palm), bent) @ beside
-                if number == 0:
-                    turn = leans @ turn
+                turn = leans @ Quaternion(along.cross(palm), bent) @ beside
                 turns[bone.name] = (side + "_hand", turn)
         bones, spots = digits.get("thumb", []), points.get("thumb", [])
         if len(bones) < 3 or len(knuckles) < 2:

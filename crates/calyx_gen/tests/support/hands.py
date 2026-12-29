@@ -23,7 +23,7 @@ def hand():
     """The joints of a hand as big as a person's, from the knuckle to the tip."""
     joints = {}
     for number, (word, spread) in enumerate(SPREAD.items()):
-        way = Quaternion(PALM, clip.math.radians(spread)) @ Vector((0.9, 0, -0.43))
+        way = Quaternion(PALM, -clip.math.radians(spread)) @ Vector((0.9, 0, -0.43))
         start = ALONG * 0.1 + THUMB * 0.027 * (1 - number)
         joints[word] = [start + way * 0.042 * n for n in range(4)]
     thumb = [(0.03, 0.026, 0.01), (0.05, 0.057, 0.02), (0.075, 0.09, 0.04), (0.1, 0.12, 0.06)]
@@ -53,13 +53,21 @@ same = close(open_hand, 0.0)
 for word, spots in open_hand.items():
     assert all((a - b).length < 1e-5 for a, b in zip(spots, same[word])), word
 
+
+def between_tips(spots):
+    across = [spots[word][3].dot(THUMB) for word in SPREAD]
+    return [a - b for a, b in zip(across, across[1:])]
+
+
 for grip in (0.2, 0.5, 0.75, 1.0):
     closed = close(open_hand, grip)
-    # The tips come together in a loose hand, but no finger gets into the next one.
-    across = [closed[word][3].dot(THUMB) for word in SPREAD]
-    gaps = [a - b for a, b in zip(across, across[1:])]
-    assert all(0.01 < gap < 0.028 for gap in gaps), f"{gaps} between the tips at {grip}"
-    assert grip > 0.2 or max(gaps) < 0.025, f"{gaps} between the tips at {grip}"
+    gaps = between_tips(closed)
+    if grip == 0.2:
+        # The fingers of a loose hand still fan out, but less than those of an open one.
+        assert all(0.025 < a < b for a, b in zip(gaps, between_tips(open_hand))), gaps
+    else:
+        # The tips come together, but no finger gets into the next one.
+        assert all(0.01 < gap < 0.028 for gap in gaps), f"{gaps} between the tips at {grip}"
     for word in SPREAD:
         start = closed[word][0]
         for spot in closed[word][1:]:
