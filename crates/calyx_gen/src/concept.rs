@@ -8,6 +8,7 @@ use image::{DynamicImage, ImageDecoder, ImageReader};
 use serde::Serialize;
 use serde_json::json;
 
+use crate::body;
 use crate::gpu::Gpu;
 use crate::hash;
 use crate::image::{ImageRequest, ImageTool, Reference, ToolInfo, Wrap};
@@ -105,6 +106,10 @@ pub fn concept(
         .iter()
         .map(|path| {
             let (name, asset) = studio.project.asset::<AssetFile>(path)?;
+            if let Some(body) = &asset.body {
+                body.check()
+                    .map_err(|err| format!("{}: {err}", path.display()))?;
+            }
             let supplied = asset.supplied(path).map(Supplied::read).transpose()?;
             Ok((name, asset, supplied))
         })
@@ -123,7 +128,6 @@ pub fn concept(
         true => Style::of(studio.project)?,
         false => None,
     };
-    let reference = reference.or_else(|| style.as_ref().map(|style| style.swatches.clone()));
     for (name, asset, supplied) in &assets {
         if let Some(supplied) = supplied {
             write_supplied(studio.project, name, supplied)
@@ -131,6 +135,11 @@ pub fn concept(
             let _ = writeln!(out, "{name}: using {}", supplied.path.display());
             continue;
         }
+        // The style sheets show props, which would stand beside a person.
+        let swatches = style.as_ref().filter(|_| asset.body.is_none());
+        let reference = reference
+            .clone()
+            .or_else(|| swatches.map(|style| style.swatches.clone()));
         let mut images = Vec::new();
         for index in 0..asset.images.get() {
             let request = ImageRequest {
@@ -153,6 +162,13 @@ pub fn concept(
 /// The words for the image model. The prototype's crate was made with the ones
 /// that are always there.
 pub(crate) fn prompt(asset: &AssetFile, style: Option<&Style>, has_reference: bool) -> String {
+    if asset.body.is_some() {
+        let mut prompt = body::prompt(&asset.description, style.map(|style| style.look.as_str()));
+        if has_reference {
+            prompt.push_str(FROM_REFERENCE);
+        }
+        return prompt;
+    }
     let mut prompt = format!(
         "A single {}, video game prop concept, whole object fully visible and centered, \
          three-quarter view from slightly above, plain light grey background, flat even diffuse \

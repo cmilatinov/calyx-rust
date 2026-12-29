@@ -20,6 +20,7 @@
 //! machine is a [`colab::Machine`].
 
 pub mod audio;
+pub mod body;
 pub mod build;
 pub mod catalog;
 pub mod character;

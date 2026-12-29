@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
 
+use crate::body::BodySettings;
 use crate::character::CharacterSettings;
 use crate::clip::ClipSettings;
 use crate::person::PersonSettings;
@@ -45,6 +46,9 @@ pub struct AssetFile {
     pub image: Option<PathBuf>,
     /// How `model` makes a prop of it.
     pub model: Option<ModelSettings>,
+    /// The person whose body is made from the concept image. The description is then the
+    /// person, such as "sturdy old farmer in blue overalls".
+    pub body: Option<BodySettings>,
     /// How `person` makes a person of it. The description is then only for
     /// the reader.
     pub person: Option<PersonSettings>,

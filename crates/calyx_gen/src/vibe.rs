@@ -132,7 +132,7 @@ fn sheet<'de, D: Deserializer<'de>>(value: D) -> Result<Option<usize>, D::Error>
 /// A vibe with the look that was chosen, for the images of assets.
 pub struct Style {
     pub vibe: Vibe,
-    look: String,
+    pub look: String,
     /// Pieces of the chosen style sheet, for the image model to look at.
     pub swatches: Reference,
 }
