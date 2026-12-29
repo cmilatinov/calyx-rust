@@ -17,10 +17,14 @@ pub use scalar_value::*;
 /// Transform type and helpers for local and world-space math.
 pub use transform::*;
 
+/// Inverse kinematics on bare joints: limbs, looks and feet.
+pub mod ik;
+
 mod color;
 mod curve;
 mod dist;
 mod gradient;
+
 mod scalar_value;
 mod transform;
 
