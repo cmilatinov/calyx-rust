@@ -71,6 +71,11 @@ pub(super) struct ProfilerOverlay {
     pointer: Option<Pos2>,
     /// The buttons that went down on the view and have not come up.
     held: Vec<PointerButton>,
+    /// Those that were held when the window lost the focus. Their releases may still come,
+    /// and are not the game's either.
+    forgotten: Vec<PointerButton>,
+    /// Whether the window lost the focus during a press since the last frame.
+    is_cancelled: bool,
     /// How far the wheel moved over the view since the last frame.
     scroll: f32,
 }
@@ -102,13 +107,20 @@ impl ProfilerOverlay {
                 ..
             } => {
                 self.pointer = Some(*pos);
-                let was_held = self.held.contains(button);
+                let was_held =
+                    self.held.contains(button) || (!*pressed && self.forgotten.contains(button));
                 self.held.retain(|held| held != button);
+                self.forgotten.retain(|forgotten| forgotten != button);
                 if *pressed && self.is_under_pointer() {
                     self.held.push(*button);
                     return false;
                 }
                 !was_held
+            }
+            Event::WindowFocused(false) => {
+                self.is_cancelled |= !self.held.is_empty();
+                self.forgotten.append(&mut self.held);
+                true
             }
             Event::MouseWheel { unit, delta, .. } if self.is_under_pointer() => {
                 let page = self.place.map_or(0.0, |place| place.height());
@@ -149,6 +161,7 @@ impl ProfilerOverlay {
     pub fn show(&mut self, ctx: &Context, facts: &RenderFacts) {
         self.read_keys(ctx);
         let scroll = std::mem::take(&mut self.scroll);
+        let pointer_cancelled = std::mem::take(&mut self.is_cancelled);
         if !self.is_open() {
             return;
         }
@@ -166,6 +179,7 @@ impl ProfilerOverlay {
                 .filter(|_| has_pointer)
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: self.held.contains(&PointerButton::Primary),
+            pointer_cancelled,
             scroll,
             delta_time: ctx.input(|input| input.stable_dt),
             ..Default::default()

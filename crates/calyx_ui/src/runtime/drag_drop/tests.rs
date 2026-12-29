@@ -330,3 +330,17 @@ fn a_drag_near_the_edge_of_a_list_scrolls_it() {
     frame(12.0, true);
     assert_eq!(offset(&frame(100.0, true)), 3_000.0);
 }
+
+#[test]
+fn a_drag_is_cancelled_when_the_window_loses_the_focus() {
+    let mut harness = Harness::default();
+    assert!(harness.drag_a(50.0, 50.0).dragged_over("b").is_some());
+    let frame = harness.frame(UiInput {
+        pointer_cancelled: true,
+        ..pointer(50.0, 50.0, false)
+    });
+    assert_eq!(frame.dropped_on("b"), None);
+    let drag = frame.drag.expect("a drag");
+    assert_eq!((drag.phase, drag.target), (DragPhase::Cancelled, None));
+    assert_eq!(harness.frame(pointer(50.0, 50.0, false)).drag, None);
+}

@@ -275,30 +275,34 @@ impl InputState {
 }
 
 /// Releases the mouse buttons that are held when the window loses the focus, where the
-/// pointer is, as the system does with keys. The window may never hear of a button that is
-/// released over another one, and it would stay down until the next click. A host calls it
-/// for every frame, on all the input that egui gets then.
+/// pointer is or was before it left the window, as the system does with keys. The window may
+/// never hear of a button that is released over another one, and it would stay down until the
+/// next click. A host calls it for every frame, on all the input that egui gets then. The HUD
+/// takes such a release for no click ([`UiInput::pointer_cancelled`]).
 pub fn release_buttons_without_focus(ctx: &egui::Context, raw: &mut egui::RawInput) {
     let is_lost = |event: &egui::Event| matches!(event, egui::Event::WindowFocused(false));
     if !raw.events.iter().any(is_lost) {
         return;
     }
-    let (mut held, mut pos) = ctx.input(|input| {
+    let (mut held, mut pos, mut is_gone) = ctx.input(|input| {
         let mut held = MOUSE_BUTTONS.to_vec();
         held.retain(|&button| input.pointer.button_down(button));
-        (held, input.pointer.latest_pos().unwrap_or_default())
+        // This one stays when the pointer leaves the window.
+        let pos = input.pointer.interact_pos().unwrap_or_default();
+        (held, pos, input.pointer.latest_pos().is_none())
     });
     let mut events = Vec::with_capacity(raw.events.len() + held.len());
     for event in std::mem::take(&mut raw.events) {
         match &event {
-            egui::Event::PointerMoved(to) => pos = *to,
+            egui::Event::PointerMoved(to) => (pos, is_gone) = (*to, false),
+            egui::Event::PointerGone => is_gone = true,
             egui::Event::PointerButton {
                 pos: at,
                 button,
                 pressed,
                 ..
             } => {
-                pos = *at;
+                (pos, is_gone) = (*at, false);
                 held.retain(|held| held != button);
                 if *pressed {
                     held.push(*button);
@@ -308,13 +312,15 @@ pub fn release_buttons_without_focus(ctx: &egui::Context, raw: &mut egui::RawInp
         }
         let is_lost = is_lost(&event);
         events.push(event);
-        if is_lost {
+        if is_lost && !held.is_empty() {
             events.extend(held.drain(..).map(|button| egui::Event::PointerButton {
                 pos,
                 button,
                 pressed: false,
                 modifiers: raw.modifiers,
             }));
+            // Egui takes the pointer to be where a button was released.
+            events.extend(is_gone.then_some(egui::Event::PointerGone));
         }
     }
     raw.events = events;

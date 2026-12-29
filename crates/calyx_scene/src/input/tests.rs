@@ -536,6 +536,36 @@ fn a_mouse_button_is_released_when_the_window_loses_the_focus() {
     assert_eq!(frame(true, press), ([true, false], [false; 2], true));
 }
 
+#[test]
+fn a_button_is_released_where_the_pointer_left_the_window() {
+    let ctx = egui::Context::default();
+    let frame = |events| {
+        let mut raw = pass(events, Modifiers::NONE);
+        release_buttons_without_focus(&ctx, &mut raw);
+        ctx.begin_pass(raw);
+        let _ = ctx.end_pass();
+        ctx.input(|input| {
+            let released = input.pointer.button_released(PointerButton::Primary);
+            (
+                released,
+                input.pointer.interact_pos(),
+                input.pointer.latest_pos(),
+            )
+        })
+    };
+    let at = Pos2::new(5.0, 6.0);
+    let press = Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    };
+    frame(vec![press]);
+    assert_eq!(frame(vec![Event::PointerGone]), (false, Some(at), None));
+    let lost = frame(vec![Event::WindowFocused(false)]);
+    assert_eq!(lost, (true, Some(at), None));
+}
+
 /// Runs a frame of a host whose window is `focused`, and returns the cursor grabs it
 /// asked the window for and the cursor it shows.
 fn mouse_frame(

@@ -90,7 +90,8 @@ pub enum DragPhase {
     Moving,
     /// The player let go of it in this frame.
     Dropped,
-    /// Escape or a dialog that opened ended the drag in this frame.
+    /// Escape, a dialog that opened or a window that lost the focus ended the drag in this
+    /// frame.
     Cancelled,
 }
 
