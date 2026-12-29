@@ -410,7 +410,8 @@ impl Network {
     }
 
     /// Whether the owner of `game_object` is gone, as far as the host knows. Also if
-    /// that peer spawned it, went and came back with the same id, as over Steam.
+    /// that peer went and came back with the same id, as over Steam, and was not given
+    /// the object since.
     /// Such an object stays in every scene, and in the snapshot for those who join,
     /// until the host [destroys](Self::destroy_game_object) it.
     pub fn is_left_behind(&self, scene: &Scene, game_object: GameObject) -> bool {
@@ -424,9 +425,8 @@ impl Network {
         };
         let mut here = server.client_ids_iter().chain([server.host_id()]);
         let is_here = here.any(|peer| peer == owner);
-        let range = network_id_range(id);
         // Those of range 0 belong to the scene.
-        range != 0 && (!is_here || server.former_range_of(range) == Some(owner))
+        network_id_range(id) != 0 && (!is_here || server.record().is_left_behind(id))
     }
 
     /// Enables or disables `game_object`'s component of type `component_uuid`

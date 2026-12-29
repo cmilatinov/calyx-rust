@@ -80,7 +80,7 @@ struct Guest {
 
 /// Local authoritative server plus its transport.
 pub struct Server {
-    pub(super) server: RenetServer,
+    server: RenetServer,
     transport: ServerTransport,
     /// Component syncs received from clients, waiting for
     /// [`Server::relay_component_syncs`] to check their sender's ownership.
@@ -90,8 +90,6 @@ pub struct Server {
     /// range stays reserved after its peer leaves, since its objects may outlive
     /// the connection.
     id_ranges: HashMap<ClientId, NetworkIdRange>,
-    /// The ranges of peers that came back with the same id, from before.
-    former_ranges: HashMap<NetworkIdRange, ClientId>,
     /// Next range [`Server::reserve_id_range`] hands out; 0 is never used.
     next_id_range: NetworkIdRange,
     /// Replicated state changed at runtime, sent to each client that joins.
@@ -158,7 +156,6 @@ impl Server {
             transport,
             pending_syncs: Vec::new(),
             id_ranges: HashMap::new(),
-            former_ranges: HashMap::new(),
             next_id_range: 1,
             record: ReplicationRecord::default(),
             host_id,
@@ -511,15 +508,10 @@ impl Server {
     pub fn reserve_id_range(&mut self, client_id: ClientId) -> Option<NetworkIdRange> {
         let range = self.next_id_range;
         self.next_id_range = range.checked_add(1)?;
-        if let Some(former) = self.id_ranges.insert(client_id, range) {
-            self.former_ranges.insert(former, client_id);
+        if self.id_ranges.insert(client_id, range).is_some() {
+            self.record.leave_behind(client_id);
         }
         Some(range)
-    }
-
-    /// The peer that had `range` before it left and came back, if one did.
-    pub(crate) fn former_range_of(&self, range: NetworkIdRange) -> Option<ClientId> {
-        self.former_ranges.get(&range).copied()
     }
 
     /// Returns the network object id range reserved for `client_id`, if any.

@@ -1,7 +1,6 @@
 //! A peer that comes back. Over Steam it has the same id as before.
 
 use super::*;
-use crate::net::NetEvent;
 
 /// The ids of the network objects in `scene`.
 fn ids(scene: &Scene) -> Vec<u64> {
@@ -66,38 +65,69 @@ fn a_peer_that_comes_back_with_the_same_id_is_seen_once() {
     assert_eq!((peers.len(), others.len()), (3, 3), "nobody is there twice");
 }
 
-/// Over Steam a peer whose game crashed can be back before the host knows that it was gone.
-#[test]
-fn a_peer_that_is_back_at_once_starts_anew() {
-    let (mut harness, _) = setup_spawn_harness("net_back_at_once_test_prefab");
-    fn host(harness: &mut TestHarness) -> &mut Network {
-        &mut harness.host_mut().resources.network
-    }
-    // As the transport of Steam does it.
-    let connect = |harness: &mut TestHarness| {
-        let server = host(harness).server.as_mut().unwrap();
-        let before = server.id_range(77);
-        server.server.remove_connection(77);
-        server.server.add_connection(77);
-        let range = |harness: &TestHarness| {
-            let server = harness.host().resources.network.server.as_ref();
-            server.unwrap().id_range(77)
-        };
-        assert!(pump_until(harness, |it| range(it) != before));
-        let events = host(harness).take_events();
-        let was_here =
-            |event: &NetEvent| matches!(event, NetEvent::PeerDisconnected { peer: 77, .. });
-        let is_here = |event: &NetEvent| *event == NetEvent::PeerConnected { peer: 77 };
-        (
-            events.iter().position(was_here),
-            events.iter().position(is_here),
-        )
+/// Lets a client give one of its objects to the peer `to`.
+fn give(harness: &mut TestHarness, client: usize, network_object_id: u64, to: u64) {
+    let network = &mut harness.client_mut(client).resources.network;
+    let gives = GameMessage::TransferOwnership {
+        network_object_id,
+        from_client_id: network.local_id.unwrap(),
+        to_client_id: to,
     };
-    host(&mut harness).take_events();
-    assert_eq!(connect(&mut harness), (None, Some(0)));
-    assert_eq!(connect(&mut harness), (Some(0), Some(1)));
-    let peers = harness.host().resources.network.peers();
-    assert_eq!(peers.iter().filter(|&&peer| peer == 77).count(), 1);
+    network.client.send_message(&gives).unwrap();
+}
+
+/// What a peer is given after it came back is its own, whoever spawned it.
+#[test]
+fn a_peer_that_came_back_can_be_given_what_it_had() {
+    let (mut harness, prefab_refs) = setup_spawn_harness("net_given_back_test_prefab");
+    let address = harness.host().resources.network.host_addr().unwrap();
+    let peers = [0, 1].map(|it| harness.client(it).resources.network.local_id.unwrap());
+    let mut spawn =
+        |client| spawn_from_client(&mut harness, client, prefab_refs[client + 1].clone()).1;
+    let (lent, kept, gift) = (spawn(0), spawn(0), spawn(1));
+    let owner =
+        |harness: &TestHarness, id| network_object_owner(harness.host().scenes.current_scene(), id);
+    let all_here = |harness: &TestHarness| {
+        [lent, kept, gift]
+            .iter()
+            .all(|&id| owner(harness, id).is_some())
+    };
+    assert!(pump_until(&mut harness, all_here));
+    give(&mut harness, 0, lent, peers[1]);
+    give(&mut harness, 1, gift, peers[0]);
+    let are_given = |harness: &TestHarness| {
+        (owner(harness, lent), owner(harness, gift)) == (Some(peers[1]), Some(peers[0]))
+    };
+    assert!(pump_until(&mut harness, are_given));
+
+    let network = &mut harness.client_mut(0).resources.network;
+    network.always_be(peers[0]);
+    network.leave();
+    let is_gone =
+        |harness: &TestHarness| !harness.host().resources.network.peers().contains(&peers[0]);
+    assert!(pump_until(&mut harness, is_gone));
+    harness
+        .client_mut(0)
+        .resources
+        .network
+        .connect(address)
+        .unwrap();
+    let is_back =
+        |harness: &TestHarness| harness.host().resources.network.peers().contains(&peers[0]);
+    assert!(pump_until(&mut harness, is_back));
+    let are_left = |harness: &TestHarness| {
+        let host = harness.host();
+        let scene = host.scenes.current_scene();
+        [lent, kept, gift].map(|id| {
+            let object = network_object(scene, id).unwrap();
+            host.resources.network.is_left_behind(scene, object)
+        })
+    };
+    assert_eq!(are_left(&harness), [false, true, true]);
+
+    give(&mut harness, 1, lent, peers[0]);
+    assert!(pump_until(&mut harness, |it| owner(it, lent) == Some(peers[0])));
+    assert_eq!(are_left(&harness), [false, true, true]);
 }
 
 #[test]
@@ -106,18 +136,7 @@ fn only_what_belongs_to_nobody_any_more_is_left_behind() {
     let peers = [0, 1].map(|it| harness.client(it).resources.network.local_id.unwrap());
     let (object, id) = spawn_from_client(&mut harness, 0, prefab_refs[1].clone());
     let (_, given) = spawn_from_client(&mut harness, 0, prefab_refs[1].clone());
-    let gives = GameMessage::TransferOwnership {
-        network_object_id: given,
-        from_client_id: peers[0],
-        to_client_id: peers[1],
-    };
-    let client = harness.client_mut(0);
-    client
-        .resources
-        .network
-        .client
-        .send_message(&gives)
-        .unwrap();
+    give(&mut harness, 0, given, peers[1]);
     let is_given = |harness: &TestHarness| {
         network_object_owner(harness.host().scenes.current_scene(), given) == Some(peers[1])
     };

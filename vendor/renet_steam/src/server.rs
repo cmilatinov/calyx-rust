@@ -130,9 +130,6 @@ impl SteamServerTransport {
             match event {
                 ListenSocketEvent::Connected(event) => {
                     if let Some(steam_id) = event.remote().steam_id() {
-                        // Its game crashed, and it is back before anybody noticed. Nothing
-                        // of the connection from before fits this one.
-                        server.remove_connection(steam_id.raw());
                         server.add_connection(steam_id.raw());
                         self.connections.insert(steam_id.raw(), event.take_connection());
                         self.last_heard.insert(steam_id.raw(), Instant::now());
@@ -149,9 +146,7 @@ impl SteamServerTransport {
                     }
                 }
                 ListenSocketEvent::Connecting(event) => {
-                    let steam_id = event.remote().steam_id();
-                    let is_back = steam_id.is_some_and(|it| self.connections.contains_key(&it.raw()));
-                    if server.connected_clients() >= self.max_clients && !is_back {
+                    if server.connected_clients() >= self.max_clients {
                         event.reject(
                             NetConnectionEnd::App(AppNetConnectionEnd::generic_normal()),
                             Some("Too many clients"),
@@ -160,7 +155,7 @@ impl SteamServerTransport {
                         continue;
                     }
 
-                    let Some(steam_id) = steam_id else {
+                    let Some(steam_id) = event.remote().steam_id() else {
                         event.reject(
                             NetConnectionEnd::App(AppNetConnectionEnd::generic_normal()),
                             Some("Invalid steam id"),

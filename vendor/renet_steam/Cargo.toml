@@ -17,3 +17,7 @@ renet = "1.2.0"
 steamworks = "0.12.2"
 log = "0.4.22"
 bevy_ecs = { version = "0.17", optional = true }
+
+# A workspace of its own. Otherwise cargo looks for one further up, and in a git worktree
+# inside this repository it finds that of the main checkout.
+[workspace]

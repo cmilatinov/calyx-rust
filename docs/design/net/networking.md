@@ -236,8 +236,8 @@ Tests have no Steam client, so the code that calls Steam
 ## What a peer leaves behind
 
 The objects of a peer that is gone stay in every scene, and in the snapshot for those who
-join. `Network::is_left_behind` tells the host which these are, also when the peer is back
-with the same id. The host may destroy them with `Network::destroy_game_object`, for
+join. `Network::is_left_behind` tells the host which these are. When the peer is back with
+the same id, they are what it owned before and was not given since. The host may destroy them with `Network::destroy_game_object`, for
 everyone, although it does not own them.
 
 ## Join snapshot

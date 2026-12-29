@@ -253,9 +253,8 @@ impl GameMessage {
     pub fn check_client_origin(&self, sender: ClientId) -> Result<(), String> {
         match self.claimed_sender() {
             Some(claimed) if claimed == sender => Ok(()),
-            Some(claimed) => Err(format!(
-                "claims sender {claimed} but the transport reports {sender}"
-            )),
+            // Without the ids, as the log has the reason.
+            Some(_) => Err(String::from("claims to be from another peer")),
             None => Err(String::from("is a server-only message")),
         }
     }

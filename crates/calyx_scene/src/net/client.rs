@@ -106,9 +106,19 @@ impl Client {
         server_addr: SocketAddr,
         client_id: ClientId,
     ) -> Result<(), BoxedError> {
+        // One that fails leaves the session as it is that this peer may be in.
+        let transport = Self::transport_to(server_addr, client_id)?;
         *self = Self::default();
+        self.transport = Some(ClientTransport::Udp(Box::new(transport)));
         // Not where, as the address may be a friend's home.
         log::info!("Joining, 0.00 s: looking for a host at an address");
+        Ok(())
+    }
+
+    fn transport_to(
+        server_addr: SocketAddr,
+        client_id: ClientId,
+    ) -> Result<NetcodeClientTransport, BoxedError> {
         let socket = UdpSocket::bind(Self::bind_addr(server_addr)).map_err(|e| {
             log::error!("Failed to bind socket: {e}");
             Box::new(e) as Box<dyn std::error::Error + Send + Sync>
@@ -128,14 +138,10 @@ impl Client {
             protocol_id: GameMessage::PROTOCOL_ID,
         };
 
-        let transport =
-            NetcodeClientTransport::new(current_time, authentication, socket).map_err(|e| {
-                log::error!("Failed to create transport: {e}");
-                Box::new(e) as Box<dyn std::error::Error + Send + Sync>
-            })?;
-        self.transport = Some(ClientTransport::Udp(Box::new(transport)));
-
-        Ok(())
+        NetcodeClientTransport::new(current_time, authentication, socket).map_err(|e| {
+            log::error!("Failed to create transport: {e}");
+            Box::new(e) as Box<dyn std::error::Error + Send + Sync>
+        })
     }
 
     /// Enters `lobby` and connects to its host over the following

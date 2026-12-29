@@ -436,7 +436,11 @@ fn client_origin_requires_own_sender_id() {
         to_client_id: 3,
     };
     assert!(transfer(1).check_client_origin(1).is_ok());
-    assert!(transfer(2).check_client_origin(1).is_err());
+    let forged = transfer(76_561).check_client_origin(1).unwrap_err();
+    assert_eq!(
+        forged, "claims to be from another peer",
+        "ids stay out of the log"
+    );
     assert!(GameMessage::SyncTime { current_time: 1.0 }
         .check_client_origin(1)
         .is_err());
