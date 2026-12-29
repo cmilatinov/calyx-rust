@@ -47,12 +47,18 @@ FINGERS = ("index", "middle", "ring", "pinky", "little")
 # How far the bones of a finger in a fist turn from the way along the hand, in degrees.
 FIST = (88, 178, 235)
 # How much more than the middle finger the others bend in a loose hand. In a fist all are alike.
-LOOSE = {"index": 0.8, "ring": 1.1, "pinky": 1.2, "little": 1.2}
+LOOSE = {"index": 0.7, "ring": 1.1, "pinky": 1.1, "little": 1.1}
 # How much closer to the middle finger than the knuckles the tips would be in a flat hand. It
 # is half as much in a loose one, and nothing from half a fist on, where the tips point back.
-GATHERED = 0.9
+GATHERED = {"index": 0.5, "ring": 0.6, "pinky": 0.8, "little": 0.8}
 # Where the bones of a thumb point in a loose hand: along it, across to the thumb, to the palm.
 LOOSE_THUMB = ((0.72, 0.6, 0.35), (0.92, 0.25, 0.3), (0.95, 0.1, 0.3))
+# How often a loose finger would swing in a second on its own. The slower, the later it follows.
+SWINGS = {"index": 1.5, "middle": 1.3, "ring": 1.15, "pinky": 1.1, "little": 1.1, "thumb": 1.7}
+# How much of the arm's swing goes into the fingers, and the most that is, in radians.
+SWAY, MOST = 0.6, 0.17
+# How much of it each bone of a finger has turned against the hand, and the hand itself.
+JOINTS, WRIST = (0.6, 1.1, 1.4), 0.8
 # How much higher than at rest an ankle that carries weight is, in meters.
 LOW = 0.025
 
@@ -703,15 +709,65 @@ def thumb_ways(points, tip, palm, thumb, along):
     return [first, unit(joint - start), unit(start + chord * far - joint)]
 
 
-def finger_turns(figure, job):
+def sway(drive, often, loops):
+    """How something loose that swings `often` in a second follows `drive`, always too late."""
+    drive = np.asarray(drive, float)
+    if loops:
+        # After some rounds it moves the same way in each. The last frame is the first one.
+        rounds, drive = 6, drive[:-1]
+    else:
+        rounds = 1
+    speed, steps = 2 * math.pi * often, 8
+    place, fast, found = drive[0], 0.0, []
+    for wanted in np.tile(drive, rounds):
+        for _ in range(steps):
+            fast += (speed**2 * (wanted - place) - 0.7 * speed * fast) / (FPS * steps)
+            place += fast / (FPS * steps)
+        found.append(place)
+    found = found[-len(drive) :]
+    return np.array([*found, found[0]] if loops else found)
+
+
+def finger_sways(figure, poses, job):
+    """How far each finger bends in every frame because the arm swings, in radians."""
+    found = {}
+    for side in SIDES:
+        swings = []
+        for pose in poses:
+            ahead = heading(pose.turn["hips"]) @ AHEAD
+            # The whole arm, since either half of it may rest while the other one swings.
+            arm = pose.place[side + "_hand"] - pose.place[side + "_upper_arm"]
+            swings.append(math.atan2(arm.dot(ahead), -arm.z))
+        swings = np.unwrap(swings)
+        drive = MOST * np.tanh(SWAY * (swings - swings.mean()) / MOST)
+        # Only a loose hand gives way, neither a flat one nor half a fist.
+        closed = job[side + "_grip"]
+        drive *= min(1, 5 * closed) * min(1, max(0, 2 - 4 * closed))
+        for word, often in SWINGS.items():
+            found[side, word] = sway(drive, often, job["loop"])
+    return found
+
+
+def loosen_wrists(figure, poses, job, sways):
+    """Lets loose hands swing with their fingers, unless a key aims a hand."""
+    for side in SIDES:
+        hand = side + "_hand"
+        if any(hand + "_aim" in key for key in job["keys"]):
+            continue
+        _, along, _, palm = figure.fingers[side]
+        for pose, by in zip(poses, sways[side, "middle"]):
+            pose.turn[hand] = pose.turn[hand] @ Quaternion(along.cross(palm), WRIST * by)
+
+
+def finger_turns(figure, job, sways=None, frame=0):
     """The turn of each finger bone against the hand, for hands as closed as the job says."""
     turns = {}
     for side in SIDES:
         _, along, thumb, palm = figure.fingers[side]
         closed = job[side + "_grip"]
         # A hand may rest with its fingers spread or bent in any way. It is a loose one from a
-        # quarter of a fist on.
-        loose = min(1, 4 * closed)
+        # fifth of a fist on.
+        loose = min(1, 5 * closed)
         digits = digits_of(figure, side)
         points = {
             word: [figure.joint(bone.name) for bone in bones] for word, bones in digits.items()
@@ -725,7 +781,7 @@ def finger_turns(figure, job):
             ways = [unit(end - start) for start, end in zip(spots, spots[1:])]
             ways = [*ways, ways[-1]] if ways else [along]
             bends = closed * (1 + (LOOSE.get(word, 1) - 1) * (1 - closed))
-            off = (spots[0] - center).dot(thumb) * GATHERED * loose * max(0, 1 - 2 * closed)
+            off = (spots[0] - center).dot(thumb) * GATHERED.get(word, 0) * loose * max(0, 1 - 2 * closed)
             long = sum(lengths_of(spots))
             gathers = along.rotation_difference(along * long - thumb * off) if long else Quaternion()
             for number, bone in enumerate(bones):
@@ -735,6 +791,8 @@ def finger_turns(figure, job):
                 beside = Quaternion().slerp(way.rotation_difference(flat), loose)
                 # The ends turn by more than half a circle, so the angle grows, not a slerp.
                 bent = loose * (bends * math.radians(FIST[min(number, 2)]) - angle)
+                if sways:
+                    bent += sways[side, word][frame] * JOINTS[min(number, 2)]
                 turn = gathers @ Quaternion(along.cross(palm), bent) @ beside
                 turns[bone.name] = (side + "_hand", turn)
         bones, spots = digits.get("thumb", []), points.get("thumb", [])
@@ -754,13 +812,16 @@ def finger_turns(figure, job):
             hangs = unit(along * a + thumb * t + palm * p)
             turn = Quaternion().slerp(way.rotation_difference(hangs), loose)
             fist = way.rotation_difference(ways[min(number, 2)])
-            turn = turn.slerp(fist, max(0, 4 * closed - 1) / 3)
+            turn = turn.slerp(fist, max(0, 5 * closed - 1) / 4)
+            if sways:
+                by = sways[side, "thumb"][frame] * 0.2 * (number + 1)
+                turn = Quaternion(along.cross(palm), by) @ turn
             turns[bone.name] = (side + "_hand", turn)
     return turns
 
 
 def save(figure, poses, fingers, name):
-    """Bakes the poses as the action `name`."""
+    """Bakes the poses as the action `name`. `fingers` has their turns in every frame."""
     rig = figure.rig
     action = bpy.data.actions.new(name)
     rig.animation_data_create().action = action
@@ -770,7 +831,7 @@ def save(figure, poses, fingers, name):
     order = [b for b in rig.data.bones if b.parent is None]
     for bone in order:
         order.extend(bone.children)
-    moved = [bone.name for bone in order if bone.name in roles or bone.name in fingers]
+    moved = [bone.name for bone in order if bone.name in roles or bone.name in fingers[0]]
     for pose in rig.pose.bones:
         pose.rotation_mode = "QUATERNION"
     for frame, now in enumerate(poses):
@@ -783,8 +844,8 @@ def save(figure, poses, fingers, name):
             turn = None
             if bone.name in roles:
                 turn = now.turn[roles[bone.name]]
-            elif bone.name in fingers:
-                hand, bent = fingers[bone.name]
+            elif bone.name in fingers[frame]:
+                hand, bent = fingers[frame][bone.name]
                 turn = now.turn[hand] @ bent
             matrix = held.copy()
             if turn is not None:
@@ -1070,7 +1131,10 @@ def make_clip(job):
     poses = key(figure, base, job)
     scene = bpy.context.scene
     scene.render.fps, scene.frame_start, scene.frame_end = FPS, 0, len(poses) - 1
-    save(figure, poses, finger_turns(figure, job), job["name"])
+    sways = finger_sways(figure, poses, job)
+    loosen_wrists(figure, poses, job, sways)
+    fingers = [finger_turns(figure, job, sways, frame) for frame in range(len(poses))]
+    save(figure, poses, fingers, job["name"])
     report = {"cut": cut, **measure(figure, poses, job, turn @ drift)}
     save_places(figure, poses, folder / "places.csv")
 

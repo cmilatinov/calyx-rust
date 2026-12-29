@@ -59,14 +59,14 @@ for grip in (0.3, 0.5, 0.75, 1.0):
     across = [closed[word][3].dot(THUMB) for word in SPREAD]
     gaps = [a - b for a, b in zip(across, across[1:])]
     assert all(0.01 < gap < 0.028 for gap in gaps), f"{gaps} between the tips at {grip}"
-    assert grip > 0.3 or max(gaps) < 0.024, f"{gaps} between the tips at {grip}"
+    assert grip > 0.3 or max(gaps) < 0.025, f"{gaps} between the tips at {grip}"
     for word in SPREAD:
         start = closed[word][0]
         for spot in closed[word][1:]:
             assert (spot - start).dot(PALM) > 0, f"{word} bends backwards at {grip}"
 
 # The thumb of a loose hand lies beside the index finger instead of away from it.
-loose = close(open_hand, 0.25)["thumb"]
+loose = close(open_hand, 0.2)["thumb"]
 assert unit(loose[3] - loose[1]).dot(ALONG) > 0.85, loose
 
 fist = close(open_hand, 1.0)
@@ -122,4 +122,10 @@ clip.share_twist(figure, base, "left")
 for angle, turn in zip(angles, base.turns["left_forearm"]):
     wanted = Quaternion(ALONG, clip.math.radians(angle / 2))
     assert clip.degrees_between(Quaternion(turn), wanted) < 0.1, f"{turn} at {angle}"
+
+# What is loose keeps moving in a loop, comes late, and is back where it began.
+swing = [clip.math.cos(2 * clip.math.pi * n / 36) for n in range(37)]
+late = [clip.sway(swing, clip.SWINGS[word], True) for word in ("index", "pinky")]
+assert all(abs(moved[0] - moved[-1]) < 1e-6 for moved in late)
+assert 0 < late[0].argmax() < late[1].argmax() < 12, [moved.argmax() for moved in late]
 print("the hands close")
