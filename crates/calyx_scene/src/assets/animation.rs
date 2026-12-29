@@ -4,6 +4,7 @@ use std::io::Error;
 use std::path::Path;
 
 use crate as calyx_engine;
+use crate::math::Transform;
 use crate::registries::Registries;
 use crate::utils::TypeUuid;
 use nalgebra::Unit;
@@ -90,12 +91,83 @@ impl Asset for Animation {
 }
 
 impl Animation {
+    /// How long the clip plays at its own speed.
+    pub fn seconds(&self) -> f32 {
+        (self.duration / self.ticks_per_second) as f32
+    }
+
+    /// How the bone called `name` is held in its parent `seconds` into the clip, and past an end
+    /// as at that end. A bone or a channel that it does not animate keeps the `bind_pose`.
+    pub fn bone_transform(&self, name: &str, seconds: f32, bind_pose: &Transform) -> Transform {
+        self.node_keyframes.get(name).map_or(*bind_pose, |keys| {
+            keys.transform(seconds * self.ticks_per_second as f32, bind_pose)
+        })
+    }
+
     /// Builds a clip from an imported animation, whose key times are in seconds.
     pub(crate) fn from_imported(animation: ImportedAnimation) -> Self {
         Self {
             node_keyframes: animation.channels,
             duration: animation.duration_seconds,
             ticks_per_second: 1.0,
+        }
+    }
+}
+
+impl AnimationKeyFrames {
+    /// The keys around `ticks`: the last key at or before it and the one after. Of keys sharing
+    /// a time, the last is taken from that time on, so a pair of keys at one time switches value
+    /// there, as an imported step does.
+    fn find_keyframes<T, F: FnMut(&T) -> f32>(
+        keyframes: &[T],
+        ticks: f32,
+        mut accessor: F,
+    ) -> Option<(&T, &T)> {
+        if keyframes.is_empty() {
+            return None;
+        }
+        let index = keyframes.partition_point(|k| accessor(k) <= ticks) as isize;
+        let max_index = (keyframes.len() - 1) as isize;
+        let prev = (index - 1).clamp(0, max_index) as usize;
+        let next = index.clamp(0, max_index) as usize;
+        Some((&keyframes[prev], &keyframes[next]))
+    }
+
+    fn progression(prev_time: f32, next_time: f32, time: f32) -> f32 {
+        let interval = next_time - prev_time;
+        if interval.abs() < 0.00001 {
+            return 0.0;
+        }
+        let time = time.clamp(prev_time, next_time);
+        (time - prev_time) / interval
+    }
+
+    fn interpolate_vector(prev: &VectorKeyFrame, next: &VectorKeyFrame, ticks: f32) -> Vec3 {
+        let progression = Self::progression(prev.time as f32, next.time as f32, ticks);
+        prev.value.lerp(&next.value, progression)
+    }
+
+    fn interpolate_quat(prev: &QuatKeyFrame, next: &QuatKeyFrame, ticks: f32) -> Unit<Quat> {
+        let progression = Self::progression(prev.time as f32, next.time as f32, ticks);
+        prev.value.slerp(&next.value, progression)
+    }
+
+    /// The transform at `ticks`. Channels without keyframes keep the bind pose value.
+    pub(crate) fn transform(&self, ticks: f32, bind_pose: &Transform) -> Transform {
+        let position = Self::find_keyframes(&self.positions, ticks, |k| k.time as f32)
+            .map(|(prev, next)| Self::interpolate_vector(prev, next, ticks))
+            .unwrap_or(bind_pose.position);
+        let rotation = Self::find_keyframes(&self.rotations, ticks, |k| k.time as f32)
+            .map(|(prev, next)| Self::interpolate_quat(prev, next, ticks))
+            .unwrap_or(bind_pose.rotation);
+        let scale = Self::find_keyframes(&self.scaling, ticks, |k| k.time as f32)
+            .map(|(prev, next)| Self::interpolate_vector(prev, next, ticks))
+            .unwrap_or(bind_pose.scale);
+
+        Transform {
+            position,
+            rotation,
+            scale,
         }
     }
 }

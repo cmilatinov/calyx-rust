@@ -42,6 +42,14 @@ pub struct AnimationClip {
     pub speed: f32,
     /// Referenced animation clip asset.
     pub animation: AssetRef<Animation>,
+    /// Whether the clip starts again when it ends. It stays at its last frame otherwise.
+    #[serde(default = "looped")]
+    pub looped: bool,
+}
+
+/// Graphs saved before clips could end play them in loops.
+fn looped() -> bool {
+    true
 }
 
 impl Default for AnimationClip {
@@ -49,6 +57,7 @@ impl Default for AnimationClip {
         Self {
             speed: 1.0,
             animation: Default::default(),
+            looped: looped(),
         }
     }
 }
@@ -217,8 +226,12 @@ pub struct AnimationTransition {
     pub has_exit_time: bool,
     /// Normalized exit time on the source state.
     pub exit_time: f32,
-    /// Transition blend duration in seconds.
+    /// Seconds in which the source state's pose goes over into the target state's. The target
+    /// state is entered, and plays, from the start of them.
     pub duration: f32,
+    /// Where in its motion the target state begins, from 0 to 1.
+    #[serde(default)]
+    pub offset: f32,
     /// Conditions that must pass for the transition to trigger.
     pub conditions: Vec<AnimationParameterCondition>,
 }

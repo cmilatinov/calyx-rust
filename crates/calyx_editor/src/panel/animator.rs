@@ -502,6 +502,7 @@ fn new_transition() -> AnimationTransition {
         id: Uuid::new_v4(),
         name: "Transition".to_owned(),
         duration: 0.5,
+        offset: 0.0,
         has_exit_time: false,
         exit_time: 0.0,
         conditions: Vec::new(),

@@ -114,15 +114,15 @@ impl ComponentUpdate for ComponentNetworkAnimator {
                 let Ok(c_animator) = entry.get_component::<ComponentAnimator>() else {
                     return Default::default();
                 };
-                let mut parameters = c_animator.parameters.clone();
+                let mut parameters = c_animator.parameters().clone();
                 triggers.keep(&mut parameters, ticks);
                 AnimationParameters(parameters)
             },
         ) {
             ctx.scene
                 .write_component::<ComponentAnimator, _>(ctx.game_object, |c_animator| {
-                    triggers.give(&mut value, &c_animator.parameters);
-                    c_animator.parameters = value;
+                    triggers.give(&mut value, c_animator.parameters());
+                    *c_animator.parameters_mut() = value;
                 });
         }
         this.write(ctx.scene, |c| {
