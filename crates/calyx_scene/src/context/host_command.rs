@@ -15,6 +15,9 @@ pub enum HostCommand {
     /// Leave play: the editor stops the simulation, as its Stop button does,
     /// and the player closes its window.
     Quit,
+    /// Have the player's window fill the screen, or be a window again. The
+    /// editor shows the game in a panel and ignores it.
+    Fullscreen(bool),
 }
 
 /// The commands game code issued this frame, in order, until the update

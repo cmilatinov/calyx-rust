@@ -11,7 +11,8 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use calyx_gen::catalog::{Catalog, DEFAULT_ROOT};
+use calyx_authoring::tools;
+use calyx_gen::catalog::Catalog;
 use calyx_gen::clip::{motion, Animator};
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
@@ -43,7 +44,7 @@ use clap::{Parser, Subcommand};
 #[command(name = "calyx_gen")]
 struct Cli {
     /// The folder of the tools, the models and the stored stages.
-    #[arg(long, global = true, default_value = DEFAULT_ROOT)]
+    #[arg(long, global = true, default_value_os_t = tools::default_folder())]
     tools: PathBuf,
     #[command(subcommand)]
     command: Action,
@@ -193,7 +194,7 @@ fn run(cli: Cli) -> Result<(), String> {
         run(&Studio {
             project: &Project::open(project)?,
             tool: &Flux2Klein::installed(&catalog, &cli.tools)?,
-            gpu: &Gpu::nvidia(),
+            gpu: &Gpu::of_this_pc(),
             stages: &Stages::new(&cli.tools),
         })
     };
@@ -222,7 +223,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let booth = Booth {
                 project: &Project::open(&project)?,
                 tool: &MossSoundEffect::installed(&catalog, &cli.tools)? as _,
-                gpu: &Gpu::nvidia(),
+                gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };
             sfx(&booth, &assets, &mut out)
@@ -231,7 +232,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let booth = Booth {
                 project: &Project::open(&project)?,
                 tool: &AceStep::installed(&catalog, &cli.tools)? as _,
-                gpu: &Gpu::nvidia(),
+                gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };
             music(&booth, &assets, &mut out)
@@ -244,8 +245,8 @@ fn run(cli: Cli) -> Result<(), String> {
             let shop = Workshop {
                 project: &Project::open(&project)?,
                 tool: &Trellis2::installed(&catalog, &cli.tools)?,
-                mesh: &Blender::find(blender)?,
-                gpu: &Gpu::nvidia(),
+                mesh: &Blender::find(blender, &cli.tools)?,
+                gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };
             model(&shop, &assets, &mut out)
@@ -256,7 +257,7 @@ fn run(cli: Cli) -> Result<(), String> {
             assets,
         } => pieces(
             &Project::open(&project)?,
-            &Blender::find(blender)?,
+            &Blender::find(blender, &cli.tools)?,
             &assets,
             &mut out,
         ),
@@ -265,7 +266,7 @@ fn run(cli: Cli) -> Result<(), String> {
             blender,
             assets,
         } => {
-            let blender = Blender::find(blender)?;
+            let blender = Blender::find(blender, &cli.tools)?;
             let cast = Casting {
                 project: &Project::open(&project)?,
                 body: &MakeHuman::installed(&catalog, &cli.tools, blender)?,
@@ -284,11 +285,11 @@ fn run(cli: Cli) -> Result<(), String> {
         } => {
             let kimodo = Kimodo::installed(&catalog, &cli.tools);
             let gem_x = GemX::installed(&catalog, &cli.tools);
-            let gpu = Gpu::nvidia();
+            let gpu = Gpu::of_this_pc();
             let stages = Stages::new(&cli.tools);
             let animator = Animator {
                 project: &Project::open(&project)?,
-                tool: &Blender::find(blender)?,
+                tool: &Blender::find(blender, &cli.tools)?,
                 motion: match &kimodo {
                     Ok(tool) => Ok(Recorder {
                         tool,
@@ -312,7 +313,7 @@ fn run(cli: Cli) -> Result<(), String> {
         Action::Photo { project, assets } => {
             let ctl = CalyxCtl::build(&project, &mut out)?;
             let project = Project::open(&project)?;
-            photo(&project, &ctl, &Gpu::nvidia(), &assets, &mut out)
+            photo(&project, &ctl, &Gpu::of_this_pc(), &assets, &mut out)
         }
     }
 }

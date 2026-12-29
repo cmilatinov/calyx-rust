@@ -210,8 +210,13 @@ the frame:
 - A host that hides the mouse sets `egui::CursorIcon::None` before that call in
   each pass, and `show_cursor` keeps it hidden. A mouse hidden only with
   `ViewportCommand::CursorVisible(false)` comes back when the cursor changes, as
-  egui shows the mouse with each new cursor. Nothing in the engine hides or
-  captures the mouse today.
+  egui shows the mouse with each new cursor.
+- A game that looks around with the mouse calls `InputState::capture_mouse` on
+  every update. The host then hides the cursor and locks it in place with
+  `InputState::apply_mouse_capture`, and `Input::pointer_motion` goes on. On X11,
+  which cannot lock it, the mouse stays inside the window instead. The mouse
+  is free again after a frame without the call, on pause, while a scene loads, when
+  the window loses focus, and when Escape takes the input from the Game panel.
 
 ## Keyboard focus
 

@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+use calyx_authoring::tools;
 use calyx_gen::clip::{motion, Animator, Bent, ClipJob, ClipReport, ClipTool, Far, CLIP};
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::ToolInfo;
@@ -420,7 +421,7 @@ fn places(table: &str, frame: usize) -> Vec<f64> {
 #[ignore = "needs Blender"]
 fn blender_moves_a_character_as_the_keys_say() {
     let setup = Setup::new("in blender");
-    let blender = Blender::find(None).unwrap();
+    let blender = Blender::find(None, &tools::default_folder()).unwrap();
     let settings = format!(
         "{SAYS} cut = [10, 40]\n\
          [[motion.key]]\nframe = 12\nhips = [0.0, -0.1, 0.0]\nright_hand = [0.1, 0.9, 0.3]\n\
@@ -494,7 +495,7 @@ fn first_turn(glb: &Path, bone: &str) -> Vec<f32> {
 #[ignore = "needs Blender"]
 fn a_character_without_toes_looks_the_same_way() {
     let setup = Setup::new("toes");
-    let blender = Blender::find(None).unwrap();
+    let blender = Blender::find(None, &tools::default_folder()).unwrap();
     let settings = "frames = 15\n[[motion.key]]\nframe = 0\nright_hand = [0.1, 0.9, 0.3]";
     let glb = setup.output().join("kick.glb");
     setup.run(&blender, settings).unwrap();
@@ -512,7 +513,7 @@ fn a_character_without_toes_looks_the_same_way() {
 #[ignore = "needs Blender"]
 fn a_foot_that_does_not_go_back_with_the_floor_slides() {
     let setup = Setup::new("floor");
-    let blender = Blender::find(None).unwrap();
+    let blender = Blender::find(None, &tools::default_folder()).unwrap();
     let slides = |more: &str| {
         let says = SAYS.replace("kicks", "glides");
         let settings = format!("{says} cut = [10, 40]\n{more}");
@@ -532,13 +533,17 @@ fn a_foot_that_does_not_go_back_with_the_floor_slides() {
 #[ignore = "needs Blender"]
 fn spread_fingers_close_to_a_fist() {
     let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let output = std::process::Command::new(Blender::find(None).unwrap().path())
-        .args(["--background", "--python-exit-code", "1", "--python"])
-        .arg(crate_folder.join("tests/support/hands.py"))
-        .arg("--")
-        .arg(crate_folder.join("src"))
-        .output()
-        .unwrap();
+    let output = std::process::Command::new(
+        Blender::find(None, &tools::default_folder())
+            .unwrap()
+            .path(),
+    )
+    .args(["--background", "--python-exit-code", "1", "--python"])
+    .arg(crate_folder.join("tests/support/hands.py"))
+    .arg("--")
+    .arg(crate_folder.join("src"))
+    .output()
+    .unwrap();
     let said = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
     assert!(said.contains("the hands close"), "{said}");
 }

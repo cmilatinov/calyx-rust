@@ -159,6 +159,9 @@ impl PlayerGame {
             self.game.update();
         }
         if !loaded {
+            // Nothing asks for the mouse while no scene updates.
+            let input = &mut self.game.resources.input;
+            input.apply_mouse_capture(ctx, false);
             let hold = if paused {
                 AudioHold::Everything
             } else {
@@ -191,6 +194,8 @@ impl PlayerGame {
                 if !paused {
                     self.update_scene(ui.ctx(), &response);
                 }
+                let input = &mut self.game.resources.input;
+                input.apply_mouse_capture(ui.ctx(), !paused);
                 // The update may have changed the scene, whose assets then
                 // load before it shows.
                 let shown = self.load_scene_assets(headless);
@@ -226,6 +231,9 @@ impl PlayerGame {
                 HostCommand::Quit => {
                     log::info!("Game requested quit; closing the player");
                     self.state.quit = true;
+                }
+                HostCommand::Fullscreen(fullscreen) => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(fullscreen));
                 }
             }
         }

@@ -5,6 +5,8 @@
 //! [`Network::update_scene`](crate::net::Network::update_scene) runs them in
 //! one FIFO pass over the queue through [`NetworkReplicationSync`].
 
+use crate::component::ComponentTransform;
+use crate::math::Transform;
 use crate::net::client::Client;
 use crate::net::game_message::{GameInbox, NetEvent, NetworkGameMessages};
 use crate::net::object_index::NetworkObjectIndex;
@@ -190,6 +192,7 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkPrefabSync {
                 from_client_id,
                 network_object_ids,
                 prefab_id,
+                place,
             } => {
                 let ReplicationContext {
                     server,
@@ -224,6 +227,7 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkPrefabSync {
                         acting_client_id,
                         *prefab_id,
                         network_object_ids,
+                        *place,
                     ) {
                         log::warn!(
                             "Refused spawn of prefab {prefab_id} from {acting_client_id}: {reason}"
@@ -234,9 +238,12 @@ impl MessageHandler<ReplicationContext<'_>> for NetworkPrefabSync {
                 // The server relays the spawn to every other client once it
                 // has instantiated it like any other peer.
                 if let Some(server) = server {
-                    server
-                        .record_mut()
-                        .spawn(acting_client_id, *prefab_id, network_object_ids);
+                    server.record_mut().spawn(
+                        acting_client_id,
+                        *prefab_id,
+                        network_object_ids,
+                        *place,
+                    );
                     if let Err(e) = server.broadcast_message_except(acting_client_id, message) {
                         log::warn!("Failed to broadcast SpawnPrefab: {e}");
                     }
@@ -400,6 +407,7 @@ fn apply_snapshot_entry(context: &mut ReplicationContext, entry: &SnapshotEntry)
             prefab_id,
             network_object_ids,
             owner_id,
+            place,
         } => {
             if network_object_ids
                 .values()
@@ -408,9 +416,14 @@ fn apply_snapshot_entry(context: &mut ReplicationContext, entry: &SnapshotEntry)
                 log::debug!("Skipped snapshot spawn of prefab {prefab_id}: its ids already exist");
                 return;
             }
-            if let Err(reason) =
-                instantiate_spawn(scene, registries, *owner_id, *prefab_id, network_object_ids)
-            {
+            if let Err(reason) = instantiate_spawn(
+                scene,
+                registries,
+                *owner_id,
+                *prefab_id,
+                network_object_ids,
+                *place,
+            ) {
                 log::warn!("Refused snapshot spawn of prefab {prefab_id}: {reason}");
             }
         }
@@ -539,8 +552,15 @@ fn check_spawn_ids(
     Ok(())
 }
 
-/// Instantiates a spawn of `prefab_id` received from `owner_id` and gives
-/// its network objects the spawn's ids.
+/// Puts the root of a spawned prefab at `place`, if the spawn names one.
+pub(super) fn place_instance(scene: &mut Scene, root: GameObject, place: Option<Transform>) {
+    if let Some(place) = place {
+        scene.write_component::<ComponentTransform, _>(root, |c| c.transform = place);
+    }
+}
+
+/// Instantiates a spawn of `prefab_id` received from `owner_id` at `place`
+/// and gives its network objects the spawn's ids.
 ///
 /// A spawn whose ids do not name exactly the prefab's network objects is
 /// undone and refused, on the server and on every client: an object left
@@ -554,6 +574,7 @@ fn instantiate_spawn(
     owner_id: ClientId,
     prefab_id: uuid::Uuid,
     ids: &HashMap<u32, NetworkObjectId>,
+    place: Option<Transform>,
 ) -> Result<(), String> {
     let Some(prefab_ref) = registries.assets().load_by_id::<Prefab>(prefab_id).ok() else {
         return Ok(());
@@ -577,5 +598,6 @@ fn instantiate_spawn(
     }
     // The spawning peer owns the replicated objects on every peer.
     assign_network_ids(scene, &objects, owner_id, ids);
+    place_instance(scene, prefab_root, place);
     Ok(())
 }

@@ -55,6 +55,10 @@ pub struct InputState {
     hud_gamepad: HudGamepad,
     /// The gamepad state of this frame and of the last.
     gamepad: GamepadFrame,
+    /// Whether the game asked for the mouse since the host last looked.
+    mouse_requested: bool,
+    /// Whether the host's window holds the mouse for the game.
+    mouse_captured: bool,
 }
 
 /// Cursor movement sampled during one egui pass, shared by every input surface in it.
@@ -100,6 +104,54 @@ impl InputState {
             hud_scroll_requests: Vec::new(),
             hud_gamepad: HudGamepad::default(),
             gamepad: GamepadFrame::default(),
+            mouse_requested: false,
+            mouse_captured: false,
+        }
+    }
+
+    /// Keeps the mouse for the game in this frame: the cursor hides and stays in
+    /// place, and [`Input::pointer_motion`] goes on reporting how the mouse moves,
+    /// as looking around in first person needs. A game calls it on every update
+    /// for as long as it wants the mouse. In a frame without the call, while it is
+    /// paused, and while its window or the editor's Game panel does not have the
+    /// input, the mouse is free.
+    ///
+    /// ```ignore
+    /// if !self.menu_open {
+    ///     resources.input.capture_mouse();
+    ///     self.look(input.pointer_motion());
+    /// }
+    /// ```
+    pub fn capture_mouse(&mut self) {
+        self.mouse_requested = true;
+    }
+
+    /// Whether the game holds the mouse, as of the last frame.
+    pub fn mouse_is_captured(&self) -> bool {
+        self.mouse_captured
+    }
+
+    /// Captures or frees the mouse of `ctx`'s window, as the game asked since the
+    /// last call. A host calls it once a frame, after the update and before
+    /// [`UiHost::show_cursor`](crate::ui::UiHost::show_cursor), with whether the
+    /// game has the input.
+    pub fn apply_mouse_capture(&mut self, ctx: &egui::Context, is_active: bool) {
+        let requested = std::mem::take(&mut self.mouse_requested);
+        let capture = requested && is_active && ctx.input(|input| input.focused);
+        if capture != self.mouse_captured {
+            // A window on X11 cannot lock the mouse, so it at least keeps it in.
+            let grabs: &[_] = if capture {
+                &[egui::CursorGrab::Confined, egui::CursorGrab::Locked]
+            } else {
+                &[egui::CursorGrab::None]
+            };
+            for &grab in grabs {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
+            }
+            self.mouse_captured = capture;
+        }
+        if capture {
+            ctx.set_cursor_icon(egui::CursorIcon::None);
         }
     }
 

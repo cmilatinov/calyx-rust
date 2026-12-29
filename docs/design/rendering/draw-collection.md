@@ -156,7 +156,8 @@ so the arena draws about a hundred batches instead of over a thousand
 instances.
 
 - **Who batches.** A mesh object batches when it is visible, its mesh is
-  enabled, its material uses `engine/shaders/mesh/pbr` and is not alpha blended,
+  enabled and not `shadow_only`, its material uses `engine/shaders/mesh/pbr`
+  and is not alpha blended,
   its mesh has one level of detail, no bones and no fourth UV channel, and
   neither it nor an ancestor has a non-fixed rigid body. The rest draw as instances.
 - **Following the scene.** The collection follows the scene's

@@ -33,7 +33,8 @@ Shapes:
 ## Output
 
 - The generator runs the newest Blender installed in
-  `C:\Program Files\Blender Foundation`, or the one `--blender` names. The
+  `C:\Program Files\Blender Foundation`, or the one `--blender` names. On Linux
+  it looks in `~/.local/share/calyx-tools/tools/blender/` and then on the `PATH`. The
   committed models came from Blender 4.0. Blender 5.3 writes the same shapes
   with their triangles in another order. Voxel-remeshed blobs and trunks keep
   their triangle count, and their bounds move by at most 2 mm.

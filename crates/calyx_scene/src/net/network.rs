@@ -2,12 +2,13 @@ use crate as calyx_engine;
 use crate::assets::AssetHandle;
 use crate::core::{AbsoluteTime, Time, TimeType};
 use crate::error::BoxedError;
+use crate::math::Transform;
 use crate::net::client::Client;
 use crate::net::game_message::{encode, send_outgoing, GameInbox, OutgoingMessage};
 use crate::net::object_index::NetworkObjectIndex;
 use crate::net::replication::{
-    assign_network_ids, discard_instance, find_network_object, prefab_network_objects,
-    NetworkReplicationSync, ReplicationContext,
+    assign_network_ids, discard_instance, find_network_object, place_instance,
+    prefab_network_objects, NetworkReplicationSync, ReplicationContext,
 };
 use crate::net::server::Server;
 use crate::net::{
@@ -478,6 +479,26 @@ impl Network {
         scene: &mut Scene,
         prefab_ref: AssetHandle<Prefab>,
     ) -> Option<GameObject> {
+        self.spawn_prefab(scene, prefab_ref, None)
+    }
+
+    /// [`Self::instantiate_prefab`] with the instance's root at `place`, on
+    /// this peer and on every other from the first frame it is there.
+    pub fn instantiate_prefab_at(
+        &mut self,
+        scene: &mut Scene,
+        prefab_ref: AssetHandle<Prefab>,
+        place: Transform,
+    ) -> Option<GameObject> {
+        self.spawn_prefab(scene, prefab_ref, Some(place))
+    }
+
+    fn spawn_prefab(
+        &mut self,
+        scene: &mut Scene,
+        prefab_ref: AssetHandle<Prefab>,
+        place: Option<Transform>,
+    ) -> Option<GameObject> {
         let client_id = self.local_id?;
         self.client.network_ids.range()?;
         let prefab = prefab_ref.read();
@@ -502,15 +523,17 @@ impl Network {
             network_object_ids.insert(index, id);
         }
         assign_network_ids(scene, &objects, client_id, &network_object_ids);
+        place_instance(scene, prefab_root, place);
         if let Some(server) = &mut self.server {
             server
                 .record_mut()
-                .spawn(client_id, prefab_ref.id(), &network_object_ids);
+                .spawn(client_id, prefab_ref.id(), &network_object_ids, place);
         }
         let message = GameMessage::SpawnPrefab {
             network_object_ids,
             from_client_id: client_id,
             prefab_id: prefab_ref.id(),
+            place,
         };
         // A listen-server host has no connection of its own to send through.
         let result = match &mut self.server {

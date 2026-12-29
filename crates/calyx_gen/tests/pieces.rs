@@ -7,6 +7,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use calyx_authoring::tools;
 use calyx_engine::utils::uuid_from_str;
 use calyx_gen::mesh::{Blender, MeshTool, PropJob, Report};
 use calyx_gen::pieces::{pieces, Piece, PiecesJob, PiecesReport, PIECES};
@@ -330,7 +331,12 @@ const STRAIGHT: [&str; 6] = ["wall", "wall_2", "wall_3", "door", "window", "wind
 
 /// Makes the pieces with Blender and reads their meshes.
 fn made(setup: &Setup, shell: &str) -> (Value, BTreeMap<String, Vec<[Corner; 3]>>) {
-    setup.pieces(&Blender::find(None).unwrap(), shell).unwrap();
+    setup
+        .pieces(
+            &Blender::find(None, &tools::default_folder()).unwrap(),
+            shell,
+        )
+        .unwrap();
     let glb = std::fs::read(setup.output().join("shell_mesh.glb")).unwrap();
     let (gltf, bin) = contents(&glb);
     let meshes = triangles(&gltf, bin);

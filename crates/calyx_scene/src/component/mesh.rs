@@ -17,6 +17,10 @@ pub struct ComponentMesh {
     pub material: AssetRef<Material>,
     /// Whether the mesh draws into the shadow maps of shadowed lights.
     pub cast_shadows: bool,
+    /// Whether the mesh shows only as the shadow it casts, as the body of the
+    /// player a first-person camera looks out of does.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shadow_only: bool,
 }
 
 impl Default for ComponentMesh {
@@ -25,6 +29,7 @@ impl Default for ComponentMesh {
             mesh: Default::default(),
             material: Default::default(),
             cast_shadows: true,
+            shadow_only: false,
         }
     }
 }

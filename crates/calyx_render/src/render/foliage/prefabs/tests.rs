@@ -31,6 +31,7 @@ fn fixture() -> (AssetHandle<Prefab>, Uuid, Uuid, Mat4) {
                 mesh: AssetRef::from_id(Uuid::new_v4()),
                 material: AssetRef::from_id(Uuid::new_v4()),
                 cast_shadows: object != child,
+                shadow_only: object == leaf,
             },
         );
     }
@@ -54,6 +55,7 @@ fn foliage_prefab_keeps_all_static_parts_and_root_nested_transforms() {
     assert!((parts[1].transform - expected).norm() < 0.0001);
     assert!((parts[2].transform - expected).norm() < 0.0001);
     assert!(parts[0].cast_shadows && !parts[1].cast_shadows && parts[2].cast_shadows);
+    assert!(!parts[0].shadow_only && !parts[1].shadow_only && parts[2].shadow_only);
     let mesh: ComponentMesh = serde_json::from_value(
         source.read().data.components[&child][&ComponentMesh::type_uuid()].clone(),
     )

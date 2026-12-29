@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use calyx_authoring::blender::find;
+use calyx_authoring::{blender::find, tools};
 use calyx_unity_import::package::UnityPackage;
 use calyx_unity_import::packs::{self, Pack};
 use calyx_unity_import::{build_scene, import_assets, Layout};
@@ -89,7 +89,7 @@ fn run(cli: Cli) -> Result<(), String> {
         work_root,
     };
     if !cli.skip_assets {
-        let blender = find(cli.blender)?;
+        let blender = find(cli.blender, &tools::default_folder())?;
         println!("{}", import_assets(&package, &layout, &blender)?);
     }
     if cli.scene {

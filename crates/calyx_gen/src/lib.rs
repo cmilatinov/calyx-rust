@@ -50,6 +50,7 @@ pub mod sfx;
 pub mod sky;
 pub mod sound_tool;
 pub mod stage;
+mod tarball;
 pub mod texture;
 pub mod vibe;
 pub mod video;

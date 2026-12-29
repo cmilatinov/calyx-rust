@@ -26,7 +26,7 @@ use relative_path::{PathExt, RelativePath, RelativePathBuf};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{AssetData, AssetRegistry};
+use super::{AssetData, AssetRegistry, ChangeGuard};
 use crate::assets::error::AssetError;
 use crate::assets::texture::Texture;
 use crate::error::BoxedError;
@@ -556,7 +556,8 @@ impl AssetRegistry {
     /// was just written or changed: registers its waiting asset file under
     /// the id it names, or re-keys the registered asset when the id differs.
     /// A `.meta` naming the id the asset has changes only whether a texture
-    /// repeats, and one the registry wrote changes nothing.
+    /// repeats and which ids its sub-assets get, and one the registry wrote
+    /// changes nothing.
     pub(super) fn sync_meta_file(&self, meta_path: &Path) {
         let Some(root) = self.owning_asset_root(meta_path) else {
             return;
@@ -592,7 +593,7 @@ impl AssetRegistry {
             }
             return;
         };
-        let on_disk = match Self::read_meta_file(meta_path) {
+        let mut on_disk = match Self::read_meta_file(meta_path) {
             Ok(meta) => meta,
             Err(err) => {
                 log::debug!("Cannot read {} yet: {}", meta_path.display(), err);
@@ -601,12 +602,140 @@ impl AssetRegistry {
         };
         if on_disk.main.id != registered.id {
             self.rekey_asset(root, file, meta_path, registered);
-        } else if on_disk.main.repeat != registered.repeat {
+            return;
+        }
+        on_disk.rename(RelativePath::new(&registered.name));
+        self.take_listed_ids(&registered, on_disk.inner);
+        if on_disk.main.repeat != registered.repeat {
             let repeat = on_disk.main.repeat;
             if let Some(meta) = self.asset_meta_mut().meta.get_mut(&registered.id) {
                 meta.repeat = repeat;
             }
             self.apply_texture_repeat(registered.id, file, repeat);
+        }
+    }
+
+    /// Takes the ids that a tool `listed` in the `.meta` for sub-assets of the
+    /// model `parent`. The tool writes them before the model, so the model's
+    /// reload finds them instead of making up others.
+    ///
+    /// - A new sub-asset gets the id it is listed under.
+    /// - One that the model lost before, and that is back under another id, gets
+    ///   that one, and its old id resolves to it.
+    /// - One that is listed under a new name keeps its id, unless another
+    ///   sub-asset has that name and does not leave it.
+    ///
+    /// Every other sub-asset keeps the id it has. While a thread imports the
+    /// model it is making sub-assets, so only new names get an id then.
+    fn take_listed_ids(&self, parent: &AssetMeta, listed: Vec<AssetMeta>) {
+        let name_of = |local: &str| {
+            RelativePathBuf::from(Self::sub_asset_name(&parent.name, local)).normalize()
+        };
+        let is_known = |data: &AssetData, id: &Uuid| {
+            let meta = data.meta.get(id);
+            meta.is_some_and(|meta| meta.parent == Some(parent.id))
+        };
+        let slot = self.loading.try_acquire(parent.id);
+        // The ids that lost sub-assets left under listed names, and the listed ones.
+        let mut lost = Vec::new();
+        if slot.is_some() {
+            let data = self.asset_data();
+            let children = data.meta.get(&parent.id).map(|parent| &parent.children);
+            for child in &listed {
+                let Some(old) = data.names.get(&name_of(&child.name)) else {
+                    continue;
+                };
+                let is_lost = is_known(&data, old) && children.is_some_and(|it| !it.contains(old));
+                let is_free = is_known(&data, &child.id) || !data.meta.contains_key(&child.id);
+                if *old != child.id && is_lost && is_free {
+                    lost.push((*old, child.id));
+                }
+            }
+        }
+        if !lost.is_empty() {
+            self.drop_asset_ids(&lost.iter().map(|(old, _)| *old).collect());
+        }
+
+        let mut data = self.asset_meta_mut();
+        let (mut known, new): (Vec<_>, Vec<_>) = listed
+            .into_iter()
+            .partition(|child| data.meta.contains_key(&child.id));
+        // The renamed ones first, since a new one may have the name they leave.
+        if slot.is_some() {
+            known.retain(|child| is_known(&data, &child.id));
+            for child in &known {
+                Self::add_child_locked(&mut data, parent.id, child.id);
+            }
+            Self::rename_children_locked(&mut data, known, name_of);
+        }
+        for mut child in new {
+            let name = name_of(&child.name);
+            if data.names.contains_key(&name) {
+                continue;
+            }
+            child.parent = Some(parent.id);
+            Self::add_child_locked(&mut data, parent.id, child.id);
+            data.names.insert(name, child.id);
+            data.meta.insert(child.id, child);
+        }
+        for (old, new) in lost {
+            Self::add_alias_locked(&mut data.aliases, old, new);
+        }
+    }
+
+    /// Gives the sub-assets `listed` the names they are listed under, which
+    /// `name_of` spells in full. They move together, so one can take the name
+    /// that another leaves, and two can swap theirs. One whose new name stays
+    /// taken keeps the name it has.
+    fn rename_children_locked(
+        data: &mut ChangeGuard<AssetData>,
+        listed: Vec<AssetMeta>,
+        name_of: impl Fn(&str) -> RelativePathBuf,
+    ) {
+        let mut renames: Vec<(RelativePathBuf, RelativePathBuf, AssetMeta)> = Vec::new();
+        for child in listed {
+            let Some(meta) = data.meta.get(&child.id) else {
+                continue;
+            };
+            let (old, new) = (name_of(&meta.name), name_of(&child.name));
+            let mut others = renames.iter();
+            if old != new && others.all(|(_, name, other)| *name != new && other.id != child.id) {
+                renames.push((old, new, child));
+            }
+        }
+        // One that stays keeps its name taken, so another may have to stay too.
+        loop {
+            let count = renames.len();
+            let leaving: HashSet<_> = renames.iter().map(|(.., child)| child.id).collect();
+            renames.retain(|(_, new, _)| {
+                let owner = data.names.get(new);
+                owner.is_none_or(|owner| leaving.contains(owner))
+            });
+            if renames.len() == count {
+                break;
+            }
+        }
+        for (old, _, child) in &renames {
+            if data.names.get(old) == Some(&child.id) {
+                data.names.remove(old);
+            }
+        }
+        for (_, new, child) in renames {
+            data.names.insert(new, child.id);
+            if let Some(meta) = data.meta.get_mut(&child.id) {
+                meta.name = child.name;
+                meta.display_name = child.display_name;
+            }
+        }
+    }
+
+    /// Lists `child` under `parent`, unless it is there.
+    fn add_child_locked(data: &mut ChangeGuard<AssetData>, parent: Uuid, child: Uuid) {
+        let meta = data.meta.get(&parent);
+        if meta.is_some_and(|parent| !parent.children.contains(&child)) {
+            if let Some(parent) = data.meta.get_mut(&parent) {
+                parent.children.push(child);
+            }
         }
     }
 

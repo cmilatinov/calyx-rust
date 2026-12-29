@@ -490,10 +490,9 @@ impl ScenePictures {
                 pass.set_scissor_rect(x, y, size, size);
                 pass.set_bind_group(0, camera, &[]);
                 let clip_from_world = picture.projection * picture.view;
-                for batch in draw_list
-                    .iter()
-                    .filter(|batch| batch.shader_id == geometry.material_shader)
-                {
+                for batch in draw_list.iter().filter(|batch| {
+                    batch.shader_id == geometry.material_shader && !batch.shadow_only
+                }) {
                     let culled = draws
                         .batch_bounds
                         .get(&batch.mesh_id)

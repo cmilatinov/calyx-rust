@@ -6,6 +6,7 @@
 //! prefabs spawned, ownership, component enabled toggles and the latest synced
 //! payload of each synchronized component.
 
+use crate::math::Transform;
 use crate::net::{network_id_range, GameMessage, NetworkObjectId};
 use renet::ClientId;
 use serde::{Deserialize, Serialize};
@@ -31,12 +32,13 @@ pub enum SnapshotEntry {
     /// The object was destroyed: a scene-file object, or one object of a
     /// spawned prefab whose other objects survive.
     Destroy { network_object_id: NetworkObjectId },
-    /// A prefab spawned at runtime, with the ids of its network objects and
-    /// the peer that spawned it.
+    /// A prefab spawned at runtime, with the ids of its network objects, the
+    /// peer that spawned it and where it placed the root.
     Spawn {
         prefab_id: Uuid,
         network_object_ids: HashMap<u32, NetworkObjectId>,
         owner_id: ClientId,
+        place: Option<Transform>,
     },
     /// The current owner of a network object.
     Owner {
@@ -57,6 +59,7 @@ struct SpawnRecord {
     prefab_id: Uuid,
     network_object_ids: HashMap<u32, NetworkObjectId>,
     owner_id: ClientId,
+    place: Option<Transform>,
     /// The spawn's ids destroyed since.
     destroyed: BTreeSet<NetworkObjectId>,
 }
@@ -87,12 +90,14 @@ pub struct ReplicationRecord {
 }
 
 impl ReplicationRecord {
-    /// Records a spawn of `prefab_id` by `owner_id` with `network_object_ids`.
+    /// Records a spawn of `prefab_id` by `owner_id` with `network_object_ids`,
+    /// and with its root at `place` if not where the prefab has it.
     pub fn spawn(
         &mut self,
         owner_id: ClientId,
         prefab_id: Uuid,
         network_object_ids: &HashMap<u32, NetworkObjectId>,
+        place: Option<Transform>,
     ) {
         let key = self.next_spawn;
         self.next_spawn += 1;
@@ -106,6 +111,7 @@ impl ReplicationRecord {
                 prefab_id,
                 network_object_ids: network_object_ids.clone(),
                 owner_id,
+                place,
                 destroyed: BTreeSet::new(),
             },
         );
@@ -195,6 +201,7 @@ impl ReplicationRecord {
             prefab_id: spawn.prefab_id,
             network_object_ids: spawn.network_object_ids.clone(),
             owner_id: spawn.owner_id,
+            place: spawn.place,
         }));
         entries.extend(self.spawns.values().flat_map(|spawn| {
             spawn
