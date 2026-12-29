@@ -1,4 +1,7 @@
-"""Reads the motions that Kimodo makes, for the scripts that put them on a body."""
+"""Reads recorded motions, for the scripts that put them on a body.
+
+Kimodo makes them, and `video.rs` writes those of GEM-X in the same form.
+"""
 
 import math
 from pathlib import Path

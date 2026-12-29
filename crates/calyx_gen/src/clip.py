@@ -1,7 +1,8 @@
 """Makes a clip for a rigged character: `calyx_gen` runs this in Blender.
 
-A clip starts from a base: a motion that Kimodo made, or the character standing still. The
-key poses of the job then move hips, chest, head, hands and feet away from it.
+A clip starts from a base: a recorded motion, or the character standing still. The recorded one
+comes from Kimodo, or from GEM-X, whose motion `video.rs` writes in the same form. The key poses
+of the job then move hips, chest, head, hands and feet away from it.
 
 Everything here happens with the character standing on Z = 0 at the origin, looking along -Y.
 A GLB that Calyx reads is mirrored, so a character's right may be at -X or at +X. `Figure.right`
