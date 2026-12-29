@@ -146,8 +146,9 @@ fn every_shape_can_be_walked_on() {
         vec3(1.0, 0.0, -1.0),
         vec3(0.0, -1.0, 0.0),
     ];
-    // The square on top, and the sides of the pyramid below it.
-    mesh.indices = vec![0, 1, 2, 0, 2, 3, 1, 0, 4, 2, 1, 4, 3, 2, 4, 0, 3, 4];
+    // The square on top, and the sides of the pyramid below it, in the winding that
+    // imported meshes have.
+    mesh.indices = vec![0, 2, 1, 0, 3, 2, 1, 4, 0, 2, 4, 1, 3, 4, 2, 0, 4, 3];
     let mesh = registries.assets().create("ground".into(), mesh).unwrap();
     let mesh = || AssetRef::from_id(mesh.id());
     let large = vec3(4.0, 4.0, 4.0);
