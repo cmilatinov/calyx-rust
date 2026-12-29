@@ -33,16 +33,19 @@ pub enum GizmoCategory {
     Cameras,
     /// Navigation surfaces, and where agents are going.
     Navigation,
+    /// Skeletons, and the targets and contacts that correct their poses.
+    Animation,
     /// Everything else, such as sounds, particles, volumes and a game's own gizmos.
     Informational,
 }
 
 impl GizmoCategory {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Colliders,
         Self::Lights,
         Self::Cameras,
         Self::Navigation,
+        Self::Animation,
         Self::Informational,
     ];
 
@@ -52,6 +55,7 @@ impl GizmoCategory {
             Self::Lights => "Lights",
             Self::Cameras => "Cameras",
             Self::Navigation => "Navigation",
+            Self::Animation => "Animation",
             Self::Informational => "Informational",
         }
     }

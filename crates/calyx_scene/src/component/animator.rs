@@ -1,3 +1,4 @@
+use super::ik;
 use super::{
     ComponentBone, ComponentEventContext, ComponentGizmos, ComponentReadContext, ComponentReset,
     ComponentSkinnedMesh, ComponentUpdate, HookTarget,
@@ -9,7 +10,7 @@ use crate::component::component;
 use crate::core::TimeType;
 use crate::input::Input;
 use crate::registries::Registries;
-use crate::render::Gizmos;
+use crate::render::{GizmoCategory, Gizmos};
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene};
 use lerp::Lerp;
@@ -73,6 +74,8 @@ pub struct ComponentAnimator {
 }
 
 impl ComponentGizmos for ComponentAnimator {
+    const CATEGORY: GizmoCategory = GizmoCategory::Animation;
+
     fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
         let ComponentReadContext {
             scene, game_object, ..
@@ -101,7 +104,7 @@ impl ComponentReset for ComponentAnimator {
             game_object,
         }: ComponentEventContext,
     ) {
-        Self::pose(this, assets, scene, game_object);
+        Self::pose(this, assets, scene, game_object, None);
     }
 }
 
@@ -116,9 +119,10 @@ impl ComponentUpdate for ComponentAnimator {
         resources: &mut Resources,
         _input: &Input,
     ) {
+        let seconds = resources.time.delta_time();
         this.write(scene, |c| c.step(assets));
-        Self::pose(this, assets, scene, game_object);
-        this.write(scene, |c| c.advance(resources.time.delta_time()));
+        Self::pose(this, assets, scene, game_object, Some(seconds));
+        this.write(scene, |c| c.advance(seconds));
     }
 }
 
@@ -189,17 +193,20 @@ impl ComponentAnimator {
         self.player.advance(delta_time);
     }
 
-    /// Poses the bones and skinned meshes under `game_object`.
+    /// Poses the bones and skinned meshes under `game_object`. With the `seconds` that have
+    /// passed it also applies inverse kinematics. Without, the pose is one to edit, and saved.
     fn pose(
         this: HookTarget<Self>,
         assets: &Registries,
         scene: &mut Scene,
         game_object: GameObject,
+        seconds: Option<TimeType>,
     ) {
         // The scene cannot change while its animator is borrowed, so the parts of it that the
         // pose needs are taken out until the pose is written.
-        let Some((graph, player, mut before)) = this.write(scene, |c| {
+        let Some((time, graph, player, mut before)) = this.write(scene, |c| {
             (
+                c.time,
                 c.animation_graph.clone(),
                 std::mem::take(&mut c.player),
                 std::mem::take(&mut c.skeletons),
@@ -210,20 +217,39 @@ impl ComponentAnimator {
         let mut skeletons = HashMap::new();
         if let Some(graph) = graph.get_ref(assets) {
             let graph = graph.read();
-            Self::pose_meshes(assets, scene, game_object, |scene, root, bones| {
-                let mut skeleton = before.remove(&root).unwrap_or_default();
-                let root_inverse = scene.transform(root).inverse_matrix();
-                Pose {
-                    player: &player,
-                    graph: &graph,
-                    assets,
-                    root_inverse,
-                    skeleton: &mut skeleton,
-                    bones,
+            let meshes = Self::skinned_meshes(scene, game_object);
+            let mut poses: HashMap<GameObject, HashMap<String, Mat4>> = HashMap::new();
+            // Computed once per root bone and shared by the skinned meshes under it.
+            for &(_, root) in &meshes {
+                poses.entry(root).or_insert_with(|| {
+                    let mut bones = HashMap::new();
+                    let mut skeleton = before.remove(&root).unwrap_or_default();
+                    let root_inverse = scene.transform(root).inverse_matrix();
+                    Pose {
+                        player: &player,
+                        graph: &graph,
+                        assets,
+                        root_inverse,
+                        skeleton: &mut skeleton,
+                        bones: &mut bones,
+                    }
+                    .write(scene, root, Mat4::identity());
+                    skeletons.insert(root, skeleton);
+                    bones
+                });
+            }
+            // The next frame poses all bones anew, so what this changes lasts for one, and
+            // `skeletons` never see it.
+            let posed = player.state().is_some() && !poses.is_empty();
+            let corrects = |seconds| ik::apply(scene, game_object, seconds, time);
+            if posed && seconds.is_some_and(corrects) {
+                for (root, bones) in &mut poses {
+                    *bones = ComponentSkinnedMesh::bone_poses(scene, *root);
                 }
-                .write(scene, root, Mat4::identity());
-                skeletons.insert(root, skeleton);
-            });
+            }
+            for (mesh, root) in meshes {
+                Self::skin(assets, scene, mesh, &poses[&root]);
+            }
         }
         this.write(scene, |c| {
             c.player = player;
@@ -231,43 +257,31 @@ impl ComponentAnimator {
         });
     }
 
-    /// Gives the skinned meshes under `game_object` their bones. `pose_skeleton` poses the bones
-    /// under a root bone and collects the root-space transform of each by name.
-    fn pose_meshes(
+    /// The skinned meshes under `game_object`, each with its root bone.
+    fn skinned_meshes(scene: &Scene, game_object: GameObject) -> Vec<(GameObject, GameObject)> {
+        let meshes = scene.descendants_with::<ComponentSkinnedMesh>(game_object);
+        meshes
+            .filter_map(|mesh| {
+                let root = scene.read_component::<ComponentSkinnedMesh, _, _>(mesh, |c| {
+                    c.root_bone.game_object(scene)
+                });
+                Some((mesh, root??))
+            })
+            .collect()
+    }
+
+    /// Gives a skinned mesh its `bones`, the root-space transform of each by name.
+    fn skin(
         assets: &Registries,
         scene: &mut Scene,
-        game_object: GameObject,
-        mut pose_skeleton: impl FnMut(&mut Scene, GameObject, &mut HashMap<String, Mat4>),
+        skinned_mesh: GameObject,
+        bones: &HashMap<String, Mat4>,
     ) {
-        let skinned_meshes = scene
-            .descendants_with::<ComponentSkinnedMesh>(game_object)
-            .collect::<Vec<_>>();
-        // Computed once per root bone and shared by the skinned meshes under it.
-        let mut skeletons: HashMap<GameObject, HashMap<String, Mat4>> = HashMap::new();
-        for skinned_mesh_go in skinned_meshes {
-            let Some(entry) = scene.entry(skinned_mesh_go) else {
-                continue;
-            };
-            let Ok(c_skinned_mesh) = entry.get_component::<ComponentSkinnedMesh>() else {
-                continue;
-            };
-            let Some(root) = c_skinned_mesh.root_bone.game_object(scene) else {
-                continue;
-            };
-            let Some(mesh_ref) = c_skinned_mesh.mesh.get_ref(assets) else {
-                continue;
-            };
-            let bones = skeletons.entry(root).or_insert_with(|| {
-                let mut bones = HashMap::new();
-                pose_skeleton(scene, root, &mut bones);
-                bones
-            });
-            let mut palette = Vec::new();
-            ComponentSkinnedMesh::skinning_palette(&mesh_ref.read(), bones, &mut palette);
-            scene.write_component::<ComponentSkinnedMesh, _>(skinned_mesh_go, |c_skinned_mesh| {
-                c_skinned_mesh.bone_transforms = palette;
-            });
-        }
+        scene.write_component::<ComponentSkinnedMesh, _>(skinned_mesh, |c| {
+            if let Some(mesh) = c.mesh.get_ref(assets) {
+                ComponentSkinnedMesh::skinning_palette(&mesh.read(), bones, &mut c.bone_transforms);
+            }
+        });
     }
 
     fn draw_bones(

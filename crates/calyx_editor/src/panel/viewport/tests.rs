@@ -288,7 +288,7 @@ fn the_gizmo_list_stays_open_while_categories_are_chosen() {
         assert!(!state.view.gizmos.contains(category));
     }
     assert!(state.view.gizmos.contains(GizmoCategory::Lights));
-    assert_eq!(shown(&mut screen, &mut panel, &mut state), list("3 of 5"));
+    assert_eq!(shown(&mut screen, &mut panel, &mut state), list("4 of 6"));
 
     screen.click(&mut panel, &mut state, ALL_GIZMOS);
     assert_eq!(state.view.gizmos, GizmoCategories::ALL);
