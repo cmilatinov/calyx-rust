@@ -49,6 +49,9 @@ peer owns the object, and show what its owner sent otherwise.
 - A value that stays the same leaves only every half second, in case the last change was
   lost. A transform counts as the same until it is off by half a millimetre, since physics
   changes the last digits of what it holds in place.
+- A trigger of an animator is gone once its transition begins, which is mostly before the
+  next tick. It stays in the value until a tick has sent it, and sets off one transition on
+  each peer.
 - A tick carries 60 000 bytes. The reliable channels are served first, so syncs beyond
   that never hold up what must arrive.
 - A sync carries its owner's own clock (`Time::static_time`), which `SyncTime` never

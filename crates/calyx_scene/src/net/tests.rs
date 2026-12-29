@@ -1154,7 +1154,7 @@ pub(super) fn setup_spawn_harness(name: &str) -> (TestHarness, Vec<AssetHandle<P
 }
 
 /// [`setup_spawn_harness`] with a prefab root that `build` adds to.
-fn setup_spawn_harness_with(
+pub(super) fn setup_spawn_harness_with(
     name: &str,
     build: impl Fn(&mut Scene, GameObject),
 ) -> (TestHarness, Vec<AssetHandle<Prefab>>) {
@@ -1284,7 +1284,7 @@ fn camera_enabled(scene: &Scene, network_object_id: u64) -> Option<bool> {
 }
 
 /// The object carrying network object `network_object_id` in `scene`.
-fn network_object(scene: &Scene, network_object_id: u64) -> Option<GameObject> {
+pub(super) fn network_object(scene: &Scene, network_object_id: u64) -> Option<GameObject> {
     scene.objects().find(|go| {
         scene
             .read_component::<ComponentNetworkObject, _, _>(*go, |c| c.id == network_object_id)

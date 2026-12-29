@@ -270,6 +270,11 @@ impl Network {
         );
     }
 
+    /// How many ticks have sent what the synchronized components of this peer have to say.
+    pub(crate) fn sync_ticks(&self) -> u64 {
+        self.syncs.ticks()
+    }
+
     /// Sends what the synchronized components of this peer have to say in this tick.
     fn send_syncs(&mut self) {
         let Some(local_id) = self.local_id else {

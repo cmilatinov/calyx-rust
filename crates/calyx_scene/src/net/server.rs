@@ -376,7 +376,10 @@ impl Server {
             return;
         };
         self.log_join_step(client_id, &format!("it is in session {}", self.session));
-        let clients = self.client_ids_iter();
+        // One that connected in the same tick and is not welcome yet is told of afterwards.
+        // It may have a range from before it left.
+        let is_here = |id: &ClientId| *id == self.host_id || self.guests.contains_key(id);
+        let clients = self.client_ids_iter().filter(is_here);
         let clients = clients.filter_map(|id| Some((id, self.id_range(id)?)));
         let self_connected = GameMessage::SelfConnected {
             clients: clients.collect(),

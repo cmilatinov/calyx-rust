@@ -65,6 +65,39 @@ fn a_peer_that_comes_back_with_the_same_id_is_seen_once() {
     assert_eq!((peers.len(), others.len()), (3, 3), "nobody is there twice");
 }
 
+/// The host hears of both in one tick, and still has the ranges from before.
+#[test]
+fn peers_that_come_back_together_see_each_other_once() {
+    let mut harness = TestHarness::new(2);
+    assert!(harness.wait_connected());
+    let address = harness.host().resources.network.host_addr().unwrap();
+    let is_in = |ctx: &GameContext| ctx.resources.network.local_id.is_some();
+    assert!(pump_until(&mut harness, |it| it.contexts.iter().all(is_in)));
+    for client in 0..2 {
+        let network = &mut harness.client_mut(client).resources.network;
+        network.always_be(network.local_id.unwrap());
+        network.leave();
+    }
+    let are_gone = |it: &TestHarness| it.host().resources.network.peers().is_empty();
+    assert!(pump_until(&mut harness, are_gone));
+    for client in 0..2 {
+        let network = &mut harness.client_mut(client).resources.network;
+        network.connect(address).unwrap();
+    }
+    let counts = |harness: &TestHarness| {
+        let peers = harness.contexts.iter();
+        let peers = peers.map(|ctx| ctx.resources.network.peers().len());
+        peers.collect::<Vec<_>>()
+    };
+    let are_back = |it: &TestHarness| counts(it).iter().all(|&count| count >= 2);
+    assert!(pump_until(&mut harness, are_back), "{:?}", counts(&harness));
+    for _ in 0..20 {
+        harness.pump();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(counts(&harness), [2; 3]);
+}
+
 /// Lets a client give one of its objects to the peer `to`.
 fn give(harness: &mut TestHarness, client: usize, network_object_id: u64, to: u64) {
     let network = &mut harness.client_mut(client).resources.network;

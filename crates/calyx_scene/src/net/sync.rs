@@ -45,7 +45,8 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
 
     /// Sends the value `getter` returns to the other peers with the next network
     /// tick if this peer owns the object. Otherwise returns what its owner sent,
-    /// once anything came.
+    /// once anything came. Only the last value before a tick leaves, so one that
+    /// is there for a moment only must stay in it until then.
     pub fn update<F: FnOnce(&mut ComponentEventContext) -> T>(
         &mut self,
         ctx: &mut ComponentEventContext,

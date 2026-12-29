@@ -85,6 +85,8 @@ struct Outgoing {
 #[derive(Debug, Default)]
 pub(crate) struct OutgoingSyncs {
     components: HashMap<MessageRoute, Outgoing>,
+    /// How many ticks there were.
+    ticks: u64,
 }
 
 impl OutgoingSyncs {
@@ -109,8 +111,15 @@ impl OutgoingSyncs {
         }
     }
 
+    /// How many ticks have sent what was there. Whoever hands values over can tell by it
+    /// whether the last one has left.
+    pub(crate) fn ticks(&self) -> u64 {
+        self.ticks
+    }
+
     /// The messages of this tick from the peer `from_client_id`.
     pub(crate) fn tick(&mut self, from_client_id: ClientId) -> Vec<GameMessage> {
+        self.ticks += 1;
         let times = self.components.values().map(|it| it.latest.time);
         let now = times.fold(AbsoluteTime::NEG_INFINITY, AbsoluteTime::max);
         self.components
