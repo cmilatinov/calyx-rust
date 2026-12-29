@@ -6,10 +6,12 @@ mod device;
 mod group;
 mod hearing;
 mod manager;
+mod mixer;
 mod output;
 mod playback;
 mod sources;
 
+pub use device::AudioDevice;
 pub use manager::{AudioManager, Sound, SoundGroup, SoundId, Volumes};
 pub use output::{AudioHold, AudioOutput, StartedSound};
 

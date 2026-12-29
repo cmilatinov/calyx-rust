@@ -17,7 +17,8 @@ have 1, the terrain's, so a prop keeps its outline in front of a wall.
 
 | Made by | Models |
 | --- | --- |
-| `calyx_gen`, then repainted | `barn`, `barrier_hazard`, `chicken_coop`, `drain_pipe`, `feed_trough`, `fence`, `fuel_tank`, `hand_cart`, `hay_cart`, `lamp`, `lighthouse`, `market_stall`, `orchard_tree`, `sandbag_stack`, `shipping_container`, `silo`, `tool_shed`, `tractor`, `tree`, `tree_large`, `water_tower`, `well`, `windmill`, `woodpile` |
+| `calyx_gen`, then repainted | `barn`, `barrier_hazard`, `chicken_coop`, `drain_pipe`, `feed_trough`, `fence`, `fuel_tank`, `hand_cart`, `hay_cart`, `lamp`, `lighthouse`, `market_stall`, `orchard_tree`, `sandbag_stack`, `shipping_container`, `silo`, `tool_shed`, `tree`, `tree_large`, `water_tower`, `well`, `windmill`, `woodpile` |
+| `calyx_gen`, then repainted. `tractor.py` builds a better one that the arena does not use yet | `tractor` |
 | Blender scripts | `bridge`, `chimney`, `crate_framed`, `crate_large`, `depot_crane`, `depot_shed`, `farmhouse`, `greenhouse`, `hay_bale`, `hedgerow`, `rock_large`, `rock_medium`, `wall_long`, `wall_short`, and the windmill's sails |
 
 `calyx_gen` makes a model from its file in `arena/` or `destructibles/`, in the
@@ -37,6 +38,23 @@ To change a prop, from the repository root:
    `built/scales.json`.
 5. Run the map's builder. It stops when a prop's collider leaves a gap too narrow
    for a tank.
+6. If the prop breaks, cut its pieces again, as below.
+
+### Pieces
+
+A prop that breaks has a second model in `assets/game/models/props/broken`: itself,
+cut into pieces, without textures. `built/pieces.py` cuts it, and its table `T` says
+into how many pieces and how high a stump stays. The builder's `breaks` says how
+much damage the prop takes. From the repository root, with
+`<broken>` for `sandbox/assets/game/models/props/broken`:
+
+1. Run `blender -b --factory-startup -P sandbox/asset_sources/built/pieces.py --
+   sandbox/assets/game/models/props <broken> <name>`.
+2. Start the editor twice for a new prop: the first start registers the model.
+   Instantiate it, which imports it.
+3. Run `python sandbox/asset_sources/built/publish.py pieces <broken>
+   sandbox/assets`. It writes the prefabs in `assets/game/prefabs/props/broken`, with
+   a rigid body for each piece and the whole prop's materials.
 
 ## Models of the model generator
 

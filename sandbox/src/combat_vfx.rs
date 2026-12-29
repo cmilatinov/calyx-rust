@@ -95,6 +95,7 @@ pub(crate) fn shell_visual() -> ComponentMesh {
         ),
         material: AssetRef::from_id(SIGNAL_MATERIAL.parse().expect("shell material id")),
         cast_shadows: false,
+        shadow_only: false,
     }
 }
 
@@ -336,6 +337,41 @@ pub(crate) fn spawn_impact(scene: &mut Scene, position: Vec3, tank: bool) -> Gam
     // One out of the player's sight never flashes into view.
     crate::vision::refresh(scene, &[impact]);
     impact
+}
+
+/// Throws up dust in `color` from the box between `least` and `most`, where
+/// something broke. Returns its emitter.
+pub(crate) fn spawn_dust(scene: &mut Scene, least: Vec3, most: Vec3, color: Color) -> GameObject {
+    const LIFETIME: f32 = 0.9;
+    let size = most - least;
+    let across = size.x.max(size.z);
+    let mut system = burst((10.0 + across * 4.0).min(36.0) as u32, LIFETIME);
+    system.shape = ParticleSpawnShape::Sphere {
+        radius: across * 0.4,
+    };
+    system.velocity = ParticleVelocity {
+        initial: vec3(0.0, 1.0, 0.0),
+        randomness: vec3(2.0, 0.8, 2.0),
+    };
+    system.size = ParticleSizeOverLifetime::linear(0.5, 1.7, 0.25);
+    let [red, green, blue, _] = color.to_array();
+    system.color = ParticleColorOverLifetime::linear(
+        Color::from_rgba_unmultiplied(red, green, blue, 170),
+        Color::from_rgba_unmultiplied(red, green, blue, 0),
+    );
+    system.rendering.blend_mode = ParticleBlendMode::Alpha;
+    system.rendering.min_screen_size = 0.0;
+    let at = (least + most) * 0.5;
+    let dust = emitter(
+        scene,
+        "Breaking Dust",
+        vec3(at.x, least.y + size.y.min(1.6) * 0.5, at.z),
+        system,
+        LIFETIME + 0.05,
+        Default::default(),
+    );
+    crate::vision::refresh(scene, &[dust]);
+    dust
 }
 
 #[cfg(test)]

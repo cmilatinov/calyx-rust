@@ -22,6 +22,8 @@ pub(crate) const DESTROYED: [&str; 3] = [
     "98a8b87a-0f7f-46c2-8e76-b116d09a8d69",
     "37de765b-6b1f-4942-9599-55fe35bc5de3",
 ];
+const RAIL_CHARGE: &str = "379e08c1-360f-46fd-81b6-e4c23247ee7b";
+const RAIL_SHOT: &str = "a35d8c57-a62e-41c4-ad20-47b206d5e864";
 const IDLE: &str = "d290fd4f-b871-4e4f-b797-d8c7aa2a684f";
 const MOVING: &str = "74d22294-7657-4abd-b6bd-a1eb56177ee9";
 
@@ -33,6 +35,7 @@ fn game_assets() -> (TestAssets, Registries) {
     assets.reload_types(|types| crate::plugin_main(types));
     for id in [CANNON, RELOAD, TARGET_HIT, COVER_HIT, IDLE, MOVING]
         .into_iter()
+        .chain([RAIL_CHARGE, RAIL_SHOT])
         .chain(DESTROYED)
     {
         let clip = assets.assets().load_by_id::<AudioClip>(id.parse().unwrap());
@@ -55,6 +58,8 @@ pub(crate) fn game_sounds() -> ComponentCombatSounds {
         destroyed: DESTROYED.map(clip).to_vec(),
         engine_idle: clip(IDLE),
         engine_moving: clip(MOVING),
+        rail_charge: clip(RAIL_CHARGE),
+        rail_shot: clip(RAIL_SHOT),
         ..Default::default()
     }
 }
@@ -499,4 +504,16 @@ fn a_destroyed_sentry_or_practice_target_is_heard_too() {
     );
     runner.step();
     assert_eq!(heard(&runner), [at(DESTROYED[0], 8.0)]);
+}
+
+#[test]
+fn a_charge_sound_waits_and_slows_with_its_charge() {
+    let sound = ChargeSound {
+        id: AudioManager::default().play(Sound::new(&clip(RAIL_CHARGE))),
+        charged: 0.1,
+        pitch: 1.0,
+    };
+    assert_eq!(sound.pitch_at(0.12, 1.0), 1.0);
+    assert_eq!(sound.pitch_at(0.104, 0.25), 0.25, "in slow motion");
+    assert_eq!(sound.pitch_at(0.1, 1.0), 0.0, "behind a block");
 }

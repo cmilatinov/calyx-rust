@@ -135,7 +135,7 @@ impl Report {
     }
 }
 
-/// `prop.py` and `pieces.py` in Blender, on the CPU.
+/// The Python scripts beside this file in Blender, on the CPU.
 pub struct Blender {
     path: PathBuf,
     version: String,
@@ -144,7 +144,11 @@ pub struct Blender {
 impl Blender {
     const PROP: Script = Script {
         file_name: "prop.py",
-        source: concat!(include_str!("picture_colors.py"), include_str!("prop.py")),
+        source: concat!(
+            include_str!("meshes.py"),
+            include_str!("picture_colors.py"),
+            include_str!("prop.py")
+        ),
         done: "finished prop",
     };
     const PIECES: Script = Script {
@@ -152,10 +156,29 @@ impl Blender {
         source: include_str!("pieces.py"),
         done: "finished pieces",
     };
+    pub(crate) const MEASURE: Script = Script {
+        file_name: "measure.py",
+        source: concat!(include_str!("meshes.py"), include_str!("measure.py")),
+        done: "finished measure",
+    };
+    pub(crate) const BUILD: Script = Script {
+        file_name: "build.py",
+        source: concat!(
+            include_str!("meshes.py"),
+            include_str!("shapes.py"),
+            include_str!("build.py")
+        ),
+        done: "finished build",
+    };
+    pub(crate) const CLIP: Script = Script {
+        file_name: "clip.py",
+        source: include_str!("clip.py"),
+        done: "finished clip",
+    };
 
-    /// `chosen`, or the newest Blender installed.
-    pub fn find(chosen: Option<PathBuf>) -> Result<Self, String> {
-        let path = blender::find(chosen)?;
+    /// `chosen`, or the newest Blender installed or in the Calyx Tools folder `tools`.
+    pub fn find(chosen: Option<PathBuf>, tools: &Path) -> Result<Self, String> {
+        let path = blender::find(chosen, tools)?;
         let output = Command::new(&path)
             .arg("--version")
             .output()
@@ -177,7 +200,7 @@ impl Blender {
     }
 
     /// Runs `script` on `job` in `folder` and reads the report it writes there.
-    fn run<R: DeserializeOwned>(
+    pub(crate) fn run<R: DeserializeOwned>(
         &self,
         script: &Script,
         folder: &Path,

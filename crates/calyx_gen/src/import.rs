@@ -82,7 +82,9 @@ pub fn import(project: &Project, assets: &[PathBuf], out: &mut dyn Write) -> Res
             let (name, asset) = project.asset::<AssetFile>(path)?;
             let folder = project.output(&name)?;
             if asset.person.is_some() {
-                person_import(name, folder)
+                person_import(name, folder, "person")
+            } else if asset.character.is_some() {
+                person_import(name, folder, "character")
             } else {
                 let collider = asset.model_settings(path)?.collider;
                 prop_import(name, folder, collider)
@@ -148,9 +150,10 @@ fn prop_import(name: String, folder: PathBuf, collider: Collider) -> Result<Impo
     })
 }
 
-fn person_import(name: String, folder: PathBuf) -> Result<Import, String> {
+/// The prefab of a person that `command` made.
+fn person_import(name: String, folder: PathBuf, command: &str) -> Result<Import, String> {
     let files = person::Files::new(&folder, &name);
-    let missing = |why: &str| format!("{name} {why}; run `calyx_gen person`");
+    let missing = |why: &str| format!("{name} {why}; run `calyx_gen {command}`");
     let made: person::Made =
         read_record(&files.record, &files.glb).ok_or_else(|| missing("is not made yet"))?;
     let skeleton = std::fs::read(&files.glb)

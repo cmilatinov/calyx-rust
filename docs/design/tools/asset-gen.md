@@ -1,8 +1,9 @@
 # Asset Generator
 
-`calyx_gen` makes concept images, props, people, textures and skies from words, with
-models that run on the developer's own PC. A [queue](#making-props-on-google-colab) makes
-props with a larger model on Google Colab. It works for any Calyx project.
+`calyx_gen` makes concept images, props, people, animation clips, textures and skies from
+words, with models that run on the developer's own PC. A
+[queue](#making-props-on-google-colab) makes props with a larger model on Google Colab. It
+works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
 
@@ -10,15 +11,20 @@ Code: `crates/calyx_gen/src/`.
 
 The `/vibe` skill in Claude Code makes a whole room with it from one sentence.
 Its instructions are in `.claude/skills/vibe/`, and those of its agents in
-`.claude/agents/vibe-*.md`. The agents read this file for the commands.
+`.claude/agents/vibe-*.md`. The agents read this file for the commands. The `/model`
+skill makes [one clean model by hand](#modelled-by-hand).
 
 ## Tools and licenses
 
 `catalog.toml` pins every tool and model to its version, license, URL, size and
-SHA-256. They are in `C:\Program Files\Calyx Tools`, outside the repository, so
-that all worktrees share them. `--tools` names another folder.
-Every run writes to the folder, and Windows protects `C:\Program Files`. On a
-new PC, create it once as administrator and give your user write access to it.
+SHA-256. They are in the Calyx Tools folder, outside the repository, so that all
+worktrees share them. `--tools` names another folder.
+
+- **On Windows** it is `C:\Program Files\Calyx Tools`. Every run writes to it, and
+  Windows protects `C:\Program Files`. On a new PC, create it once as
+  administrator and give your user write access to it.
+- **On Linux** it is `~/.local/share/calyx-tools`, or `calyx-tools` in
+  `$XDG_DATA_HOME`. See [Linux](#linux).
 
 `calyx_gen doctor` hashes the downloads and lists each tool with its state. It
 then shows what is missing or damaged, and downloads it only when the answer is
@@ -44,6 +50,30 @@ Kimodo, and Meta's for its text encoder. MPFB is GPL, which covers the add-on an
 what it makes.
 
 To replace a model, change its catalog entry and the code that starts it.
+
+### Linux
+
+`catalog-linux.toml` has the programs for Linux on x86-64, which take the place of
+those with the same name in `catalog.toml`. A new version of a program has to go
+into both. The models are the same.
+
+- **GPU.** The programs compute with Vulkan, so they need a Vulkan driver and
+  neither CUDA nor ROCm. They were tested on a Radeon RX 9070 XT with Mesa's RADV.
+  All use the first GPU, which is not the one in the processor.
+- **Free memory** comes from the files of the `amdgpu` driver for an AMD GPU, and
+  from `nvidia-smi` for an NVIDIA one. With both, the larger one counts. Without
+  either, GPU jobs do not start.
+- **Blender.** Unpack the archive from blender.org into `tools/blender/` of the
+  Calyx Tools folder, so that `tools/blender/blender-5.3.1-linux-x64/blender`
+  exists. The newest one there is used, or else the `blender` on the `PATH`.
+- **kimodo.cpp** is compiled with `cc` and `c++`, which have to know C++23, such as
+  gcc 14 or later.
+- **A killed `calyx_gen`** takes its sound server with it, through the signal that
+  Linux sends when a parent ends.
+- **Stored stages** are not shared with Windows, since the programs differ.
+
+Times on that GPU with a Ryzen 7 7800X3D: an image or texture 6 to 13 s, a sky 13 s,
+a prop 3 minutes, a sound 80 s, half a minute of music 20 s, and a person 100 s.
 
 ## Asset files
 
@@ -115,7 +145,7 @@ approved = ["station/props/sled", "station/surfaces/planks"]
 | `shapes`, `materials`, `detail` | The prompts of style sheets and concepts |
 | `palette` | Those prompts and the corrections |
 | `wear`, `roughness` | The corrections |
-| `texture_density` | `model`, `pieces` and `photo` |
+| `texture_density` | `model`, `build`, `pieces` and `photo` |
 | `approved` | `photo` |
 | `feeling`, `avoid`, `light`, `sound`, `music` | No command. The agents that make a scene read them |
 
@@ -380,6 +410,53 @@ The scripts for the machine are in `src/colab/`. The models are in `catalog.toml
 `[[colab]]`, and `doctor` lists them without downloading them. The machine installs them
 in about three minutes and checks their hashes.
 
+### Modelled by hand
+
+The generator melts grilles, invents backs and fuses fingers. For a prop that has to
+look right from close by, a Blender script beside the asset file makes the mesh, and the
+generated object only supplies the measurements. The `/model` skill in
+`.claude/skills/model/` says how to work with these two commands:
+
+```sh
+cargo run --release -p calyx_gen -- measure --project sandbox sandbox/asset_sources/arena/tractor.toml
+cargo run --release -p calyx_gen -- build --project sandbox sandbox/asset_sources/arena/tractor.toml
+```
+
+`measure` makes the object from the concept image as `model` does, or takes the one that the
+queue made on Colab, or the GLB named with `--object`. It scales the object to `size`, and writes to `measure/` in the asset's
+folder:
+
+- `front.png`, `back.png`, `left.png`, `right.png`, `top.png` and `bottom.png`, without
+  perspective and with a ruler in meters over them
+- `cut_side.png`, `cut_front.png` and `cut_top.png`, the object cut in half
+- `rough.glb`, the object in the place where the pictures show it
+
+`build` runs `<asset>.py`, here `tractor.py`. The script calls the shapes of `shapes.py`
+without an import:
+
+```python
+box((-0.4, 0.4), (-0.3, 0.3), (0.2, 0.9), "#4B6F3A", bevel=0.02)
+with mirrored():
+    wheel((0.5, 0, 0.3), 0.3, 0.2, 0.17, "#E6B93A", lugs=14)
+```
+
+Lengths are in meters. The front is at -Y, the object's left at +X, and the floor at
+z = 0. `rough()` loads the measured object with its textures, for a script that
+repairs it instead of building all of it.
+
+`build` then takes away the triangles that nobody can see, bakes all colors with the
+darkness of their creases onto one set of textures, and makes the levels of detail. The
+`[model]` table gives `size`, `triangles`, `texture` and `lods`, and the
+[vibe](#one-style) the pixels per meter. Its other rules do not touch the colors, since the
+script chooses them. Parts from `rough()` and `load` keep their hidden triangles and may
+have holes, because a character shows its armpits when it moves. Take away what a new
+part covers with `remove`. The files are those of `model`, so `import` works the same. The
+review picture shows eight sides.
+
+It rejects a prop that is more than 5% longer or shorter than `size`, one with too many
+triangles, and one with a part that has a hole or is inside out, and names the line of the
+script that made the part. The picture of a rejected prop is written, the prop is not.
+
 ## People
 
 ```toml
@@ -420,7 +497,7 @@ by people and fit each other. What TRELLIS.2 made of a photo of a person had a m
 face and fingers grown together. The motions are generated from the two sentences.
 
 - **Skins, hair and clothes** are folders in
-  `C:\Program Files\Calyx Tools\tools\makehuman\extensions\.user\user_default\mpfb\data`.
+  `tools/makehuman/extensions/.user/user_default/mpfb/data` of the Calyx Tools folder.
   A wrong name makes `person` list the right ones. It leaves out 39 assets with a file
   that names the AGPL or CC BY, although their packs are listed as CC0. The `.thumb` file in a folder is a PNG
   of it.
@@ -441,6 +518,31 @@ bend the person far over. `person` says when the chest leans more than 20 degree
 
 A new motion takes about 2 to 4 minutes on the processor and no GPU memory. It is
 [stored](#stored-stages), so new clothes take only the half minute in Blender.
+
+### A finished character
+
+`character` brings in somebody who was not made by `person`, such as a model from TRELLIS.2
+with a skeleton. `motion` makes the two clips first.
+
+```toml
+# asset_sources/harbor/people/fisherman.toml, for `character` and `import`
+description = "an old fisherman"  # for the reader
+
+[character]
+idle = "fisherman_idle.glb"  # the take of `motion` in which they stand
+walk = "fisherman_walk.glb"  # the take in which they walk
+```
+
+- Both files hold the character and one clip. They have to have the same skeleton, and the
+  mesh comes from `idle`. `[character.bones]` names bones as `[motion.bones]` does.
+- They stand on the origin and walk along +Z, and no object in the file is moved, turned or
+  scaled. `character` refuses a file where that is not so.
+- The way a clip goes is taken out of it, since the game moves the object. `character`
+  prints the speed of the walk, which it reads from the feet when the clip has
+  `in_place = true`.
+- It writes the same files as `person`, with a mesh for each material, and `import` makes
+  the same prefab of them.
+- The feet are checked as those of a person are. A fault is printed and stops nothing.
 
 ### How a person is made
 
@@ -466,6 +568,113 @@ a walk stays in its place. The other clip is kept.
 
 `<name>_review.png` shows the person from the front, back and side, the face, and eight
 moments of the walk below.
+
+## Motion
+
+`motion` makes a clip for any rigged character with two arms and two legs. The `/animate`
+skill in Claude Code runs it in a loop with three critics. Its instructions are in
+`.claude/skills/animate/`.
+
+```toml
+# asset_sources/ninja/kick.toml, for `motion`
+description = "kicks an enemy away and jumps back"  # for the reader
+
+[motion]
+character = "../../assets/models/ninja.glb"  # its path starts at this file
+says = "A fighter does a strong front push kick with the right leg."
+frames = 30          # at 30 in a second, from 15 to 300
+then = [{ says = "A person jumps backward and lands in a crouch.", frames = 45 }]
+seeds = [1, 2, 3]    # a take with each; 1 when left out
+cut = [14, 62]       # the first and last frame to keep; all when left out
+turn = 0             # degrees to the right
+loop = false         # the end goes over into the start
+in_place = false     # true when the game moves the character
+left_grip = 0.3      # from 0, as at rest, over 0.2, a loose hand, to 1, a fist
+right_grip = 0.3
+
+[motion.bones]       # only the bones it does not find itself
+left_toe = "Bone.031"
+
+[[motion.key]]
+frame = 13           # of the clip, so 0 is the first frame of `cut`
+right_foot = [0.05, 1.1, 0.9]
+hips = [0, -0.05, 0.1]
+
+[[motion.key]]
+frame = 20
+free = ["right_foot", "hips"]
+```
+
+Kimodo makes the takes, on the processor, in 2 to 4 minutes each. They are
+[stored](#stored-stages), so another cut or key takes only the half minute in Blender.
+Without `says` the character stands still, and only the keys move it for `frames` frames.
+That needs Blender only. A loop without a `cut` needs 45 frames to look in.
+
+Kimodo knows no fingers, so the grips shape them. In a loose hand they fan out a little
+and the little finger rests beside the ring finger, but never more than the model's own,
+and they and the wrist follow the swing of the arm a moment later. Fingers bend badly
+when their joints are not in the middle of them.
+
+### What comes out
+
+In `assets/calyx_gen/<asset>/`, with the seed in the name of each take:
+
+| File | Holds |
+| --- | --- |
+| `<name>_1.glb` | The character with its own bones and the clip as its only animation |
+| `<name>_1_side.png`, `<name>_1_front.png` | At most 32 numbered frames, from the right side and the front left. The right limbs are orange, the left ones blue |
+| `<name>_1_left_hand.png`, `<name>_1_right_hand.png` | The same frames of each hand from close by, first from its outer side and then from the front |
+| `<name>_1.mp4` | Both views, twice at full speed and once at a third of it |
+| `<name>_1_places.csv` | Where hips, hands and feet are in every frame, in the numbers of a key |
+| `motion-record.json` | Where the takes came from, and their measurements |
+
+`motion` prints which way the hips look at the start, in the middle and at the end, and
+what may be wrong: a foot that slides more than 5 cm, a character more than 4 cm in the
+floor, a bone that turns more than 50 degrees in one frame, a wrist bent more than 80, a
+key that a limb cannot reach, and a loop that jumps. It rejects nothing, since a slide can
+be meant. `import` does not take clips.
+
+### Keys
+
+A key has three numbers for each part that it moves. Places are `[right, up, ahead]` in
+meters, from the spot on the floor below the hips at the start of the clip.
+
+| Part | Numbers |
+| --- | --- |
+| `left_hand`, `right_hand`, `left_foot`, `right_foot` | The place of the wrist or ankle |
+| `hips` | How far they move away from where the take has them |
+| `hips_turn`, `chest_turn`, `head_turn`, `left_foot_turn`, `right_foot_turn` | How far they lean ahead, turn to the right and tilt to the right, in degrees, on top of the take |
+| `left_elbow`, `right_elbow`, `left_knee`, `right_knee` | The direction the joint points, for a hand or foot with a key |
+| `left_hand_aim`, `right_hand_aim` | The direction of a stick in the fist, on the side of the thumb |
+
+Between two keys a part moves on a smooth curve that never goes beyond them, so a foot
+with two equal keys stands still. Before its first key a part leaves the take slowly, from
+the start of the clip or from the last key that made it `free`. After its last key it stays
+there, until a key names it in `free`: at that frame it is back in the take. The feet stay
+where they are when only the hips move.
+
+### How a clip is made
+
+`clip.py` does it in one run of Blender.
+
+1. `figure.rs` finds the bones by the names that Mixamo, Unreal and MakeHuman use.
+   A bone it does not find, such as the hips of a Rigify skeleton, goes under `[motion.bones]`. Everything between
+   hips and head is spine, or neck when it is called so.
+2. Every bone takes the turn of the matching one of Kimodo's 30, as for a
+   [person](#how-a-person-is-made). The hips' path is scaled to the length of the legs,
+   and the feet are held where they stand, because recorded feet creep.
+3. The clip is turned so that the hips look ahead in its first frame. Kimodo's people
+   often begin turned away.
+4. A loop without a `cut` gets the part whose ends fit together best. Its end is blended
+   into what came before its start.
+5. The keys move the hips, chest and head, and the arms and legs bend to their places.
+
+"Right" is always the side whose bones are called so. The pictures show it that way for
+mirrored characters too, such as those of `person`.
+
+Kimodo can also fill in the motion between given poses. That is left out: when critics
+compared eight sword attacks made so with the same ones made of keys, without knowing
+which was which, they chose the keys every time.
 
 ## Textures
 
@@ -730,9 +939,10 @@ finishing of sounds, in a few seconds.
 ## Sharing the GPU
 
 - One GPU job runs at a time. The lock is the file
-  `C:\ProgramData\calyx_gen\calyx_gen-gpu.lock`, opened so that no other
-  process can open it. The started generator holds it too, so killing
-  `calyx_gen` does not let a second job start beside it.
+  `C:\ProgramData\calyx_gen\calyx_gen-gpu.lock`, opened so that no other process
+  can open it, and on Linux `/tmp/calyx_gen-gpu.lock` with a file lock. The
+  started generator holds it too, so killing `calyx_gen` does not let a second
+  job start beside it.
 - A job then waits until enough GPU memory is free, and names the programs
   using the GPU. The limits are the `NEEDS_MIB` constants beside each tool,
   measured on an RTX 2070. A 3D object waits for 3300 MiB and takes 2 to 5
@@ -740,13 +950,15 @@ finishing of sounds, in a few seconds.
   2951 MiB for a barrel.
 - Kimodo runs on the processor. Its lock, `calyx_gen-motion.lock`, is another one, so
   people can be made while a GPU job runs or waits.
-- Blender does not use the GPU, and the lock is free while it works.
+- Blender does not use the GPU, and the lock is free while it works. Only the pictures of
+  `motion` are drawn on it, with Workbench, which needs little memory.
 - `calyx_gen` never closes another program. `photo` stops only the editor that it
   started, and holds the lock until that is closed, so no GPU job runs beside
   it.
 - The sound tools are web servers. `server.rs` starts one for a single job, on a
   free port that only this PC can reach, and stops it afterwards. Windows ends
-  it when `calyx_gen` is killed, through a job object.
+  it when `calyx_gen` is killed, through a job object, and so does
+  [Linux](#linux).
 
 ## Tests
 
@@ -758,9 +970,11 @@ starts itself.
 `tests/model.rs` does the same for `model` and `import` with a fake `ImageTo3d`
 and `MeshTool`. Its tests of `prop.py` need Blender and are ignored by
 default. Run them with `cargo test -p calyx_gen --test model -- --ignored`.
+`tests/build.rs` has the same two kinds of test for `measure` and `build`.
 `tests/person.rs` has the same two kinds of test for `person` and for `import` of a
 person. The one in Blender needs the installed MakeHuman too.
-`tests/pieces.rs` has the same two kinds of test for `pieces`.
+`tests/pieces.rs` and `tests/motion.rs` have the same two kinds of test for `pieces` and
+`motion`.
 `tests/vibe.rs` tests the style sheets and corrections, and `tests/photo.rs` tests
 `photo` with a fake `calyx_ctl`, which checks whose editor gets closed.
 `tests/queue.rs` runs the queue with a fake machine, so no test contacts Colab.

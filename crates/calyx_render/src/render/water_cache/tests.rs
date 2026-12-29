@@ -171,11 +171,13 @@ fn the_water_rings_the_meshes_that_cross_its_surface() {
         builder.set_transform(object, nalgebra_glm::translation(&position));
         object
     };
-    // A rock in the middle of the river, a deck above it and a cube
-    // crossing the plane far from the water.
+    // A rock in the middle of the river, a deck above it, a cube crossing
+    // the plane far from the water and a crate that physics moves through it.
     spawn("rock", Vec3::new(0.0, 0.0, 0.0));
     spawn("deck", Vec3::new(0.0, 2.0, 4.0));
     spawn("far", Vec3::new(40.0, 0.0, 0.0));
+    let drifting = spawn("crate", Vec3::new(0.0, 0.0, -4.0));
+    builder.add_component(drifting, crate::component::ComponentRigidBody::default());
     let scene = builder.finish();
     let owner = scene.uuid(river);
     let mut cache = WaterCache::default();
@@ -222,4 +224,20 @@ fn the_water_rings_the_meshes_that_cross_its_surface() {
     assert_ne!(clear.mesh.id, ringed.mesh.id);
     assert!(cache.waters[&owner].waterlines.outlines.is_empty());
     assert!(!rings_anything(&cache, owner, &water));
+
+    // Back in the water, it is ringed until it shows only its shadow.
+    scene.set_transform(rock, &nalgebra_glm::identity());
+    let mut rings = |scene: &Scene| {
+        cache.begin_frame(&context, scene);
+        cache
+            .draw(&context, scene, river, owner, &water, None)
+            .unwrap();
+        cache.end_frame();
+        cache.waters[&owner].waterlines.outlines.len()
+    };
+    assert_eq!(rings(&scene), 1);
+    scene.write_component::<crate::component::ComponentMesh, _>(rock, |mesh| {
+        mesh.shadow_only = true;
+    });
+    assert_eq!(rings(&scene), 0);
 }

@@ -71,6 +71,8 @@ pub(super) struct ProfilerOverlay {
     pointer: Option<Pos2>,
     /// The buttons that went down on the view and have not come up.
     held: Vec<PointerButton>,
+    /// Whether the window lost the focus during a press since the last frame.
+    is_cancelled: bool,
     /// How far the wheel moved over the view since the last frame.
     scroll: f32,
 }
@@ -109,6 +111,12 @@ impl ProfilerOverlay {
                     return false;
                 }
                 !was_held
+            }
+            // A release that comes later is dropped by `release_buttons_without_focus`.
+            Event::WindowFocused(false) => {
+                self.is_cancelled |= !self.held.is_empty();
+                self.held.clear();
+                true
             }
             Event::MouseWheel { unit, delta, .. } if self.is_under_pointer() => {
                 let page = self.place.map_or(0.0, |place| place.height());
@@ -149,6 +157,7 @@ impl ProfilerOverlay {
     pub fn show(&mut self, ctx: &Context, facts: &RenderFacts) {
         self.read_keys(ctx);
         let scroll = std::mem::take(&mut self.scroll);
+        let pointer_cancelled = std::mem::take(&mut self.is_cancelled);
         if !self.is_open() {
             return;
         }
@@ -166,6 +175,7 @@ impl ProfilerOverlay {
                 .filter(|_| has_pointer)
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: self.held.contains(&PointerButton::Primary),
+            pointer_cancelled,
             scroll,
             delta_time: ctx.input(|input| input.stable_dt),
             ..Default::default()

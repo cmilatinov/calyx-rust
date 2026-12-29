@@ -6,6 +6,7 @@
 //! prefabs spawned, ownership, component enabled toggles and the latest synced
 //! payload of each synchronized component.
 
+use crate::math::Transform;
 use crate::net::{network_id_range, GameMessage, NetworkObjectId};
 use renet::ClientId;
 use serde::{Deserialize, Serialize};
@@ -31,12 +32,13 @@ pub enum SnapshotEntry {
     /// The object was destroyed: a scene-file object, or one object of a
     /// spawned prefab whose other objects survive.
     Destroy { network_object_id: NetworkObjectId },
-    /// A prefab spawned at runtime, with the ids of its network objects and
-    /// the peer that spawned it.
+    /// A prefab spawned at runtime, with the ids of its network objects, the
+    /// peer that spawned it and where it placed the root.
     Spawn {
         prefab_id: Uuid,
         network_object_ids: HashMap<u32, NetworkObjectId>,
         owner_id: ClientId,
+        place: Option<Transform>,
     },
     /// The current owner of a network object.
     Owner {
@@ -57,6 +59,7 @@ struct SpawnRecord {
     prefab_id: Uuid,
     network_object_ids: HashMap<u32, NetworkObjectId>,
     owner_id: ClientId,
+    place: Option<Transform>,
     /// The spawn's ids destroyed since.
     destroyed: BTreeSet<NetworkObjectId>,
 }
@@ -80,6 +83,9 @@ pub struct ReplicationRecord {
     /// Owner of every spawned object and of every scene-file object whose
     /// ownership was transferred.
     owners: BTreeMap<NetworkObjectId, ClientId>,
+    /// What peers owned that went and came back with the same id, and that nobody
+    /// was given since.
+    left_behind: BTreeSet<NetworkObjectId>,
     /// Enabled state last set on each component of a network object.
     enabled: BTreeMap<(NetworkObjectId, Uuid), bool>,
     /// Latest synced payload of each synchronized component.
@@ -87,12 +93,14 @@ pub struct ReplicationRecord {
 }
 
 impl ReplicationRecord {
-    /// Records a spawn of `prefab_id` by `owner_id` with `network_object_ids`.
+    /// Records a spawn of `prefab_id` by `owner_id` with `network_object_ids`,
+    /// and with its root at `place` if not where the prefab has it.
     pub fn spawn(
         &mut self,
         owner_id: ClientId,
         prefab_id: Uuid,
         network_object_ids: &HashMap<u32, NetworkObjectId>,
+        place: Option<Transform>,
     ) {
         let key = self.next_spawn;
         self.next_spawn += 1;
@@ -106,6 +114,7 @@ impl ReplicationRecord {
                 prefab_id,
                 network_object_ids: network_object_ids.clone(),
                 owner_id,
+                place,
                 destroyed: BTreeSet::new(),
             },
         );
@@ -118,6 +127,7 @@ impl ReplicationRecord {
     /// knows. A spawn whose every object is destroyed is dropped.
     pub fn destroy(&mut self, network_object_id: NetworkObjectId, scene_object: bool) {
         self.owners.remove(&network_object_id);
+        self.left_behind.remove(&network_object_id);
         self.enabled.retain(|(id, _), _| *id != network_object_id);
         self.payloads.retain(|(id, _), _| *id != network_object_id);
         if let Some(key) = self.spawn_of.remove(&network_object_id) {
@@ -135,6 +145,18 @@ impl ReplicationRecord {
     /// Records the transfer of `network_object_id` to `owner_id`.
     pub fn transfer(&mut self, network_object_id: NetworkObjectId, owner_id: ClientId) {
         self.owners.insert(network_object_id, owner_id);
+        self.left_behind.remove(&network_object_id);
+    }
+
+    /// Records that everything `owner_id` owns is from before it came back.
+    pub fn leave_behind(&mut self, owner_id: ClientId) {
+        let owned = self.owners.iter().filter(|(_, &owner)| owner == owner_id);
+        self.left_behind.extend(owned.map(|(&id, _)| id));
+    }
+
+    /// Whether the owner of `network_object_id` went and came back since it got it.
+    pub fn is_left_behind(&self, network_object_id: NetworkObjectId) -> bool {
+        self.left_behind.contains(&network_object_id)
     }
 
     /// Records `enabled` as the state of component `component_uuid` of
@@ -195,6 +217,7 @@ impl ReplicationRecord {
             prefab_id: spawn.prefab_id,
             network_object_ids: spawn.network_object_ids.clone(),
             owner_id: spawn.owner_id,
+            place: spawn.place,
         }));
         entries.extend(self.spawns.values().flat_map(|spawn| {
             spawn
@@ -216,6 +239,40 @@ impl ReplicationRecord {
             },
         ));
         entries
+    }
+
+    /// The messages of a snapshot that has only the spawn that made
+    /// `network_object_id`, none if no recorded spawn did.
+    pub fn messages_of(&self, network_object_id: NetworkObjectId) -> Vec<GameMessage> {
+        let spawn = self.spawn_of.get(&network_object_id);
+        let Some(spawn) = spawn.and_then(|key| self.spawns.get(key)) else {
+            return Vec::new();
+        };
+        let ids: BTreeSet<_> = spawn.network_object_ids.values().copied().collect();
+        let mut entries = self.entries();
+        entries.retain(|entry| match entry {
+            SnapshotEntry::Spawn {
+                network_object_ids, ..
+            } => network_object_ids.values().any(|id| ids.contains(id)),
+            SnapshotEntry::Destroy { network_object_id }
+            | SnapshotEntry::Owner {
+                network_object_id, ..
+            }
+            | SnapshotEntry::ComponentEnabled {
+                network_object_id, ..
+            } => ids.contains(network_object_id),
+        });
+        let payloads = self.payloads.iter();
+        let payloads = payloads.filter(|((id, _), _)| ids.contains(id));
+        let payloads = payloads.map(|(&(network_object_id, component_uuid), data)| {
+            GameMessage::SnapshotComponent {
+                network_object_id,
+                component_uuid,
+                data: data.clone(),
+            }
+        });
+        let spawn = GameMessage::JoinSnapshot { entries };
+        [spawn].into_iter().chain(payloads).collect()
     }
 
     /// Builds the snapshot messages for a joining client, in the order they

@@ -1,62 +1,26 @@
+use super::ik;
 use super::{
     ComponentBone, ComponentEventContext, ComponentGizmos, ComponentReadContext, ComponentReset,
     ComponentSkinnedMesh, ComponentUpdate, HookTarget,
 };
 use crate as calyx_engine;
-use crate::assets::animation::{AnimationKeyFrames, QuatKeyFrame, VectorKeyFrame};
-use crate::assets::animation_graph::{
-    AnimationCondition, AnimationGraph, AnimationMotion, AnimationParameterCondition,
-    AnimationParameterValue, AnimationTransition, BoolCondition, FloatCondition, IntCondition,
-};
-use crate::assets::mesh::BoneTransform;
+use crate::assets::animation_graph::{AnimationGraph, AnimationParameterValue};
 use crate::assets::AssetRef;
 use crate::component::component;
-use crate::core::{Time, TimeType};
+use crate::core::TimeType;
 use crate::input::Input;
-use crate::math::Transform;
 use crate::registries::Registries;
-use crate::render::Gizmos;
+use crate::render::{GizmoCategory, Gizmos};
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene};
 use lerp::Lerp;
-use nalgebra::Unit;
-use nalgebra_glm::{Mat4, Quat, Vec3, Vec4};
-use petgraph::prelude::{EdgeIndex, EdgeRef, NodeIndex};
+use nalgebra_glm::{Mat4, Vec3, Vec4};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-#[derive(Clone, Copy)]
-struct AnimatorTransition {
-    transition: EdgeIndex,
-    time: f32,
-    duration: f32,
-}
-
-#[derive(Default, Clone)]
-struct AnimatorPose {
-    bone_transforms: Vec<BoneTransform>,
-}
-
-/// Read-only snapshot of animator state needed for pose computation.
-/// Avoids cloning the entire ComponentAnimator (which includes the pose Vec).
-struct AnimatorSnapshot {
-    state_time: TimeType,
-    current_state: Option<NodeIndex>,
-    parameters: HashMap<Uuid, AnimationParameterValue>,
-    animation_graph: AssetRef<AnimationGraph>,
-}
-
-impl AnimatorSnapshot {
-    fn from_component(c: &ComponentAnimator) -> Self {
-        Self {
-            state_time: c.state_time,
-            current_state: c.current_state,
-            parameters: c.parameters.clone(),
-            animation_graph: c.animation_graph.clone(),
-        }
-    }
-}
+mod player;
+pub use player::*;
 
 /// Serializable animation parameter map stored on [`ComponentAnimator`].
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -93,7 +57,7 @@ impl Lerp<f32> for AnimationParameters {
 #[serde(default)]
 pub struct ComponentAnimator {
     /// Total time in seconds the animator has played. Clips play from the time spent in the
-    /// current state instead, so a state entered restarts its clip.
+    /// current state instead.
     #[reflect_attr(unit = "s")]
     pub time: TimeType,
     /// Whether to draw the bone hierarchy as debug gizmos.
@@ -102,30 +66,16 @@ pub struct ComponentAnimator {
     pub animation_graph: AssetRef<AnimationGraph>,
     #[reflect_skip]
     #[serde(skip)]
-    current_state: Option<NodeIndex>,
-    /// Seconds spent in the current state, from 0 when it was entered.
+    player: AnimationPlayer,
+    /// How the bones under each root bone moved, which a transition goes on from.
     #[reflect_skip]
     #[serde(skip)]
-    state_time: TimeType,
-    /// Normalized time the state machine last checked the current state's transitions at, so
-    /// an exit time a frame steps over is still met.
-    #[reflect_skip]
-    #[serde(skip)]
-    checked_normalized_time: Option<f32>,
-    #[reflect_skip]
-    #[serde(skip)]
-    current_transition: Option<AnimatorTransition>,
-    #[reflect_skip]
-    #[serde(skip)]
-    current_pose: AnimatorPose,
-    /// Runtime parameter values keyed by parameter UUID. A trigger is here while it is
-    /// set, until a transition that waits for it begins.
-    #[reflect_skip]
-    #[serde(skip)]
-    pub parameters: HashMap<Uuid, AnimationParameterValue>,
+    skeletons: HashMap<GameObject, SkeletonMotion>,
 }
 
 impl ComponentGizmos for ComponentAnimator {
+    const CATEGORY: GizmoCategory = GizmoCategory::Animation;
+
     fn draw_gizmos(this: HookTarget<Self>, ctx: ComponentReadContext, gizmos: &mut Gizmos) {
         let ComponentReadContext {
             scene, game_object, ..
@@ -154,11 +104,7 @@ impl ComponentReset for ComponentAnimator {
             game_object,
         }: ComponentEventContext,
     ) {
-        let mut pose = AnimatorPose::default();
-        Self::compute_animation_pose(assets, scene, game_object, &mut pose);
-        this.write(scene, |c| {
-            c.current_pose = pose;
-        });
+        Self::pose(this, assets, scene, game_object, None);
     }
 }
 
@@ -173,40 +119,25 @@ impl ComponentUpdate for ComponentAnimator {
         resources: &mut Resources,
         _input: &Input,
     ) {
-        // init and step_fsm only touch animator fields — no Scene needed.
-        this.write(scene, |c| {
-            c.init(assets);
-            c.step_fsm(assets);
-        });
-
-        // Compute the animation pose using a temporary buffer.
-        // This reads animator fields from the ECS and writes transforms to the Scene,
-        // but never holds &mut ComponentAnimator and &mut Scene simultaneously.
-        let mut pose = AnimatorPose::default();
-        Self::compute_animation_pose(assets, scene, game_object, &mut pose);
-
-        // Write back the pose and advance time.
-        let time = &resources.time;
-        this.write(scene, |c| {
-            c.current_pose = pose;
-            c.update_time(time);
-        });
+        let seconds = resources.time.delta_time();
+        this.write(scene, |c| c.step(assets));
+        Self::pose(this, assets, scene, game_object, Some(seconds));
+        this.write(scene, |c| c.advance(seconds));
     }
 }
 
 impl ComponentAnimator {
-    /// Returns the animator parameter map.
+    /// Returns the animator parameter map. A trigger is in it while it is set, until a
+    /// transition that waits for it begins.
     pub fn parameters(&self) -> &HashMap<Uuid, AnimationParameterValue> {
-        &self.parameters
+        self.player.parameters()
     }
 
     /// Returns the mutable animator parameter map.
     pub fn parameters_mut(&mut self) -> &mut HashMap<Uuid, AnimationParameterValue> {
-        &mut self.parameters
+        self.player.parameters_mut()
     }
-}
 
-impl ComponentAnimator {
     /// Sets a named animation parameter to `value`.
     pub fn set_parameter(
         &mut self,
@@ -226,312 +157,131 @@ impl ComponentAnimator {
         name: &str,
         setter: F,
     ) -> bool {
-        let Some(animation_graph) = self.animation_graph.get_ref(assets) else {
-            return false;
-        };
-        let Some(parameter_id) = animation_graph.read().parameters.iter().find_map(|p| {
-            if p.name.as_str() == name {
-                Some(p.id)
-            } else {
-                None
-            }
-        }) else {
-            return false;
-        };
-        let current_value = self.parameters.get(&parameter_id).cloned();
-        self.parameters.insert(parameter_id, setter(current_value));
-        true
+        self.animation_graph
+            .get_ref(assets)
+            .is_some_and(|graph| self.player.set_parameter_with(&graph.read(), name, setter))
     }
 
-    fn init(&mut self, assets: &Registries) {
-        if self.current_state.is_some() {
-            return;
-        }
-        let Some(graph_ref) = self.animation_graph.get_ref(assets) else {
-            return;
-        };
-        let graph = graph_ref.read();
-        // One that is set already keeps its value. A trigger is not set at first.
-        for param in graph.parameters.iter().filter(|it| !it.value.is_trigger()) {
-            self.parameters.entry(param.id).or_insert(param.value);
-        }
-        self.current_state = graph
-            .start_node
-            .and_then(|id| graph.node_indices().find(|n| graph[*n].id == id));
-        self.state_time = 0.0;
-        self.checked_normalized_time = None;
+    /// Runs the state machine. Its state and how far it has played can be read here.
+    pub fn player(&self) -> &AnimationPlayer {
+        &self.player
     }
 
-    fn step_fsm(&mut self, assets: &Registries) {
-        let new_transition;
-        let Some(graph_ref) = self.animation_graph.get_ref(assets) else {
-            return;
-        };
-        let graph = graph_ref.read();
-        {
-            if let Some(transition) = self.current_transition {
-                if transition.time > transition.duration {
-                    self.end_transition(&graph);
-                }
-                return;
-            }
-            let Some(state) = self.current_state else {
-                return;
-            };
-            let normalized_time = graph
-                .node_weight(state)
-                .and_then(|node| Self::motion_length(&self.parameters, assets, &node.motion))
-                .map(|length| self.state_time / length);
-            let checked_normalized_time = self.checked_normalized_time;
-            self.checked_normalized_time = normalized_time;
-            let Some(transition) = graph.edges(state).find(|transition| {
-                let transition = transition.weight();
-                Self::exit_time_reached(transition, checked_normalized_time, normalized_time)
-                    && transition
-                        .conditions
-                        .iter()
-                        .all(|cond| Self::condition_satisfied(&self.parameters, cond))
-            }) else {
-                return;
-            };
-            new_transition = transition.id();
-        }
-        self.begin_transition(new_transition, &graph);
-    }
-
-    fn begin_transition(&mut self, transition: EdgeIndex, graph: &AnimationGraph) {
-        let Some(begun) = graph.edge_weight(transition) else {
-            return;
-        };
-        // It takes back the triggers it waited for, so that each sets off one transition.
-        for condition in &begun.conditions {
-            if matches!(condition.condition, AnimationCondition::Trigger) {
-                self.parameters.remove(&condition.parameter);
-            }
-        }
-        self.current_transition = Some(AnimatorTransition {
-            transition,
-            time: 0.0,
-            duration: begun.duration,
-        });
-    }
-
-    fn end_transition(&mut self, graph: &AnimationGraph) {
-        if let Some(transition) = self.current_transition.take() {
-            if let Some((_source, target)) = graph.edge_endpoints(transition.transition) {
-                self.current_state = Some(target);
-                self.state_time = 0.0;
-                self.checked_normalized_time = None;
-            }
-        }
-        self.current_transition = None;
-    }
-
-    /// Whether `transition` may start at `normalized_time`, the time in its source state over
-    /// the state's length. As in Unity, an exit time below 1 is met at that fraction of every
-    /// loop, and one of 1 or more is met once that many loops have played and then at the same
-    /// fraction of each later loop. An exit point that a frame steps over since
-    /// `checked_normalized_time`, the normalized time last checked in this state, is met too,
-    /// even when the frame lands in the next loop before the exit fraction. A state without a
-    /// length, such as one whose clip is missing, does not hold its transitions back.
-    fn exit_time_reached(
-        transition: &AnimationTransition,
-        checked_normalized_time: Option<f32>,
-        normalized_time: Option<f32>,
+    /// Goes over to the state called `state` within `duration` seconds, whatever the transitions
+    /// of the graph say. See [`AnimationPlayer::cross_fade`].
+    pub fn cross_fade(
+        &mut self,
+        assets: &Registries,
+        state: &str,
+        duration: f32,
+        offset: f32,
     ) -> bool {
-        if !transition.has_exit_time {
-            return true;
-        }
-        let Some(normalized_time) = normalized_time else {
-            return true;
-        };
-        let exit_time = transition.exit_time;
-        if normalized_time >= exit_time && normalized_time.fract() >= exit_time.fract() {
-            return true;
-        }
-        // The exit points are `exit_time + k` for every whole k >= 0. Find the first one after
-        // the last check and see whether this frame has reached it.
-        checked_normalized_time.is_some_and(|checked| {
-            let next_exit_point = if checked < exit_time {
-                exit_time
-            } else {
-                exit_time + (checked - exit_time).floor() + 1.0
-            };
-            next_exit_point <= normalized_time
+        self.animation_graph.get_ref(assets).is_some_and(|graph| {
+            self.player
+                .cross_fade(&graph.read(), assets, state, duration, offset)
         })
     }
 
-    /// Seconds one loop of `motion` lasts. A blend tree lasts the average of its clips' lengths,
-    /// weighted by their current blend weights, as in Unity.
-    fn motion_length(
-        parameters: &HashMap<Uuid, AnimationParameterValue>,
-        assets: &Registries,
-        motion: &AnimationMotion,
-    ) -> Option<TimeType> {
-        match motion {
-            AnimationMotion::AnimationClip(clip) => {
-                let animation = clip.animation.get_ref(assets)?;
-                let animation = animation.read();
-                let length = animation.duration as f32
-                    / (clip.speed.abs() * animation.ticks_per_second as f32);
-                (length.is_finite() && length > 0.0).then_some(length)
-            }
-            AnimationMotion::BlendTree1D(tree) => Self::blend_length(
-                parameters,
-                assets,
-                tree.nearest_neighbors(2, parameters)
-                    .into_iter()
-                    .map(|(weight, neighbor)| (weight, &neighbor.motion)),
-            ),
-            AnimationMotion::BlendTree2D(tree) => Self::blend_length(
-                parameters,
-                assets,
-                tree.nearest_neighbors(4, parameters)
-                    .into_iter()
-                    .map(|(weight, neighbor)| (weight, &neighbor.motion)),
-            ),
+    fn step(&mut self, assets: &Registries) {
+        if let Some(graph) = self.animation_graph.get_ref(assets) {
+            self.player.step(&graph.read(), assets);
         }
-    }
-
-    fn blend_length<'a>(
-        parameters: &HashMap<Uuid, AnimationParameterValue>,
-        assets: &Registries,
-        motions: impl IntoIterator<Item = (f32, &'a AnimationMotion)>,
-    ) -> Option<TimeType> {
-        let (weighted, total) = motions
-            .into_iter()
-            .filter_map(|(weight, motion)| {
-                Self::motion_length(parameters, assets, motion).map(|length| (weight, length))
-            })
-            .fold((0.0, 0.0), |(weighted, total), (weight, length)| {
-                (weighted + weight * length, total + weight)
-            });
-        let length = weighted / total;
-        (length.is_finite() && length > 0.0).then_some(length)
-    }
-
-    fn condition_satisfied(
-        parameters: &HashMap<Uuid, AnimationParameterValue>,
-        condition: &AnimationParameterCondition,
-    ) -> bool {
-        parameters
-            .get(&condition.parameter)
-            .map(|p| match (p, &condition.condition) {
-                (_, AnimationCondition::None) => false,
-                (
-                    AnimationParameterValue::Float(param),
-                    AnimationCondition::Float(FloatCondition::Less(value)),
-                ) => *param < *value,
-                (
-                    AnimationParameterValue::Float(param),
-                    AnimationCondition::Float(FloatCondition::Greater(value)),
-                ) => *param > *value,
-                (
-                    AnimationParameterValue::Int(param),
-                    AnimationCondition::Int(IntCondition::Less(value)),
-                ) => *param < *value,
-                (
-                    AnimationParameterValue::Int(param),
-                    AnimationCondition::Int(IntCondition::Greater(value)),
-                ) => *param > *value,
-                (
-                    AnimationParameterValue::Int(param),
-                    AnimationCondition::Int(IntCondition::Equal(value)),
-                ) => *param == *value,
-                (
-                    AnimationParameterValue::Int(param),
-                    AnimationCondition::Int(IntCondition::NotEqual(value)),
-                ) => *param != *value,
-                (
-                    AnimationParameterValue::Bool(param),
-                    AnimationCondition::Bool(BoolCondition::True),
-                ) => *param,
-                (
-                    AnimationParameterValue::Bool(param),
-                    AnimationCondition::Bool(BoolCondition::False),
-                ) => !*param,
-                (AnimationParameterValue::Trigger, AnimationCondition::Trigger) => true,
-                _ => false,
-            })
-            .unwrap_or(false)
-    }
-
-    /// Static method: computes animation pose without holding &mut ComponentAnimator.
-    /// Reads animator state from the ECS via a lightweight snapshot, writes bone
-    /// transforms to the Scene, and returns the computed pose.
-    fn compute_animation_pose(
-        assets: &Registries,
-        scene: &mut Scene,
-        game_object: GameObject,
-        pose: &mut AnimatorPose,
-    ) {
-        let Some(snapshot) = scene.read_component::<ComponentAnimator, _, _>(game_object, |c| {
-            AnimatorSnapshot::from_component(c)
-        }) else {
-            return;
-        };
-        let skinned_meshes = scene
-            .descendants_with::<ComponentSkinnedMesh>(game_object)
-            .collect::<Vec<_>>();
-        let Some(animation_graph) = snapshot.animation_graph.get_ref(assets) else {
-            return;
-        };
-        let animation_graph = animation_graph.read();
-        // Root-space transform of each posed bone by name, computed once per root bone and
-        // shared by the skinned meshes under it.
-        let mut skeletons: HashMap<GameObject, HashMap<String, Mat4>> = HashMap::new();
-        for skinned_mesh_go in skinned_meshes {
-            let Some(entry) = scene.entry(skinned_mesh_go) else {
-                continue;
-            };
-            let Ok(c_skinned_mesh) = entry.get_component::<ComponentSkinnedMesh>() else {
-                continue;
-            };
-            let Some(root) = c_skinned_mesh.root_bone.game_object(scene) else {
-                continue;
-            };
-            let Some(mesh_ref) = c_skinned_mesh.mesh.get_ref(assets) else {
-                continue;
-            };
-            let bones = skeletons.entry(root).or_insert_with(|| {
-                let mut bones = HashMap::new();
-                let transform = scene.transform(root);
-                Self::traverse_bone_hierarchy_static(
-                    &snapshot,
-                    assets,
-                    scene,
-                    root,
-                    &animation_graph,
-                    &transform.inverse_matrix(),
-                    Mat4::identity(),
-                    &mut bones,
-                );
-                bones
-            });
-            ComponentSkinnedMesh::skinning_palette(
-                &mesh_ref.read(),
-                bones,
-                &mut pose.bone_transforms,
-            );
-            scene.write_component::<ComponentSkinnedMesh, _>(skinned_mesh_go, |c_skinned_mesh| {
-                c_skinned_mesh.bone_transforms.clear();
-                c_skinned_mesh
-                    .bone_transforms
-                    .extend(pose.bone_transforms.drain(0..));
-            });
-        }
-    }
-
-    fn update_time(&mut self, time: &Time) {
-        self.advance(time.delta_time());
     }
 
     fn advance(&mut self, delta_time: TimeType) {
         self.time += delta_time;
-        self.state_time += delta_time;
-        if let Some(transition) = &mut self.current_transition {
-            transition.time += delta_time;
+        self.player.advance(delta_time);
+    }
+
+    /// Poses the bones and skinned meshes under `game_object`. With the `seconds` that have
+    /// passed it also applies inverse kinematics. Without, the pose is one to edit, and saved.
+    fn pose(
+        this: HookTarget<Self>,
+        assets: &Registries,
+        scene: &mut Scene,
+        game_object: GameObject,
+        seconds: Option<TimeType>,
+    ) {
+        // The scene cannot change while its animator is borrowed, so the parts of it that the
+        // pose needs are taken out until the pose is written.
+        let Some((time, graph, player, mut before)) = this.write(scene, |c| {
+            (
+                c.time,
+                c.animation_graph.clone(),
+                std::mem::take(&mut c.player),
+                std::mem::take(&mut c.skeletons),
+            )
+        }) else {
+            return;
+        };
+        let mut skeletons = HashMap::new();
+        if let Some(graph) = graph.get_ref(assets) {
+            let graph = graph.read();
+            let meshes = Self::skinned_meshes(scene, game_object);
+            let mut poses: HashMap<GameObject, HashMap<String, Mat4>> = HashMap::new();
+            // Computed once per root bone and shared by the skinned meshes under it.
+            for &(_, root) in &meshes {
+                poses.entry(root).or_insert_with(|| {
+                    let mut bones = HashMap::new();
+                    let mut skeleton = before.remove(&root).unwrap_or_default();
+                    let root_inverse = scene.transform(root).inverse_matrix();
+                    Pose {
+                        player: &player,
+                        graph: &graph,
+                        assets,
+                        root_inverse,
+                        skeleton: &mut skeleton,
+                        bones: &mut bones,
+                    }
+                    .write(scene, root, Mat4::identity());
+                    skeletons.insert(root, skeleton);
+                    bones
+                });
+            }
+            // The next frame poses all bones anew, so what this changes lasts for one, and
+            // `skeletons` never see it.
+            let posed = player.state().is_some() && !poses.is_empty();
+            let corrects = |seconds| ik::apply(scene, game_object, seconds, time);
+            if posed && seconds.is_some_and(corrects) {
+                for (root, bones) in &mut poses {
+                    *bones = ComponentSkinnedMesh::bone_poses(scene, *root);
+                }
+            }
+            for (mesh, root) in meshes {
+                Self::skin(assets, scene, mesh, &poses[&root]);
+            }
         }
+        this.write(scene, |c| {
+            c.player = player;
+            c.skeletons = skeletons;
+        });
+    }
+
+    /// The skinned meshes under `game_object`, each with its root bone.
+    fn skinned_meshes(scene: &Scene, game_object: GameObject) -> Vec<(GameObject, GameObject)> {
+        let meshes = scene.descendants_with::<ComponentSkinnedMesh>(game_object);
+        meshes
+            .filter_map(|mesh| {
+                let root = scene.read_component::<ComponentSkinnedMesh, _, _>(mesh, |c| {
+                    c.root_bone.game_object(scene)
+                });
+                Some((mesh, root??))
+            })
+            .collect()
+    }
+
+    /// Gives a skinned mesh its `bones`, the root-space transform of each by name.
+    fn skin(
+        assets: &Registries,
+        scene: &mut Scene,
+        skinned_mesh: GameObject,
+        bones: &HashMap<String, Mat4>,
+    ) {
+        scene.write_component::<ComponentSkinnedMesh, _>(skinned_mesh, |c| {
+            if let Some(mesh) = c.mesh.get_ref(assets) {
+                ComponentSkinnedMesh::skinning_palette(&mesh.read(), bones, &mut c.bone_transforms);
+            }
+        });
     }
 
     fn draw_bones(
@@ -561,20 +311,22 @@ impl ComponentAnimator {
             );
         }
     }
+}
 
+/// Poses one skeleton of a scene.
+struct Pose<'a> {
+    player: &'a AnimationPlayer,
+    graph: &'a AnimationGraph,
+    assets: &'a Registries,
+    root_inverse: Mat4,
+    skeleton: &'a mut SkeletonMotion,
+    bones: &'a mut HashMap<String, Mat4>,
+}
+
+impl Pose<'_> {
     /// Poses the bones under `game_object`, writing their local transforms to the scene and
     /// their root-space transforms to `bones` by bone name.
-    #[allow(clippy::too_many_arguments)]
-    fn traverse_bone_hierarchy_static(
-        snapshot: &AnimatorSnapshot,
-        assets: &Registries,
-        scene: &mut Scene,
-        game_object: GameObject,
-        animation_graph: &AnimationGraph,
-        global_inverse_transform: &Mat4,
-        mut parent_transform: Mat4,
-        bones: &mut HashMap<String, Mat4>,
-    ) {
+    fn write(&mut self, scene: &mut Scene, game_object: GameObject, mut parent_transform: Mat4) {
         let mut local_transform = scene.transform(game_object).matrix();
         let mut captured_bind_pose = None;
         'calc_bone_transform: {
@@ -590,24 +342,19 @@ impl ComponentAnimator {
             if c_bone.bind_pose.is_none() {
                 captured_bind_pose = Some(bind_pose);
             }
-            let Some(node) = snapshot
-                .current_state
-                .and_then(|nid| animation_graph.graph.node_weight(nid))
-            else {
+            let Some(transform) = self.player.bone_transform(
+                self.graph,
+                self.assets,
+                self.skeleton,
+                &c_bone.name,
+                &bind_pose,
+            ) else {
                 break 'calc_bone_transform;
             };
-            local_transform = Self::motion_local_bone_transform_static(
-                &snapshot.parameters,
-                assets,
-                &node.motion,
-                &c_bone.name,
-                snapshot.state_time,
-                &bind_pose,
-            )
-            .matrix();
-            bones.insert(
+            local_transform = transform.matrix();
+            self.bones.insert(
                 c_bone.name.clone(),
-                global_inverse_transform * parent_transform * local_transform,
+                self.root_inverse * parent_transform * local_transform,
             );
         }
         if let Some(bind_pose) = captured_bind_pose {
@@ -619,154 +366,7 @@ impl ComponentAnimator {
         scene.set_transform(game_object, &local_transform);
         let mut walker = scene.children_walker(game_object);
         while let Some(child) = walker.next(scene) {
-            Self::traverse_bone_hierarchy_static(
-                snapshot,
-                assets,
-                scene,
-                child,
-                animation_graph,
-                global_inverse_transform,
-                parent_transform,
-                bones,
-            );
-        }
-    }
-
-    /// The keys around `ticks`: the last key at or before it and the one after. Of keys sharing
-    /// a time, the last is taken from that time on, so a pair of keys at one time switches value
-    /// there, as an imported step does.
-    fn find_keyframes<T, F: FnMut(&T) -> TimeType>(
-        keyframes: &[T],
-        ticks: TimeType,
-        mut accessor: F,
-    ) -> Option<(&T, &T)> {
-        if keyframes.is_empty() {
-            return None;
-        }
-        let index = keyframes.partition_point(|k| accessor(k) <= ticks) as isize;
-        let max_index = (keyframes.len() - 1) as isize;
-        let prev = (index - 1).clamp(0, max_index) as usize;
-        let next = index.clamp(0, max_index) as usize;
-        Some((&keyframes[prev], &keyframes[next]))
-    }
-
-    fn progression(prev_time: f32, next_time: f32, time: f32) -> f32 {
-        let interval = next_time - prev_time;
-        if interval.abs() < 0.00001 {
-            return 0.0;
-        }
-        let time = time.clamp(prev_time, next_time);
-        (time - prev_time) / interval
-    }
-
-    fn interpolate_vector(prev: &VectorKeyFrame, next: &VectorKeyFrame, ticks: f32) -> Vec3 {
-        let progression = Self::progression(prev.time as f32, next.time as f32, ticks);
-        prev.value.lerp(next.value, progression)
-    }
-
-    fn interpolate_quat(prev: &QuatKeyFrame, next: &QuatKeyFrame, ticks: f32) -> Unit<Quat> {
-        let progression = Self::progression(prev.time as f32, next.time as f32, ticks);
-        prev.value.slerp(&next.value, progression)
-    }
-
-    fn motion_local_bone_transform_static(
-        parameters: &HashMap<Uuid, AnimationParameterValue>,
-        assets: &Registries,
-        motion: &AnimationMotion,
-        bone_name: &str,
-        time: f32,
-        bind_pose: &Transform,
-    ) -> Transform {
-        match motion {
-            AnimationMotion::AnimationClip(clip) => {
-                // A bone the clip does not animate keeps its bind pose.
-                let Some(animation) = clip.animation.get_ref(assets) else {
-                    return *bind_pose;
-                };
-                let animation = animation.read();
-                let Some(keyframes) = animation.node_keyframes.get(bone_name) else {
-                    return *bind_pose;
-                };
-                Self::animation_local_bone_transform(
-                    keyframes,
-                    (clip.speed * time * animation.ticks_per_second as f32)
-                        % animation.duration as f32,
-                    bind_pose,
-                )
-            }
-            AnimationMotion::BlendTree1D(tree) => {
-                if tree.motions.is_empty() {
-                    crate::logging::warn_once(format!("empty-blend-tree:{tree:p}"), || {
-                        "Blend tree has no motions; using bind pose".to_string()
-                    });
-                    return *bind_pose;
-                }
-                let neighbors = tree.nearest_neighbors(2, parameters);
-                if neighbors.is_empty() {
-                    return *bind_pose;
-                }
-                Transform::nlerp(neighbors.into_iter().map(|(weight, neighbor)| {
-                    (
-                        weight,
-                        Self::motion_local_bone_transform_static(
-                            parameters,
-                            assets,
-                            &neighbor.motion,
-                            bone_name,
-                            time,
-                            bind_pose,
-                        ),
-                    )
-                }))
-            }
-            AnimationMotion::BlendTree2D(tree) => {
-                if tree.motions.is_empty() {
-                    crate::logging::warn_once(format!("empty-blend-tree:{tree:p}"), || {
-                        "Blend tree has no motions; using bind pose".to_string()
-                    });
-                    return *bind_pose;
-                }
-                let neighbors = tree.nearest_neighbors(4, parameters);
-                if neighbors.is_empty() {
-                    return *bind_pose;
-                }
-                Transform::nlerp(neighbors.into_iter().map(|(weight, neighbor)| {
-                    (
-                        weight,
-                        Self::motion_local_bone_transform_static(
-                            parameters,
-                            assets,
-                            &neighbor.motion,
-                            bone_name,
-                            time,
-                            bind_pose,
-                        ),
-                    )
-                }))
-            }
-        }
-    }
-
-    pub(crate) fn animation_local_bone_transform(
-        keyframes: &AnimationKeyFrames,
-        ticks: f32,
-        bind_pose: &Transform,
-    ) -> Transform {
-        // Channels without keyframes keep the bind pose value.
-        let position = Self::find_keyframes(&keyframes.positions, ticks, |k| k.time as f32)
-            .map(|(prev, next)| Self::interpolate_vector(prev, next, ticks))
-            .unwrap_or(bind_pose.position);
-        let rotation = Self::find_keyframes(&keyframes.rotations, ticks, |k| k.time as f32)
-            .map(|(prev, next)| Self::interpolate_quat(prev, next, ticks))
-            .unwrap_or(bind_pose.rotation);
-        let scale = Self::find_keyframes(&keyframes.scaling, ticks, |k| k.time as f32)
-            .map(|(prev, next)| Self::interpolate_vector(prev, next, ticks))
-            .unwrap_or(bind_pose.scale);
-
-        Transform {
-            position,
-            rotation,
-            scale,
+            self.write(scene, child, parent_transform);
         }
     }
 }

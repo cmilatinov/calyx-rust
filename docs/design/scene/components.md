@@ -82,7 +82,7 @@ pub struct ComponentTankController { /* ... */ }
 - The scene view asks for gizmos only on the objects holding a type that
   reflects `ComponentGizmos`, skipping whole archetypes without one.
 - `ComponentGizmos::CATEGORY` says what the gizmos are about: colliders, lights,
-  cameras, navigation or, unless a type says otherwise, informational. The user
+  cameras, navigation, animation or, unless a type says otherwise, informational. The user
   hides categories in the Scene view's toolbar, and the hook of a hidden one is
   not called.
 - `Component::destroy` is a method on the component, not a hook trait, and
@@ -94,7 +94,9 @@ pub struct ComponentTankController { /* ... */ }
 
 Transform, Camera, ThirdPersonCamera, CameraPath, Mesh, SkinnedMesh, Collider,
 RigidBody, DirectionalLight, PointLight, SpotLight, AmbientLight, SkyLight,
-Animator, Bone, ParticleSystem ([Particles](../rendering/particles.md)),
+GlobalIlluminationVolume
+([Global Illumination](../rendering/global-illumination.md)),
+Animator, LimbIk, LookAtIk, FootIk ([Animation](animation.md)), Bone, ParticleSystem ([Particles](../rendering/particles.md)),
 Terrain ([Terrain](../rendering/terrain.md)), Water
 ([Water](../rendering/water.md)), Foliage ([Foliage](../rendering/foliage.md)),
 GrassField ([Grass](../rendering/grass.md)), AudioSource, AudioListener

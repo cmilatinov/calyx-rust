@@ -12,7 +12,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use calyx_gen::catalog::{Catalog, DEFAULT_ROOT};
+use calyx_authoring::tools;
+use calyx_gen::build::build;
+use calyx_gen::catalog::Catalog;
+use calyx_gen::character::character;
+use calyx_gen::clip::{motion, Animator};
 use calyx_gen::colab::Colab;
 use calyx_gen::colab_prop;
 use calyx_gen::concept::{concept, Studio};
@@ -22,9 +26,10 @@ use calyx_gen::gpu::{self, Gpu};
 use calyx_gen::image::Flux2Klein;
 use calyx_gen::image_to_3d::Trellis2;
 use calyx_gen::import::import;
+use calyx_gen::measure::measure;
 use calyx_gen::mesh::Blender;
-use calyx_gen::model::{model, Workshop};
-use calyx_gen::motion::Kimodo;
+use calyx_gen::model::{self, model, Workshop};
+use calyx_gen::motion::{Kimodo, Recorder};
 use calyx_gen::music::music;
 use calyx_gen::music_tool::AceStep;
 use calyx_gen::person::{person, Casting, MakeHuman};
@@ -45,7 +50,7 @@ use clap::{Parser, Subcommand};
 #[command(name = "calyx_gen")]
 struct Cli {
     /// The folder of the tools, the models and the stored stages.
-    #[arg(long, global = true, default_value = DEFAULT_ROOT)]
+    #[arg(long, global = true, default_value_os_t = tools::default_folder())]
     tools: PathBuf,
     #[command(subcommand)]
     command: Action,
@@ -120,6 +125,40 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Photographs a generated object straight from every side with rulers over
+    /// it, to model a clean one from.
+    Measure {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which takes the pictures; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// The object, a GLB; made from the concept image when left out.
+        #[arg(long)]
+        object: Option<PathBuf>,
+        /// Degrees to turn it to the left as seen from above, so that it looks
+        /// at the camera in `front.png`.
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
+        turn: f64,
+        /// An asset file with a `[model]` table.
+        asset: PathBuf,
+    },
+    /// Makes a prop with the Blender script beside each asset file, which has
+    /// the same name and ends in `.py`.
+    Build {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which runs the scripts; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files with a `[model]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
     /// Makes walls, corners, openings, a floor and a ceiling that fit together,
     /// as prefabs with colliders.
     Pieces {
@@ -148,7 +187,34 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
-    /// Adds what `model` and `person` made to the project, as prefabs with a
+    /// Makes animation clips for any rigged character, from a sentence, from key
+    /// poses, or from both, with pictures, a film and what is wrong with them.
+    Motion {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which moves the character; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files with a `[motion]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Joins the clips that `motion` made of a character who stands and who walks, for
+    /// `import`.
+    Character {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which joins them; defaults to the newest one installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files with a `[character]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Adds what `model`, `build`, `person` and `character` made to the project, as prefabs with a
     /// collider.
     Import {
         /// The game's folder, which has a `project.toml`.
@@ -231,7 +297,7 @@ fn run(cli: Cli) -> Result<(), String> {
         run(&Studio {
             project: &Project::open(project)?,
             tool: &Flux2Klein::installed(&catalog, &cli.tools)?,
-            gpu: &Gpu::nvidia(),
+            gpu: &Gpu::of_this_pc(),
             stages: &Stages::new(&cli.tools),
         })
     };
@@ -254,7 +320,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let booth = Booth {
                 project: &Project::open(&project)?,
                 tool: &MossSoundEffect::installed(&catalog, &cli.tools)? as _,
-                gpu: &Gpu::nvidia(),
+                gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };
             sfx(&booth, &assets, &mut out)
@@ -263,7 +329,7 @@ fn run(cli: Cli) -> Result<(), String> {
             let booth = Booth {
                 project: &Project::open(&project)?,
                 tool: &AceStep::installed(&catalog, &cli.tools)? as _,
-                gpu: &Gpu::nvidia(),
+                gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };
             music(&booth, &assets, &mut out)
@@ -276,20 +342,55 @@ fn run(cli: Cli) -> Result<(), String> {
             let shop = Workshop {
                 project: &Project::open(&project)?,
                 tool: &Trellis2::installed(&catalog, &cli.tools)?,
-                mesh: &Blender::find(blender)?,
-                gpu: &Gpu::nvidia(),
+                mesh: &Blender::find(blender, &cli.tools)?,
+                gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
                 colab: &colab_prop::info(&catalog)?,
             };
             model(&shop, &assets, &mut out)
         }
+        Action::Measure {
+            project,
+            blender,
+            object,
+            turn,
+            asset,
+        } => {
+            let project = Project::open(&project)?;
+            let blender = Blender::find(blender, &cli.tools)?;
+            let object = match object {
+                Some(object) => object,
+                None => {
+                    let shop = Workshop {
+                        project: &project,
+                        tool: &Trellis2::installed(&catalog, &cli.tools)?,
+                        mesh: &blender,
+                        gpu: &Gpu::of_this_pc(),
+                        stages: &Stages::new(&cli.tools),
+                        colab: &colab_prop::info(&catalog)?,
+                    };
+                    model::rough(&shop, &asset, &mut out)?
+                }
+            };
+            measure(&project, &blender, &asset, &object, turn, &mut out)
+        }
+        Action::Build {
+            project,
+            blender,
+            assets,
+        } => build(
+            &Project::open(&project)?,
+            &Blender::find(blender, &cli.tools)?,
+            &assets,
+            &mut out,
+        ),
         Action::Pieces {
             project,
             blender,
             assets,
         } => pieces(
             &Project::open(&project)?,
-            &Blender::find(blender)?,
+            &Blender::find(blender, &cli.tools)?,
             &assets,
             &mut out,
         ),
@@ -298,21 +399,54 @@ fn run(cli: Cli) -> Result<(), String> {
             blender,
             assets,
         } => {
-            let blender = Blender::find(blender)?;
+            let blender = Blender::find(blender, &cli.tools)?;
             let cast = Casting {
                 project: &Project::open(&project)?,
                 body: &MakeHuman::installed(&catalog, &cli.tools, blender)?,
-                motion: &Kimodo::installed(&catalog, &cli.tools)?,
-                lock_file: gpu::lock_file("motion"),
-                stages: &Stages::new(&cli.tools),
+                motion: Recorder {
+                    tool: &Kimodo::installed(&catalog, &cli.tools)?,
+                    lock_file: gpu::lock_file("motion"),
+                    stages: &Stages::new(&cli.tools),
+                },
             };
             person(&cast, &assets, &mut out)
         }
+        Action::Motion {
+            project,
+            blender,
+            assets,
+        } => {
+            let kimodo = Kimodo::installed(&catalog, &cli.tools);
+            let stages = Stages::new(&cli.tools);
+            let animator = Animator {
+                project: &Project::open(&project)?,
+                tool: &Blender::find(blender, &cli.tools)?,
+                motion: match &kimodo {
+                    Ok(tool) => Ok(Recorder {
+                        tool,
+                        lock_file: gpu::lock_file("motion"),
+                        stages: &stages,
+                    }),
+                    Err(err) => Err(err.clone()),
+                },
+            };
+            motion(&animator, &assets, &mut out)
+        }
+        Action::Character {
+            project,
+            blender,
+            assets,
+        } => character(
+            &Project::open(&project)?,
+            &Blender::find(blender, &cli.tools)?,
+            &assets,
+            &mut out,
+        ),
         Action::Import { project, assets } => import(&Project::open(&project)?, &assets, &mut out),
         Action::Photo { project, assets } => {
             let ctl = CalyxCtl::build(&project, &mut out)?;
             let project = Project::open(&project)?;
-            photo(&project, &ctl, &Gpu::nvidia(), &assets, &mut out)
+            photo(&project, &ctl, &Gpu::of_this_pc(), &assets, &mut out)
         }
         Action::Queue { command } => {
             let stages = Stages::new(&cli.tools);

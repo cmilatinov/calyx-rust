@@ -67,7 +67,7 @@ fn visual_bounds_follow_nested_rotation_scale_and_live_mesh_edits() {
 }
 
 #[test]
-fn visual_bounds_skip_disabled_meshes_but_keep_their_children() {
+fn visual_bounds_skip_meshes_that_do_not_show_but_keep_their_children() {
     let (mut scene, mesh) = fixture();
     let root = scene.create(None, None);
     let child = scene.create(None, Some(root));
@@ -80,6 +80,8 @@ fn visual_bounds_skip_disabled_meshes_but_keep_their_children() {
     assert_eq!(scene.visual_bound_corners(root).len(), 16);
     scene.write_component::<ComponentID, _>(child, |id| id.visible = false);
     assert_eq!(scene.visual_bound_corners(root).len(), 8);
+    scene.write_component::<ComponentMesh, _>(root, |mesh| mesh.shadow_only = true);
+    assert!(scene.visual_bound_corners(root).is_empty());
     assert!(
         scene.visual_bound_corners(leaf).is_empty(),
         "hidden ancestor hides queried leaf"

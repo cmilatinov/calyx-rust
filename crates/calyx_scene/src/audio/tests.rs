@@ -3,7 +3,8 @@ use std::time::{Duration, Instant};
 
 use kira::backend::cpal::Error;
 
-use super::device::SILENT_SAMPLE_RATE;
+use super::device::{DeviceKind, SILENT_SAMPLE_RATE};
+use super::mixer::Mixer;
 use super::*;
 use crate::assets::audio_clip::{AudioClip, ClipData};
 use crate::assets::{AssetAccess, AssetRef};
@@ -515,6 +516,48 @@ fn each_group_and_everything_have_a_volume_that_changes_while_they_play() {
     game.audio.volumes = silent;
     game.frame();
     assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn on_another_device_loops_and_music_go_on_at_their_volumes() {
+    let mut game = Game::new();
+    game.audio.volumes.effects = 0.5;
+    game.audio.volumes.music = 0.25;
+    let loops = game.audio.play(game.tone().looped());
+    let ends = game.audio.play(game.tone());
+    game.audio.play_music(&game.clip("tone"), 0.0);
+    game.frames(3);
+    let mixer = Mixer::open(DeviceKind::Silent).unwrap();
+    game.output.change_mixer(mixer, &mut game.audio);
+    // It has not started on the first device, so it does on the second.
+    let starts = game.audio.play(game.tone().volume(0.5));
+    game.frame();
+    assert!(game.audio.is_playing(loops) && game.audio.is_playing(starts));
+    assert!(!game.audio.is_playing(ends));
+    assert_near(game.frame(), 0.25 + 0.125 + 0.125);
+    game.audio.stop(loops);
+    game.audio.stop(starts);
+    game.audio.stop_music(0.0);
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn a_silent_host_opens_no_device_that_the_game_asks_for() {
+    let mut game = Game::new();
+    game.audio.device = Some("nothing:at all".into());
+    game.audio.look_for_devices();
+    game.audio.play(game.tone().looped());
+    game.frames(3);
+    assert_near(game.frame(), 0.5);
+    assert!(game.audio.devices().is_empty());
+}
+
+#[test]
+fn a_device_that_does_not_exist_does_not_open() {
+    for id in ["", "headphones", "nothing:at all"] {
+        assert!(Mixer::open(DeviceKind::System(Some(id.into()))).is_err());
+    }
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use calyx_engine::error::BoxedError;
-use calyx_engine::input::GamepadReader;
+use calyx_engine::input::{release_buttons_without_focus, GamepadReader};
 use calyx_engine::logging::{DefaultLogger, Log};
 use calyx_engine::remote::remote_config_from_env;
 use calyx_engine::render::RenderContext;
@@ -168,8 +168,9 @@ impl eframe::App for EditorApp {
         ctx.request_repaint();
     }
 
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.state.remote_raw_input_hook(raw_input);
+        release_buttons_without_focus(ctx, raw_input);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

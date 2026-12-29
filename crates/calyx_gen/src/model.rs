@@ -69,10 +69,16 @@ struct Concept {
     record: Value,
 }
 
-/// A record as `import` reads it.
+/// A record of `model` or `build` as `import` reads it.
 #[derive(Deserialize)]
 pub(crate) struct Made {
-    pub report: Report,
+    pub report: Size,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Size {
+    /// Width, height and depth in meters.
+    pub size: [f64; 3],
 }
 
 /// The files of the prop called `name` in its output folder.
@@ -81,7 +87,7 @@ pub(crate) struct Files {
     pub leaf: String,
     pub glb: PathBuf,
     pub record: PathBuf,
-    review: PathBuf,
+    pub review: PathBuf,
 }
 
 impl Files {
@@ -163,6 +169,15 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
     }
 }
 
+/// Which concept image the prop of the asset file at `path` is made from. One
+/// that the developer supplied is the only one.
+pub(crate) fn concept_index(path: &Path, asset: &AssetFile) -> Result<u32, String> {
+    match asset.supplied(path) {
+        Some(_) => Ok(0),
+        None => Ok(asset.model_settings(path)?.concept.get() - 1),
+    }
+}
+
 /// The concept image to make the prop of the asset file at `path` from, unless
 /// it is outdated. A generated one is when the description, the seed or the look
 /// of the vibe changed, and one that the developer supplied when its file did.
@@ -172,10 +187,7 @@ fn concept_of(project: &Project, path: &Path, asset: &AssetFile) -> Result<Conce
         .supplied(path)
         .map(|image| hash::of_file(&image))
         .transpose()?;
-    let index = match supplied {
-        Some(_) => 0,
-        None => asset.model_settings(path)?.concept.get() - 1,
-    };
+    let index = concept_index(path, asset)?;
     let folder = project.output(&name)?;
     let file = concept_file(index as usize + 1);
     let image = folder.join(&file);
@@ -220,8 +232,7 @@ fn prop(
     let output = shop.project.output(name)?;
     let files = Files::new(&output, name);
     let mut rejected = Vec::new();
-    let from_colab = object_stage(shop.stages, shop.colab, &concept.image, settings.seed);
-    let from_colab = from_colab.finished().map(|folder| folder.join(GENERATED));
+    let from_colab = object_from_colab(shop, &concept.image, settings.seed);
     // The developer chose the better generator, so a local object never replaces it.
     let (tool, seeds) = match from_colab {
         Some(_) => (shop.colab, 1),
@@ -347,6 +358,26 @@ fn corrected(
     }
     std::fs::write(prop, glb.write()).map_err(|err| failed(err.to_string()))?;
     Ok(correction)
+}
+
+/// The 3D object of the asset file at `path` as the tool made it, before any
+/// work on its mesh.
+pub fn rough(shop: &Workshop, path: &Path, out: &mut dyn Write) -> Result<PathBuf, String> {
+    let (name, asset) = shop.project.asset::<AssetFile>(path)?;
+    let seed = asset.model_settings(path)?.seed;
+    let concept = concept_of(shop.project, path, &asset)?;
+    let _ = write!(out, "{name}, seed {seed}: ");
+    if let Some(object) = object_from_colab(shop, &concept.image, seed) {
+        let _ = writeln!(out, "made on Colab");
+        return Ok(object);
+    }
+    generated(shop, &concept.image, seed, out)
+}
+
+/// The object that the queue made of `image` on Colab, if it did.
+fn object_from_colab(shop: &Workshop, image: &Reference, seed: u32) -> Option<PathBuf> {
+    let stage = object_stage(shop.stages, shop.colab, image, seed);
+    stage.finished().map(|folder| folder.join(GENERATED))
 }
 
 /// The 3D object the tool makes of `image`, made now unless an earlier run

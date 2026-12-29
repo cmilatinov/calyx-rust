@@ -23,6 +23,7 @@ Code: `crates/calyx_render/src/render/shadows.rs` (`ShadowPlan`,
 | | `normal_bias` | 1 | The normal offset of a lookup, in shadow texels. |
 | | `light_size` | 0 | How large the light is for its shadows; see [Soft shadows](#soft-shadows). Directional: the angle it spans in the sky, in degrees (the sun, about 0.5). Spot: its diameter in world units. At 0 its shadows are hard. |
 | `ComponentMesh`, `ComponentSkinnedMesh` | `cast_shadows` | `true` | The mesh draws into shadow maps. It is still lit and shadowed either way. |
+| | `shadow_only` | `false` | No view shows or picks the mesh; it only draws into shadow maps, if it casts. Thumbnails, HUD bounds and the foam on water leave it out too. For the body of the player a first-person camera looks out of. |
 
 ## Which lights get a shadow
 
@@ -110,8 +111,9 @@ pass, on the same command encoder.
 - It draws from the scene pass's own draw list (`DrawBatch`), so a mesh the
   scene skips, disabled or hidden, is never drawn into a shadow either, and
   neither is an alpha-blended material, which is not in that list. Batches
-  split on `cast_shadows` as well as shader, material and mesh, and the pass
-  skips the batches that do not cast.
+  split on `cast_shadows` and `shadow_only` as well as shader, material and
+  mesh, and the pass skips the batches that do not cast. The camera passes skip
+  the `shadow_only` ones, which never join a static batch.
 - Each cascade and spot tile skips the static batches whose world bounds lie
   outside its view, by the view's four side planes only, as the camera
   passes cull them by the camera's: a caster between the light and the near

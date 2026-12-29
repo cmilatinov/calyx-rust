@@ -15,7 +15,8 @@ agents named `vibe-*` do the work, and you decide everything the stops below do
 not cover.
 
 - **Show images.** Open each one on their screen (`Invoke-Item <file>` on
-  Windows) and give its absolute path. One line of text per image is enough.
+  Windows, `xdg-open <file>` on Linux) and give its absolute path. One line of
+  text per image is enough.
 - **Say plainly what looks bad**, before they find it. No one but them can hear
   the sounds, so report only what was measured, and ask them to listen.
 
@@ -123,7 +124,7 @@ Update `room.md` too when the change adds or removes something.
 | too empty, too full, in the way, wrong place | the scene | `vibe-set-dresser` |
 | the camera is too fast, or misses something | stops and duration of the path | `vibe-set-dresser` |
 | this object is ugly, or not what it should be | its description, or a new `seed` | `vibe-concept`, `vibe-model` |
-| the shape is right but broken or melted | `[model] seed` | `vibe-model` |
+| the shape is right but broken or melted | `[model] seed`, and after two seeds a script, as in the `/model` skill | `vibe-model` |
 | the wall repeats, or is too busy | the surface's `seed` or a plainer description | `vibe-texture`, which also makes the pieces again |
 | too loud, too quiet, too close | the volume or distances of the audio source | `vibe-set-dresser` |
 | that sound is wrong or annoying | its description or `seed` | `vibe-sound` |

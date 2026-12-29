@@ -25,6 +25,10 @@ pub struct ComponentSkinnedMesh {
     /// Whether the mesh draws into the shadow maps of shadowed lights, in
     /// its posed shape.
     pub cast_shadows: bool,
+    /// Whether the mesh shows only as the shadow it casts, as the body of the
+    /// player a first-person camera looks out of does.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shadow_only: bool,
     /// Runtime bone matrices uploaded to the renderer.
     #[reflect_skip]
     #[serde(skip)]
@@ -38,6 +42,7 @@ impl Default for ComponentSkinnedMesh {
             mesh: Default::default(),
             root_bone: Default::default(),
             cast_shadows: true,
+            shadow_only: false,
             bone_transforms: Default::default(),
         }
     }

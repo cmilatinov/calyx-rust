@@ -5,7 +5,7 @@ use crate::profiler::{PassScope, RenderCounts};
 use crate::registries::Registries;
 use crate::render::asset_render_state::LockedAssetRenderState;
 use crate::render::{
-    CachedBindGroup, GizmoRenderer, LightManager, MaterialBindGroups, PipelineOptions,
+    CachedBindGroup, GizmoRenderer, LightManager, MaterialBindGroups, PipelineOptions, ProbeGrid,
     SceneRendererError, Shader, ShadowBindings, ViewInstances,
 };
 use crate::render::{RenderContext, RenderTarget, RenderUtils};
@@ -34,20 +34,26 @@ pub(crate) struct DrawBatch {
     pub instances: Range<u32>,
     /// Whether the batch's meshes draw into shadow maps.
     pub cast_shadows: bool,
+    /// Whether no view shows the batch's meshes, only shadow maps.
+    pub shadow_only: bool,
 }
 
 /// What the light storage bind group binds: the scene shader's group 2
 /// layout, the light buffer, then the shadow data buffer, cascade and atlas
-/// views and sampler.
+/// views and sampler, then the uniform of the light probes, whose textures it
+/// tells apart too.
 type LightStorageBindGroupKey = (
     wgpu::BindGroupLayout,
     wgpu::Buffer,
     wgpu::Buffer,
     [wgpu::TextureView; 2],
     wgpu::Sampler,
+    wgpu::Buffer,
 );
 
 pub struct MeshRenderer {
+    /// The light probes bound where the scene has none.
+    no_probes: ProbeGrid,
     scene_shader: AssetHandle<Shader>,
     object_id_shader: AssetHandle<Shader>,
     environment_uniform_buffer: wgpu::Buffer,
@@ -108,6 +114,7 @@ pub struct MeshRenderDefaults<'a> {
 impl MeshRenderer {
     pub fn new(context: &Registries) -> Result<Self, SceneRendererError> {
         Ok(Self {
+            no_probes: ProbeGrid::off(context.render_context()),
             scene_shader: SceneRendererError::load::<Shader>(context, "engine/shaders/mesh/pbr")?,
             object_id_shader: SceneRendererError::load::<Shader>(
                 context,
@@ -131,8 +138,9 @@ impl MeshRenderer {
     /// The frame's lighting bind groups, for the deferred lighting pass and
     /// the forward draws alike: the camera, the sky light's maps
     /// (`skybox_id`'s, or black without one) and the environment uniform,
-    /// then the lights and the shadow maps. Each is reused from earlier
-    /// frames while it binds the same resources.
+    /// then the lights, the shadow maps and the light `probes`, if the scene
+    /// has any. Each is reused from earlier frames while it binds the same
+    /// resources.
     #[allow(clippy::too_many_arguments)]
     pub fn lighting_bind_groups(
         &mut self,
@@ -142,6 +150,7 @@ impl MeshRenderer {
         defaults: MeshRenderDefaults<'_>,
         light_manager: &LightManager,
         shadows: &ShadowBindings<'_>,
+        probes: Option<&ProbeGrid>,
         camera_uniform_buffer: &wgpu::Buffer,
         skybox_id: Option<AssetId>,
         sky_light_intensity: f32,
@@ -172,16 +181,18 @@ impl MeshRenderer {
         );
         let lights = {
             let scene_shader = self.scene_shader.read();
+            let probes = probes.unwrap_or(&self.no_probes);
             let key = (
                 scene_shader.bind_group_layouts[2].clone(),
                 light_manager.storage_buffer(),
                 shadows.data.clone(),
                 [shadows.cascades.clone(), shadows.atlas.clone()],
                 shadows.sampler.clone(),
+                probes.uniform().clone(),
             );
             self.light_storage_bind_group
                 .get_or_create(key, || {
-                    light_manager.storage_bind_group(device, &scene_shader, shadows)
+                    light_manager.storage_bind_group(device, &scene_shader, shadows, Some(probes))
                 })
                 .clone()
         };

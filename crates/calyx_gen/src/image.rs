@@ -5,7 +5,7 @@ use std::process::Command;
 
 use serde::Serialize;
 
-use crate::catalog::{Catalog, Tool};
+use crate::catalog::{Catalog, Tool, CUDA_RUNTIME};
 use crate::gpu::GpuLock;
 
 /// A generator of images.
@@ -183,20 +183,14 @@ impl Flux2Klein {
 
     /// The tool as `catalog` pins it, once it is installed in `root`.
     pub fn installed(catalog: &Catalog, root: &Path) -> Result<Self, String> {
+        let mut parts = vec!["stable-diffusion.cpp"];
+        if cfg!(windows) {
+            parts.push(CUDA_RUNTIME);
+        }
+        parts.extend(["Qwen3 4B text encoder", "FLUX.2 VAE"]);
         Ok(Self {
             root: root.to_path_buf(),
-            info: ToolInfo::installed(
-                catalog,
-                root,
-                Self::MODEL,
-                &[
-                    "stable-diffusion.cpp",
-                    "CUDA runtime for stable-diffusion.cpp",
-                    "Qwen3 4B text encoder",
-                    "FLUX.2 VAE",
-                ],
-                &Self::ARGUMENTS,
-            )?,
+            info: ToolInfo::installed(catalog, root, Self::MODEL, &parts, &Self::ARGUMENTS)?,
         })
     }
 }

@@ -258,6 +258,21 @@ pub(crate) fn nav_grid(scene: &Scene) -> Option<Arc<NavGrid>> {
         })
 }
 
+/// Has the bots look at the ground in the box from `least` to `most` again,
+/// where something that stood in the way is gone, or back.
+pub(crate) fn resample_ground(scene: &mut Scene, [least, most]: [Vec3; 2]) {
+    let matches: Vec<_> = scene.objects_with::<ComponentDomination>().collect();
+    let Some(nav) = nav_grid(scene) else {
+        return;
+    };
+    let nav = Arc::new(nav.resampled(scene, least, most));
+    for object in matches {
+        let nav = nav.clone();
+        let _ = scene
+            .write_component::<ComponentDomination, _>(object, |match_| match_.nav = Some(nav));
+    }
+}
+
 /// The team that has won the scene's match, once one has.
 pub(crate) fn winner(scene: &Scene) -> Option<u32> {
     scene

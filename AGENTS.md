@@ -17,6 +17,7 @@ Use these files for Calyx-specific context:
 - [docs/design/rendering/skies.md](docs/design/rendering/skies.md) - which way a panorama faces, its sharpness and GPU memory, and the maps that light from it.
 - [docs/design/rendering/lights.md](docs/design/rendering/lights.md) - the light storage buffer and light falloff.
 - [docs/design/rendering/shadows.md](docs/design/rendering/shadows.md) - directional cascades, the spot atlas, the shadow pass and sampling.
+- [docs/design/rendering/global-illumination.md](docs/design/rendering/global-illumination.md) - the Global Illumination Volume: light that bounces off fixed objects, what counts as fixed, where the light can be wrong, and using its probes from another renderer.
 - [docs/design/rendering/pbr-materials.md](docs/design/rendering/pbr-materials.md) - PBR material inputs, alpha cutoff, texture color space and tangents.
 - [docs/design/rendering/shaders.md](docs/design/rendering/shaders.md) - shader loading, compute pipelines, shader hot reload and the `assets/engine/shaders/` folder layout.
 - [docs/design/rendering/particles.md](docs/design/rendering/particles.md) - particle authoring, the GPU simulation, the edit-mode preview and curves.
@@ -26,6 +27,7 @@ Use these files for Calyx-specific context:
 - [docs/design/rendering/foliage.md](docs/design/rendering/foliage.md) - prefab scatter drawn through the mesh batches.
 - [docs/design/post-processing/architecture.md](docs/design/post-processing/architecture.md) - the post-processing chain, its passes, volumes and profiles.
 - [docs/design/scene/components.md](docs/design/scene/components.md) - component traits, lifecycle hooks and `HookTarget`, built-ins and the camera path.
+- [docs/design/scene/animation.md](docs/design/scene/animation.md) - animation states: how transitions blend, going to a state from code, clips that end, playing a graph without a scene, and inverse kinematics.
 - [docs/design/scene/component-enabled-state.md](docs/design/scene/component-enabled-state.md) - disabling components: what skips them and how a type opts in.
 - [docs/design/scene/prefab-links.md](docs/design/scene/prefab-links.md) - linked prefab instances, overrides and updating them.
 - [docs/design/editor/prefab-mode.md](docs/design/editor/prefab-mode.md) - editing a prefab asset as the authoring scene.
@@ -38,7 +40,7 @@ Use these files for Calyx-specific context:
 - [docs/design/project/standalone-player.md](docs/design/project/standalone-player.md) - running a project in the standalone player, adding one, connecting it to Steam, and packaging a game into a folder that runs on another PC.
 - [docs/design/tools/unity-import.md](docs/design/tools/unity-import.md) - importing a Unity Asset Store pack.
 - [docs/design/tools/model-gen.md](docs/design/tools/model-gen.md) - generating the sandbox's clay models in Blender.
-- [docs/design/tools/asset-gen.md](docs/design/tools/asset-gen.md) - generating assets from words with `calyx_gen`: its tools and licenses, asset files, the vibe that keeps them in one style, stored stages, sharing the GPU and the queue that makes props on Google Colab.
+- [docs/design/tools/asset-gen.md](docs/design/tools/asset-gen.md) - generating assets from words with `calyx_gen`: its tools and licenses, asset files, modelling a prop by hand from a generated shape, animation clips from words and key poses, the vibe that keeps them in one style, stored stages, sharing the GPU and the queue that makes props on Google Colab.
 - [docs/design/sandbox/gameplay.md](docs/design/sandbox/gameplay.md) - the tank game's cross-module rules: input, combat, collision groups, brush, track marks, vision and HUD.
 - [docs/process/toolchain.md](docs/process/toolchain.md) - the pinned nightly, moving it, and the sccache os error 206 workaround on Windows.
 - [docs/process/agent-loop.md](docs/process/agent-loop.md) - remote-controlling the editor with `calyx_ctl`, without a window by default, to verify changes end to end.

@@ -38,5 +38,18 @@ source this file does not credit.
   - `assets/game/sounds/reload.wav`, from the rifle
   - `assets/game/sounds/engine_idle.wav` and `engine_moving.wav`, from the light tank
 - License and credit: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
-- Notes: cut, filtered and mixed with sounds of our own. Every other file in
-  `assets/game/sounds/` is synthesized and has no third-party source.
+- Notes: cut, filtered and mixed with sounds of our own.
+
+## Freesound recordings of the rail gun
+
+- Source:
+  - Sound 842933 by sammerz_, https://freesound.org/people/sammerz_/sounds/842933/
+  - Sound 155790 by roper1911, https://freesound.org/people/roper1911/sounds/155790/
+  - Sound 668561 by g0ggs, https://freesound.org/people/g0ggs/sounds/668561/
+- Files:
+  - `assets/game/sounds/rail_gun_charge.wav`, from 842933
+  - `assets/game/sounds/rail_gun_shot.wav`, from 155790 and 668561
+- License and credit: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+- Notes: cut and mixed. Noise as loud as the tail of 668561 replaces the voices in it.
+
+Every other file in `assets/game/sounds/` is synthesized and has no third-party source.

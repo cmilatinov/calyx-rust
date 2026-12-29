@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "4579a7b5-d0a1-55f6-861b-ecf1352719c9",
+    "name": "game/prefabs/props/broken/barrier_hazard",
+    "display_name": "barrier_hazard",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

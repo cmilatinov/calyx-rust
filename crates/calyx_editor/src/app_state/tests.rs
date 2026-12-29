@@ -128,7 +128,7 @@ fn a_scene_loads_plays_and_renders_without_a_window() {
 }
 
 #[test]
-fn each_play_starts_with_the_projects_volumes() {
+fn each_play_starts_with_the_projects_volumes_on_the_default_device() {
     let root = AssetRoot::empty();
     let mut state = test_state(&root.0, true);
     let ctx = egui::Context::default();
@@ -140,6 +140,7 @@ fn each_play_starts_with_the_projects_volumes() {
 
     let audio = &mut state.session.game.resources.audio;
     audio.volumes.music = 0.9;
+    audio.device = Some("headset".into());
     audio.play_music(&AssetRef::from_id(uuid::Uuid::new_v4()), 0.0);
     state.session.game.scenes.pause_simulation();
     state.start_simulation().unwrap();
@@ -149,6 +150,7 @@ fn each_play_starts_with_the_projects_volumes() {
     state.start_simulation().unwrap();
     assert_eq!(music(&state), 0.4);
     assert_eq!(state.session.game.resources.audio.music(), None);
+    assert_eq!(state.session.game.resources.audio.device, None);
     run_frame(&mut state, &ctx);
 }
 

@@ -131,15 +131,8 @@ impl UiRuntime {
                 input.keyboard.clear();
             }
             input.gamepad = Default::default();
-            self.release(&[], frame);
-            self.state.scroll_drag = None;
-            self.state.slider_drag = None;
-            self.state.split_drag = None;
-            self.cancel_drag(frame);
-            self.drop_value_drags(frame);
-            self.state.pressed_outside = false;
+            self.let_go(frame);
             self.state.previous_input.pointer_down = input.pointer_down;
-            self.state.right_pressed = None;
             // The right press that closed a popover goes on to what is there now. A
             // quick one is already up again, and goes down for this frame only.
             let goes_on = std::mem::take(&mut self.state.right_pressed_outside);

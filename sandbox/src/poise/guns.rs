@@ -3,13 +3,15 @@
 //! mid-map ([`super::pickups`]) and are gone once their shots are. Every hit
 //! goes to the target's knockout meter ([`super::strike`]).
 
+use super::breakable::{self, Blow};
 use super::logic::Evade;
 use super::tally::{Attack, Cause};
 use super::{
     are_enemies, enemies_of, evade, flash, perfect_dodge, strike, ComponentKnockout, FlashKind, Hit,
 };
+use crate::combat_sounds::{self, CombatSound};
 use crate::combat_vfx::{shell_visual, spawn_impact, spawn_shot};
-use crate::projectile::first_obstacle_time;
+use crate::projectile::first_obstacle;
 use crate::tank::ComponentTankController;
 use crate::vision::flatten_xz;
 use calyx_engine::component::{
@@ -383,7 +385,7 @@ impl ComponentUpdate for ComponentTankGuns {
 }
 
 /// Pseudo-random in -1..1 from `seed`, the same for the same seed.
-fn scatter(seed: u32) -> f32 {
+pub(crate) fn scatter(seed: u32) -> f32 {
     let x = seed.wrapping_mul(0x9E37_79B9) ^ 0x5bd1_e995;
     let x = (x ^ (x >> 15)).wrapping_mul(0x85eb_ca6b);
     ((x ^ (x >> 13)) & 0xffff) as f32 / 32767.5 - 1.0
@@ -429,6 +431,7 @@ pub fn fire(scene: &mut Scene, tank: GameObject, held: bool, aim: Option<Vec3>, 
         });
     }
     if tuning.speed <= 0.0 {
+        combat_sounds::note(scene, CombatSound::RailShot, from);
         rail(scene, tank, from, direction, &tuning, false);
         return true;
     }
@@ -626,8 +629,8 @@ pub(crate) fn advance_round(scene: &mut Scene, object: GameObject, dt: f32) {
     round.direction = super::well::bend(scene, owner, start, round.direction, dt);
     let step = (round.tuning.speed * dt.max(0.0)).min(round.reach);
     let end = start + round.direction * step;
-    let wall = first_obstacle_time(scene, start, end, round.tuning.radius);
-    let stop = wall.unwrap_or(1.0);
+    let wall = first_obstacle(scene, start, end, round.tuning.radius);
+    let stop = wall.map_or(1.0, |(time, _)| time);
     for (tank, time) in tanks_in_path(scene, owner, start, end, round.tuning.radius) {
         if time > stop || round.dodged.contains(&tank) {
             continue;
@@ -684,8 +687,16 @@ pub(crate) fn advance_round(scene: &mut Scene, object: GameObject, dt: f32) {
                 ..Attack::new(scene, owner, Cause::Gun(round.gun))
             };
             explode(scene, attack, owner, point, &round.tuning);
-        } else if wall.is_some() && (round.gun == Gun::Rifle || scatter(object_seed(point)) > 0.4) {
-            spawn_impact(scene, point, false);
+        } else if let Some((_, solid)) = wall {
+            if round.gun == Gun::Rifle || scatter(object_seed(point)) > 0.4 {
+                spawn_impact(scene, point, false);
+            }
+            let blow = Blow {
+                damage: round.tuning.damage,
+                point,
+                direction: round.direction,
+            };
+            breakable::hit(scene, solid, blow);
         }
         scene.delete(object);
         return;
@@ -702,7 +713,7 @@ fn object_seed(point: Vec3) -> u32 {
 
 /// A rocket's blast at `point`: every enemy of `owner` in it is knocked out
 /// from its centre, half as hard at its edge, and so is `owner`, which is
-/// how a rocket jump works.
+/// how a rocket jump works. It damages the props in it too.
 pub(crate) fn explode(
     scene: &mut Scene,
     attack: Attack,
@@ -752,6 +763,7 @@ pub(crate) fn explode(
         };
         strike(scene, tank, hit);
     }
+    breakable::blast(scene, point, tuning.blast, tuning.damage);
     flash(scene, FlashKind::Blast, point, point, tuning.blast, 0.45);
     let ring = tuning.blast * 0.45;
     for i in 0..6 {
@@ -775,8 +787,8 @@ fn rail(
     returned: bool,
 ) {
     let full = from + direction * tuning.range;
-    let wall = first_obstacle_time(scene, from, full, tuning.radius * 0.5);
-    let mut end = from + direction * tuning.range * wall.unwrap_or(1.0);
+    let wall = first_obstacle(scene, from, full, tuning.radius * 0.5);
+    let mut end = from + direction * tuning.range * wall.map_or(1.0, |(time, _)| time);
     let mut back = None;
     for (tank, time) in tanks_in_path(scene, shooter, from, end, tuning.radius) {
         let point = from + (end - from) * time;
@@ -799,8 +811,14 @@ fn rail(
     }
     if let Some((_, point)) = back {
         end = point;
-    } else if wall.is_some() {
+    } else if let Some((_, solid)) = wall {
         spawn_impact(scene, end, false);
+        let blow = Blow {
+            damage: tuning.damage,
+            point: end,
+            direction,
+        };
+        breakable::hit(scene, solid, blow);
     }
     flash(scene, FlashKind::Beam, from, end, tuning.radius, 0.4);
     if let Some((dodger, point)) = back {

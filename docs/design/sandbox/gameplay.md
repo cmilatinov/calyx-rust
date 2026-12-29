@@ -147,7 +147,8 @@ middle of the tank. Practice targets and sentries stand higher and need none.
 ## Combat sounds
 
 `combat_sounds.rs`. The arena's Game State object has a `ComponentCombatSounds`
-with the clips and how loud each is. A scene without one is silent.
+with the clips and how loud each is. A scene without one is silent, and so is a clip that is
+not set. The knockout match's Domination object has one with only the rail gun's sounds.
 
 - `spawn_shot` and `spawn_impact` note the shot or hit they show, and
   `record_kill` notes the end of its victim. The component plays what was noted
@@ -161,6 +162,10 @@ with the clips and how loud each is. A scene without one is silent.
   player's own is heard. It stops when the tank is destroyed, which holds the
   reload, and plays again, faster, when the reload goes on after the respawn with at least
   half of it left.
+- The rail gun's `rail_charge` starts with its charge and is as long as one, so
+  `rail_shot` follows it without a gap. It stops when the charge is
+  dropped, waits while a block holds the charge, and slows with slow motion. Both are cut
+  from one mix, so they share `rail_volume`.
 - Each kill plays the next of the three `destroyed` clips, and later ones the
   third. The streak ends when the killer is destroyed or another match begins.
   A sentry's kills and those of one's own side always play the first.
@@ -189,7 +194,7 @@ with the clips.
 ## Collision groups
 
 `collision.rs` defines the sandbox's groups: `HULL_GROUP` (1), `ROUNDS_GROUP`
-(2), `SIGHT_GROUP` (3) and `BRUSH_GROUP` (4).
+(2), `SIGHT_GROUP` (3), `BRUSH_GROUP` (4) and `PIECES_GROUP` (5).
 
 - The hull's sweep and turn, a round's flight and arena sight each ask with
   their own groups (`HULL`, `ROUNDS`, `SIGHT`), so a static collider stops
@@ -201,6 +206,8 @@ with the clips.
   over.
 - `BRUSH` is a member of `BRUSH_GROUP` only and interacts with nothing, for
   the volumes of brush patches.
+- `PIECES` is for the pieces of broken props. They land on what stands still, and
+  meet no tank and no other piece.
 
 The engine side of groups is in [Physics](../engine/physics.md#collision-groups).
 
@@ -443,6 +450,19 @@ the lobby.
   screen and its hull swings round after it, tail first when that is the shorter
   turn. It saves up two dodges, and the air boost spends one. The values are on
   the Quick Drive component, and the bots drive slower than the player.
+- Small props break (`poise/breakable.rs`, #195). The builder's `breaks` lists
+  them and the damage each takes, in the guns' own damage. Stone walls, rocks,
+  bridges, buildings and landmarks do not break.
+  - Rounds, the rail beam, rockets and the ground slam damage props, whoever
+    fired. So does a thrown tank, by its speed. It goes on through a prop that it
+    breaks, a little slower and unhurt, and slams into one that holds. A launch
+    damages each prop once, since one contact lasts for several frames.
+  - A broken prop's look is hidden and its colliders are disabled, so sight, the
+    minimap and rounds pass at once. The bots' grid samples the ground there anew.
+  - It falls apart into its prefab in `game/prefabs/props/broken`. The pieces lie
+    for a few seconds and sink into the ground. A tree's stump and a lamp's foot
+    stay. When too many pieces lie about, the oldest sink early.
+  - A reset brings every prop back. Nothing else does.
 - Every hit goes through `strike`, so all share one knockback curve:
   `base * exp(knockback_growth * percent)`, capped at `knockback_cap`.
 - A shot that would have hit in the first `dodge_perfect_window` seconds of a

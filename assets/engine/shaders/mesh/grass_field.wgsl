@@ -1,6 +1,10 @@
 // The scene's grass field, group 3 of `engine/shaders/mesh/grass_gbuffer.wgsl` and group 0 binding
 // 8 of `engine/shaders/mesh/grass.wgsl`: the wind and what moves through the grass, as
 // `ComponentGrassField` hands them to the renderer.
+//
+// A shader that includes this declares its binding as `field`, which the functions here read. They
+// do not take it as an argument: that copies all benders into each function, and the compilers of
+// older AMD cards keep the copies in registers, which makes the grass many times slower.
 
 // The most benders the field holds, as `MAX_GRASS_BENDERS` on the Rust side.
 const MAX_GRASS_BENDERS: u32 = 16u;
@@ -47,7 +51,7 @@ const GRASS_ROOT_SHADE: f32 = 0.7;
 // - it sways in the wind along +X, out of step with its neighbours;
 // - it bends away from the benders near it, the closer the more, and a little lower, so blades
 //   part rather than stretch.
-fn grass_displacement(field: GrassField, root: vec3f, world: vec3f) -> vec3f {
+fn grass_displacement(root: vec3f, world: vec3f) -> vec3f {
     let height = max(world.y - root.y, 0.0);
     let rise = height / max(field.height, 0.01);
     let weight = rise * rise;
@@ -92,7 +96,7 @@ fn grass_normal(normal: vec3f) -> vec3f {
 // origin, and its thickness rising along +Y from 0. Over the outer part of its length the blade
 // thins down onto its underside, to `GRASS_TIP_THICKNESS` of its thickness, so its tip ends in a
 // thin rounded edge rather than a blunt cap.
-fn grass_taper(field: GrassField, local: vec3f) -> vec3f {
+fn grass_taper(local: vec3f) -> vec3f {
     let along = max(-local.z, 0.0) / max(field.height, 0.01);
     let thickness = mix(1.0, GRASS_TIP_THICKNESS, smoothstep(GRASS_TAPER_START, 1.0, along));
     return vec3f(local.x, local.y * thickness, local.z);
@@ -100,7 +104,7 @@ fn grass_taper(field: GrassField, local: vec3f) -> vec3f {
 
 // How far up its blade the grass vertex at `world`, of a mesh standing at `root`, is, from 0 at
 // its root to 1 at the field's height.
-fn grass_rise(field: GrassField, root: vec3f, world: vec3f) -> f32 {
+fn grass_rise(root: vec3f, world: vec3f) -> f32 {
     return clamp((world.y - root.y) / max(field.height, 0.01), 0.0, 1.0);
 }
 
@@ -112,7 +116,7 @@ fn grass_shade(albedo: vec3f, rise: f32) -> vec3f {
 // The opacity of the grass at `world` around the benders with a fade radius: 1 outside it,
 // easing over its outer two thirds to `GRASS_FADE_ALPHA`, and from there, over the inner 0.6 of
 // the radius, down to `GRASS_CORE_ALPHA` over the bender and what stands round it.
-fn grass_alpha(field: GrassField, world: vec3f) -> f32 {
+fn grass_alpha(world: vec3f) -> f32 {
     var alpha = 1.0;
     for (var i = 0u; i < min(field.bender_count, MAX_GRASS_BENDERS); i++) {
         let bender = field.benders[i];
@@ -132,7 +136,7 @@ fn grass_alpha(field: GrassField, world: vec3f) -> f32 {
 
 // Whether the grass at `world` draws ink: not near a bender with a fade radius, out to a quarter
 // past that radius, so where the opaque grass meets the faded grass no ink line cuts the blades.
-fn grass_inked(field: GrassField, world: vec3f) -> bool {
+fn grass_inked(world: vec3f) -> bool {
     for (var i = 0u; i < min(field.bender_count, MAX_GRASS_BENDERS); i++) {
         let bender = field.benders[i];
         if bender.w > 0.0 && length(world.xz - bender.xy) < bender.w * 1.25 {

@@ -1,0 +1,82 @@
+{
+  "main": {
+    "id": "519522ca-938c-f645-237d-b3c3fd1bccd0",
+    "name": "game/models/props/broken/hay_cart",
+    "display_name": "hay_cart",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "6ed1c897-66f1-3efd-b74c-9ca610fa3628",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "74285b0d-588b-012e-f058-8d881614eabe",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "3e09beb3-0b97-eef9-0921-0ad9ed1abf23",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "131f3e48-2071-d496-de4e-3ef0ccb177c0",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8d5cafa4-7dfb-2b98-8835-ae9c3d7c7108",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "89d869d4-9c45-4ac6-4ffe-67c91ce9c795",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e0c4988f-4f23-6113-f7bb-c80513b49b70",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "3f4e5518-0549-2124-783d-cef19ab248b9",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2905ddb2-1bb9-1aef-64e9-a32bb100a6f8",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ef5a70a4-b1c3-79a1-675e-f55b39ba1656",
+      "name": "piece_09",
+      "display_name": "piece_09",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "04fa2846-af9b-f871-f6d7-65f31bd3dbc8",
+      "name": "piece_10",
+      "display_name": "piece_10",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "29bc97cf-4c87-0e38-78d2-e2c0272d110b",
+      "name": "hay_cart",
+      "display_name": "hay_cart",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

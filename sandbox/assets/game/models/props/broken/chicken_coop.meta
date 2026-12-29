@@ -1,0 +1,76 @@
+{
+  "main": {
+    "id": "fccaa49a-80fc-0b7e-0f7a-ac1604b90497",
+    "name": "game/models/props/broken/chicken_coop",
+    "display_name": "chicken_coop",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "ccd88976-b1e7-cdb9-0580-eb11df7cf8f0",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "79e00539-a262-bd4b-1b97-5028bf76a9c0",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "4432dd00-a41d-70e2-bf6a-a1a0515d293d",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "51336eda-bf37-9d6b-c1e6-6c659e896e74",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "6a730956-8219-d59b-fc2a-c3240b54f1e7",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "19cd2b08-86e1-8039-f54e-20953abd0301",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e7550928-24e6-5681-5474-8da534a5350d",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c703cd9c-0faf-3408-2804-9ab91f6e0b93",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "cef4549d-13cf-6d3c-44c0-1a620bf10452",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e96f440c-5612-e383-ebdc-78c872f75e83",
+      "name": "piece_09",
+      "display_name": "piece_09",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "733e4a5e-c757-1fff-f2ba-0f97aecf4b8e",
+      "name": "chicken_coop",
+      "display_name": "chicken_coop",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

@@ -422,10 +422,10 @@ fn draw_key(draws: &DrawCollection, draw: &DrawListElement) -> Option<DrawKey> {
     Some((*object, draw.mesh_id))
 }
 
-/// How `draws` draws each mesh this frame.
+/// How `draws` draws each mesh that views show this frame.
 fn drawn_meshes(draws: &DrawCollection) -> HashMap<DrawKey, Option<DrawnMesh>> {
     let mut meshes = HashMap::new();
-    for draw in &draws.draw_list {
+    for draw in draws.draw_list.iter().filter(|draw| !draw.shadow_only) {
         let Some(key) = draw_key(draws, draw) else {
             continue;
         };
@@ -456,6 +456,9 @@ fn moved_meshes(
     // The batches list the draws' instances in the draws' own order.
     let instances = draw_list.iter().flat_map(|batch| batch.instances.clone());
     for (&(draw, level), instance) in leveled_draws.iter().zip(instances) {
+        if draw.shadow_only {
+            continue;
+        }
         let Some(key) = draw_key(draws, draw) else {
             continue;
         };

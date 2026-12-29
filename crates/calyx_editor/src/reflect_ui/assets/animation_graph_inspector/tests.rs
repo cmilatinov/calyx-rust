@@ -35,6 +35,7 @@ fn graph() -> (AnimationGraph, [Uuid; 3]) {
         has_exit_time: false,
         exit_time: 1.0,
         duration: 0.2,
+        offset: 0.0,
         conditions: Vec::new(),
     };
     let ids = [graph[idle].id, graph[run].id, transition.id];
@@ -85,8 +86,13 @@ fn a_state_shows_its_name_and_its_clip() {
     assert!(h.shows("/Speed"));
     h.click("/Name", &mut show);
     h.type_text("Rest", &mut show);
-    let name = &graph.node_weights().next().unwrap().name;
+    h.click("/Loop", &mut show);
+    let AnimationNode { name, motion, .. } = graph.node_weights().next().unwrap();
     assert!(name.contains("Rest"), "the name is {name}");
+    let AnimationMotion::AnimationClip(clip) = motion else {
+        panic!("it should still be a clip");
+    };
+    assert!(!clip.looped);
 }
 
 #[test]
@@ -172,4 +178,17 @@ fn the_exit_time_can_change_only_while_the_transition_has_one() {
     h.click("/Has Exit Time", &mut |ui, _| show(&mut graph, ui));
     h.drag("/Exit Time", (20.0, 0.0), &mut |ui, _| show(&mut graph, ui));
     assert!(exit_time(&graph) > 1.0);
+}
+
+#[test]
+fn a_transition_starts_its_target_at_the_offset() {
+    let (mut graph, [.., transition]) = graph();
+    let mut h = InspectorHarness::new();
+    let show = |graph: &mut AnimationGraph, ui: &mut InspectorUi| {
+        AnimationGraphInspector::show_transition(ui, graph, transition);
+    };
+    h.idle(3, &mut |ui, _| show(&mut graph, ui));
+    h.drag("/Offset", (20.0, 0.0), &mut |ui, _| show(&mut graph, ui));
+    let offset = graph.edge_weights().next().unwrap().offset;
+    assert!(offset > 0.0 && offset <= 1.0, "the offset is {offset}");
 }

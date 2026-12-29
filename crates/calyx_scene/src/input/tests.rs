@@ -1,6 +1,6 @@
 use super::{
-    ActionMap, GamepadAxisBinding, GamepadButton, GamepadState, GamepadStickAxis, Input,
-    InputBinding, InputState, ModifierBinding, DEFAULT_DEAD_ZONE,
+    release_buttons_without_focus, ActionMap, GamepadAxisBinding, GamepadButton, GamepadState,
+    GamepadStickAxis, Input, InputBinding, InputState, ModifierBinding, DEFAULT_DEAD_ZONE,
 };
 use crate::assets::{Asset, LoadedAsset};
 use crate::context::GameContext;
@@ -488,4 +488,161 @@ fn gamepad_input_is_ignored_while_the_window_is_not_focused() {
 
     assert_eq!(frame(false), (false, 0.0));
     assert_eq!(frame(true), (true, 1.0));
+}
+
+#[test]
+fn a_mouse_button_is_released_when_the_window_loses_the_focus() {
+    let mut map = ActionMap::new();
+    map.bind_action("shoot", InputBinding::PointerButton(PointerButton::Primary));
+    map.bind_action("aim", InputBinding::PointerButton(PointerButton::Secondary));
+    let mut state = InputState::new(map);
+    let ctx = egui::Context::default();
+    let button = |button, pressed| Event::PointerButton {
+        pos: Pos2::new(5.0, 5.0),
+        button,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let mut frame = |focused, events| {
+        let mut raw = RawInput {
+            focused,
+            ..pass(events, Modifiers::NONE)
+        };
+        release_buttons_without_focus(&ctx, &mut raw);
+        ctx.begin_pass(raw);
+        let input = Input::from_ctx(&ctx, None, &mut state, true);
+        let actions = ["shoot", "aim"].map(|name| input.action(name));
+        let read = (
+            actions.map(|it| it.pressed()),
+            actions.map(|it| it.just_released()),
+            input.has_focus(),
+        );
+        let _ = ctx.end_pass();
+        read
+    };
+
+    let press = vec![button(PointerButton::Primary, true)];
+    assert_eq!(frame(true, press), ([true, false], [false; 2], true));
+    // Both that was held before and that was pressed in the same frame.
+    let lost = vec![
+        button(PointerButton::Secondary, true),
+        Event::WindowFocused(false),
+    ];
+    assert_eq!(frame(false, lost), ([false; 2], [true; 2], false));
+    // The window may hear of the button after all, also once the player is back. It was
+    // released already.
+    let late = vec![button(PointerButton::Primary, false)];
+    assert_eq!(frame(false, late), ([false; 2], [false; 2], false));
+    let back = vec![
+        Event::WindowFocused(true),
+        button(PointerButton::Secondary, false),
+    ];
+    assert_eq!(frame(true, back), ([false; 2], [false; 2], true));
+    // Nothing is held until the player presses the button again.
+    let press = vec![button(PointerButton::Primary, true)];
+    assert_eq!(frame(true, press), ([true, false], [false; 2], true));
+    let release = vec![button(PointerButton::Primary, false)];
+    assert_eq!(frame(true, release), ([false; 2], [true, false], true));
+}
+
+#[test]
+fn a_button_is_released_where_the_pointer_left_the_window() {
+    let ctx = egui::Context::default();
+    let frame = |events| {
+        let mut raw = pass(events, Modifiers::NONE);
+        release_buttons_without_focus(&ctx, &mut raw);
+        ctx.begin_pass(raw);
+        let _ = ctx.end_pass();
+        ctx.input(|input| {
+            let released = input.pointer.button_released(PointerButton::Primary);
+            (
+                released,
+                input.pointer.interact_pos(),
+                input.pointer.latest_pos(),
+            )
+        })
+    };
+    let at = Pos2::new(5.0, 6.0);
+    let press = Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    };
+    frame(vec![press]);
+    assert_eq!(frame(vec![Event::PointerGone]), (false, Some(at), None));
+    let lost = frame(vec![Event::WindowFocused(false)]);
+    assert_eq!(lost, (true, Some(at), None));
+}
+
+/// Runs a frame of a host whose window is `focused`, and returns the cursor grabs it
+/// asked the window for and the cursor it shows.
+fn mouse_frame(
+    ctx: &egui::Context,
+    state: &mut InputState,
+    focused: bool,
+    is_active: bool,
+) -> (Vec<egui::CursorGrab>, egui::CursorIcon) {
+    ctx.begin_pass(RawInput {
+        focused,
+        ..pass(Vec::new(), Modifiers::NONE)
+    });
+    state.apply_mouse_capture(ctx, is_active);
+    let output = ctx.end_pass();
+    let grabs = output.viewport_output[&egui::ViewportId::ROOT]
+        .commands
+        .iter()
+        .filter_map(|command| match command {
+            egui::ViewportCommand::CursorGrab(grab) => Some(*grab),
+            _ => None,
+        })
+        .collect();
+    (grabs, output.platform_output.cursor_icon)
+}
+
+#[test]
+fn the_mouse_is_captured_for_as_long_as_the_game_asks() {
+    use egui::{CursorGrab, CursorIcon};
+    let ctx = egui::Context::default();
+    let mut state = InputState::default();
+    assert_eq!(
+        mouse_frame(&ctx, &mut state, true, true),
+        (vec![], CursorIcon::Default)
+    );
+    state.capture_mouse();
+    assert_eq!(
+        mouse_frame(&ctx, &mut state, true, true),
+        (
+            vec![CursorGrab::Confined, CursorGrab::Locked],
+            CursorIcon::None
+        )
+    );
+    // The window is told once, and the cursor is hidden in every frame.
+    state.capture_mouse();
+    assert_eq!(
+        mouse_frame(&ctx, &mut state, true, true),
+        (vec![], CursorIcon::None)
+    );
+    assert!(state.mouse_is_captured());
+    assert_eq!(
+        mouse_frame(&ctx, &mut state, true, true),
+        (vec![CursorGrab::None], CursorIcon::Default)
+    );
+    assert!(!state.mouse_is_captured());
+}
+
+#[test]
+fn the_mouse_is_free_without_the_input_or_the_window() {
+    let ctx = egui::Context::default();
+    for (focused, is_active) in [(false, true), (true, false)] {
+        let mut state = InputState::default();
+        state.capture_mouse();
+        mouse_frame(&ctx, &mut state, true, true);
+        assert!(state.mouse_is_captured());
+        state.capture_mouse();
+        let (grabs, _) = mouse_frame(&ctx, &mut state, focused, is_active);
+        assert_eq!(grabs, [egui::CursorGrab::None]);
+        // A request of a frame that could not have it does not wait for a later one.
+        assert_eq!(mouse_frame(&ctx, &mut state, true, true).0, []);
+    }
 }

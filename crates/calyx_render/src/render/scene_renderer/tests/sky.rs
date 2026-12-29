@@ -5,7 +5,7 @@ use image::{DynamicImage, Rgb, RgbImage};
 use std::f32::consts::{PI, TAU};
 
 /// The size of a panorama whose features are far wider than a texel.
-const COARSE: PanoramaSize = PanoramaSize {
+pub(super) const COARSE: PanoramaSize = PanoramaSize {
     width: 1024,
     height: 512,
 };
@@ -19,7 +19,7 @@ const SPOT_RADIUS_DEG: f32 = 20.0;
 
 /// A panorama's size in texels.
 #[derive(Clone, Copy)]
-struct PanoramaSize {
+pub(super) struct PanoramaSize {
     width: u32,
     height: u32,
 }
@@ -56,7 +56,7 @@ fn panorama_direction(x: u32, y: u32) -> Vec3 {
 
 /// A sky made from the panorama of `size` whose pixel `x`, `y` has the colour
 /// `pixel(x, y)`, lighting at intensity 1 and drawn behind the scene.
-fn panorama_sky(
+pub(super) fn panorama_sky(
     context: &Registries,
     size: PanoramaSize,
     pixel: impl Fn(u32, u32) -> Vec3,
@@ -125,7 +125,7 @@ fn render_sky(
 }
 
 /// A perfect mirror.
-fn mirror_material(context: &Registries) -> AssetHandle<Material> {
+pub(super) fn mirror_material(context: &Registries) -> AssetHandle<Material> {
     pbr_material_with(
         context,
         "test/mirror",

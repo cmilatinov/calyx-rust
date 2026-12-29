@@ -214,7 +214,8 @@ impl UiHost {
 
     /// The pointer input in `ctx`'s current pass: the latest pointer
     /// position, whether the primary button is down or ended a double-click,
-    /// whether the secondary button and Shift are down, and the wheel's movement.
+    /// whether the secondary button and Shift are down, whether the window lost the
+    /// focus, and the wheel's movement.
     pub fn pointer_input(ctx: &egui::Context) -> UiInput {
         ctx.input(|input| UiInput {
             pointer_position: input
@@ -223,6 +224,10 @@ impl UiHost {
                 .map(|position| UiPoint::new(position.x, position.y)),
             pointer_down: input.pointer.primary_down(),
             secondary_down: input.pointer.secondary_down(),
+            pointer_cancelled: input
+                .events
+                .iter()
+                .any(|event| matches!(event, egui::Event::WindowFocused(false))),
             shift_down: input.modifiers.shift,
             double_clicked: input
                 .pointer

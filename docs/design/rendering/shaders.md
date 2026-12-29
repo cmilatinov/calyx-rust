@@ -55,6 +55,14 @@ replaces by an alias of `u32` and a constant per variant:
 - WGSL tools that do not run the preprocessor report the generated names as
   unknown.
 
+## Arrays in functions
+
+A function reads an array from its binding and never takes it as an argument, alone or
+inside a struct. WGSL passes arguments by value, and the compilers of older AMD cards keep
+the copy in registers. With the grass's sixteen benders, one of ten waves ran at a time on
+an RX 570. A new card hides this, so `no_shader_passes_an_array_by_value` checks every
+shader (`render/shader/tests.rs`).
+
 ## Compute
 
 - `Shader::compute_pipeline(entry_point)` builds and caches one compute
@@ -96,7 +104,8 @@ purpose; none sits at the top level.
 - `common/`: include modules with no entry point that shaders of several
   folders share: camera, constants, inputs and lights uniforms, shadows, the
   PBR helpers and lighting, `curve.wgsl` and `gradient.wgsl`, the cubemap face
-  directions, the panorama lookup (`equirectangular.wgsl`), the blend mode enum
+  directions, the panorama lookup (`equirectangular.wgsl`), the light probes
+  (`light_probes.wgsl`, `probe_pictures.wgsl`), the blend mode enum
   (`blend_mode.wgsl`), the motion vector encoding (`motion_vectors.wgsl`), and
   the full-screen triangle (`fullscreen.wgsl`) with
   its `vs_main` (`fullscreen_pass.wgsl`).
@@ -109,6 +118,8 @@ purpose; none sits at the top level.
 - `environment/`: skybox drawing and image-based lighting: the
   equirectangular-to-cubemap, irradiance, prefilter and BRDF kernels and the
   skybox.
+- `global_illumination/`: the lighting of the probes' pictures and the kernels
+  that fold them into the probes.
 - `particles/`: the particle renderer and the particle simulation kernels.
 - `postprocess/`: post-processing passes and the modules only they share
   (`bloom_filters.wgsl`, `dof_common.wgsl`, `ssao_common.wgsl`,

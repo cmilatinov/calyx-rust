@@ -1,0 +1,118 @@
+{
+  "main": {
+    "id": "b1583ab2-148d-064b-c14b-f5ca8fdcb584",
+    "name": "game/models/props/broken/orchard_tree",
+    "display_name": "orchard_tree",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "02ace2d9-3b80-24cb-cd90-b7990f7cbadc",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9684f9dd-9f02-d09a-db62-be9038d2372c",
+      "name": "piece_01_1",
+      "display_name": "piece_01_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "b3f9fd92-91d7-fd66-99b0-251769231911",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0e16ed9b-3752-8a54-56db-3319ad1678d2",
+      "name": "piece_02_1",
+      "display_name": "piece_02_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "4b7ad99c-8c91-7c82-2e71-be4a0dc66614",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "782a228d-6a88-3376-63dc-0485dad04e9c",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7693feaa-b4f3-4784-13d7-152a4b204309",
+      "name": "piece_04_1",
+      "display_name": "piece_04_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "087b6c37-7214-8a1b-fadb-7e4bdaa04d8b",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9a614f67-d9a9-776e-f0e3-bcadab6304fc",
+      "name": "piece_05_1",
+      "display_name": "piece_05_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a2bcb097-425e-1592-faa4-09f554ce99a1",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8fc8fd46-3e1b-626c-07f2-89dadb59139e",
+      "name": "piece_06_1",
+      "display_name": "piece_06_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0ca4be5d-6538-90d9-00a8-aaa8b772d986",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a6e0afb7-069c-325a-6106-dcc37cf263a2",
+      "name": "piece_07_1",
+      "display_name": "piece_07_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "74b7c082-c592-3458-bcfd-2873ae19a552",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7596ac8b-b617-0be8-7962-fa1112187438",
+      "name": "piece_08_1",
+      "display_name": "piece_08_1",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "aadea4f4-5d56-3546-5659-5c7ca15e8a3f",
+      "name": "stays_00",
+      "display_name": "stays_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "8bad3584-3b18-5231-a4cc-63d25e63ca2d",
+      "name": "orchard_tree",
+      "display_name": "orchard_tree",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "8cf0a544-24d9-8dfc-7047-c4016a4a343f",
+      "name": "apple",
+      "display_name": "apple",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

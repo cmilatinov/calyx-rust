@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use calyx_authoring::tools;
 use calyx_engine::utils::uuid_from_str;
 use calyx_gen::catalog::Catalog;
 use calyx_gen::colab::{Job, Machine, Units};
@@ -682,7 +683,7 @@ fn a_prop_from_blender_follows_the_vibe() {
     let shop = Workshop {
         project: &game.project(),
         tool: &Carpenter::new(table_boxes()),
-        mesh: &Blender::find(None).unwrap(),
+        mesh: &Blender::find(None, &tools::default_folder()).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
         colab: &colab_prop::info(&Catalog::built_in()).unwrap(),
@@ -708,7 +709,7 @@ fn blender_makes_a_prop_and_rejects_a_broken_one() {
     let said = setup
         .model(
             &Carpenter::new(table_boxes()),
-            &Blender::find(None).unwrap(),
+            &Blender::find(None, &tools::default_folder()).unwrap(),
             &table,
         )
         .unwrap();
@@ -774,7 +775,7 @@ fn narrow_gaps_do_not_tear_a_prop() {
     let said = setup
         .model(
             &Carpenter::new(drawer_boxes()),
-            &Blender::find(None).unwrap(),
+            &Blender::find(None, &tools::default_folder()).unwrap(),
             &chest,
         )
         .unwrap();
@@ -786,13 +787,17 @@ fn run_in_blender(source: &str, end: &str) {
     let setup = Setup::new(end);
     let script = setup.root.join("test.py");
     std::fs::write(&script, source).unwrap();
-    let output = std::process::Command::new(Blender::find(None).unwrap().path())
-        .args(["--background", "--factory-startup", "--python"])
-        .arg(&script)
-        .arg("--")
-        .arg(&setup.root)
-        .output()
-        .unwrap();
+    let output = std::process::Command::new(
+        Blender::find(None, &tools::default_folder())
+            .unwrap()
+            .path(),
+    )
+    .args(["--background", "--factory-startup", "--python"])
+    .arg(&script)
+    .arg("--")
+    .arg(&setup.root)
+    .output()
+    .unwrap();
     let said = String::from_utf8_lossy(&output.stdout);
     let errors = String::from_utf8_lossy(&output.stderr);
     assert!(said.contains(end), "{said}{errors}");
@@ -814,6 +819,7 @@ fn an_object_gets_the_colors_of_its_picture() {
 #[ignore = "needs an installed Blender"]
 fn only_a_closed_object_keeps_its_surface() {
     let script = include_str!("../src/prop.py").replace("\nmain()\n", "\n");
-    let source = script + include_str!("support/closed_mesh.py");
+    let helpers = include_str!("../src/meshes.py").to_string();
+    let source = helpers + &script + include_str!("support/closed_mesh.py");
     run_in_blender(&source, "only closed objects count");
 }

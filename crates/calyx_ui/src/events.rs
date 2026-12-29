@@ -126,6 +126,9 @@ pub struct UiInput {
     pub pointer_position: Option<UiPoint>,
     pub pointer_down: bool,
     pub secondary_down: bool,
+    /// Whether the buttons came up in this frame without the player letting go, as the
+    /// window lost the focus. What the pointer held is then neither clicked nor dropped.
+    pub pointer_cancelled: bool,
     /// Whether Shift is held, which makes the steps of a number finer.
     pub shift_down: bool,
     /// Whether the primary button came up in this frame as the end of a

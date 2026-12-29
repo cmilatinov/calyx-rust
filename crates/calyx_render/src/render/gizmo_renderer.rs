@@ -139,6 +139,7 @@ impl GizmoRenderer {
                 color: [1.0; 4],
                 enable_normals: 0,
                 use_uv_colors: 1,
+                on_top: 0,
                 _padding: Default::default(),
             }; MAX_GIZMO_INSTANCES],
         ));

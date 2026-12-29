@@ -66,13 +66,13 @@ fn vs_main(vertex: VertexIn) -> PbrVertexOut {
     let instance = mesh.instances[vertex.instance];
     var out: PbrVertexOut;
     let local_position =
-        skinned_local(vertex, instance, vec4f(grass_taper(field, vertex.position), 1.0));
+        skinned_local(vertex, instance, vec4f(grass_taper(vertex.position), 1.0));
     let local_normal = skinned_local(vertex, instance, vec4f(vertex.normal, 0.0));
     let local_tangent = skinned_local(vertex, instance, vec4f(vertex.tangent.xyz, 0.0));
     let root = instance.transform[3].xyz;
     let rest = (instance.transform * local_position).xyz;
-    out.world_position = rest + grass_displacement(field, root, rest);
-    out.rise = grass_rise(field, root, rest);
+    out.world_position = rest + grass_displacement(root, rest);
+    out.rise = grass_rise(root, rest);
     out.normal = grass_normal((instance.transform * local_normal).xyz);
     out.tangent = vec4f((instance.transform * local_tangent).xyz, vertex.tangent.w);
     out.position = camera.projection * camera.view * vec4f(out.world_position, 1.0);
@@ -113,7 +113,7 @@ fn fs_main(in: PbrVertexOut) -> GBufferOut {
         discard;
     }
     // Grass fading around a bender is drawn by the transparent pass, blended.
-    if grass_alpha(field, in.world_position) < 1.0 {
+    if grass_alpha(in.world_position) < 1.0 {
         discard;
     }
     var out: GBufferOut;
@@ -127,7 +127,7 @@ fn fs_main(in: PbrVertexOut) -> GBufferOut {
         surface.roughness,
         surface.occlusion,
         // No ink near the faded grass, so the blades it cuts off carry no ink line there.
-        select(0.0, f32(min(material.outline_style, 255u)) / 255.0, grass_inked(field, in.world_position)),
+        select(0.0, f32(min(material.outline_style, 255u)) / 255.0, grass_inked(in.world_position)),
     );
     out.emissive = vec4f(surface.emission, 1.0);
     return out;

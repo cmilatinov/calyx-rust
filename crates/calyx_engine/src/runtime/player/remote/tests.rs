@@ -4,7 +4,7 @@ use crate::component::HookTarget;
 use crate::component::{ComponentCamera, ComponentHud, ComponentReadContext};
 use crate::component::{ComponentEventContext, ComponentID, ComponentUpdate};
 use crate::context::GameContext;
-use crate::input::Input;
+use crate::input::{release_buttons_without_focus, Input};
 use crate::profiler;
 use crate::profiler::CAPTURE;
 use crate::resource::Resources;
@@ -214,6 +214,7 @@ impl Player {
         if let Some(overlay) = overlay {
             overlay.take_pointer(&mut raw);
         }
+        release_buttons_without_focus(ctx, &mut raw);
         let output = ctx.clone().run(raw, |ctx| {
             let is_covered = overlay.as_ref().is_some_and(|it| it.has_pointer(ctx));
             game.run_commands(ctx);

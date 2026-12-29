@@ -7,6 +7,7 @@
 
 use calyx_engine::reflect::type_registry::TypeRegistry;
 
+pub mod inverse_kinematics;
 pub mod terrain;
 
 #[no_mangle]

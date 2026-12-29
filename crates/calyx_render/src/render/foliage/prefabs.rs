@@ -19,6 +19,7 @@ pub(in crate::render) struct FoliagePart {
     pub material: AssetRef<Material>,
     pub transform: Mat4,
     pub cast_shadows: bool,
+    pub shadow_only: bool,
 }
 
 struct CachedPrefab {
@@ -131,6 +132,7 @@ fn extract_parts(prefab: &Prefab) -> Vec<FoliagePart> {
                     material: mesh.material,
                     transform,
                     cast_shadows: mesh.cast_shadows,
+                    shadow_only: mesh.shadow_only,
                 });
             }
         }

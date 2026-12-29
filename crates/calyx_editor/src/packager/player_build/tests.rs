@@ -60,7 +60,7 @@ fn each_icon_changes_the_build_arguments() {
     let args = |icon: &[u8]| {
         let path = write_icon(&folder, icon).unwrap();
         assert_eq!(fs::read(&path).unwrap(), icon);
-        build_args("game", &folder, &path)
+        build_args("game", &folder, &path, false)
     };
 
     let (first, second, first_again) = (args(b"first"), args(b"second"), args(b"first"));
@@ -68,6 +68,39 @@ fn each_icon_changes_the_build_arguments() {
     assert_ne!(first, second);
     assert_eq!(first, first_again);
     let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn another_platform_builds_for_windows_with_the_same_flags() {
+    let args = |is_cross| build_args("game", Path::new("out"), Path::new("a.res"), is_cross);
+
+    let (native, cross) = (args(false), args(true));
+
+    assert_eq!(native[0], "rustc");
+    assert_eq!(
+        cross[..4],
+        ["xwin", "rustc", "--target", "x86_64-pc-windows-msvc"]
+    );
+    assert_eq!(native[1..], cross[4..]);
+}
+
+#[test]
+fn missing_tools_for_another_platform_are_named() {
+    for cargo in [
+        "error: no such command: `xwin`",
+        "error[E0463]: can't find crate for `core`\n= note: the `x86_64-pc-windows-msvc` target may \
+         not be installed",
+    ] {
+        let error = explain_missing_tools(cargo.to_owned());
+
+        assert!(error.contains("cargo install cargo-xwin"), "{error}");
+        assert!(
+            error.contains("rustup target add x86_64-pc-windows-msvc"),
+            "{error}"
+        );
+        assert!(error.ends_with(cargo), "{error}");
+    }
+    assert_eq!(explain_missing_tools("error[E0425]".into()), "error[E0425]");
 }
 
 #[test]

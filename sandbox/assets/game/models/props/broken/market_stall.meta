@@ -1,0 +1,82 @@
+{
+  "main": {
+    "id": "c3b4b888-c394-fdfd-7eec-f6cb9222e8b5",
+    "name": "game/models/props/broken/market_stall",
+    "display_name": "market_stall",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "3f6245d2-e4d1-7989-5e15-225a6aa556b6",
+      "name": "piece_00",
+      "display_name": "piece_00",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "00fe9a79-ec34-f6e2-2390-bd3d5b0e7dd8",
+      "name": "piece_01",
+      "display_name": "piece_01",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "fe3f8049-a1ff-4f2e-b1e1-4fa284f2b540",
+      "name": "piece_02",
+      "display_name": "piece_02",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9528256f-c8da-f27e-1ed5-c3a9b69a018c",
+      "name": "piece_03",
+      "display_name": "piece_03",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "324764d8-3451-85ad-2e97-78862df5f029",
+      "name": "piece_04",
+      "display_name": "piece_04",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e18a9ac7-08a3-e3a4-0c60-b23422b0d1ca",
+      "name": "piece_05",
+      "display_name": "piece_05",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c3a329ac-9975-b98e-3996-bee61c373535",
+      "name": "piece_06",
+      "display_name": "piece_06",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "0b7482b8-6c7e-2430-2b6f-d6f6ec8664f2",
+      "name": "piece_07",
+      "display_name": "piece_07",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "5bd703a1-b9f1-ae87-c3fe-f27c45545985",
+      "name": "piece_08",
+      "display_name": "piece_08",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "5f0cd294-1b24-756a-b862-52f986db6e12",
+      "name": "piece_09",
+      "display_name": "piece_09",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "63504829-9cad-5152-8607-025c2599651f",
+      "name": "piece_10",
+      "display_name": "piece_10",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "2423fb3c-2f5d-1d0e-33f8-aedd2bc230f5",
+      "name": "market_stall",
+      "display_name": "market_stall",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

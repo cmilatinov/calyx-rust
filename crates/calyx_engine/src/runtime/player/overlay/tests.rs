@@ -312,6 +312,30 @@ fn a_press_on_the_game_is_released_over_the_view() {
 }
 
 #[test]
+fn a_press_on_the_view_ends_when_the_window_loses_the_focus() {
+    let assets = TestAssets::engine();
+    let mut player = player(&assets, None);
+    press_key(&mut player, Key::F3);
+    press_key(&mut player, Key::F3);
+    button(&mut player, ON_BOTH, true);
+    player.events.push(Event::WindowFocused(false));
+    player.frame();
+    // The next press on the game is the game's.
+    click(&mut player, ON_BUTTON);
+    let seen = watcher(&mut player);
+    assert_eq!((seen.presses, seen.releases), (1, 1));
+    assert_eq!(button_clicks(&mut player), 1);
+
+    // The window may hear of the release after all, which is not the game's.
+    button(&mut player, ON_BOTH, true);
+    player.events.push(Event::WindowFocused(false));
+    player.frame();
+    button(&mut player, ON_BUTTON, false);
+    let seen = watcher(&mut player);
+    assert_eq!((seen.presses, seen.releases), (1, 1));
+}
+
+#[test]
 fn the_view_shows_a_mouse_cursor_of_its_own() {
     let assets = TestAssets::engine();
     let mut player = player(&assets, None);

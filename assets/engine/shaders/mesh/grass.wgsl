@@ -73,13 +73,13 @@ fn vs_main(vertex: VertexIn) -> GrassVertexOut {
     let instance = mesh.instances[vertex.instance];
     var out: GrassVertexOut;
     let local_position =
-        skinned_local(vertex, instance, vec4f(grass_taper(field, vertex.position), 1.0));
+        skinned_local(vertex, instance, vec4f(grass_taper(vertex.position), 1.0));
     let local_normal = skinned_local(vertex, instance, vec4f(vertex.normal, 0.0));
     let local_tangent = skinned_local(vertex, instance, vec4f(vertex.tangent.xyz, 0.0));
     let root = instance.transform[3].xyz;
     let rest = (instance.transform * local_position).xyz;
-    out.world_position = rest + grass_displacement(field, root, rest);
-    out.rise = grass_rise(field, root, rest);
+    out.world_position = rest + grass_displacement(root, rest);
+    out.rise = grass_rise(root, rest);
     out.normal = grass_normal((instance.transform * local_normal).xyz);
     out.tangent = vec4f((instance.transform * local_tangent).xyz, vertex.tangent.w);
     out.position = camera.projection * camera.view * vec4f(out.world_position, 1.0);
@@ -104,7 +104,7 @@ fn grass_surface(in: GrassVertexOut) -> PbrSurface {
 @fragment
 fn fs_depth(in: GrassVertexOut) {
     // The geometry pass drew the grass that does not fade.
-    if grass_alpha(field, in.world_position) >= 1.0 || pbr_discards(material, grass_surface(in)) {
+    if grass_alpha(in.world_position) >= 1.0 || pbr_discards(material, grass_surface(in)) {
         discard;
     }
 }
@@ -113,7 +113,7 @@ fn fs_depth(in: GrassVertexOut) {
 @fragment
 fn fs_main(in: GrassVertexOut) -> @location(0) vec4f {
     let surface = grass_surface(in);
-    let alpha = grass_alpha(field, in.world_position);
+    let alpha = grass_alpha(in.world_position);
     if alpha >= 1.0 || pbr_discards(material, surface) {
         discard;
     }

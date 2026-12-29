@@ -202,7 +202,8 @@ impl EditorAppState {
 
 impl EditorAppState {
     /// Readies the scene for a capture of a headless editor, which runs no
-    /// frame between commands: waits for its skies, and applies the last
+    /// frame between commands: waits for its skies and its
+    /// bounced light, and applies the last
     /// commands' edits to the collider outlines and the particles' colors and
     /// sizes, without advancing anything.
     fn prepare_headless_capture(&mut self) {
@@ -214,6 +215,15 @@ impl EditorAppState {
         PhysicsContext::prepare(scene);
         game.particles
             .prepare(scene, game.registries.render_context());
+        let draws = &mut self.view.draws;
+        // Play has all of its light from the first time it is collected.
+        if !game.scenes.has_simulation_scene() {
+            let scene = game.scenes.simulation_scene();
+            draws.collect_while_editing(scene);
+            while draws.measures_light() {
+                draws.collect_while_editing(scene);
+            }
+        }
     }
 
     /// Renders the scene view of a headless editor as the last command left
@@ -253,7 +263,11 @@ impl EditorAppState {
         let particles = Some(&session.game.particles);
         // Remote commands may have changed the scene since the views last
         // collected its draws this frame.
-        view.draws.collect(scene);
+        if session.game.scenes.has_simulation_scene() {
+            view.draws.collect(scene);
+        } else {
+            view.draws.collect_while_editing(scene);
+        }
         let renderer = &mut view.game_renderer;
         if !Self::render_game_view(renderer, &view.draws, scene, particles, size, false) {
             return Err(no_camera_error());

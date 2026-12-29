@@ -298,6 +298,24 @@ fn frames_go_on_and_the_scene_holds_still_while_an_asset_loads() {
 }
 
 #[test]
+fn the_mouse_is_free_while_a_scene_loads() {
+    let (_assets, registries, gated) = gated_assets();
+    let mut game = PlayerGame::new(GameContext::new(registries.clone()), None);
+    let is_captured = |game: &PlayerGame| game.context().resources.input.mouse_is_captured();
+    game.context_mut().resources.input.capture_mouse();
+    assert!(frame(&mut game));
+    assert!(is_captured(&game));
+
+    let mut scene = registries.scene();
+    add_reference(&mut scene, id(&registries, "gated"));
+    let scene = AssetHandle::new(scene);
+    game.context_mut().scenes.load_scene(scene.readonly());
+    assert!(!frame(&mut game));
+    assert!(!is_captured(&game));
+    open(&gated);
+}
+
+#[test]
 fn frames_that_load_a_scene_are_not_among_the_slowest() {
     let _capture = CAPTURE.lock();
     let (_assets, registries, gated) = gated_assets();

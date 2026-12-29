@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
 
-use calyx_engine::assets::{audio_clip::AudioClip, AssetRef};
+use calyx_engine::assets::{audio_clip::AudioClip, AssetAccess, AssetRef};
 use calyx_engine::audio::{AudioManager, Sound, SoundId};
 use calyx_engine::component::{
     component, ComponentAudioSource, ComponentEventContext, ComponentID, ComponentUpdate,
@@ -19,6 +19,7 @@ use nalgebra_glm::Vec3;
 
 use crate::combat::is_tank_combatant;
 use crate::hud::ComponentTankHud;
+use crate::poise::guns::{ComponentTankGuns, Gun};
 use crate::tank::ComponentTankController;
 
 /// Up to how far a sound has its full volume, and from where it is silent, in
@@ -32,6 +33,7 @@ const ENGINE_DISTANCES: (f32, f32) = (4.0, 35.0);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum CombatSound {
     Shot,
+    RailShot,
     /// A round hit a tank, a sentry or a practice target.
     TargetHit,
     CoverHit,
@@ -40,7 +42,29 @@ pub(crate) enum CombatSound {
     Destroyed(usize),
 }
 
-/// Plays the scene's tank and combat sounds. A scene without one has none.
+/// The sound of one rail gun's charge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ChargeSound {
+    id: SoundId,
+    /// Seconds into the charge at the last update.
+    charged: f32,
+    pitch: f32,
+}
+
+impl ChargeSound {
+    /// The pitch that keeps the sound with its charge, now at `charged`. Slow motion
+    /// slows both, and a charge that waits, as behind a block, holds its sound.
+    fn pitch_at(&self, charged: f32, time_scale: f32) -> f32 {
+        if charged > self.charged {
+            time_scale
+        } else {
+            0.0
+        }
+    }
+}
+
+/// Plays the scene's tank and combat sounds. A scene without one has none, and a clip
+/// that is not set is silent.
 #[component(uuid = "4f0f3d0b-6f0e-4c57-9b0d-2a86c1d7e3f5", hooks(Update))]
 #[derive(Clone)]
 #[reflect_attr(name = "Combat Sounds")]
@@ -55,6 +79,9 @@ pub struct ComponentCombatSounds {
     pub destroyed: Vec<AssetRef<AudioClip>>,
     pub engine_idle: AssetRef<AudioClip>,
     pub engine_moving: AssetRef<AudioClip>,
+    /// As long as the rail gun charges, and starts with it.
+    pub rail_charge: AssetRef<AudioClip>,
+    pub rail_shot: AssetRef<AudioClip>,
     /// Each volume is a factor of its clip's own amplitude.
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub cannon_volume: f32,
@@ -66,6 +93,8 @@ pub struct ComponentCombatSounds {
     pub engine_idle_volume: f32,
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub engine_moving_volume: f32,
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub rail_volume: f32,
     /// What happened since the last update.
     #[serde(skip)]
     #[reflect_skip]
@@ -82,6 +111,10 @@ pub struct ComponentCombatSounds {
     #[serde(skip)]
     #[reflect_skip]
     reload_sound: Option<SoundId>,
+    /// The sound of each tank whose rail gun charges.
+    #[serde(skip)]
+    #[reflect_skip]
+    charge_sounds: HashMap<Uuid, ChargeSound>,
     /// Whether combat was paused at the last update.
     #[serde(skip)]
     #[reflect_skip]
@@ -98,15 +131,19 @@ impl Default for ComponentCombatSounds {
             destroyed: Vec::new(),
             engine_idle: Default::default(),
             engine_moving: Default::default(),
+            rail_charge: Default::default(),
+            rail_shot: Default::default(),
             cannon_volume: 1.0,
             reload_volume: 1.0,
             cover_hit_volume: 1.0,
             engine_idle_volume: 0.5,
             engine_moving_volume: 0.5,
+            rail_volume: 1.0,
             noted: Vec::new(),
             streaks: HashMap::new(),
             engines: HashMap::new(),
             reload_sound: None,
+            charge_sounds: HashMap::new(),
             paused: false,
         }
     }
@@ -135,9 +172,11 @@ impl ComponentUpdate for ComponentCombatSounds {
             sounds.play(&mut resources.audio, sound, position);
         }
         sounds.update_reload(&mut resources.audio, scene);
+        sounds.update_charges(&mut resources.audio, scene, resources.time.time_scale);
         let engines = sounds.update_engines(scene, paused);
         let _ = this.write(scene, |component| {
             component.reload_sound = sounds.reload_sound;
+            component.charge_sounds = sounds.charge_sounds;
             component.engines = engines;
         });
     }
@@ -145,15 +184,26 @@ impl ComponentUpdate for ComponentCombatSounds {
 
 impl ComponentCombatSounds {
     fn play(&self, audio: &mut AudioManager, sound: CombatSound, position: Vec3) {
-        let (sound, (loudest, silent)) = match sound {
+        let (clip, sound, (loudest, silent)) = match sound {
             CombatSound::Shot => (
+                &self.cannon_fire,
                 Sound::new(&self.cannon_fire)
                     .volume(self.cannon_volume)
                     .pitch_between(0.96, 1.04),
                 SHOT_DISTANCES,
             ),
-            CombatSound::TargetHit => (Sound::new(&self.target_hit), HIT_DISTANCES),
+            CombatSound::RailShot => (
+                &self.rail_shot,
+                Sound::new(&self.rail_shot).volume(self.rail_volume),
+                SHOT_DISTANCES,
+            ),
+            CombatSound::TargetHit => (
+                &self.target_hit,
+                Sound::new(&self.target_hit),
+                HIT_DISTANCES,
+            ),
             CombatSound::CoverHit => (
+                &self.cover_hit,
                 Sound::new(&self.cover_hit)
                     .volume(self.cover_hit_volume)
                     .pitch_between(0.92, 1.08),
@@ -163,10 +213,12 @@ impl ComponentCombatSounds {
                 let Some(clip) = self.destroyed.get(step).or(self.destroyed.last()) else {
                     return;
                 };
-                (Sound::new(clip), DESTROYED_DISTANCES)
+                (clip, Sound::new(clip), DESTROYED_DISTANCES)
             }
         };
-        audio.play(sound.at(position, loudest, silent));
+        if is_set(clip) {
+            audio.play(sound.at(position, loudest, silent));
+        }
     }
 
     /// Starts the sound of the local player's reload with the reload, and stops
@@ -187,7 +239,7 @@ impl ComponentCombatSounds {
         } else if let Some(progress) = progress {
             // One that goes on after a respawn plays faster, to end with the
             // reload. With less than half left it would no longer be a bolt.
-            if self.reload_sound.is_none() && progress <= 0.5 {
+            if self.reload_sound.is_none() && progress <= 0.5 && is_set(&self.reload) {
                 let pitch = (1.0 - progress).recip();
                 // Heard from inside the tank, which moves on while it plays.
                 let sound = Sound::new(&self.reload)
@@ -200,11 +252,60 @@ impl ComponentCombatSounds {
         }
     }
 
+    /// Starts the sound of a rail gun with its charge, and stops it when the charge
+    /// ends, also when the gun was put away or the tank knocked down.
+    fn update_charges(&mut self, audio: &mut AudioManager, scene: &Scene, time_scale: f32) {
+        if !is_set(&self.rail_charge) {
+            return;
+        }
+        let mut before = std::mem::take(&mut self.charge_sounds);
+        for tank in scene.objects_with::<ComponentTankGuns>() {
+            let charged = scene
+                .read_component::<ComponentTankGuns, _, _>(tank, |guns| {
+                    let rail = guns.state.current == Gun::RailGun;
+                    guns.state.charging.filter(|_| rail)
+                })
+                .flatten();
+            let Some(charged) = charged else {
+                continue;
+            };
+            let id = scene.uuid(tank);
+            let sound = if let Some(mut sound) = before.remove(&id) {
+                let pitch = sound.pitch_at(charged, time_scale);
+                if pitch != sound.pitch {
+                    audio.set_pitch(sound.id, pitch);
+                }
+                sound.charged = charged;
+                sound.pitch = pitch;
+                sound
+            } else {
+                let (loudest, silent) = SHOT_DISTANCES;
+                let position = scene.world_transform(tank).position;
+                let sound = Sound::new(&self.rail_charge)
+                    .volume(self.rail_volume)
+                    .pitch(time_scale)
+                    .at(position, loudest, silent);
+                ChargeSound {
+                    id: audio.play(sound),
+                    charged,
+                    pitch: time_scale,
+                }
+            };
+            self.charge_sounds.insert(id, sound);
+        }
+        for sound in before.into_values() {
+            audio.stop(sound.id);
+        }
+    }
+
     /// Sets how loud every tank's engine is now, and returns the sources of
     /// the tanks there are.
     fn update_engines(&self, scene: &mut Scene, paused: bool) -> HashMap<Uuid, [Uuid; 2]> {
-        let tanks: Vec<_> = crate::vision::tank_combatants(scene).collect();
         let mut engines = HashMap::new();
+        if !is_set(&self.engine_idle) && !is_set(&self.engine_moving) {
+            return engines;
+        }
+        let tanks: Vec<_> = crate::vision::tank_combatants(scene).collect();
         for tank in tanks {
             let id = scene.uuid(tank);
             let sources = self.engines.get(&id).copied().unwrap_or_else(|| {
@@ -234,6 +335,10 @@ impl ComponentCombatSounds {
         }
         engines
     }
+}
+
+fn is_set(clip: &AssetRef<AudioClip>) -> bool {
+    !clip.id().is_nil()
 }
 
 /// Adds a silent loop of `clip` to `tank`.
@@ -333,6 +438,9 @@ pub(crate) fn start_over(scene: &mut Scene, audio: &mut AudioManager) {
         sounds.streaks.clear();
         if let Some(sound) = sounds.reload_sound.take() {
             audio.stop(sound);
+        }
+        for (_, sound) in sounds.charge_sounds.drain() {
+            audio.stop(sound.id);
         }
     });
 }

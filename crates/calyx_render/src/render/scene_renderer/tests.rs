@@ -2672,9 +2672,11 @@ fn sky_light_skybox_loads_in_the_background_instead_of_stalling_a_frame() {
 }
 
 /// What one frame of [`shadow_frames`] saw: the red channel at each
-/// sampled point, what the shadow pass drew, and which maps exist.
+/// sampled point, the object picked there, what the shadow pass drew, and
+/// which maps exist.
 struct ShadowFrame<const N: usize> {
     pixels: [u8; N],
+    picked: [Option<Uuid>; N],
     stats: ShadowFrameStats,
     allocated: (bool, bool),
 }
@@ -2803,6 +2805,10 @@ fn shadow_frames<const N: usize>(
             pixels: points.map(|point| {
                 let (x, y) = project(&camera, &transform, point, SIZE);
                 image.get_pixel(x, y).0[0]
+            }),
+            picked: points.map(|point| {
+                let (x, y) = project(&camera, &transform, point, SIZE);
+                renderer.pick_game_object(x, y)
             }),
             stats: renderer.shadow_stats(),
             allocated: renderer.shadow_maps_allocated(),
@@ -3248,6 +3254,34 @@ fn a_mesh_that_casts_no_shadow_or_is_disabled_drops_out_of_the_shadow_pass() {
     assert_eq!(frames[3].stats.caster_instances, ground_only);
     assert!(shadowed(&frames[4]), "re-enabled, it shadows again");
     assert_eq!(frames[4].stats.caster_instances, both);
+}
+
+#[test]
+fn a_shadow_only_mesh_casts_its_shadow_and_no_view_shows_or_picks_it() {
+    let set_shadow_only = |shadow_only: bool| -> ShadowEdit {
+        Box::new(move |scene: &mut Scene, objects: &[GameObject]| {
+            scene
+                .write_component::<ComponentMesh, _>(objects[1], |mesh| {
+                    mesh.shadow_only = shadow_only
+                })
+                .expect("the box has a mesh");
+        })
+    };
+    // The box hides the ground below it from the camera.
+    let frames = shadow_frames(
+        true,
+        sun_over_box,
+        [BOX_SHADOW, vec3(0.0, 0.05, 0.0)],
+        vec![set_shadow_only(true), set_shadow_only(false)],
+    );
+    for (i, frame) in frames.iter().enumerate() {
+        assert!(frame.pixels[0] <= 2, "frame {i} has the box's shadow");
+        assert_eq!(
+            frame.picked[1] == frame.picked[0],
+            i == 1,
+            "the ground shows in place of the box in frame 1 only, not in {i}"
+        );
+    }
 }
 
 #[test]
@@ -4965,6 +4999,7 @@ fn an_unlit_color_reaches_the_screen_unchanged_under_the_neutral_preset() {
 mod archive;
 mod blended;
 mod counts;
+mod global_illumination;
 mod lods;
 mod motion;
 mod outlines;

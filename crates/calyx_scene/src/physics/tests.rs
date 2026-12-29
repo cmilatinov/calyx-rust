@@ -783,6 +783,34 @@ fn toggling_collider_enabled_applies_to_physics() {
     assert!(scene.physics().colliders[handle].is_enabled());
 }
 
+#[test]
+fn queries_miss_a_collider_from_the_step_after_it_is_disabled() {
+    let mut scene = test_scene();
+    let (_, floor_col) = ball_over_floor(&mut scene, true);
+    let floor_below = |scene: &crate::scene::Scene| {
+        let at = Vec3::new(5.0, 1.0, 0.0);
+        let down = Vec3::new(0.0, -1.0, 0.0);
+        let hit = scene
+            .physics()
+            .cast_ray(at, down, 5.0, true, PhysicsQuery::default());
+        hit.is_some()
+    };
+    scene.prepare();
+    step(&mut scene, 2);
+    assert!(floor_below(&scene));
+
+    assert!(scene.set_component_enabled::<ComponentCollider>(floor_col, false));
+    scene.prepare();
+    assert!(!floor_below(&scene));
+    step(&mut scene, 1);
+    assert!(!floor_below(&scene));
+
+    assert!(scene.set_component_enabled::<ComponentCollider>(floor_col, true));
+    scene.prepare();
+    step(&mut scene, 1);
+    assert!(floor_below(&scene));
+}
+
 /// Builds a dynamic body with a unit sphere collider on the same object and
 /// syncs it into the physics world.
 fn synced_body(scene: &mut crate::scene::Scene) -> crate::scene::GameObject {

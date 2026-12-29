@@ -131,13 +131,18 @@ impl AnimationGraphInspector {
         motion: &mut AnimationMotion,
     ) {
         match motion {
-            AnimationMotion::AnimationClip(AnimationClip { animation, speed }) => {
+            AnimationMotion::AnimationClip(AnimationClip {
+                animation,
+                speed,
+                looped,
+            }) => {
                 ui.named("Animation", |ui| {
                     if ui.asset(animation.id_mut(), Animation::type_uuid(), assets) {
                         animation.clear_cache();
                     }
                 });
                 ui.named("Speed", |ui| ui.float(speed, Number::step(0.01)));
+                ui.named("Loop", |ui| ui.toggle(looped));
             }
             AnimationMotion::BlendTree1D(BlendTree {
                 parameters: axes,
@@ -196,6 +201,9 @@ impl AnimationGraphInspector {
                 ..Number::step(0.01)
             };
             ui.float(&mut transition.duration, seconds);
+        });
+        ui.named("Offset", |ui| {
+            ui.float(&mut transition.offset, Number::step(0.01).range(0.0, 1.0));
         });
         ui.value("conditions", "Conditions", |ui| {
             let new = AnimationParameterCondition::default;

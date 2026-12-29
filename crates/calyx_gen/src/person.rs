@@ -11,13 +11,11 @@ use calyx_authoring::blender::{self, Script};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::catalog::Catalog;
-use crate::gpu::{self, POLL};
 use crate::image::ToolInfo;
 use crate::mesh::Blender;
 use crate::model::Work;
-use crate::motion::{MotionRequest, MotionTool, MOTION};
+use crate::motion::{self, MotionRequest, Recorder};
 use crate::project::{AssetFile, Project};
-use crate::stage::Stages;
 use crate::vibe::Hex;
 
 /// The person in a job's folder.
@@ -298,7 +296,7 @@ pub struct MakeHuman {
 }
 
 impl MakeHuman {
-    const SCRIPT: Script = Script {
+    pub(crate) const SCRIPT: Script = Script {
         file_name: "person.py",
         source: include_str!("person.py"),
         done: "finished person",
@@ -362,6 +360,7 @@ impl BodyTool for MakeHuman {
     }
 
     fn make(&self, job: &PersonJob) -> Result<PersonReport, String> {
+        motion::write_reader(&job.folder)?;
         let mut command = Command::new(self.blender.path());
         command.env("BLENDER_USER_RESOURCES", &self.resources);
         let text = serde_json::to_string(job).expect("jobs serialize");
@@ -374,11 +373,7 @@ impl BodyTool for MakeHuman {
 pub struct Casting<'a> {
     pub project: &'a Project,
     pub body: &'a dyn BodyTool,
-    pub motion: &'a dyn MotionTool,
-    /// The file whose lock allows to make a motion. It is not that of the GPU, whose
-    /// owner may wait for memory for hours.
-    pub lock_file: PathBuf,
-    pub stages: &'a Stages,
+    pub motion: Recorder<'a>,
 }
 
 /// A person's `person-record.json`: where they came from and what they are.
@@ -415,7 +410,7 @@ pub(crate) struct Files {
     pub leaf: String,
     pub glb: PathBuf,
     pub record: PathBuf,
-    review: PathBuf,
+    pub review: PathBuf,
 }
 
 impl Files {
@@ -503,6 +498,7 @@ fn one(
         prompt: prompt.trim().to_string(),
         seed: settings.seed,
         frames,
+        then: Vec::new(),
     };
     let mut clips = [
         request(&settings.idle, FRAMES[0]),
@@ -513,7 +509,7 @@ fn one(
         let mut motions = Vec::new();
         for (clip, request) in CLIPS.iter().zip(&clips) {
             let _ = write!(out, "{name}, {clip}, seed {}: ", request.seed);
-            motions.push(motion_of(cast, request, out)?);
+            motions.push(cast.motion.record(request, out)?);
         }
         let [idle, walk] = motions.try_into().expect("one motion for each clip");
         let work = Work::new()?;
@@ -559,7 +555,7 @@ fn one(
             description,
             body: cast.body.info(),
             body_tool: cast.body.version(),
-            motion: cast.motion.info(),
+            motion: cast.motion.tool.info(),
             clips: &clips,
             rejected: &rejected,
             job: &job,
@@ -585,36 +581,6 @@ fn one(
         );
         return Ok(true);
     }
-}
-
-/// The folder of the motion of `request`, made now unless an earlier run made it.
-fn motion_of(
-    cast: &Casting,
-    request: &MotionRequest,
-    out: &mut dyn Write,
-) -> Result<PathBuf, String> {
-    let info = cast.motion.info();
-    let stage = cast
-        .stages
-        .stage("motion", &(request, &info.arguments, info.versions()));
-    if let Some(folder) = stage.finished() {
-        let _ = writeln!(out, "generated before");
-        return Ok(folder);
-    }
-    let _ = writeln!(out, "generating it with {}", info.model);
-    let lock = gpu::take_turn(&cast.lock_file, POLL, out)?;
-    // Another process may have made it while this one waited.
-    if let Some(folder) = stage.finished() {
-        return Ok(folder);
-    }
-    stage.run(|folder| {
-        cast.motion.generate(request, folder, &lock)?;
-        if MOTION.iter().all(|file| folder.join(file).is_file()) {
-            Ok(())
-        } else {
-            Err(format!("{} wrote no motion", info.model))
-        }
-    })
 }
 
 #[cfg(test)]
