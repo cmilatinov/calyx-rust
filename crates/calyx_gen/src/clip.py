@@ -58,7 +58,7 @@ LOOSE = {
 # How much closer to the middle finger than the knuckles the rest of a finger would be in a
 # flat hand, where it lies along its neighbour. It is half as much in a loose one, and nothing
 # from half a fist on, where the tips point back.
-GATHERED = {"index": 0.4, "ring": 0.5, "pinky": 0.68, "little": 0.68}
+GATHERED = {"index": 0.2, "ring": 0.45, "pinky": 0.4, "little": 0.4}
 # Where the bones of a thumb point in a loose hand: along it, across to the thumb, to the palm.
 LOOSE_THUMB = ((0.78, 0.5, 0.38), (0.93, 0.2, 0.3), (0.92, -0.15, 0.36))
 # How often a loose finger would swing in a second on its own. The slower, the later it follows.
