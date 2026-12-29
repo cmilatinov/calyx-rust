@@ -13,6 +13,7 @@ sys.path.insert(0, sys.argv[sys.argv.index("--") + 1])
 from mathutils import Quaternion, Vector
 
 import clip
+from clip import unit
 
 ALONG, THUMB, PALM = Vector((1, 0, 0)), Vector((0, -1, 0)), Vector((0, 0, -1))
 SPREAD = {"index": -4, "middle": 0, "ring": 14, "pinky": 32}
@@ -54,12 +55,19 @@ for word, spots in open_hand.items():
 
 for grip in (0.3, 0.5, 0.75, 1.0):
     closed = close(open_hand, grip)
+    # The tips come together in a loose hand, but no finger gets into the next one.
+    across = [closed[word][3].dot(THUMB) for word in SPREAD]
+    gaps = [a - b for a, b in zip(across, across[1:])]
+    assert all(0.01 < gap < 0.028 for gap in gaps), f"{gaps} between the tips at {grip}"
+    assert grip > 0.3 or max(gaps) < 0.024, f"{gaps} between the tips at {grip}"
     for word in SPREAD:
         start = closed[word][0]
         for spot in closed[word][1:]:
-            aside = abs((spot - start).dot(THUMB))
-            assert aside < 0.001, f"{word} goes {aside} m aside at {grip}"
             assert (spot - start).dot(PALM) > 0, f"{word} bends backwards at {grip}"
+
+# The thumb of a loose hand lies beside the index finger instead of away from it.
+loose = close(open_hand, 0.25)["thumb"]
+assert unit(loose[3] - loose[1]).dot(ALONG) > 0.85, loose
 
 fist = close(open_hand, 1.0)
 for word in SPREAD:

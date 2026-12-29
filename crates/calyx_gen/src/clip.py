@@ -47,7 +47,12 @@ FINGERS = ("index", "middle", "ring", "pinky", "little")
 # How far the bones of a finger in a fist turn from the way along the hand, in degrees.
 FIST = (88, 178, 235)
 # How much more than the middle finger the others bend in a loose hand. In a fist all are alike.
-LOOSE = {"index": 0.7, "ring": 1.2, "pinky": 1.4, "little": 1.4}
+LOOSE = {"index": 0.8, "ring": 1.1, "pinky": 1.2, "little": 1.2}
+# How much closer to the middle finger than the knuckles the tips would be in a flat hand. It
+# is half as much in a loose one, and nothing from half a fist on, where the tips point back.
+GATHERED = 0.9
+# Where the bones of a thumb point in a loose hand: along it, across to the thumb, to the palm.
+LOOSE_THUMB = ((0.72, 0.6, 0.35), (0.92, 0.25, 0.3), (0.95, 0.1, 0.3))
 # How much higher than at rest an ankle that carries weight is, in meters.
 LOW = 0.025
 
@@ -704,11 +709,15 @@ def finger_turns(figure, job):
     for side in SIDES:
         _, along, thumb, palm = figure.fingers[side]
         closed = job[side + "_grip"]
+        # A hand may rest with its fingers spread or bent in any way. It is a loose one from a
+        # quarter of a fist on.
+        loose = min(1, 4 * closed)
         digits = digits_of(figure, side)
         points = {
             word: [figure.joint(bone.name) for bone in bones] for word, bones in digits.items()
         }
         knuckles = [points[word][0] for word in FINGERS if word in points]
+        center = points["middle"][0] if "middle" in points else knuckles and knuckles[0]
         for word, bones in digits.items():
             if word == "thumb":
                 continue
@@ -716,15 +725,17 @@ def finger_turns(figure, job):
             ways = [unit(end - start) for start, end in zip(spots, spots[1:])]
             ways = [*ways, ways[-1]] if ways else [along]
             bends = closed * (1 + (LOOSE.get(word, 1) - 1) * (1 - closed))
+            off = (spots[0] - center).dot(thumb) * GATHERED * loose * max(0, 1 - 2 * closed)
+            long = sum(lengths_of(spots))
+            gathers = along.rotation_difference(along * long - thumb * off) if long else Quaternion()
             for number, bone in enumerate(bones):
-                # Fingers that are spread at rest lie side by side in a loose hand already.
                 way = ways[number]
                 angle = math.atan2(way.dot(palm), way.dot(along))
                 flat = along * math.cos(angle) + palm * math.sin(angle)
-                beside = Quaternion().slerp(way.rotation_difference(flat), min(1, 4 * closed))
+                beside = Quaternion().slerp(way.rotation_difference(flat), loose)
                 # The ends turn by more than half a circle, so the angle grows, not a slerp.
-                bent = bends * (math.radians(FIST[min(number, 2)]) - angle)
-                turn = Quaternion(along.cross(palm), bent) @ beside
+                bent = loose * (bends * math.radians(FIST[min(number, 2)]) - angle)
+                turn = gathers @ Quaternion(along.cross(palm), bent) @ beside
                 turns[bone.name] = (side + "_hand", turn)
         bones, spots = digits.get("thumb", []), points.get("thumb", [])
         if len(bones) < 3 or len(knuckles) < 2:
@@ -739,7 +750,11 @@ def finger_turns(figure, job):
             # The last bone may have no end that shows where it points.
             start = min(number, len(spots) - 2)
             way = unit(spots[min(start, 2) + 1] - spots[min(start, 2)])
-            turn = Quaternion().slerp(way.rotation_difference(ways[min(number, 2)]), closed)
+            a, t, p = LOOSE_THUMB[min(number, 2)]
+            hangs = unit(along * a + thumb * t + palm * p)
+            turn = Quaternion().slerp(way.rotation_difference(hangs), loose)
+            fist = way.rotation_difference(ways[min(number, 2)])
+            turn = turn.slerp(fist, max(0, 4 * closed - 1) / 3)
             turns[bone.name] = (side + "_hand", turn)
     return turns
 
