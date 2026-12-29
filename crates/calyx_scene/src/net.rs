@@ -10,6 +10,7 @@ mod ids;
 mod message;
 mod network;
 mod object_index;
+mod playback;
 mod replication;
 mod server;
 mod snapshot;

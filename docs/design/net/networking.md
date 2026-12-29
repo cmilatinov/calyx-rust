@@ -7,14 +7,13 @@ snapshot of the replicated state.
 
 Code: `crates/calyx_scene/src/net/` (`network.rs`, `replication.rs`,
 `game_message.rs`, `server.rs`, `client.rs`, `message.rs`, `ids.rs`,
-`snapshot.rs`, `sync.rs`, `steam.rs`, and the network components in
+`snapshot.rs`, `sync.rs`, `playback.rs`, `steam.rs`, and the network components in
 `component/`). The lobby calls are in `crates/calyx_scene/src/steam.rs`.
 
 ## Model
 
 - Client/server, with `NetworkObjectId` ownership, the `GameMessage` enum, the
-  `MessageHandler` trait and a tick-rate accumulator. The `sync` module
-  interpolates transforms.
+  `MessageHandler` trait and a tick-rate accumulator.
 - `Network`'s client, server, queue and local id are private to the `net`
   module. Games host, connect and read the local id through its methods.
 - `Network::update_scene` runs the replication handlers in `replication.rs`
@@ -36,6 +35,24 @@ Code: `crates/calyx_scene/src/net/` (`network.rs`, `replication.rs`,
   whose `ComponentNetworkObject` changed or that left the scene. When the
   journal no longer holds every change since its last read, it scans the
   scene instead.
+
+## Synchronized components
+
+`ComponentNetworkTransform` and `ComponentNetworkAnimator` send their value every
+update while this peer owns the object, and show what its owner sent otherwise.
+
+- A sync carries its owner's own clock (`Time::static_time`), which `SyncTime` never
+  sets. The receiver measures how far behind its clock the syncs arrive that take
+  the least time, and shows the value three network ticks behind those
+  (`playback.rs`). So the motion is even at any latency, and right after a peer
+  joined. Only syncs that take over 30 ms longer than the fastest of the last one to
+  two seconds make it uneven.
+- When the object gets another owner, it stays where it is until the first sync of
+  that one.
+- Until the playback reaches the first sync, that one shows.
+- `Network::instantiate_prefab_at` spawns a prefab in a place, on every peer from
+  the first frame. `instantiate_prefab` leaves it where the prefab has it until the
+  first sync.
 
 ## Game messages
 
@@ -180,10 +197,10 @@ changed at runtime.
   a joiner.
 - **Order.** The moment the transport reports the client, `Server::update`
   sends it `SelfConnected`, then `JoinSnapshot` chunks of `SnapshotEntry` in
-  apply order (destroys of scene-file objects, prefab spawns with owner and
-  ids, destroys of spawned objects whose prefab siblings survive, ownership,
+  apply order (destroys of scene-file objects, prefab spawns with owner, ids
+  and place, destroys of spawned objects whose prefab siblings survive, ownership,
   component enabled states), then one routed `SnapshotComponent` per latest
-  payload, which seeds an empty `Synchronized` history.
+  payload, which a synchronized component shows until its first live sync.
 - **Channel.** All of them, and every live lifecycle message, travel on the
   reliable ordered channel, and the snapshot is sent before anything else is
   relayed to the client. So the client applies its snapshot spawns after it
