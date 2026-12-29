@@ -155,9 +155,10 @@ impl Project {
         if !folder.join("project.toml").is_file() {
             return Err(format!("{} has no project.toml", folder.display()));
         }
-        Ok(Self {
-            folder: folder.to_path_buf(),
-        })
+        // Blender and other tools run in folders of their own.
+        let folder = std::path::absolute(folder)
+            .map_err(|err| format!("cannot open {}: {err}", folder.display()))?;
+        Ok(Self { folder })
     }
 
     /// The game's folder.

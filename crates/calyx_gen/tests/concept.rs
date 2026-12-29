@@ -425,3 +425,10 @@ fn git_tracks_asset_files_and_ignores_what_is_made() {
     let seen = git(&["ls-files", "--others", "--exclude-standard"]);
     assert_eq!(seen, "asset_sources/crate.toml\nproject.toml\n");
 }
+
+#[test]
+fn a_project_has_its_full_path() {
+    // Blender would look for the images of `../../sandbox` in its own folder.
+    let project = Project::open(Path::new("../../sandbox")).unwrap();
+    assert!(project.folder().is_absolute());
+}

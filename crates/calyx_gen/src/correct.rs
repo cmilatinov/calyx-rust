@@ -47,11 +47,13 @@ pub struct Correction {
 }
 
 /// Corrects `color` and the roughness in the green channel of `orm`. Only the
-/// pixels that `shown` accepts are part of the surface and count for averages.
+/// pixels that `shown` accepts are part of the surface and count for averages. With
+/// `keep_colors` only the roughness changes.
 pub fn correct(
     vibe: &Vibe,
     color: &mut RgbImage,
     orm: &mut RgbImage,
+    keep_colors: bool,
     shown: impl Fn(u32, u32) -> bool,
 ) -> Correction {
     let mask = Plane::from_fn(color.width(), color.height(), |x, y| {
@@ -80,6 +82,7 @@ pub fn correct(
     let change = (wanted / contrast.max(1e-3))
         .sqrt()
         .clamp(1.0 / CONTRAST_CHANGE, CONTRAST_CHANGE);
+    let change = if keep_colors { 1.0 } else { change };
 
     let palette: Vec<Lab> = vibe
         .palette
@@ -88,6 +91,9 @@ pub fn correct(
         .collect();
     let mut moved = 0.0;
     for (x, y, pixel) in color.enumerate_pixels_mut() {
+        if keep_colors {
+            break;
+        }
         // The pixels just outside a part show at its edges when it is filtered.
         if near.at(x.into(), y.into()) < 1e-3 {
             continue;

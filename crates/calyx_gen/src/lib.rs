@@ -9,19 +9,23 @@
 //! animation clips for any rigged character. [`pieces`]
 //! makes walls, floors and ceilings that fit together. [`photo`] photographs the
 //! finished assets together in Calyx. A project's [`vibe`] keeps them all in one
-//! style, and [`correct`] moves their textures toward it.
+//! style, and [`correct`] moves their textures toward it. [`queue`] makes approved
+//! assets on Google Colab, with models that do not fit on the PC.
 //!
 //! Each kind of generator is a trait, so that a model can be swapped and the
 //! tests can run without a GPU. Images are [`image::ImageTool`],
 //! 3D objects [`image_to_3d::ImageTo3d`], mesh work [`mesh::MeshTool`], people
 //! [`person::BodyTool`], their motions [`motion::MotionTool`], clips [`clip::ClipTool`], sounds
-//! [`sound_tool::SoundTool`] and music [`music_tool::MusicTool`].
+//! [`sound_tool::SoundTool`] and music [`music_tool::MusicTool`]. The rented
+//! machine is a [`colab::Machine`].
 
 pub mod audio;
 pub mod build;
 pub mod catalog;
 pub mod character;
 pub mod clip;
+pub mod colab;
+pub mod colab_prop;
 pub mod concept;
 pub mod correct;
 pub mod doctor;
@@ -47,6 +51,7 @@ pub mod photo;
 pub mod pieces;
 pub mod plane;
 pub mod project;
+pub mod queue;
 pub mod recording;
 pub mod server;
 pub mod sfx;

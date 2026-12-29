@@ -8,6 +8,7 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::colab_prop::OUTLINE;
 use crate::concept::{concept_file, copy_unchanged, prompt};
 use crate::correct::{correct, Correction};
 use crate::glb::Glb;
@@ -15,15 +16,15 @@ use crate::gpu::Gpu;
 use crate::hash;
 use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
-use crate::mesh::{MeshTool, PropJob, Report, PROP, REVIEW, TEXTURES};
+use crate::mesh::{MeshTool, Picture, PropJob, Report, PROP, REVIEW, TEXTURES};
 use crate::project::{AssetFile, ModelSettings, Project};
-use crate::stage::Stages;
+use crate::stage::{Stage, Stages};
 use crate::vibe::{Style, Vibe};
 
 /// How many seeds to try before giving up on a prop.
 const SEEDS: u32 = 3;
 
-const GENERATED: &str = "generated.glb";
+pub(crate) const GENERATED: &str = "generated.glb";
 
 /// What `model` works with.
 pub struct Workshop<'a> {
@@ -32,6 +33,8 @@ pub struct Workshop<'a> {
     pub mesh: &'a dyn MeshTool,
     pub gpu: &'a Gpu,
     pub stages: &'a Stages,
+    /// The generator of the queue, whose objects are used before `tool` makes one.
+    pub colab: &'a ToolInfo,
 }
 
 /// A prop's `model-record.json`: where it came from and what it is.
@@ -99,6 +102,40 @@ impl Files {
             leaf,
         }
     }
+}
+
+/// A concept image that the developer approved, for the queue.
+pub(crate) struct Approved {
+    pub name: String,
+    pub image: Reference,
+    pub seed: u32,
+    /// The image as a record describes it.
+    pub concept: Value,
+}
+
+/// The chosen concept images of `assets`.
+pub(crate) fn approved(project: &Project, assets: &[PathBuf]) -> Result<Vec<Approved>, String> {
+    let approved = |path: &PathBuf| {
+        let (name, asset) = project.asset::<AssetFile>(path)?;
+        let concept = concept_of(project, path, &asset)?;
+        Ok(Approved {
+            name,
+            seed: asset.model_settings(path)?.seed,
+            concept: serde_json::to_value(&concept).expect("records serialize"),
+            image: concept.image,
+        })
+    };
+    assets.iter().map(approved).collect()
+}
+
+/// The stage that keeps the object `info` describes, made of `image`.
+pub(crate) fn object_stage(
+    stages: &Stages,
+    info: &ToolInfo,
+    image: &Reference,
+    seed: u32,
+) -> Stage {
+    stages.stage("model", &(image, seed, &info.arguments, info.versions()))
 }
 
 /// Makes the prop of every asset file in `assets` from its concept image. A
@@ -195,9 +232,21 @@ fn prop(
     let output = shop.project.output(name)?;
     let files = Files::new(&output, name);
     let mut rejected = Vec::new();
-    for seed in (settings.seed..).take(SEEDS as usize) {
+    let from_colab = object_from_colab(shop, &concept.image, settings.seed);
+    // The developer chose the better generator, so a local object never replaces it.
+    let (tool, seeds) = match from_colab {
+        Some(_) => (shop.colab, 1),
+        None => (shop.tool.info(), SEEDS),
+    };
+    for seed in (settings.seed..).take(seeds as usize) {
         let _ = write!(out, "{name}, seed {seed}: ");
-        let generated = generated(shop, &concept.image, seed, out)?;
+        let generated = match &from_colab {
+            Some(object) => {
+                let _ = writeln!(out, "made on Colab");
+                object.clone()
+            }
+            None => generated(shop, &concept.image, seed, out)?,
+        };
         let work = Work::new()?;
         let job = PropJob {
             generated,
@@ -208,6 +257,13 @@ fn prop(
             texture: settings.texture,
             texture_density: vibe.map(|vibe| vibe.texture_density),
             lods: settings.lods.get(),
+            picture: from_colab.as_ref().and_then(|object| {
+                let outline = object.with_file_name(OUTLINE);
+                outline.is_file().then(|| Picture {
+                    image: concept.image.path.clone(),
+                    outline,
+                })
+            }),
         };
         let _ = writeln!(
             out,
@@ -224,12 +280,22 @@ fn prop(
             rejected.push(Rejected { seed, faults });
             continue;
         };
+        if job.picture.is_some() && report.picture_match.is_none() {
+            let _ = writeln!(
+                out,
+                "  it does not have the colors of the picture, since no side of it looks like that"
+            );
+        }
         let correction = vibe
-            .map(|vibe| corrected(vibe, &work.0.join(PROP), &files.leaf))
+            .map(|vibe| {
+                // The approved picture has the vibe's colors already.
+                let keep_colors = report.picture_match.is_some();
+                corrected(vibe, &work.0.join(PROP), &files.leaf, keep_colors)
+            })
             .transpose()?;
         let record = Record {
             asset: name,
-            tool: shop.tool.info(),
+            tool,
             mesh_tool: shop.mesh.version(),
             seed,
             rejected: &rejected,
@@ -251,11 +317,23 @@ fn prop(
         );
         return Ok(true);
     }
+    if from_colab.is_some() {
+        let _ = writeln!(
+            out,
+            "  Set another `seed` in [model] and add it to the queue again"
+        );
+    }
     Ok(false)
 }
 
-/// Moves the textures of the prop in the file `prop` toward `vibe`.
-fn corrected(vibe: &Vibe, prop: &Path, name: &str) -> Result<Correction, String> {
+/// Moves the textures of the prop in the file `prop` toward `vibe`, but with
+/// `keep_colors` only the roughness.
+fn corrected(
+    vibe: &Vibe,
+    prop: &Path,
+    name: &str,
+    keep_colors: bool,
+) -> Result<Correction, String> {
     let failed = |err: String| format!("cannot correct the textures of {name}: {err}");
     let file = std::fs::read(prop).map_err(|err| failed(err.to_string()))?;
     let mut glb = Glb::read(&file).map_err(failed)?;
@@ -268,7 +346,7 @@ fn corrected(vibe: &Vibe, prop: &Path, name: &str) -> Result<Correction, String>
     let mut orm = image(&orm_name).map_err(failed)?;
     // The bake leaves red empty where the prop has no surface.
     let shown = orm.clone();
-    let correction = correct(vibe, &mut color, &mut orm, |x, y| {
+    let correction = correct(vibe, &mut color, &mut orm, keep_colors, |x, y| {
         shown.get_pixel(x, y)[0] > 127
     });
     for (name, image) in [(color_name, color), (orm_name, orm)] {
@@ -289,7 +367,17 @@ pub fn rough(shop: &Workshop, path: &Path, out: &mut dyn Write) -> Result<PathBu
     let seed = asset.model_settings(path)?.seed;
     let concept = concept_of(shop.project, path, &asset)?;
     let _ = write!(out, "{name}, seed {seed}: ");
+    if let Some(object) = object_from_colab(shop, &concept.image, seed) {
+        let _ = writeln!(out, "made on Colab");
+        return Ok(object);
+    }
     generated(shop, &concept.image, seed, out)
+}
+
+/// The object that the queue made of `image` on Colab, if it did.
+fn object_from_colab(shop: &Workshop, image: &Reference, seed: u32) -> Option<PathBuf> {
+    let stage = object_stage(shop.stages, shop.colab, image, seed);
+    stage.finished().map(|folder| folder.join(GENERATED))
 }
 
 /// The 3D object the tool makes of `image`, made now unless an earlier run
@@ -301,9 +389,7 @@ fn generated(
     out: &mut dyn Write,
 ) -> Result<PathBuf, String> {
     let info = shop.tool.info();
-    let stage = shop
-        .stages
-        .stage("model", &(image, seed, &info.arguments, info.versions()));
+    let stage = object_stage(shop.stages, info, image, seed);
     if let Some(folder) = stage.finished() {
         let _ = writeln!(out, "generated before");
         return Ok(folder.join(GENERATED));

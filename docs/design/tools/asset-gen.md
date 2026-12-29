@@ -1,7 +1,9 @@
 # Asset Generator
 
-`calyx_gen` makes concept images, props, people, animation clips, textures and skies from words, with
-models that run on the developer's own PC. It works for any Calyx project.
+`calyx_gen` makes concept images, props, people, animation clips, textures and skies from
+words, with models that run on the developer's own PC. A
+[queue](#making-props-on-google-colab) makes props with a larger model on Google Colab. It
+works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
 
@@ -201,6 +203,26 @@ objects, always with the same seed:
 `<name>_review.png` shows a prop before the correction. Skies do not follow the
 vibe.
 
+### The colors of a prop from Colab
+
+TRELLIS.2 follows the shapes of a picture closely but not its colors: a yellow tractor
+came out orange. So a prop from Colab gets the colors of its approved concept image, and
+of the corrections above only the roughness.
+
+`picture_colors.py` runs in Blender before the textures are baked. It looks for the side
+that the image shows, compares the colors there, and changes the whole texture in the
+same way. The lightness follows only half of the way, because the image has light on it.
+`picture_match` in `model-record.json` says how well the two cover each other, up to 1.
+Below 0.7 the prop keeps its colors, `model` says so, and the corrections above apply.
+
+An object from Colab is closed already, so its own surface is simplified. Filling it on
+the voxel grid first, as for other objects, dented its flat sides: the faces of a tractor
+were 11 degrees off on average, and 4 degrees without the grid.
+
+Props from Colab have more detail than 3,000 triangles can hold. A tractor had jagged
+wheels with 5,000 triangles and a 1024 texture, and round ones with `triangles = 20000`
+and `texture = 2048`.
+
 ### A photo of everything
 
 ```sh
@@ -340,6 +362,56 @@ prop is not in the generated object, or 1% of the prop has no color. It also rej
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
 
+## Making props on Google Colab
+
+A queue makes approved props with the full TRELLIS.2, which needs more GPU memory
+than an 8 GB card has. The PC's own GPU stays free.
+
+```sh
+cargo run --release -p calyx_gen -- queue add prop --project sandbox sandbox/asset_sources/props/lantern.toml
+cargo run --release -p calyx_gen -- queue run
+cargo run --release -p calyx_gen -- queue status
+```
+
+- **Once per PC**, run `uv tool install google-colab-cli==0.8.1` and then
+  `colab usage`, which asks you to sign in to Google. The queue needs a paid Colab
+  plan or units.
+- **Approval.** Add an asset only once the developer approved its concept image.
+  `queue add prop` copies the concept image that `model` would use and the `seed`, so
+  later changes to the files do not matter. Adding an asset again replaces its
+  waiting or failed item.
+- **Running.** `queue run` makes the items in the order they were added, also those
+  added while it runs. It prints the units after each item, and those of setting up the
+  machine on their own. They are the time it took at the speed that Colab names, since
+  Colab lowers the balance only after a machine stopped. It gives the machine back 10 minutes after the last item.
+- **Results.** `<name>_colab.glb` and `colab-record.json` go to the asset's folder. The
+  object is not cleaned up or imported. [`model`](#props) does that when you run it, and
+  then uses the object from Colab for the same image and seed. When that object is
+  broken, `model` says so and makes no local one in its place. Set another `seed` then,
+  and add the asset again. A closed object keeps its own surface, with all its parts, so
+  the check for loose parts is only for the others. In Calyx the GLB itself looks
+  [mirrored](../assets/model-import.md#axes), and the prop from `model` does not.
+
+What goes wrong:
+
+- **No GPU.** Colab gives one account one machine with a GPU at a time. While another
+  session has it, or none is free, `queue run` asks again every 20 seconds.
+- **A failed item** is listed with its reason, and the next one starts.
+- **A lost machine.** Its item runs once more on a new one. The units that the run prints at
+  its end are those of the last machine.
+- **No connection.** `queue run` keeps asking Colab until it answers, because the machine
+  may still use units. The item that ran then counts as failed.
+- **A killed run.** Start `queue run` again. It stops the machine that was left
+  behind and continues, and finished items are not made again. Until then the machine
+  uses units. `colab stop -s calyx-gen-queue` stops it by hand.
+
+`queue run` only stops its own machine, never another Colab session. When one runs at the
+same time, its units are in the reported ones too, and `queue run` says so.
+
+The scripts for the machine are in `src/colab/`. The models are in `catalog.toml` as
+`[[colab]]`, and `doctor` lists them without downloading them. The machine installs them
+in about three minutes and checks their hashes.
+
 ### Modelled by hand
 
 The generator melts grilles, invents backs and fuses fingers. For a prop that has to
@@ -352,8 +424,8 @@ cargo run --release -p calyx_gen -- measure --project sandbox sandbox/asset_sour
 cargo run --release -p calyx_gen -- build --project sandbox sandbox/asset_sources/arena/tractor.toml
 ```
 
-`measure` makes the object from the concept image as `model` does, or takes the GLB named
-with `--object`. It scales the object to `size`, and writes to `measure/` in the asset's
+`measure` makes the object from the concept image as `model` does, or takes the one that the
+queue made on Colab, or the GLB named with `--object`. It scales the object to `size`, and writes to `measure/` in the asset's
 folder:
 
 - `front.png`, `back.png`, `left.png`, `right.png`, `top.png` and `bottom.png`, without
@@ -907,3 +979,4 @@ person. The one in Blender needs the installed MakeHuman too.
 `motion`.
 `tests/vibe.rs` tests the style sheets and corrections, and `tests/photo.rs` tests
 `photo` with a fake `calyx_ctl`, which checks whose editor gets closed.
+`tests/queue.rs` runs the queue with a fake machine, so no test contacts Colab.

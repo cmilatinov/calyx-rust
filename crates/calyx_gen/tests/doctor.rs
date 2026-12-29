@@ -121,6 +121,22 @@ fn nothing_is_downloaded_without_a_yes() {
 }
 
 #[test]
+fn what_runs_on_colab_is_listed_and_not_downloaded() {
+    let root = tools_folder("colab");
+    let catalog = Catalog::parse(
+        "tool = []\n[[colab]]\nname = \"sculptor\"\nversion = \"4B\"\nlicense = \"MIT\"\n\
+         [[colab.file]]\npath = \"models/big\"\nbytes = 9\nsha256 = \"\"\n\
+         url = \"http://127.0.0.1:9\"\n",
+    )
+    .unwrap();
+    let (result, said) = run(&catalog, &root, "");
+    result.unwrap();
+    assert!(said.contains("sculptor (4B)"), "{said}");
+    assert!(said.contains("runs on Google Colab"), "{said}");
+    assert_eq!(files_in(&root), 0);
+}
+
+#[test]
 fn approved_downloads_are_installed_once() {
     let root = tools_folder("approved");
     let catalog = catalog(&serve(MODEL, tool_zip()));
@@ -228,7 +244,8 @@ fn the_built_in_catalog_has_the_programs_of_this_system() {
 
 #[test]
 fn the_built_in_catalog_pins_every_file() {
-    for tool in Catalog::built_in().tools {
+    let catalog = Catalog::built_in();
+    for tool in catalog.tools.into_iter().chain(catalog.on_colab) {
         assert!(!tool.license.is_empty() && !tool.files.is_empty());
         for file in tool.files {
             assert!(file.url.starts_with("https://"), "{}", file.url);

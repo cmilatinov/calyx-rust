@@ -10,12 +10,15 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use calyx_authoring::tools;
 use calyx_gen::build::build;
 use calyx_gen::catalog::Catalog;
 use calyx_gen::character::character;
 use calyx_gen::clip::{motion, Animator};
+use calyx_gen::colab::Colab;
+use calyx_gen::colab_prop;
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
 use calyx_gen::editor::CalyxCtl;
@@ -33,6 +36,7 @@ use calyx_gen::person::{person, Casting, MakeHuman};
 use calyx_gen::photo::photo;
 use calyx_gen::pieces::pieces;
 use calyx_gen::project::Project;
+use calyx_gen::queue::{Queue, Worker};
 use calyx_gen::recording::Booth;
 use calyx_gen::sfx::sfx;
 use calyx_gen::sky::sky;
@@ -229,6 +233,61 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Makes approved assets on a rented Google Colab machine, one after another.
+    Queue {
+        #[command(subcommand)]
+        command: QueueAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum QueueAction {
+    /// Adds assets whose concept image the developer approved, also while `run`
+    /// works.
+    Add {
+        #[command(subcommand)]
+        kind: AddAction,
+    },
+    /// Makes everything that waits, and gives the machine back 10 minutes after
+    /// the last item.
+    Run,
+    /// Lists what is waiting, running, finished and failed.
+    Status,
+}
+
+#[derive(Subcommand)]
+enum AddAction {
+    /// Props, each from the concept image its asset file chooses.
+    Prop {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files with a `[model]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+}
+
+/// The GPUs that fit every kind of item, the fastest first.
+const COLAB_GPUS: &[&str] = &["A100", "L4"];
+
+fn queue_action(command: QueueAction, queue: &Queue) -> Result<(), String> {
+    let mut out = std::io::stdout();
+    match command {
+        QueueAction::Add {
+            kind: AddAction::Prop { project, assets },
+        } => queue.add_props(&Project::open(&project)?, &assets, &mut out),
+        QueueAction::Run => {
+            let worker = Worker {
+                machine: &Colab::installed(COLAB_GPUS)?,
+                lock_file: gpu::lock_file("colab"),
+                poll: Duration::from_secs(20),
+                idle: Duration::from_secs(10 * 60),
+            };
+            queue.run(&worker, &mut out)
+        }
+        QueueAction::Status => queue.status(&mut out),
+    }
 }
 
 fn run(cli: Cli) -> Result<(), String> {
@@ -286,6 +345,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 mesh: &Blender::find(blender, &cli.tools)?,
                 gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
+                colab: &colab_prop::info(&catalog)?,
             };
             model(&shop, &assets, &mut out)
         }
@@ -307,6 +367,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         mesh: &blender,
                         gpu: &Gpu::of_this_pc(),
                         stages: &Stages::new(&cli.tools),
+                        colab: &colab_prop::info(&catalog)?,
                     };
                     model::rough(&shop, &asset, &mut out)?
                 }
@@ -386,6 +447,10 @@ fn run(cli: Cli) -> Result<(), String> {
             let ctl = CalyxCtl::build(&project, &mut out)?;
             let project = Project::open(&project)?;
             photo(&project, &ctl, &Gpu::of_this_pc(), &assets, &mut out)
+        }
+        Action::Queue { command } => {
+            let stages = Stages::new(&cli.tools);
+            queue_action(command, &Queue::new(&cli.tools, &catalog, &stages))
         }
     }
 }

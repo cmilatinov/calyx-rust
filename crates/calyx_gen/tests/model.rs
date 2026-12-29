@@ -11,6 +11,9 @@ use std::time::Duration;
 
 use calyx_authoring::tools;
 use calyx_engine::utils::uuid_from_str;
+use calyx_gen::catalog::Catalog;
+use calyx_gen::colab::{Job, Machine, Units};
+use calyx_gen::colab_prop;
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{Part, ToolInfo};
@@ -20,6 +23,7 @@ use calyx_gen::mesh::{Blender, MeshTool, PropJob, Report, PROP, REVIEW};
 use calyx_gen::model::{model, Workshop};
 use calyx_gen::pieces::{PiecesJob, PiecesReport};
 use calyx_gen::project::Project;
+use calyx_gen::queue::{Queue, Worker};
 use calyx_gen::stage::Stages;
 use meshes::{assert_unmirrored, contents, triangles};
 use painted::Game;
@@ -130,6 +134,7 @@ fn good_report(job: &PropJob) -> Report {
         made_up: 0.0,
         unpainted: 0.0,
         texture_density: 512.0,
+        picture_match: None,
     }
 }
 
@@ -237,6 +242,7 @@ impl Setup {
             mesh,
             gpu: &self.gpu(),
             stages: &Stages::new(&self.root.join("tools")),
+            colab: &colab_prop::info(&Catalog::built_in())?,
         };
         model(&shop, &[asset.to_path_buf()], &mut out)?;
         Ok(String::from_utf8(out).unwrap())
@@ -295,6 +301,71 @@ fn a_broken_prop_is_made_again_with_the_next_seed() {
     assert!(tool.made().is_empty(), "generated objects are kept");
 }
 
+/// Writes `object` for every item of the queue.
+struct FakeColab(&'static str);
+
+impl Machine for FakeColab {
+    fn start(&self) -> Result<Option<String>, String> {
+        Ok(Some("L4".to_string()))
+    }
+
+    fn is_running(&self) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    fn run(&self, job: &Job) -> Result<(), String> {
+        for (_, object) in &job.outputs {
+            std::fs::write(object, self.0).unwrap();
+        }
+        Ok(())
+    }
+
+    fn units(&self) -> Result<Units, String> {
+        Err("nobody asks".to_string())
+    }
+
+    fn stop(&self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[test]
+fn an_object_from_colab_is_used_and_never_replaced_by_a_local_one() {
+    let setup = Setup::new("colab");
+    let lamp = setup.lamp("size = 0.4\nseed = 9");
+    let (tools, catalog) = (setup.root.join("tools"), Catalog::built_in());
+    let stages = Stages::new(&tools);
+    let queue = Queue::new(&tools, &catalog, &stages);
+    let project = Project::open(&setup.root.join("game")).unwrap();
+    queue
+        .add_props(&project, std::slice::from_ref(&lamp), &mut Vec::new())
+        .unwrap();
+    let worker = Worker {
+        machine: &FakeColab("from Colab"),
+        lock_file: setup.root.join("colab.lock"),
+        poll: Duration::from_millis(1),
+        idle: Duration::ZERO,
+    };
+    queue.run(&worker, &mut Vec::new()).unwrap();
+
+    // The fake mesher looks whether the GPU is free, and nothing local used it yet.
+    std::fs::write(setup.gpu().lock_file, "").unwrap();
+    let tool = FakeSculptor::new();
+    setup.model(&tool, &setup.mesher(0), &lamp).unwrap();
+    assert_eq!(setup.text("lamp_mesh.glb"), "from Colab");
+    let record = setup.json("model-record.json");
+    assert_eq!(record["model"], "TRELLIS.2");
+    assert_eq!(record["seed"], 9);
+    let err = setup.model(&tool, &setup.mesher(1), &lamp).unwrap_err();
+    assert!(err.contains("props/lamp"), "{err}");
+    assert!(tool.made().is_empty());
+
+    // Another seed was not made on Colab.
+    let lamp = setup.lamp("size = 0.4\nseed = 5");
+    setup.model(&tool, &setup.mesher(0), &lamp).unwrap();
+    assert_eq!(tool.made(), [5]);
+}
+
 #[test]
 fn only_a_new_image_or_seed_is_generated_again() {
     let setup = Setup::new("stages");
@@ -344,6 +415,7 @@ fn a_supplied_image_counts_until_its_file_changes() {
             mesh: &mesher,
             gpu: &game.gpu(),
             stages: &Stages::new(&game.sources().join("tools")),
+            colab: &colab_prop::info(&Catalog::built_in()).unwrap(),
         };
         model(&shop, &[lamp], &mut Vec::new())
     };
@@ -614,6 +686,7 @@ fn a_prop_from_blender_follows_the_vibe() {
         mesh: &Blender::find(None, &tools::default_folder()).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
+        colab: &colab_prop::info(&Catalog::built_in()).unwrap(),
     };
     model(&shop, &[table], &mut Vec::new()).unwrap();
 
@@ -707,4 +780,46 @@ fn narrow_gaps_do_not_tear_a_prop() {
         )
         .unwrap();
     assert!(!said.contains("rejected"), "{said}");
+}
+
+/// Runs `source` in Blender with an empty folder, and checks that it ends by saying `end`.
+fn run_in_blender(source: &str, end: &str) {
+    let setup = Setup::new(end);
+    let script = setup.root.join("test.py");
+    std::fs::write(&script, source).unwrap();
+    let output = std::process::Command::new(
+        Blender::find(None, &tools::default_folder())
+            .unwrap()
+            .path(),
+    )
+    .args(["--background", "--factory-startup", "--python"])
+    .arg(&script)
+    .arg("--")
+    .arg(&setup.root)
+    .output()
+    .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains(end), "{said}{errors}");
+}
+
+/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
+#[test]
+#[ignore = "needs an installed Blender"]
+fn an_object_gets_the_colors_of_its_picture() {
+    let source = concat!(
+        include_str!("../src/picture_colors.py"),
+        include_str!("support/picture_colors.py")
+    );
+    run_in_blender(source, "the colors are right");
+}
+
+/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
+#[test]
+#[ignore = "needs an installed Blender"]
+fn only_a_closed_object_keeps_its_surface() {
+    let script = include_str!("../src/prop.py").replace("\nmain()\n", "\n");
+    let helpers = include_str!("../src/meshes.py").to_string();
+    let source = helpers + &script + include_str!("support/closed_mesh.py");
+    run_in_blender(&source, "only closed objects count");
 }
