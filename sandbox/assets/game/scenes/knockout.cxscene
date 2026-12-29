@@ -23380,6 +23380,11 @@
         "name": "Domination",
         "visible": true
       },
+      "4f0f3d0b-6f0e-4c57-9b0d-2a86c1d7e3f5": {
+        "rail_charge": "379e08c1-360f-46fd-81b6-e4c23247ee7b",
+        "rail_shot": "a35d8c57-a62e-41c4-ad20-47b206d5e864",
+        "rail_volume": 0.55
+      },
       "c5b3b71f-1f14-4b5b-9881-436118684d29": {
         "transform": {
           "position": [
@@ -58877,6 +58882,7 @@
         "mass": 100.0,
         "ty": "KinematicPositionBased"
       },
+      "b1e0f8c4-6c7f-4d5b-9a61-0f6f3b9f2c17": {},
       "c1d6a5de-3f58-4d0b-8a4e-7b0f52c7e911": {
         "pad_cooldown": 7.0,
         "pad_life": 20.0,

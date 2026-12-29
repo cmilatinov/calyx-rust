@@ -147,7 +147,8 @@ middle of the tank. Practice targets and sentries stand higher and need none.
 ## Combat sounds
 
 `combat_sounds.rs`. The arena's Game State object has a `ComponentCombatSounds`
-with the clips and how loud each is. A scene without one is silent.
+with the clips and how loud each is. A scene without one is silent, and so is a clip that is
+not set. The knockout match's Domination object has one with only the rail gun's sounds.
 
 - `spawn_shot` and `spawn_impact` note the shot or hit they show, and
   `record_kill` notes the end of its victim. The component plays what was noted
@@ -161,6 +162,10 @@ with the clips and how loud each is. A scene without one is silent.
   player's own is heard. It stops when the tank is destroyed, which holds the
   reload, and plays again, faster, when the reload goes on after the respawn with at least
   half of it left.
+- The rail gun's `rail_charge` starts with its charge and is as long as one, so
+  `rail_shot` follows it without a gap. It stops when the charge is
+  dropped, waits while a block holds the charge, and slows with slow motion. Both are cut
+  from one mix, so they share `rail_volume`.
 - Each kill plays the next of the three `destroyed` clips, and later ones the
   third. The streak ends when the killer is destroyed or another match begins.
   A sentry's kills and those of one's own side always play the first.

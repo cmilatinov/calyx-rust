@@ -9,6 +9,7 @@ use super::tally::{Attack, Cause};
 use super::{
     are_enemies, enemies_of, evade, flash, perfect_dodge, strike, ComponentKnockout, FlashKind, Hit,
 };
+use crate::combat_sounds::{self, CombatSound};
 use crate::combat_vfx::{shell_visual, spawn_impact, spawn_shot};
 use crate::projectile::first_obstacle;
 use crate::tank::ComponentTankController;
@@ -430,6 +431,7 @@ pub fn fire(scene: &mut Scene, tank: GameObject, held: bool, aim: Option<Vec3>, 
         });
     }
     if tuning.speed <= 0.0 {
+        combat_sounds::note(scene, CombatSound::RailShot, from);
         rail(scene, tank, from, direction, &tuning, false);
         return true;
     }

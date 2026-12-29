@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "a35d8c57-a62e-41c4-ad20-47b206d5e864",
+    "name": "game/sounds/rail_gun_shot",
+    "display_name": "rail_gun_shot",
+    "type_uuid": "d5817ae7-3550-4aea-b625-b32ac4caed36"
+  },
+  "inner": []
+}
