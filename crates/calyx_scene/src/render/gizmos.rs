@@ -33,16 +33,19 @@ pub enum GizmoCategory {
     Cameras,
     /// Navigation surfaces, and where agents are going.
     Navigation,
+    /// Skeletons, and the targets and contacts that correct their poses.
+    Animation,
     /// Everything else, such as sounds, particles, volumes and a game's own gizmos.
     Informational,
 }
 
 impl GizmoCategory {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Colliders,
         Self::Lights,
         Self::Cameras,
         Self::Navigation,
+        Self::Animation,
         Self::Informational,
     ];
 
@@ -52,6 +55,7 @@ impl GizmoCategory {
             Self::Lights => "Lights",
             Self::Cameras => "Cameras",
             Self::Navigation => "Navigation",
+            Self::Animation => "Animation",
             Self::Informational => "Informational",
         }
     }
@@ -106,8 +110,10 @@ pub struct GizmoInstance {
     pub enable_normals: i32,
     /// Whether vertex UVs should be interpreted as colors.
     pub use_uv_colors: i32,
+    /// Whether it shows through everything in front of it.
+    pub on_top: i32,
     /// Padding for alignment.
-    pub _padding: [u32; 2],
+    pub _padding: u32,
 }
 
 /// Immediate-mode helper used by components to emit debug gizmo geometry.
@@ -281,6 +287,10 @@ impl Gizmos<'_> {
     pub fn line(&mut self, start: &Vec3, end: &Vec3) {
         self.lines_mesh.vertices.push(*start);
         self.lines_mesh.vertices.push(*end);
+        // A line needs no normal, so that says whether it shows through everything.
+        let on_top = !self.depth_test_enabled as i32 as f32;
+        let normals = std::iter::repeat_n(vec3(on_top, 0.0, 0.0), 2);
+        self.lines_mesh.normals.extend(normals);
         self.lines_mesh.uvs[0].extend(std::iter::repeat_n(self.color.xy(), 2));
         self.lines_mesh.uvs[1].extend(std::iter::repeat_n(vec2(self.color.z, self.alpha()), 2));
     }
@@ -363,7 +373,8 @@ impl Gizmos<'_> {
         self.opacity = opacity.clamp(0.0, 1.0);
     }
 
-    /// Enables or disables depth testing for subsequently emitted gizmos.
+    /// Enables or disables depth testing for subsequently emitted gizmos. Without it they show
+    /// through what is in front of them. Icons and points are always tested.
     pub fn set_depth_test_enabled(&mut self, enabled: bool) {
         self.depth_test_enabled = enabled;
     }
@@ -379,6 +390,7 @@ impl Gizmos<'_> {
             color: *self.gizmo_color().as_ref(),
             enable_normals: enable_normals as i32,
             use_uv_colors: 0,
+            on_top: !self.depth_test_enabled as i32,
             _padding: Default::default(),
         }
     }

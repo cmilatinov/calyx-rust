@@ -1,0 +1,27 @@
+description = "walks the course of the inverse kinematics demo"
+
+[person]
+height = 1.75
+gender = "man"
+age = 30
+ethnicity = "caucasian"
+muscle = 0.4
+weight = 0.4
+hair = "short02"
+texture = 1024
+idle = "A person stands upright and still with their arms at their sides."
+walk = "A person walks forward at a normal pace, upright, looking ahead."
+seed = 1
+
+[[person.clothes]]
+wear = "toigo_ankle_boots_male"
+
+[[person.clothes]]
+wear = "toigo_wool_pants"
+color = "#4a5560"
+over = "toigo_ankle_boots_male"
+
+[[person.clothes]]
+wear = "toigo_fisherman_sweater"
+color = "#c07a3a"
+over = "toigo_wool_pants"

@@ -16,6 +16,7 @@ struct Instance {
     color: vec4f,
     enable_normals: i32,
     use_uv_colors: i32,
+    on_top: i32,
 };
 
 @group(1) @binding(0)
@@ -28,10 +29,17 @@ fn vs_main(vertex: VertexIn) -> VertexOut {
     out.position = camera.projection * camera.view * instance.transform * vec4f(vertex.position, 1.0);
     out.world_position = (instance.transform * vec4f(vertex.position, 1.0)).xyz;
     out.world_normal = (instance.transform * vec4f(vertex.normal, 0.0)).xyz;
+    var on_top = instance.on_top > 0;
     if (instance.use_uv_colors > 0) {
         out.color = vec4f(vertex.uv0, vertex.uv1);
+        // Set by `Gizmos::line`.
+        on_top = vertex.normal.x > 0.0;
     } else {
         out.color = instance.color;
+    }
+    if (on_top) {
+        // In front of everything, and still cut off by the near plane.
+        out.position.z *= 0.01;
     }
     out.enable_normals = instance.enable_normals;
     return out;

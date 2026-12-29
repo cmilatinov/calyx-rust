@@ -1,0 +1,86 @@
+{
+  "graph": {
+    "edge_property": "directed",
+    "edges": [
+      [
+        0,
+        1,
+        {
+          "conditions": [
+            {
+              "condition": {
+                "Bool": "True"
+              },
+              "parameter": "c687f1eb-59ba-5806-8727-ac9c05ada27b"
+            }
+          ],
+          "duration": 0.25,
+          "exit_time": 0.0,
+          "has_exit_time": false,
+          "id": "19899760-33c6-5878-8ca5-b37f9ff53f68",
+          "name": "idle to walk"
+        }
+      ],
+      [
+        1,
+        0,
+        {
+          "conditions": [
+            {
+              "condition": {
+                "Bool": "False"
+              },
+              "parameter": "c687f1eb-59ba-5806-8727-ac9c05ada27b"
+            }
+          ],
+          "duration": 0.25,
+          "exit_time": 0.0,
+          "has_exit_time": false,
+          "id": "996865c3-fe6d-5645-a852-db6e6833a3f0",
+          "name": "walk to idle"
+        }
+      ]
+    ],
+    "node_holes": [],
+    "nodes": [
+      {
+        "id": "d7cb958a-fd05-5b90-b12f-33c8a758680f",
+        "motion": {
+          "AnimationClip": {
+            "animation": "7a769395-b3a7-636c-837d-fca00063d51c",
+            "speed": 1.0
+          }
+        },
+        "name": "idle",
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "af79a1bf-b8a6-540d-a1af-20befb8c974a",
+        "motion": {
+          "AnimationClip": {
+            "animation": "bffa62c5-1c3f-9138-447b-6458282be94d",
+            "speed": 1.0
+          }
+        },
+        "name": "walk",
+        "position": {
+          "x": 220.0,
+          "y": 0.0
+        }
+      }
+    ]
+  },
+  "parameters": [
+    {
+      "id": "c687f1eb-59ba-5806-8727-ac9c05ada27b",
+      "name": "walking",
+      "value": {
+        "Bool": false
+      }
+    }
+  ],
+  "start_node": "d7cb958a-fd05-5b90-b12f-33c8a758680f"
+}

@@ -1,0 +1,206 @@
+{
+  "asset": "inverse_kinematics/walker",
+  "description": "walks the course of the inverse kinematics demo",
+  "body": {
+    "model": "MakeHuman assets",
+    "license": "CC0-1.0",
+    "arguments": [],
+    "parts": [
+      {
+        "name": "MakeHuman assets",
+        "version": "the system assets, hair01, pants01, shirts01, shoes01, skins01 and skins02",
+        "license": "CC0-1.0",
+        "sha256": [
+          "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107",
+          "49445d69848a313ec41a9970f6a0fe4bcf925c9f1c6ef40a76f119c2e07940c9",
+          "e4e0ec60db34f279be291a83cfd7b342a7c5cf09bb7676682a5f39f4f6ac4ad9",
+          "a5a723b0e84a109bb190fcfeac7f1de4138d875da3e30fe5b3340eac9f38bcd3",
+          "ded3f70428505eabbf1f6d7b5f61196a7366ef20757103d276ad0ed336c35ada",
+          "7495ab99287053bd19ff1636114e64b608994d9f7437fea6cc75ea387f96dba9",
+          "1613f1ef3afca53094511d26620ed7cf1d2dedc29ed3d384d60bdebe250698ae"
+        ]
+      },
+      {
+        "name": "MPFB",
+        "version": "2.0.18",
+        "license": "GPL-3.0 (not for what it makes)",
+        "sha256": [
+          "c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad"
+        ]
+      }
+    ]
+  },
+  "body_tool": "Blender 5.3.1",
+  "motion": {
+    "model": "Kimodo SOMA RP v1.1",
+    "license": "NVIDIA Open Model License (not open source)",
+    "arguments": [
+      "50",
+      "10"
+    ],
+    "parts": [
+      {
+        "name": "Kimodo SOMA RP v1.1",
+        "version": "F32, revision 65f8b8ab",
+        "license": "NVIDIA Open Model License (not open source)",
+        "sha256": [
+          "3bf1229f4c1eff1d28f5196a854113da2df9a11a5e21c60694630903bf948ee4"
+        ]
+      },
+      {
+        "name": "kimodo.cpp",
+        "version": "75ed52d2, with ggml 8c63e709",
+        "license": "Apache-2.0 and MIT",
+        "sha256": [
+          "d323a9a98b783b0566d752eddf1258a8d4885f27989c630d39b8890ebcb37eab",
+          "b029d986468ea08a7aa5b9dfb17355691fb119e64126a87d556b3a6c35a13adf"
+        ]
+      },
+      {
+        "name": "Llama 3 text encoder for Kimodo",
+        "version": "Q4_K_M, revision f583f3ee",
+        "license": "Meta Llama 3 Community License (not open source)",
+        "sha256": [
+          "c06f2cb6a7615e949bcbb5b582ad35a191338b68b5a51abe17d259ebe574c005",
+          "81614aca62a98846c02b72cc2e5378e5bdce8b4d507b88f96eb1faa90dae607e"
+        ]
+      }
+    ]
+  },
+  "clips": [
+    {
+      "prompt": "A person stands upright and still with their arms at their sides.",
+      "seed": 1,
+      "frames": 240
+    },
+    {
+      "prompt": "A person walks forward at a normal pace, upright, looking ahead.",
+      "seed": 1,
+      "frames": 150
+    }
+  ],
+  "rejected": [],
+  "job": {
+    "folder": "C:\\Users\\Cristian\\AppData\\Local\\Temp\\calyx_gen-40652-0",
+    "name": "walker",
+    "height": 1.75,
+    "gender": "man",
+    "age": 30,
+    "ethnicity": "caucasian",
+    "weight": 0.4,
+    "muscle": 0.4,
+    "skin": "young_caucasian_male",
+    "hair": "short02",
+    "hair_color": null,
+    "clothes": [
+      {
+        "wear": "toigo_ankle_boots_male",
+        "color": null,
+        "over": null
+      },
+      {
+        "wear": "toigo_wool_pants",
+        "color": [
+          0.2901960784313726,
+          0.3333333333333333,
+          0.3764705882352941
+        ],
+        "over": "toigo_ankle_boots_male"
+      },
+      {
+        "wear": "toigo_fisherman_sweater",
+        "color": [
+          0.7529411764705882,
+          0.47843137254901963,
+          0.22745098039215686
+        ],
+        "over": "toigo_wool_pants"
+      }
+    ],
+    "texture": 1024,
+    "idle": "C:\\Program Files\\Calyx Tools\\stages\\motion\\c37b23c7a0ff28062b8afdade7c121550e3581f5e15a695aa3593832be058bc9",
+    "walk": "C:\\Program Files\\Calyx Tools\\stages\\motion\\e6b6e613dab922eef3bab45e2c15420337c4e18019e04243fb0144c2dcf0fef2"
+  },
+  "report": {
+    "size": [
+      1.1272814273834229,
+      1.75,
+      0.48843449354171753
+    ],
+    "parts": [
+      {
+        "name": "skin",
+        "triangles": 15918,
+        "textures": [
+          "walker_skin_color"
+        ]
+      },
+      {
+        "name": "eyes",
+        "triangles": 2040,
+        "textures": [
+          "walker_eyes_color"
+        ]
+      },
+      {
+        "name": "brows",
+        "triangles": 384,
+        "textures": [
+          "walker_brows_color"
+        ]
+      },
+      {
+        "name": "lashes",
+        "triangles": 736,
+        "textures": [
+          "walker_lashes_color"
+        ]
+      },
+      {
+        "name": "hair",
+        "triangles": 6688,
+        "textures": [
+          "walker_hair_color"
+        ]
+      },
+      {
+        "name": "toigo_ankle_boots_male",
+        "triangles": 4592,
+        "textures": [
+          "walker_toigo_ankle_boots_male_color",
+          "walker_toigo_ankle_boots_male_normal"
+        ]
+      },
+      {
+        "name": "toigo_wool_pants",
+        "triangles": 2554,
+        "textures": [
+          "walker_toigo_wool_pants_color"
+        ]
+      },
+      {
+        "name": "toigo_fisherman_sweater",
+        "triangles": 6264,
+        "textures": [
+          "walker_toigo_fisherman_sweater_color"
+        ]
+      }
+    ],
+    "idle": {
+      "seconds": 5.166666666666667,
+      "speed": 0.0,
+      "slip": 0.002186372286144006,
+      "slide": 0.0017135394737124443,
+      "sink": 0.001348191755823791,
+      "lean": 11.069803701055555
+    },
+    "walk": {
+      "seconds": 1.2,
+      "speed": 1.287179108241781,
+      "slip": 0.0322143433051146,
+      "slide": 0.884654700756073,
+      "sink": 0.0030938703566789627,
+      "lean": 6.3662246649775405
+    }
+  }
+}

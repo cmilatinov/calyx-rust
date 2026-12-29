@@ -146,6 +146,7 @@ fn instance_chunks_hold_gizmo_instances_beyond_the_cap() {
         color: [1.0; 4],
         enable_normals: 0,
         use_uv_colors: 0,
+        on_top: 0,
         _padding: Default::default(),
     };
     let instances = vec![instance; MAX_GIZMO_INSTANCES * 2 + 1];

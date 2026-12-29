@@ -127,16 +127,56 @@ pub struct Ground {
     pub normal: Vec3,
 }
 
+impl Ground {
+    /// The ground for a whole sole, from that below its ankle and that below its ball, which is
+    /// `ball` away along the flat ground. With one of them on an edge the sole is on the higher
+    /// one, and where the ground bends upward it touches both.
+    pub fn below_sole(
+        ankle: Option<Self>,
+        toes: Option<Self>,
+        ball: &Vec3,
+        up: &Vec3,
+    ) -> Option<Self> {
+        let (Some(heel), Some(front)) = (ankle, toes) else {
+            return ankle.or(toes);
+        };
+        // How much higher the plane of a ground is at the ball than at the ankle.
+        let climb = |ground: &Self| -ground.normal.dot(ball) / ground.normal.dot(up).max(1e-3);
+        let back = front.rise - climb(&front);
+        if back >= heel.rise {
+            return Some(Self {
+                rise: back,
+                ..front
+            });
+        }
+        let most = heel.rise + climb(&heel);
+        let length = ball.norm_squared();
+        if front.rise <= most || length < 1e-8 {
+            return Some(heel);
+        }
+        let normal = heel.normal / heel.normal.dot(up).max(1e-3);
+        let normal = normal - ball * ((front.rise - most) / length);
+        Some(Self {
+            normal: normal.normalize(),
+            ..heel
+        })
+    }
+}
+
 /// One frame of a foot's animation, as it would be on flat ground.
 #[derive(Clone, Copy, Debug)]
 pub struct FootStep {
     pub pose: FootPose,
-    /// From the ankle to the middle of the sole, square to the sole, in the foot's own space.
+    /// From the ankle to the middle of the sole, square to the sole, in the foot's own space. It also
+    /// says which way the sole faces, so it is a millimeter or more long.
     pub sole: Vec3,
     /// Away from the flat ground of the animation, one long.
     pub up: Vec3,
     /// How far the sole is above that ground.
     pub height: f32,
+    /// How fast the animation moves the foot over the ground, per second. A foot in the air rises
+    /// before it comes to an edge on its way.
+    pub velocity: Vec3,
     /// Whether the foot stands. It is held where it is from the first frame of this.
     pub down: bool,
     /// Where the leg begins and how long it is. A foot out of its reach lets go.
@@ -149,6 +189,10 @@ const NEAR: f32 = 0.10;
 /// How fast a foot as high as [`NEAR`] follows a change of the ground's height, per second. A lower
 /// one is faster.
 const FOLLOWS: f32 = 14.0;
+/// How many seconds ahead a foot in the air looks for an edge to rise over.
+const AHEAD: f32 = 0.12;
+/// How much of a rise it takes on from each of the points up to there, evenly spread.
+const RISES: [f32; 4] = [1.0, 1.0, 0.66, 0.33];
 /// Seconds in which a foot that has let go comes back to its animation.
 const LEAVES: f32 = 0.12;
 
@@ -188,12 +232,13 @@ impl FootPlacement {
     }
 
     /// Moves on by `seconds` and gives the foot. `ground` finds the surface nearest to a point along
-    /// [`FootStep::up`], if there is one that the foot can stand on.
+    /// [`FootStep::up`], if there is one that the foot can stand on. It is asked for the point below
+    /// the foot first, and in the air for some points ahead.
     pub fn step(
         &mut self,
         step: &FootStep,
         seconds: f32,
-        ground: impl FnOnce(&Vec3) -> Option<Ground>,
+        ground: impl FnMut(&Vec3) -> Option<Ground>,
     ) -> FootPose {
         let lands = step.down && !self.down;
         self.down = step.down;
@@ -246,7 +291,7 @@ impl FootPlacement {
         beside: &Vec3,
         turn: &UnitQuaternion<f32>,
         seconds: f32,
-        ground: impl FnOnce(&Vec3) -> Option<Ground>,
+        mut ground: impl FnMut(&Vec3) -> Option<Ground>,
     ) -> (FootPose, bool) {
         let FootPose { ankle, rotation } = step.pose;
         let height = if step.down { 0.0 } else { step.height.max(0.0) };
@@ -254,7 +299,18 @@ impl FootPlacement {
         let below = ankle + beside + rotation * step.sole - step.up * step.height;
         let rotation = turn * rotation;
         let found = ground(&below);
-        let goal = found.map_or(0.0, |ground| ground.rise);
+        let here = found.map_or(0.0, |ground| ground.rise);
+        let mut goal = here;
+        if !step.down {
+            let way = step.velocity - step.up * step.velocity.dot(&step.up);
+            let way = way.cap_magnitude(step.leg / 2.0 / AHEAD) * AHEAD;
+            for (point, share) in (1..).zip(RISES) {
+                let point = below + way * point as f32 / RISES.len() as f32;
+                if let Some(ahead) = ground(&point) {
+                    goal = goal.max(here + (ahead.rise - here) * share);
+                }
+            }
+        }
         let was = self.rise.unwrap_or(goal);
         // Low feet follow at once and high ones slowly, so that a step below a foot in the air
         // does not make it jump.

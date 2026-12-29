@@ -125,7 +125,7 @@ fn skinned_meshes_ordering_bones_differently_each_follow_their_own_bones() {
         c.step(&assets);
         c.advance(0.5);
     });
-    ComponentAnimator::pose(HookTarget::new(root), &assets, &mut scene, root);
+    ComponentAnimator::pose(HookTarget::new(root), &assets, &mut scene, root, None);
 
     let hip = nalgebra_glm::translation(&Vec3::new(0.0, 0.0, 1.0));
     let spine = nalgebra_glm::translation(&Vec3::new(0.0, 1.0, 1.0))

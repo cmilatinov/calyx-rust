@@ -1,0 +1,172 @@
+{
+  "main": {
+    "id": "375dd697-8b1c-5ff5-81fb-a4aef5d33d05",
+    "name": "inverse_kinematics/walker/walker_mesh",
+    "display_name": "walker_mesh",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "862ba523-49f5-f286-a477-c562b49631a6",
+      "name": "walker_brows_mesh",
+      "display_name": "walker_brows_mesh",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a475cbc5-5cb1-ee7a-df1d-c046f131dff1",
+      "name": "walker_eyes_mesh",
+      "display_name": "walker_eyes_mesh",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "20fbb66e-3761-ff75-d1d6-200203f9ffeb",
+      "name": "walker_hair_mesh",
+      "display_name": "walker_hair_mesh",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "c117705f-25bf-8efa-f4a3-9dc0760de400",
+      "name": "walker_lashes_mesh",
+      "display_name": "walker_lashes_mesh",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "ef245568-e429-ce00-99e8-da768fb66154",
+      "name": "walker_skin_mesh",
+      "display_name": "walker_skin_mesh",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7a8d1a99-f161-8f52-9a04-133dc770ac14",
+      "name": "walker_toigo_ankle_boots_male_mesh",
+      "display_name": "walker_toigo_ankle_boots_male_mesh",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "27ef33a5-e7d8-1481-31b8-a668a99658da",
+      "name": "walker_toigo_fisherman_sweater_mesh",
+      "display_name": "walker_toigo_fisherman_sweater_mesh",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "03996fb4-609b-1ba2-3cbc-9846f2ffe454",
+      "name": "walker_toigo_wool_pants_mesh",
+      "display_name": "walker_toigo_wool_pants_mesh",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "7a769395-b3a7-636c-837d-fca00063d51c",
+      "name": "idle",
+      "display_name": "idle",
+      "type_uuid": "627dee5d-c2d6-4e3e-9b9e-80e3e601848d"
+    },
+    {
+      "id": "bffa62c5-1c3f-9138-447b-6458282be94d",
+      "name": "walk",
+      "display_name": "walk",
+      "type_uuid": "627dee5d-c2d6-4e3e-9b9e-80e3e601848d"
+    },
+    {
+      "id": "720d2a38-04b7-5570-11c5-cbb156912921",
+      "name": "walker_brows",
+      "display_name": "walker_brows",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "b3d055a8-dd3d-34cb-0dd5-6fc9482c4bf2",
+      "name": "walker_eyes",
+      "display_name": "walker_eyes",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "2ab12d8c-804c-f105-46c7-f6a1a0a2c9b5",
+      "name": "walker_hair",
+      "display_name": "walker_hair",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "aa7a16e7-bc03-90a6-1972-d5e27985490e",
+      "name": "walker_lashes",
+      "display_name": "walker_lashes",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "1557cd11-660b-add8-f943-e400de0ac142",
+      "name": "walker_skin",
+      "display_name": "walker_skin",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "4ee2a905-2a71-cae5-0d4a-089b2fdb2d4e",
+      "name": "walker_toigo_ankle_boots_male",
+      "display_name": "walker_toigo_ankle_boots_male",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "8e167027-a6a8-b9fa-1bf4-ee193261cdf8",
+      "name": "walker_toigo_fisherman_sweater",
+      "display_name": "walker_toigo_fisherman_sweater",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "61abcbe1-fe05-ad1f-957b-123288d96673",
+      "name": "walker_toigo_wool_pants",
+      "display_name": "walker_toigo_wool_pants",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "7a98736d-6e40-f23f-24db-18cea38d8557",
+      "name": "walker_brows_color",
+      "display_name": "walker_brows_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "e45fc146-e820-b997-f0a1-326721a40c4b",
+      "name": "walker_eyes_color",
+      "display_name": "walker_eyes_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "ce5f5e89-9afe-2d0c-c3e9-910e71a80b76",
+      "name": "walker_hair_color",
+      "display_name": "walker_hair_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "fa2b74d1-da5f-b332-780f-2fe554947abd",
+      "name": "walker_lashes_color",
+      "display_name": "walker_lashes_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "8ce6d6f5-1e92-7de7-aa52-8925808fbab7",
+      "name": "walker_skin_color",
+      "display_name": "walker_skin_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "d42b17f8-baf8-a50f-b206-1553e560b51b",
+      "name": "walker_toigo_ankle_boots_male_color",
+      "display_name": "walker_toigo_ankle_boots_male_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "e0a9a648-6cad-41c7-27b5-854125dc363e",
+      "name": "walker_toigo_ankle_boots_male_normal",
+      "display_name": "walker_toigo_ankle_boots_male_normal",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "dddd0ea9-87bc-e6ef-2bf1-450f930b9dfd",
+      "name": "walker_toigo_fisherman_sweater_color",
+      "display_name": "walker_toigo_fisherman_sweater_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    },
+    {
+      "id": "7afe0421-6767-4728-926a-aa4ebf19052c",
+      "name": "walker_toigo_wool_pants_color",
+      "display_name": "walker_toigo_wool_pants_color",
+      "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+    }
+  ]
+}
