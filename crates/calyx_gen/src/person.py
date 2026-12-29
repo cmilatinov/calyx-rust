@@ -803,8 +803,8 @@ def play(skeleton, action, frame=0):
     bpy.context.scene.frame_set(frame)
 
 
-def feet(parts, skeleton, action):
-    """How far a foot slides in `action` and how deep the feet sink, in meters."""
+def soles(parts, skeleton, action):
+    """Where the points under each foot are in every frame of `action`."""
     low = {}
     for part, obj in parts.items():
         points = positions(obj.data)
@@ -823,7 +823,12 @@ def feet(parts, skeleton, action):
             shown.to_mesh_clear()
         for way, points in now.items():
             seen[way].append(np.vstack(points))
-    seen = [np.array(points) for points in seen.values()]
+    return [np.array(points) for points in seen.values()]
+
+
+def feet(parts, skeleton, action):
+    """How far a foot slides in `action` and how deep the feet sink, in meters."""
+    seen = soles(parts, skeleton, action)
     slide = max(float(np.ptp(foot[:, :, :2].mean(1), axis=0).max()) for foot in seen)
     return slide, max(0.0, -min(float(foot[:, :, 2].min()) for foot in seen))
 
@@ -871,13 +876,13 @@ def picture(folder, middle, high, way, wide, tall):
     return pixels[:, ::-1]
 
 
-def save_review(folder, skeleton, actions, height):
+def save_review(folder, skeleton, actions, height, head="head"):
     """The person standing, their face, and eight moments of the walk."""
     light_scene(bpy.context.scene)
     middle, high = Vector((0, 0, height / 2)), 1.12 * height
     play(skeleton, actions["idle"])
     bpy.context.view_layer.update()
-    head = skeleton.pose.bones["head"]
+    head = skeleton.pose.bones[head]
     face = (head.head + head.tail) / 2
     top = [
         picture(folder, middle, high, way, 480, 720)
@@ -898,6 +903,22 @@ def save_review(folder, skeleton, actions, height):
 
 
 # ---- All together ----
+
+
+def save_person(folder, parts, skeleton, actions):
+    # The bones are saved as they are now, so that the person stands in the editor too.
+    play(skeleton, actions["idle"])
+    activate(*parts.values(), skeleton)
+    bpy.ops.export_scene.gltf(
+        filepath=str(folder / "person.glb"),
+        use_selection=True,
+        export_format="GLB",
+        export_image_format="AUTO",
+        export_tangents=True,
+        export_rest_position_armature=False,
+        export_animations=True,
+        export_animation_mode="ACTIONS",
+    )
 
 
 def make_person(job):
@@ -943,25 +964,139 @@ def make_person(job):
     width, depth, height = np.ptp(points, axis=0).tolist()
     save_review(folder, skeleton, actions, height)
 
-    # The bones are saved as they are now, so that the person stands in the editor too.
-    play(skeleton, actions["idle"])
-    activate(*parts.values(), skeleton)
-    bpy.ops.export_scene.gltf(
-        filepath=str(folder / "person.glb"),
-        use_selection=True,
-        export_format="GLB",
-        export_image_format="AUTO",
-        export_tangents=True,
-        export_rest_position_armature=False,
-        export_animations=True,
-        export_animation_mode="ACTIONS",
-    )
+    save_person(folder, parts, skeleton, actions)
+    return {"size": [width, height, depth], "parts": about, **clips}
+
+
+# ---- A finished character ----
+
+
+def load_clip(path, name):
+    """The armature and the mesh in the GLB at `path`, whose only clip becomes `name`."""
+    there = set(bpy.data.objects)
+    actions = set(bpy.data.actions)
+    # Frames are counted from 0, as in `save_action`.
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [obj for obj in bpy.data.objects if obj not in there]
+    skeleton = next(obj for obj in new if obj.type == "ARMATURE")
+    shapes = {pose.custom_shape for pose in skeleton.pose.bones}
+    meshes = [obj for obj in new if obj.type == "MESH" and obj not in shapes]
+    clips = [action for action in bpy.data.actions if action not in actions]
+    if len(clips) != 1:
+        raise SystemExit(f"{path} has {len(clips)} clips instead of one")
+    clips[0].name = name
+    return skeleton, meshes, clips[0]
+
+
+def stay(skeleton, action, hips):
+    """Takes the way that `action` goes out of it, since the game moves whoever walks.
+    Returns how fast that was, in meters per second."""
+    bone = skeleton.pose.bones[hips]
+    last = round(action.frame_range[1])
+    places, heads = [], []
+    for frame in range(last + 1):
+        play(skeleton, action, frame)
+        places.append(bone.location.copy())
+        heads.append(bone.head.copy())
+    way = heads[-1] - heads[0]
+    way.z = 0
+    middle = sum(heads[:-1], Vector()) / last - way * (last - 1) / 2 / last
+    middle.z = 0
+    turn = bone.bone.matrix_local.to_quaternion().inverted()
+    for frame, place in enumerate(places):
+        bone.location = place - turn @ (middle + way * frame / last)
+        bone.keyframe_insert("location", frame=frame)
+    return way.length / last * FPS
+
+
+def slip(points, speed):
+    """How fast the feet move over the floor while they are on it. The floor goes back
+    under whoever walks along -Y at `speed`."""
+    moved = np.diff(points, axis=0) * FPS
+    moved[..., 1] -= speed
+    down = points[..., 2] < 0.02
+    held = np.linalg.norm(moved[..., :2], axis=-1)[down[1:] & down[:-1]]
+    return float(np.median(held)) if len(held) else math.inf
+
+
+def split_parts(meshes, name):
+    """An object for every material, named as those of a person."""
+    activate(*meshes)
+    if len(meshes) > 1:
+        bpy.ops.object.join()
+    whole = bpy.context.view_layer.objects.active
+    if len(whole.data.materials) > 1:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.separate(type="MATERIAL")
+        bpy.ops.object.mode_set(mode="OBJECT")
+    parts, about = {}, []
+    for obj in list(bpy.context.selected_objects):
+        material = obj.data.materials[obj.data.polygons[0].material_index]
+        part = material.name.removeprefix(name).strip("_") or "body"
+        textures = []
+        for node in material.node_tree.nodes:
+            if node.type == "TEX_IMAGE" and node.image and node.image.name not in textures:
+                node.image.name = f"{name}_{part}_{len(textures)}"
+                textures.append(node.image.name)
+        material.name = f"{name}_{part}"
+        obj.name = obj.data.name = f"{name}_{part}_mesh"
+        parts[part] = obj
+        about.append(
+            {"name": part, "triangles": triangle_count(obj.data), "textures": textures}
+        )
+    return parts, about
+
+
+def make_character(job):
+    """Joins the clips of a finished character and writes what `make_person` writes."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.scene.render.fps = FPS
+    folder, bones = Path(job["folder"]), job["bones"]
+    skeleton, meshes, idle = load_clip(job["idle"], "idle")
+    other, spare, walk = load_clip(job["walk"], "walk")
+    rest = {bone.name: bone.matrix_local for bone in skeleton.data.bones}
+    same = {bone.name: bone.matrix_local for bone in other.data.bones}
+    if rest.keys() != same.keys() or any(
+        (rest[name].translation - same[name].translation).length > 0.001
+        or rest[name].to_quaternion().rotation_difference(same[name].to_quaternion()).angle
+        > 0.01
+        for name in rest
+    ):
+        raise SystemExit("the two clips are not of the same character")
+    for obj in [*spare, other]:
+        bpy.data.objects.remove(obj)
+    parts, about = split_parts(meshes, job["name"])
+
+    actions, clips = {"idle": idle, "walk": walk}, {}
+    for clip, action in actions.items():
+        speed = stay(skeleton, action, bones["hips"])
+        slide, sink = feet(parts, skeleton, action)
+        lean = []
+        chest = skeleton.pose.bones[bones["spine"][-1]]
+        up = Vector((0, 0, 1))
+        for frame in range(round(action.frame_range[1])):
+            play(skeleton, action, frame)
+            turn = chest.matrix.to_quaternion() @ chest.bone.matrix_local.to_quaternion().inverted()
+            lean.append(math.degrees((turn @ up).angle(up)))
+        clips[clip] = {
+            "seconds": action.frame_range[1] / FPS,
+            "speed": speed,
+            "slip": max(slip(foot, speed) for foot in soles(parts, skeleton, action)),
+            "slide": slide,
+            "sink": sink,
+            "lean": float(np.median(lean)),
+        }
+    points = np.vstack([positions(obj.data) for obj in parts.values()])
+    width, depth, height = np.ptp(points, axis=0).tolist()
+    save_review(folder, skeleton, actions, height, bones["head"])
+    save_person(folder, parts, skeleton, actions)
     return {"size": [width, height, depth], "parts": about, **clips}
 
 
 def main():
     job = json.loads(Path(sys.argv[sys.argv.index("--") + 1]).read_text(encoding="utf-8"))
-    report = make_person(job)
+    report = make_person(job) if "clothes" in job else make_character(job)
     Path(job["folder"], "report.json").write_text(json.dumps(report), encoding="utf-8")
     print("finished person", report, flush=True)
 

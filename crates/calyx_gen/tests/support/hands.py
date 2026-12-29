@@ -63,8 +63,11 @@ for grip in (0.2, 0.5, 0.75, 1.0):
     closed = close(open_hand, grip)
     gaps = between_tips(closed)
     if grip == 0.2:
-        # The fingers of a loose hand still fan out, but less than those of an open one.
-        assert all(0.025 < a < b for a, b in zip(gaps, between_tips(open_hand))), gaps
+        # The fingers of a loose hand still fan out, but less than those of an open one. The
+        # little finger rests beside the ring finger, but not in it.
+        least = (0.025, 0.025, 0.015)
+        opened = between_tips(open_hand)
+        assert all(low < a < b for low, a, b in zip(least, gaps, opened)), gaps
     else:
         # The tips come together, but no finger gets into the next one.
         assert all(0.01 < gap < 0.028 for gap in gaps), f"{gaps} between the tips at {grip}"
