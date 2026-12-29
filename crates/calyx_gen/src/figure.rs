@@ -115,7 +115,7 @@ impl Bones {
                 None if needed || named.contains_key(&part) => {
                     let all: Vec<_> = joints.iter().map(|joint| joint.name.as_str()).collect();
                     return Err(format!(
-                        "found no bone for {part}. Name it under [motion.bones]. There are {}",
+                        "found no bone for {part}. Name it in the table of bones, `[motion.bones]` or `[character.bones]`. There are {}",
                         all.join(", ")
                     ));
                 }

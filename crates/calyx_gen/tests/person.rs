@@ -8,6 +8,7 @@ use calyx_engine::assets::animation_graph::{AnimationGraph, AnimationMotion};
 use calyx_engine::component::{ComponentAnimator, ComponentBone, ComponentSkinnedMesh};
 use calyx_engine::utils::{uuid_from_str, TypeUuid};
 use calyx_gen::catalog::Catalog;
+use calyx_gen::character::{character, CharacterJob, JoinTool};
 use calyx_gen::gpu::GpuLock;
 use calyx_gen::image::ToolInfo;
 use calyx_gen::import::import;
@@ -125,6 +126,10 @@ fn two_bones() -> Vec<u8> {
         ],
         "skins": [{ "joints": [1, 0] }],
     });
+    glb_of(&gltf)
+}
+
+fn glb_of(gltf: &Value) -> Vec<u8> {
     let mut text = gltf.to_string().into_bytes();
     text.resize(text.len().next_multiple_of(4), b' ');
     let mut glb = b"glTF\x02\0\0\0".to_vec();
@@ -450,4 +455,109 @@ fn blender_dresses_a_person_who_moves() {
     textures.sort();
     assert_eq!(named("images"), textures);
     assert_eq!(gltf["skins"].as_array().unwrap().len(), 1);
+}
+
+/// Joins without Blender. Its walks slip.
+struct FakeJoin(RefCell<Vec<CharacterJob>>);
+
+impl JoinTool for FakeJoin {
+    fn version(&self) -> &str {
+        "Blender 5.0"
+    }
+
+    fn join(&self, job: &CharacterJob) -> Result<PersonReport, String> {
+        self.0.borrow_mut().push(job.clone());
+        std::fs::write(job.folder.join(PERSON), two_bones()).unwrap();
+        std::fs::write(job.folder.join(REVIEW), "").unwrap();
+        let clip = |speed, slip| Clip {
+            seconds: 2.0,
+            speed,
+            slip,
+            slide: 0.0,
+            sink: 0.0,
+            lean: 2.0,
+        };
+        Ok(PersonReport {
+            size: [1.8, 1.8, 0.4],
+            parts: vec![Part {
+                name: "body".to_string(),
+                triangles: 100,
+                textures: vec![format!("{}_body_0", job.name)],
+            }],
+            idle: clip(0.0, 0.0),
+            walk: clip(1.1, 0.4),
+        })
+    }
+}
+
+/// A GLB with the bones of somebody with two arms and two legs.
+fn figure() -> Vec<u8> {
+    let mut nodes = vec![json!({ "name": "hips", "children": [1, 4, 8] })];
+    let mut chain = |names: &[&str]| {
+        for (index, name) in names.iter().enumerate() {
+            let next = nodes.len() + 1;
+            nodes.push(match index + 1 < names.len() {
+                true => json!({ "name": name, "children": [next] }),
+                false => json!({ "name": name }),
+            });
+        }
+    };
+    chain(&["spine", "neck", "head"]);
+    chain(&["left_thigh", "left_shin", "left_foot", "left_toe"]);
+    chain(&["right_thigh", "right_shin", "right_foot", "right_toe"]);
+    chain(&["left_upper_arm", "left_forearm", "left_hand"]);
+    chain(&["right_upper_arm", "right_forearm", "right_hand"]);
+    nodes[1]["children"] = json!([2, 12, 15]);
+    let joints: Vec<_> = (0..nodes.len()).collect();
+    glb_of(&json!({ "nodes": nodes, "skins": [{ "joints": joints }] }))
+}
+
+#[test]
+fn a_finished_character_becomes_a_prefab_who_stands_and_walks() {
+    let setup = Setup::new("character");
+    let sources = setup.root.join("game/asset_sources/people");
+    let asset = sources.join("sailor.toml");
+    let text = "description = \"a sailor\"\n[character]\nidle = \"idle.glb\"\nwalk = \"walk.glb\"";
+    std::fs::write(&asset, text).unwrap();
+    let project = Project::open(&setup.root.join("game")).unwrap();
+    let tool = FakeJoin(RefCell::new(Vec::new()));
+    let mut out = Vec::new();
+    let mut join = || character(&project, &tool, std::slice::from_ref(&asset), &mut out);
+
+    assert!(join().unwrap_err().contains("idle.glb"));
+    let failed = setup.import(&asset).unwrap_err();
+    assert!(failed.contains("run `calyx_gen character`"), "{failed}");
+
+    std::fs::write(sources.join("idle.glb"), figure()).unwrap();
+    join().unwrap();
+    let jobs = tool.0.borrow();
+    let bones = serde_json::to_value(&jobs[0].bones).unwrap();
+    assert_eq!(bones["hips"], "hips");
+    assert!(jobs[0].walk.ends_with("people/walk.glb"));
+    let said = String::from_utf8(out).unwrap();
+    assert!(said.contains("walk: the feet slip at 0.40 m/s"), "{said}");
+
+    setup.import(&asset).unwrap();
+    assert!(setup.output().join("sailor.cxprefab").is_file());
+    assert!(setup.output().join("sailor_moves.cxanim").is_file());
+}
+
+#[test]
+#[ignore = "needs Blender"]
+fn blender_joins_the_clips_of_a_character() {
+    let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("character in blender");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let blender = Blender::find(None, &calyx_authoring::tools::default_folder()).unwrap();
+    let output = std::process::Command::new(blender.path())
+        .args(["--background", "--python-exit-code", "1", "--python"])
+        .arg(crate_folder.join("tests/support/character.py"))
+        .arg("--")
+        .arg(crate_folder.join("src"))
+        .arg(&folder)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains("the clips join"), "{said}");
 }

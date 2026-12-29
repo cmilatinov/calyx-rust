@@ -20,6 +20,7 @@
 pub mod audio;
 pub mod build;
 pub mod catalog;
+pub mod character;
 pub mod clip;
 pub mod concept;
 pub mod correct;

@@ -296,7 +296,7 @@ pub struct MakeHuman {
 }
 
 impl MakeHuman {
-    const SCRIPT: Script = Script {
+    pub(crate) const SCRIPT: Script = Script {
         file_name: "person.py",
         source: include_str!("person.py"),
         done: "finished person",
@@ -410,7 +410,7 @@ pub(crate) struct Files {
     pub leaf: String,
     pub glb: PathBuf,
     pub record: PathBuf,
-    review: PathBuf,
+    pub review: PathBuf,
 }
 
 impl Files {

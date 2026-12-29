@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use calyx_authoring::tools;
 use calyx_gen::build::build;
 use calyx_gen::catalog::Catalog;
+use calyx_gen::character::character;
 use calyx_gen::clip::{motion, Animator};
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
@@ -196,7 +197,20 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
-    /// Adds what `model`, `build` and `person` made to the project, as prefabs with a
+    /// Joins the clips that `motion` made of a character who stands and who walks, for
+    /// `import`.
+    Character {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which joins them; defaults to the newest one installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files with a `[character]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Adds what `model`, `build`, `person` and `character` made to the project, as prefabs with a
     /// collider.
     Import {
         /// The game's folder, which has a `project.toml`.
@@ -357,6 +371,16 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             motion(&animator, &assets, &mut out)
         }
+        Action::Character {
+            project,
+            blender,
+            assets,
+        } => character(
+            &Project::open(&project)?,
+            &Blender::find(blender, &cli.tools)?,
+            &assets,
+            &mut out,
+        ),
         Action::Import { project, assets } => import(&Project::open(&project)?, &assets, &mut out),
         Action::Photo { project, assets } => {
             let ctl = CalyxCtl::build(&project, &mut out)?;

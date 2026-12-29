@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
 
+use crate::character::CharacterSettings;
 use crate::clip::ClipSettings;
 use crate::person::PersonSettings;
 
@@ -47,6 +48,8 @@ pub struct AssetFile {
     /// How `person` makes a person of it. The description is then only for
     /// the reader.
     pub person: Option<PersonSettings>,
+    /// The clips that `character` joins. The description is then only for the reader.
+    pub character: Option<CharacterSettings>,
     /// How `motion` makes a clip. The description is then only for the reader.
     pub motion: Option<ClipSettings>,
 }

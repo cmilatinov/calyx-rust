@@ -52,12 +52,13 @@ LOOSE = {
     "index": (12, 38, 50),
     "middle": (18, 47, 62),
     "ring": (23, 54, 70),
-    "pinky": (25, 57, 74),
-    "little": (25, 57, 74),
+    "pinky": (31, 64, 80),
+    "little": (31, 64, 80),
 }
 # How far a loose finger points away from the middle one at most, in degrees, if it was modelled
 # to. It is less in half a fist and nothing from 0.7 of one on, where the tips point back.
-FANS = {"index": 9, "ring": 4, "pinky": 10, "little": 10}
+# The little finger leans to the ring finger, since it seems to stick out otherwise.
+FANS = {"index": 7, "ring": 3, "pinky": -3, "little": -3}
 # Where the bones of a thumb point in a loose hand: along it, across to the thumb, to the palm.
 LOOSE_THUMB = ((0.78, 0.5, 0.38), (0.93, 0.2, 0.3), (0.92, -0.15, 0.36))
 # How often a loose finger would swing in a second on its own. The slower, the later it follows.
@@ -748,7 +749,7 @@ def finger_sways(figure, poses, job):
         swings = np.unwrap(swings)
         drive = MOST * np.tanh(SWAY * (swings - swings.mean()) / MOST)
         # A hand that hangs is nearer to closed than to flat, so it closes by less than it opens.
-        drive = np.where(drive > 0, 0.5 * drive, drive)
+        drive = np.where(drive > 0, 0.2 * drive, drive)
         # Only a loose hand gives way, neither a flat one nor half a fist.
         closed = job[side + "_grip"]
         drive *= min(1, 5 * closed) * min(1, max(0, 2 - 4 * closed))
