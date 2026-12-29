@@ -21,6 +21,7 @@ members = [
     "sandbox_authoring",
     "demos",
 ]
+exclude = ["vendor"]
 resolver = "2"
 
 # Build scripts and proc macros keep full debug info, like everything else.
@@ -167,7 +168,8 @@ quote = "1.0.33"
 darling = "0.20.11"
 renet = "1.0.0"
 renet_netcode = "1.0.0"
-renet_steam = "2.1.0"
+# The released one drops why a player is gone. See vendor/renet_steam/README.md.
+renet_steam = { path = "vendor/renet_steam" }
 bincode = { version = "2.0.1", features = ["serde"] }
 lerp = { version = "0.5.0", features = ["derive"] }
 typed-builder = "0.21.0"

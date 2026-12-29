@@ -9,9 +9,10 @@ use crate::net::replication::{
 };
 use crate::net::sync::{SynchronizationOptions, Synchronized};
 use crate::net::{
-    network_id_range, Client, ComponentNetworkObject, GameChannel, GameMessage, MessageHandler,
-    MessageHandlerResult, MessageQueue, MessageRoute, MessageSender, Network, NetworkIdAllocator,
-    ReplicationRecord, ServerEvent, SnapshotEntry, SnapshotPlan, SNAPSHOT_CHUNK_BYTES,
+    network_id_range, Client, ComponentNetworkObject, Departure, GameChannel, GameMessage,
+    MessageHandler, MessageHandlerResult, MessageQueue, MessageRoute, MessageSender, Network,
+    NetworkIdAllocator, ReplicationRecord, ServerEvent, SessionStamp, SnapshotEntry, SnapshotPlan,
+    SNAPSHOT_CHUNK_BYTES,
 };
 use crate::scene::{ComponentEdit, GameObject, Prefab, Scene};
 use crate::test_support::NetworkTestHarness as TestHarness;
@@ -19,6 +20,8 @@ use crate::test_support::{test_game_context, test_registries, test_scene};
 use crate::utils::TypeUuid;
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
+
+mod journal;
 
 const TICK: Duration = Duration::from_millis(16);
 
@@ -315,7 +318,7 @@ fn unconsumed_messages_expire_at_end_of_tick() {
 #[test]
 fn protocol_id_is_schema_derived() {
     assert_ne!(GameMessage::PROTOCOL_ID, 42069);
-    assert_eq!(GameMessage::PROTOCOL_ID, 0x3c66_7d0a_ce0e_a800);
+    assert_eq!(GameMessage::PROTOCOL_ID, 0x6ad0_e6d2_259d_38aa);
 }
 
 #[test]
@@ -339,9 +342,10 @@ fn messages_choose_delivery_channels() {
 
     assert_eq!(
         GameMessage::SelfConnected {
-            client_ids: Vec::new(),
+            clients: Vec::new(),
             id_range: 1,
             host_id: 1,
+            session: SessionStamp::now(1),
         }
         .channel(),
         GameChannel::ReliableOrdered
@@ -1591,6 +1595,7 @@ fn client_disconnect_reaches_the_remaining_clients() {
         MessageSender::Local,
         GameMessage::ServerEvent(ServerEvent::ClientDisconnected {
             client_id: leaving_id,
+            why: Departure::Left,
         }),
     );
     network.update_scene(scenes.current_scene_mut(), registries);
@@ -2050,9 +2055,10 @@ fn relayed_spawn_without_ids_is_refused_by_receiving_clients() {
 fn join_snapshot_messages_travel_ordered_and_only_from_the_server() {
     let messages = [
         GameMessage::SelfConnected {
-            client_ids: Vec::new(),
+            clients: Vec::new(),
             id_range: 1,
             host_id: 1,
+            session: SessionStamp::now(1),
         },
         GameMessage::JoinSnapshot {
             entries: Vec::new(),

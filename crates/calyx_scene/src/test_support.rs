@@ -1,3 +1,7 @@
+mod log_capture;
+
+pub use log_capture::LogCapture;
+
 use crate::assets::{AssetHandle, AssetMetaData, AssetRegistry, AssetSource, FolderSource};
 use crate::audio::{AudioOutput, StartedSound};
 use crate::component::{

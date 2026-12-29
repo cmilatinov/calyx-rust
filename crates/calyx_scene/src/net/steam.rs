@@ -28,6 +28,32 @@ fn accounts_to_admit(
         .collect()
 }
 
+/// The connected players that are no longer in the lobby.
+///
+/// Steam takes a player out of the lobby soon after its game was killed, and one whose
+/// cable was pulled only after a while. The connection is lost after the same time for
+/// both, so only this tells them apart in the log.
+#[derive(Default)]
+struct LobbyLeavers {
+    outside: HashSet<ClientId>,
+    news: Vec<ClientId>,
+}
+
+impl LobbyLeavers {
+    fn look(&mut self, members: &[ClientId], connected: &[ClientId]) {
+        self.outside.retain(|player| connected.contains(player));
+        for &player in connected.iter().filter(|id| !members.contains(id)) {
+            if self.outside.insert(player) {
+                self.news.push(player);
+            }
+        }
+    }
+
+    fn take(&mut self) -> Vec<ClientId> {
+        std::mem::take(&mut self.news)
+    }
+}
+
 /// When a guest in the lobby connects to its host.
 ///
 /// The host refuses a guest it does not yet see in the lobby, and one whose

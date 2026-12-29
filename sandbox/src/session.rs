@@ -264,7 +264,9 @@ impl ComponentTankSession {
     /// peer when hosting. Returns whether this client lost or left its host.
     fn follow(&mut self, scene: &Scene, network: &mut Network) -> bool {
         let events = network.take_events();
-        let lost = events.contains(&NetEvent::Disconnected);
+        let lost = events
+            .iter()
+            .any(|event| matches!(event, NetEvent::Disconnected { .. }));
         if lost {
             log::warn!("The session is over: the host left or did not answer");
         }

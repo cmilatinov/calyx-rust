@@ -1,19 +1,29 @@
 use crate::error::BoxedError;
+use crate::net::ending::Ending;
+use crate::net::link::{LinkState, LinkWatch};
 use crate::net::message::{GameChannel, GameMessage};
+use crate::net::server::player;
 #[cfg(feature = "steam")]
 use crate::net::steam::SteamGuest;
-use crate::net::{MessageQueue, MessageSender, NetworkIdAllocator};
+use crate::net::{MessageQueue, MessageSender, NetworkIdAllocator, NetworkIdRange, SessionStamp};
 use crate::steam::{LobbyId, Steam};
-use renet::{ClientId, RenetClient};
-use renet_netcode::{ClientAuthentication, NetcodeClientTransport};
+use renet::{ClientId, DisconnectReason, RenetClient};
+use renet_netcode::{ClientAuthentication, NetcodeClientTransport, NetcodeDisconnectReason};
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, SystemTime};
+
+/// What a client's log calls the host.
+pub(crate) const THE_HOST: &str = "The host";
+
+/// The host reserves its id range first.
+const HOST_ID_RANGE: NetworkIdRange = 1;
 
 /// What carries a client's packets to the host.
 enum ClientTransport {
     Udp(Box<NetcodeClientTransport>),
     #[cfg(feature = "steam")]
-    Steam(SteamGuest),
+    Steam(Box<SteamGuest>),
 }
 
 /// Local Renet client plus its transport, once it connects to a host.
@@ -24,6 +34,17 @@ pub struct Client {
     /// Allocates the local peer's network object ids from the range the
     /// server assigned it.
     pub(crate) network_ids: NetworkIdAllocator,
+    /// The id range of every peer this one heard of, by which the log names it.
+    id_ranges: HashMap<ClientId, NetworkIdRange>,
+    /// The number of the session, once the client is in it.
+    session: Option<u32>,
+    /// Time since it began to connect.
+    joining_for: Duration,
+    /// Whether the log knows that the connection is open.
+    was_open: bool,
+    link: LinkWatch,
+    /// Why the connection is over.
+    ending: Option<Ending>,
 }
 
 impl Default for Client {
@@ -33,6 +54,12 @@ impl Default for Client {
             transport: None,
             client_ids: Default::default(),
             network_ids: Default::default(),
+            id_ranges: HashMap::new(),
+            session: None,
+            joining_for: Duration::ZERO,
+            was_open: false,
+            link: LinkWatch::default(),
+            ending: None,
         }
     }
 }
@@ -40,12 +67,7 @@ impl Default for Client {
 impl Client {
     /// Creates a disconnected client instance.
     pub fn new() -> Self {
-        Self {
-            client: RenetClient::new(Default::default()),
-            transport: None,
-            client_ids: Default::default(),
-            network_ids: Default::default(),
-        }
+        Self::default()
     }
 
     pub(crate) fn generate_client_id() -> ClientId {
@@ -72,7 +94,9 @@ impl Client {
     /// The socket binds on every interface ([`Client::bind_addr`]), so the
     /// host can be on this machine or on another one.
     pub fn connect(&mut self, server_addr: SocketAddr) -> Result<(), BoxedError> {
-        log::info!("Connecting to server at {server_addr}");
+        *self = Self::default();
+        // Not where, as the address may be a friend's home.
+        log::info!("Joining, 0.00 s: looking for a host at an address");
         let socket = UdpSocket::bind(Self::bind_addr(server_addr)).map_err(|e| {
             log::error!("Failed to bind socket: {e}");
             Box::new(e) as Box<dyn std::error::Error + Send + Sync>
@@ -86,7 +110,6 @@ impl Client {
             })?;
 
         let client_id = Self::generate_client_id();
-        log::trace!("Generated client ID: {client_id}");
 
         let authentication = ClientAuthentication::Unsecure {
             server_addr,
@@ -102,7 +125,6 @@ impl Client {
             })?;
         self.transport = Some(ClientTransport::Udp(Box::new(transport)));
 
-        log::info!("Successfully initialized client transport");
         Ok(())
     }
 
@@ -114,7 +136,10 @@ impl Client {
         steam: &mut Steam,
         lobby: LobbyId,
     ) -> Result<(), BoxedError> {
-        self.transport = Some(ClientTransport::Steam(SteamGuest::new(steam, lobby)?));
+        self.transport = Some(ClientTransport::Steam(Box::new(SteamGuest::new(
+            steam, lobby,
+        )?)));
+        log::info!("Joining, 0.00 s: asked Steam to enter the friend's lobby");
         Ok(())
     }
 
@@ -134,29 +159,66 @@ impl Client {
 
     /// Advances the client and queues any received messages.
     pub fn update(&mut self, queue: &mut MessageQueue, duration: Duration) {
+        if self.ending.is_some() {
+            return;
+        }
+        self.joining_for += duration;
+        let silent = self.silence() + duration;
         let Self {
-            client, transport, ..
+            client,
+            transport,
+            ending,
+            ..
         } = self;
 
         client.update(duration);
 
+        let mut steps: Vec<String> = Vec::new();
         match transport {
             Some(ClientTransport::Udp(transport)) => {
-                if let Err(err) = transport.update(duration, client) {
-                    log::error!("Error updating transport: {err:?}");
-                }
-
-                if let Err(err) = transport.send_packets(client) {
-                    log::error!("Error sending packets: {err}");
+                // Without a connection both fail, and the ending says why.
+                let updated = transport.update(duration, client);
+                if client.is_disconnected() {
+                    *ending = Some(match transport.disconnect_reason() {
+                        None | Some(NetcodeDisconnectReason::DisconnectedByClient) => {
+                            let reason = client.disconnect_reason();
+                            Ending::broken(reason.unwrap_or(DisconnectReason::Transport))
+                        }
+                        Some(reason) => Ending::of_host(reason, silent),
+                    });
+                } else {
+                    if let Err(err) = updated {
+                        log::error!("Error updating transport: {err}");
+                    }
+                    if transport.disconnect_reason().is_none() {
+                        if let Err(err) = transport.send_packets(client) {
+                            log::error!("Error sending packets: {err}");
+                        }
+                    }
                 }
             }
             #[cfg(feature = "steam")]
-            Some(ClientTransport::Steam(guest)) => guest.update(duration, client),
+            Some(ClientTransport::Steam(guest)) => {
+                guest.update(duration, client);
+                steps.append(&mut guest.take_steps());
+                *ending = guest.take_ending();
+            }
             None => {}
         }
+        let is_open = client.is_connected();
+        for step in steps {
+            self.log_join_step(&step);
+        }
+        self.receive_messages(queue, is_open);
+    }
 
+    /// Queues what came from the server. That may be before renet says that the
+    /// connection `is_open`.
+    fn receive_messages(&mut self, queue: &mut MessageQueue, mut is_open: bool) {
+        let client = &mut self.client;
+        let (mut messages, mut objects, mut size) = (0, 0, 0);
         for channel in GameChannel::ALL {
-            while let Some((message, _)) = client.receive_message(channel).and_then(|bytes| {
+            while let Some((message, bytes)) = client.receive_message(channel).and_then(|bytes| {
                 bincode::serde::decode_from_slice::<GameMessage, _>(
                     &bytes,
                     bincode::config::standard(),
@@ -167,8 +229,124 @@ impl Client {
                 })
                 .ok()
             }) {
+                if let GameMessage::JoinSnapshot { .. } | GameMessage::SnapshotComponent { .. } =
+                    &message
+                {
+                    messages += 1;
+                    objects += message.spawned_objects();
+                    size += bytes;
+                }
+                is_open = true;
                 queue.queue_message(MessageSender::Server, message);
             }
+        }
+        if is_open && !std::mem::replace(&mut self.was_open, true) {
+            self.log_join_step("the connection to the host is open");
+        }
+        if messages > 0 {
+            let size = size as f32 / 1000.0;
+            self.log_join_step(&format!(
+                "got {objects} objects and {size:.1} kB of the snapshot in {messages} messages"
+            ));
+        }
+    }
+
+    /// How long nothing came from the host.
+    fn silence(&self) -> Duration {
+        match &self.transport {
+            Some(ClientTransport::Udp(transport)) => transport.time_since_last_received_packet(),
+            #[cfg(feature = "steam")]
+            Some(ClientTransport::Steam(guest)) => guest.silence(),
+            None => Duration::ZERO,
+        }
+    }
+
+    /// Takes in what the server says to a client that is now in its session: the
+    /// range of its ids, and the other `clients` with theirs.
+    pub(crate) fn enter(
+        &mut self,
+        id_range: NetworkIdRange,
+        host_id: ClientId,
+        clients: &[(ClientId, NetworkIdRange)],
+        session: SessionStamp,
+    ) {
+        self.network_ids.assign(id_range);
+        self.id_ranges = clients.iter().copied().collect();
+        self.id_ranges.insert(host_id, HOST_ID_RANGE);
+        let own = self.client_id();
+        let others = clients.iter().map(|&(id, _)| id);
+        self.client_ids = others.filter(|&id| own != Some(id)).collect();
+        self.session = Some(session.number);
+        self.log_join_step(&format!(
+            "in session {} as {}, and the host's clock reads {}",
+            session.number,
+            player(Some(id_range)),
+            session.clock()
+        ));
+    }
+
+    /// Another client is in the session.
+    pub(crate) fn meet(&mut self, client_id: ClientId, id_range: NetworkIdRange) {
+        self.client_ids.push(client_id);
+        self.id_ranges.insert(client_id, id_range);
+    }
+
+    /// What the log calls the peer `client_id`. See `Server::player`.
+    pub(crate) fn player(&self, client_id: ClientId) -> String {
+        player(self.id_range(client_id))
+    }
+
+    /// The range that the ids of the peer `client_id` are from, if it is known.
+    pub(crate) fn id_range(&self, client_id: ClientId) -> Option<NetworkIdRange> {
+        self.id_ranges.get(&client_id).copied()
+    }
+
+    /// The number of the session, once the client is in it.
+    pub(crate) fn session(&self) -> Option<u32> {
+        self.session
+    }
+
+    /// Writes into the log how far this client is with joining.
+    pub(crate) fn log_join_step(&self, step: &str) {
+        log::info!("Joining, {:.2} s: {step}", self.joining_for.as_secs_f32());
+    }
+
+    /// Why the connection is over, once it is.
+    pub(crate) fn ending(&self) -> Option<&Ending> {
+        self.ending.as_ref()
+    }
+
+    /// How the connection to the host is.
+    pub(crate) fn link(&self) -> LinkState {
+        self.link.state()
+    }
+
+    /// What the connection was like in the last seconds, for the log.
+    pub(crate) fn link_history(&self) -> Vec<String> {
+        self.link.history(THE_HOST)
+    }
+
+    /// Looks at the connection, `passed` seconds after the last time, and writes
+    /// into the log what it has to know.
+    pub(crate) fn watch(&mut self, passed: f32) {
+        if self.ending.is_some() || !self.client.is_connected() {
+            return;
+        }
+        let info = self.client.network_info();
+        let state = LinkState {
+            ping: info.rtt as f32,
+            loss: info.packet_loss as f32,
+            received: info.bytes_received_per_second as f32,
+            sent: info.bytes_sent_per_second as f32,
+            silent: self.silence().as_secs_f32(),
+            quality: match &self.transport {
+                #[cfg(feature = "steam")]
+                Some(ClientTransport::Steam(guest)) => guest.quality(),
+                _ => None,
+            },
+        };
+        if let Some(line) = self.link.update(passed, state) {
+            line.log(THE_HOST);
         }
     }
 

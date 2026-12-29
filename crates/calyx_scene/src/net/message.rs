@@ -1,6 +1,6 @@
 use crate::core::AbsoluteTime;
 use crate::math::Transform;
-use crate::net::{NetworkIdRange, NetworkObjectId, RelayTarget, SnapshotEntry};
+use crate::net::{Departure, NetworkIdRange, NetworkObjectId, RelayTarget, SnapshotEntry};
 use renet::{ClientId, DefaultChannel};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
@@ -42,8 +42,36 @@ impl From<GameChannel> for u8 {
 pub enum ServerEvent {
     /// A client joined the session.
     ClientConnected { client_id: ClientId },
-    /// A client left the session.
-    ClientDisconnected { client_id: ClientId },
+    /// A client left the session or was lost.
+    ClientDisconnected { client_id: ClientId, why: Departure },
+}
+
+/// What the logs of two peers in a session are put together by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionStamp {
+    /// A short number that the host made up.
+    pub number: u32,
+    /// What the clock in the host's log reads, in milliseconds since 1970 in the
+    /// host's own time zone.
+    pub clock: i64,
+}
+
+impl SessionStamp {
+    /// Session `number`, now.
+    pub fn now(number: u32) -> Self {
+        let clock = chrono::Local::now().naive_local().and_utc();
+        Self {
+            number,
+            clock: clock.timestamp_millis(),
+        }
+    }
+
+    /// The host's clock as its log writes it.
+    pub fn clock(&self) -> String {
+        chrono::DateTime::from_timestamp_millis(self.clock)
+            .map(|clock| clock.format("%Y-%m-%d %H:%M:%S%.3f").to_string())
+            .unwrap_or_default()
+    }
 }
 
 /// Messages exchanged between clients and the server.
@@ -53,17 +81,22 @@ pub enum GameMessage {
     /// Wrapped server lifecycle event.
     ServerEvent(ServerEvent),
     // CLIENT EVENTS
-    /// Sent to a newly connected client with its peer list, the range it
-    /// allocates network object ids from and the host's id.
+    /// Sent to a newly connected client with the clients in the session and the
+    /// range of each, the range it allocates network object ids from, and which
+    /// session it is.
     SelfConnected {
-        client_ids: Vec<ClientId>,
+        clients: Vec<(ClientId, NetworkIdRange)>,
         id_range: NetworkIdRange,
         host_id: ClientId,
+        session: SessionStamp,
     },
     /// Broadcast when a new peer joins.
-    ClientConnected { client_id: ClientId },
+    ClientConnected {
+        client_id: ClientId,
+        id_range: NetworkIdRange,
+    },
     /// Broadcast when a peer disconnects.
-    ClientDisconnected { client_id: ClientId },
+    ClientDisconnected { client_id: ClientId, why: Departure },
     // SYNCHRONIZATION EVENTS
     /// Periodic host-to-client clock synchronization message.
     SyncTime { current_time: AbsoluteTime },
@@ -129,11 +162,12 @@ pub enum GameMessage {
 impl GameMessage {
     const PROTOCOL_SCHEMA: &str = concat!(
         "ServerEvent{ClientConnected(client_id:ClientId),",
-        "ClientDisconnected(client_id:ClientId)};",
+        "ClientDisconnected(client_id:ClientId,why:Departure)};",
         "GameMessage{ServerEvent(ServerEvent),",
-        "SelfConnected(client_ids:Vec<ClientId>,id_range:NetworkIdRange,host_id:ClientId),",
-        "ClientConnected(client_id:ClientId),",
-        "ClientDisconnected(client_id:ClientId),",
+        "SelfConnected(clients:Vec<(ClientId,NetworkIdRange)>,id_range:NetworkIdRange,",
+        "host_id:ClientId,session:SessionStamp(number:u32,clock:i64)),",
+        "ClientConnected(client_id:ClientId,id_range:NetworkIdRange),",
+        "ClientDisconnected(client_id:ClientId,why:Departure),",
         "SyncTime(current_time:AbsoluteTime),",
         "SyncComponent(time:AbsoluteTime,network_object_id:NetworkObjectId,",
         "from_client_id:ClientId,component_uuid:Uuid,data:Vec<u8>),",
@@ -148,6 +182,7 @@ impl GameMessage {
         "SnapshotComponent(network_object_id:NetworkObjectId,component_uuid:Uuid,data:Vec<u8>),",
         "Custom(from_client_id:ClientId,target:RelayTarget,channel:GameChannel,kind:Uuid,",
         "payload:Vec<u8>)};",
+        "Departure{Left,Lost,Refused};",
         "GameChannel{Unreliable,ReliableUnordered,ReliableOrdered};",
         "RelayTarget{ToAll,ToHost,ToPeer(ClientId),ToOwnerOf(NetworkObjectId)};",
         "SnapshotEntry{Destroy(network_object_id:NetworkObjectId),",
@@ -196,6 +231,20 @@ impl GameMessage {
             )),
             None => Err(String::from("is a server-only message")),
         }
+    }
+
+    /// How many network objects a part of a join snapshot brings.
+    pub(crate) fn spawned_objects(&self) -> usize {
+        let Self::JoinSnapshot { entries } = self else {
+            return 0;
+        };
+        let objects = entries.iter().map(|entry| match entry {
+            SnapshotEntry::Spawn {
+                network_object_ids, ..
+            } => network_object_ids.len(),
+            _ => 0,
+        });
+        objects.sum()
     }
 
     /// Returns the transport channel to use for this message type.

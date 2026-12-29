@@ -3,7 +3,7 @@ use crate::assets::AssetHandle;
 use crate::core::{AbsoluteTime, Time, TimeType};
 use crate::error::BoxedError;
 use crate::math::Transform;
-use crate::net::client::Client;
+use crate::net::client::{Client, THE_HOST};
 use crate::net::game_message::{encode, send_outgoing, GameInbox, OutgoingMessage};
 use crate::net::object_index::NetworkObjectIndex;
 use crate::net::replication::{
@@ -12,8 +12,8 @@ use crate::net::replication::{
 };
 use crate::net::server::Server;
 use crate::net::{
-    ComponentNetworkObject, GameMessage, MessageHandler, MessageHandlerResult, MessageQueue,
-    MessageSender, NetEvent, NetMessage, Relay,
+    ComponentNetworkObject, Departure, GameMessage, LinkState, MessageHandler,
+    MessageHandlerResult, MessageQueue, MessageSender, NetEvent, NetMessage, NetworkIdRange, Relay,
 };
 use crate::registries::Registries;
 use crate::scene::{GameObject, Prefab, Scene};
@@ -68,6 +68,9 @@ impl Default for Network {
 impl Network {
     const DEFAULT_TICK_RATE_HZ: f32 = 30.0;
 
+    /// A frame of so many seconds looks like a bad connection to everybody else.
+    const LONG_FRAME: TimeType = 0.25;
+
     /// Creates a network resource with a fixed replication tick rate.
     pub fn new(tick_rate: f32) -> Self {
         assert!(tick_rate > 0.0);
@@ -113,6 +116,15 @@ impl Network {
         let range = server
             .reserve_id_range(local_id)
             .ok_or("no network object id range left for the host")?;
+        log::info!(
+            "Hosting session {} {} as {}",
+            server.session(),
+            match server.udp_addr() {
+                Some(address) => format!("at port {}", address.port()),
+                None => "over Steam".into(),
+            },
+            server.player(local_id)
+        );
         self.client = Client::default();
         self.client.network_ids.assign(range);
         self.server = Some(server);
@@ -223,12 +235,15 @@ impl Network {
             && self.client.is_disconnected()
         {
             self.reported_disconnect = true;
-            self.inbox.push_event(NetEvent::Disconnected);
+            let why = self.part_with_host();
+            self.inbox.push_event(NetEvent::Disconnected { why });
         }
         if self.server.as_ref().is_some_and(Server::has_failed) {
             self.leave();
-            self.inbox.push_event(NetEvent::Disconnected);
+            let why = Departure::Refused;
+            self.inbox.push_event(NetEvent::Disconnected { why });
         }
+        self.watch(time.static_delta_time());
         self.queue.receive_messages(
             None,
             &mut TimeSyncContext {
@@ -237,6 +252,36 @@ impl Network {
             },
             &mut NetworkTimeSync,
         );
+    }
+
+    /// Writes into the log why the connection to the host is over, and what it was
+    /// like before if it was lost.
+    fn part_with_host(&self) -> Departure {
+        let Some(ending) = self.client.ending() else {
+            return Departure::Lost;
+        };
+        // Whoever never got in finds no host, again and again.
+        if ending.departure == Departure::Lost && self.local_id.is_some() {
+            log::warn!("{THE_HOST} {ending}");
+            for second in self.client.link_history() {
+                log::info!("{second}");
+            }
+        } else {
+            log::info!("{THE_HOST} {ending}");
+        }
+        ending.departure
+    }
+
+    /// Looks at the connections to the other peers, `passed` seconds after the last
+    /// time, and at how long this peer itself was silent.
+    fn watch(&mut self, passed: TimeType) {
+        match &mut self.server {
+            Some(server) => server.watch(passed),
+            None => self.client.watch(passed),
+        }
+        if passed > Self::LONG_FRAME && !self.peers().is_empty() {
+            log::warn!("This game stood still for {passed:.2} s, so nobody heard it");
+        }
     }
 
     /// Applies queued scene-related replication messages.
@@ -289,7 +334,8 @@ impl Network {
         };
         if owner_id != client_id {
             log::warn!(
-                "Refusing to destroy network object {network_object_id} owned by {owner_id}"
+                "Refusing to destroy network object {network_object_id} of {}",
+                self.player(owner_id)
             );
             return false;
         }
@@ -336,7 +382,9 @@ impl Network {
         };
         if owner_id != client_id {
             log::warn!(
-                "Refusing to change component {component_uuid} of network object                  {network_object_id} owned by {owner_id}"
+                "Refusing to change component {component_uuid} of network object \
+                 {network_object_id} of {}",
+                self.player(owner_id)
             );
             return false;
         }
@@ -445,6 +493,50 @@ impl Network {
                 .into_iter()
                 .chain(self.client.client_ids.iter().copied())
                 .collect(),
+        }
+    }
+
+    /// The number of a peer in the session, this one included, under which the log
+    /// has it: the host is 1. `None` for a peer that is not known.
+    pub fn number_of(&self, peer: ClientId) -> Option<NetworkIdRange> {
+        match &self.server {
+            Some(server) => server.id_range(peer),
+            None => self.client.id_range(peer),
+        }
+    }
+
+    /// What the log calls the peer. An id or a name does not belong into a log, as
+    /// players send theirs around.
+    fn player(&self, peer: ClientId) -> String {
+        match &self.server {
+            Some(server) => server.player(peer),
+            None => self.client.player(peer),
+        }
+    }
+
+    /// The short number the session has in the logs of all its peers.
+    pub fn session(&self) -> Option<u32> {
+        match &self.server {
+            Some(server) => Some(server.session()),
+            None => self.client.session(),
+        }
+    }
+
+    /// How the connection to `peer` is. A client is only connected to its host.
+    pub fn link(&self, peer: ClientId) -> Option<LinkState> {
+        match &self.server {
+            Some(server) => server.link(peer),
+            None => (Some(peer) == self.host_id && self.is_connected()).then(|| self.client.link()),
+        }
+    }
+
+    /// Writes into the log how far a peer is with joining the session, with the time
+    /// since it began: on the host one of the clients, and on a client itself. The
+    /// engine writes the steps until the join snapshot arrived.
+    pub fn log_join_step(&self, peer: ClientId, step: &str) {
+        match &self.server {
+            Some(server) => server.log_join_step(peer, step),
+            None => self.client.log_join_step(step),
         }
     }
 

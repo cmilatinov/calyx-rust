@@ -1,10 +1,25 @@
-use super::{accounts_to_admit, JoinAttempts};
+use super::{accounts_to_admit, JoinAttempts, LobbyLeavers};
 use crate::net::Network;
 use crate::steam::{LobbyId, Steam};
 
 #[test]
 fn the_host_admits_lobby_members_that_are_not_connected() {
     assert_eq!(accounts_to_admit([1, 2, 3], &[2, 9]), [1, 3].into());
+}
+
+#[test]
+fn a_player_who_is_connected_and_left_the_lobby_is_news_once() {
+    let mut leavers = LobbyLeavers::default();
+    leavers.look(&[1, 2, 3], &[2, 3]);
+    assert!(leavers.take().is_empty());
+    leavers.look(&[1, 3], &[2, 3]);
+    leavers.look(&[1, 3], &[2, 3]);
+    assert_eq!(leavers.take(), [2]);
+    leavers.look(&[1, 3], &[3]);
+    assert!(leavers.take().is_empty());
+    // It is back, and leaves again.
+    leavers.look(&[1, 3], &[2, 3]);
+    assert_eq!(leavers.take(), [2]);
 }
 
 #[test]

@@ -5,8 +5,10 @@
 
 mod client;
 mod component;
+mod ending;
 mod game_message;
 mod ids;
+mod link;
 mod message;
 mod network;
 mod object_index;
@@ -20,8 +22,10 @@ mod sync;
 
 pub use client::*;
 pub use component::*;
+pub use ending::Departure;
 pub use game_message::{NetEvent, NetMessage, Relay, RelayTarget};
 pub use ids::*;
+pub use link::{LinkState, LinkTrouble};
 pub use message::*;
 pub use network::*;
 pub use server::*;

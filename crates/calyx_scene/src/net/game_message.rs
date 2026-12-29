@@ -9,8 +9,8 @@
 
 use crate::net::replication::{find_network_object, ReplicationContext};
 use crate::net::{
-    ComponentNetworkObject, GameChannel, GameMessage, MessageHandler, MessageHandlerResult,
-    MessageSender, NetworkObjectId,
+    ComponentNetworkObject, Departure, GameChannel, GameMessage, MessageHandler,
+    MessageHandlerResult, MessageSender, NetworkObjectId,
 };
 use crate::scene::GameObject;
 use crate::utils::TypeUuid;
@@ -145,12 +145,12 @@ pub enum NetEvent {
     Connected,
     /// Another peer joined the session.
     PeerConnected { peer: ClientId },
-    /// Another peer left the session or timed out.
-    PeerDisconnected { peer: ClientId },
+    /// Another peer left the session or was lost.
+    PeerDisconnected { peer: ClientId, why: Departure },
     /// This client lost its connection to the host, or never made it. A host
     /// gets this when Steam could not open its lobby. Either way the peer is
     /// no longer in a Steam lobby.
-    Disconnected,
+    Disconnected { why: Departure },
 }
 
 /// Most game messages kept unread before the oldest is dropped.
@@ -182,10 +182,9 @@ impl GameInbox {
         if self.messages.len() >= INBOX_CAPACITY {
             if let Some(dropped) = self.messages.pop_front() {
                 log::warn!(
-                    "Dropped an unread game message of type {} from {}: {INBOX_CAPACITY} \
-                     messages are waiting to be received",
-                    dropped.kind,
-                    dropped.sender
+                    "Dropped an unread game message of type {}: {INBOX_CAPACITY} messages \
+                     are waiting to be received",
+                    dropped.kind
                 );
             }
         }
@@ -216,10 +215,7 @@ impl GameInbox {
                 bincode::config::standard(),
             ) {
                 Ok((message, _)) => taken.push((received.sender, message)),
-                Err(e) => log::error!(
-                    "Failed to decode game message of type {kind} from {}: {e}",
-                    received.sender
-                ),
+                Err(e) => log::error!("Failed to decode game message of type {kind}: {e}"),
             }
             false
         });
@@ -307,7 +303,8 @@ pub(crate) fn send_outgoing(context: &mut ReplicationContext, outgoing: Vec<Outg
                 if owner_id != local_id {
                     log::warn!(
                         "Refusing to send game message of type {kind} as the owner of network \
-                         object {network_object_id} owned by {owner_id}"
+                         object {network_object_id}, which belongs to {}",
+                        context.player(owner_id)
                     );
                     continue;
                 }
@@ -350,8 +347,9 @@ fn relay_on_server(
         return;
     };
     let from_host = acting_client_id == host_id;
+    let sender = context.player(acting_client_id);
     let refuse = |reason: &str| {
-        log::warn!("Refused game message of type {kind} from {acting_client_id}: {reason}");
+        log::warn!("Refused game message of type {kind} from {sender}: {reason}");
     };
     let mut deliver_to_host = false;
     let result = match *target {
@@ -380,7 +378,7 @@ fn relay_on_server(
                     return;
                 };
                 if !server.client_ids_iter().any(|id| id == peer) {
-                    return refuse(&format!("peer {peer} is not connected"));
+                    return refuse("the peer it is for is not connected");
                 }
                 Some(server.send_message(peer, message))
             }
@@ -398,7 +396,8 @@ fn relay_on_server(
                 Some(owner_id) if owner_id == acting_client_id => {}
                 Some(owner_id) => {
                     return refuse(&format!(
-                        "network object {network_object_id} is owned by {owner_id}"
+                        "network object {network_object_id} belongs to {}",
+                        context.player(owner_id)
                     ))
                 }
                 None => {

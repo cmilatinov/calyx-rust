@@ -1,10 +1,12 @@
 use crate::error::BoxedError;
+use crate::net::ending::Ending;
+use crate::net::link::{LinkState, LinkWatch};
 use crate::net::message::{GameChannel, GameMessage};
 #[cfg(feature = "steam")]
 use crate::net::steam::SteamHost;
 use crate::net::{
-    MessageQueue, MessageSender, NetworkIdRange, NetworkObjectId, ReplicationRecord, ServerEvent,
-    SnapshotPlan, SNAPSHOT_CHUNK_BYTES, SNAPSHOT_LIVE_HEADROOM_BYTES,
+    Departure, MessageQueue, MessageSender, NetworkIdRange, NetworkObjectId, ReplicationRecord,
+    ServerEvent, SessionStamp, SnapshotPlan, SNAPSHOT_CHUNK_BYTES, SNAPSHOT_LIVE_HEADROOM_BYTES,
 };
 use crate::steam::{LobbyId, Steam};
 use renet::{Bytes, ClientId, ConnectionConfig, RenetServer};
@@ -21,7 +23,58 @@ enum ServerTransport {
         addr: SocketAddr,
     },
     #[cfg(feature = "steam")]
-    Steam(SteamHost),
+    Steam(Box<SteamHost>),
+}
+
+impl ServerTransport {
+    /// How long nothing came from a connected client.
+    fn silence(&self, client_id: ClientId) -> Option<Duration> {
+        match self {
+            Self::Udp { transport, .. } => transport.time_since_last_received_packet(client_id),
+            #[cfg(feature = "steam")]
+            Self::Steam(host) => host.silence(client_id),
+        }
+    }
+
+    /// How Steam rates the connection to a client, at this end and at the other.
+    fn quality(&self, client_id: ClientId) -> Option<(f32, f32)> {
+        match self {
+            Self::Udp { .. } => {
+                let _ = client_id;
+                None
+            }
+            #[cfg(feature = "steam")]
+            Self::Steam(host) => host.quality(client_id),
+        }
+    }
+
+    /// Why a client that had been `silent` for so long is gone, which renet puts
+    /// down to `reason`.
+    fn ending(
+        &mut self,
+        client_id: ClientId,
+        reason: renet::DisconnectReason,
+        silent: Duration,
+    ) -> Ending {
+        match self {
+            Self::Udp { .. } => {
+                let _ = client_id;
+                Ending::of_client(reason, silent)
+            }
+            #[cfg(feature = "steam")]
+            Self::Steam(host) => host.ending(client_id, reason, silent),
+        }
+    }
+}
+
+/// A connected client, for the log.
+#[derive(Default)]
+struct Guest {
+    /// How long it has been connected.
+    here_for: Duration,
+    /// How long nothing had come from it at the last look.
+    silent: Duration,
+    link: LinkWatch,
 }
 
 /// Local authoritative server plus its transport.
@@ -42,6 +95,9 @@ pub struct Server {
     /// Client id of the host peer, which is not one of the transport's
     /// clients; each client learns it in its `SelfConnected`.
     host_id: ClientId,
+    /// The short number that the logs know this session by.
+    session: u32,
+    guests: HashMap<ClientId, Guest>,
 }
 
 /// Component sync a client sent, kept encoded so the relay forwards the
@@ -90,7 +146,10 @@ impl Server {
     pub(crate) fn over_steam(steam: &Steam, max_players: u32) -> Result<Self, BoxedError> {
         let host = SteamHost::new(steam, max_players)?;
         let host_id = host.host_id();
-        Ok(Self::with_transport(ServerTransport::Steam(host), host_id))
+        Ok(Self::with_transport(
+            ServerTransport::Steam(Box::new(host)),
+            host_id,
+        ))
     }
 
     #[cfg(not(feature = "steam"))]
@@ -107,12 +166,62 @@ impl Server {
             next_id_range: 1,
             record: ReplicationRecord::default(),
             host_id,
+            session: 1000 + rand::random::<u32>() % 9000,
+            guests: HashMap::new(),
         }
     }
 
     /// Client id of the host peer.
     pub(crate) fn host_id(&self) -> ClientId {
         self.host_id
+    }
+
+    /// The short number that the logs know this session by.
+    pub(crate) fn session(&self) -> u32 {
+        self.session
+    }
+
+    /// What the log calls the peer `client_id`: by the number of its id range, as a
+    /// Steam id does not belong into a log that players send around.
+    pub(crate) fn player(&self, client_id: ClientId) -> String {
+        player(self.id_range(client_id))
+    }
+
+    /// Writes into the log how far a client is with joining.
+    pub(crate) fn log_join_step(&self, client_id: ClientId, step: &str) {
+        let here_for = self.guests.get(&client_id).map(|guest| guest.here_for);
+        log::info!(
+            "{}, {:.2} s after its connection: {step}",
+            self.player(client_id),
+            here_for.unwrap_or_default().as_secs_f32()
+        );
+    }
+
+    /// How the connection to a client is.
+    pub(crate) fn link(&self, client_id: ClientId) -> Option<LinkState> {
+        Some(self.guests.get(&client_id)?.link.state())
+    }
+
+    /// Looks at the connection of each client, `passed` seconds after the last time,
+    /// and writes into the log what it has to know.
+    pub(crate) fn watch(&mut self, passed: f32) {
+        for (&client_id, guest) in &mut self.guests {
+            let Ok(info) = self.server.network_info(client_id) else {
+                continue;
+            };
+            let silent = self.transport.silence(client_id).unwrap_or_default();
+            let state = LinkState {
+                ping: info.rtt as f32,
+                loss: info.packet_loss as f32,
+                received: info.bytes_received_per_second as f32,
+                sent: info.bytes_sent_per_second as f32,
+                silent: silent.as_secs_f32(),
+                quality: self.transport.quality(client_id),
+            };
+            if let Some(line) = guest.link.update(passed, state) {
+                line.log(&player(self.id_ranges.get(&client_id).copied()));
+            }
+        }
     }
 
     /// The Steam lobby the server takes its clients from, once it is open.
@@ -154,6 +263,10 @@ impl Server {
     /// snapshot, and the snapshot holds every change relayed before it.
     pub fn update(&mut self, queue: &mut MessageQueue, duration: Duration) {
         self.server.update(duration);
+        for (&client_id, guest) in &mut self.guests {
+            guest.here_for += duration;
+            guest.silent = self.transport.silence(client_id).unwrap_or_default() + duration;
+        }
         match &mut self.transport {
             ServerTransport::Udp { transport, .. } => {
                 if let Err(err) = transport.update(duration, &mut self.server) {
@@ -165,35 +278,35 @@ impl Server {
         }
 
         while let Some(event) = self.server.get_event() {
-            match &event {
+            let event = match event {
                 renet::ServerEvent::ClientConnected { client_id } => {
-                    log::info!("Client connected: {client_id}");
-                    self.welcome_client(*client_id);
+                    self.guests.insert(client_id, Guest::default());
+                    self.welcome_client(client_id);
+                    ServerEvent::ClientConnected { client_id }
                 }
                 renet::ServerEvent::ClientDisconnected { client_id, reason } => {
-                    log::info!("Client disconnected: {client_id}, reason: {reason}");
+                    let why = self.part_with(client_id, reason);
+                    ServerEvent::ClientDisconnected { client_id, why }
                 }
+            };
+            queue.queue_message(MessageSender::Local, GameMessage::ServerEvent(event));
+        }
+        #[cfg(feature = "steam")]
+        if let ServerTransport::Steam(host) = &mut self.transport {
+            for client_id in host.take_lobby_leavers() {
+                self.log_join_step(client_id, "Steam says that it is no longer in the lobby");
             }
-            queue.queue_message(
-                MessageSender::Local,
-                GameMessage::ServerEvent(match event {
-                    renet::ServerEvent::ClientConnected { client_id } => {
-                        ServerEvent::ClientConnected { client_id }
-                    }
-                    renet::ServerEvent::ClientDisconnected { client_id, .. } => {
-                        ServerEvent::ClientDisconnected { client_id }
-                    }
-                }),
-            );
         }
 
         let Self {
             server,
             transport,
             pending_syncs,
+            id_ranges,
             ..
         } = self;
         for client_id in server.clients_id() {
+            let sender = || player(id_ranges.get(&client_id).copied());
             for channel in GameChannel::ALL {
                 while let Some(bytes) = server.receive_message(client_id, channel) {
                     let message = match bincode::serde::decode_from_slice::<GameMessage, _>(
@@ -202,12 +315,12 @@ impl Server {
                     ) {
                         Ok((message, _)) => message,
                         Err(e) => {
-                            log::error!("Failed to decode message from client {client_id}: {e}");
+                            log::error!("Failed to decode a message from {}: {e}", sender());
                             continue;
                         }
                     };
                     if let Err(reason) = message.check_client_origin(client_id) {
-                        log::warn!("Rejected message from client {client_id}: it {reason}");
+                        log::warn!("Rejected a message from {}: it {reason}", sender());
                         continue;
                     }
                     if let GameMessage::SyncComponent {
@@ -238,25 +351,52 @@ impl Server {
         }
     }
 
+    /// Writes into the log why a client is gone, and what its connection was like
+    /// before if it was lost.
+    fn part_with(&mut self, client_id: ClientId, reason: renet::DisconnectReason) -> Departure {
+        let guest = self.guests.remove(&client_id).unwrap_or_default();
+        let ending = self.transport.ending(client_id, reason, guest.silent);
+        let player = self.player(client_id);
+        let here_for = guest.here_for.as_secs();
+        if ending.departure == Departure::Lost {
+            log::warn!("{player} {ending}, after {here_for} s in the session");
+            for second in guest.link.history(&player) {
+                log::info!("{second}");
+            }
+        } else {
+            log::info!("{player} {ending}, after {here_for} s in the session");
+        }
+        ending.departure
+    }
+
     /// Sends a client that just connected its `SelfConnected`, then its join
     /// snapshot, and tells every other client it joined.
     fn welcome_client(&mut self, client_id: ClientId) {
         let Some(id_range) = self.reserve_id_range(client_id) else {
-            log::error!("No network object id range left for client {client_id}");
+            log::error!("No network object id range left for a client");
             return;
         };
+        self.log_join_step(client_id, &format!("it is in session {}", self.session));
+        let clients = self.client_ids_iter();
+        let clients = clients.filter_map(|id| Some((id, self.id_range(id)?)));
         let self_connected = GameMessage::SelfConnected {
-            client_ids: self.client_ids(),
+            clients: clients.collect(),
             id_range,
             host_id: self.host_id,
+            session: SessionStamp::now(self.session),
         };
         if let Err(e) = self.send_message(client_id, &self_connected) {
-            log::warn!("Failed to send SelfConnected to {client_id}: {e}");
+            log::warn!(
+                "Failed to send SelfConnected to {}: {e}",
+                self.player(client_id)
+            );
         }
         self.send_join_snapshot(client_id);
-        if let Err(e) =
-            self.broadcast_message_except(client_id, &GameMessage::ClientConnected { client_id })
-        {
+        let connected = GameMessage::ClientConnected {
+            client_id,
+            id_range,
+        };
+        if let Err(e) = self.broadcast_message_except(client_id, &connected) {
             log::warn!("Failed to broadcast ClientConnected: {e}");
         }
     }
@@ -272,6 +412,7 @@ impl Server {
     fn send_join_snapshot(&mut self, client_id: ClientId) {
         let messages = self.record.messages(SNAPSHOT_CHUNK_BYTES);
         if messages.is_empty() {
+            self.log_join_step(client_id, "nothing changed yet, so it needs no snapshot");
             return;
         }
         let channel = GameChannel::ReliableOrdered;
@@ -282,18 +423,22 @@ impl Server {
         let plan = SnapshotPlan::new(&messages, budget);
         if plan.is_truncated() {
             log::warn!(
-                "Join snapshot for client {client_id} is {} bytes, over its {budget}-byte \
-                 budget on the reliable channel; sending the first {} bytes, so the client \
-                 misses the rest of the replicated state",
+                "Join snapshot for {} is {} bytes, over its {budget}-byte budget on the \
+                 reliable channel; sending the first {} bytes, so the client misses the \
+                 rest of the replicated state",
+                self.player(client_id),
                 plan.total_bytes,
                 plan.sent_bytes
             );
         } else {
-            log::debug!(
-                "Sending client {client_id} a join snapshot of {} bytes in {} messages",
-                plan.total_bytes,
+            let objects = messages.iter().map(GameMessage::spawned_objects);
+            let step = format!(
+                "sent the snapshot, {} objects and {:.1} kB in {} messages",
+                objects.sum::<usize>(),
+                plan.total_bytes as f32 / 1000.0,
                 plan.messages.len()
             );
+            self.log_join_step(client_id, &step);
         }
         for bytes in plan.messages {
             self.server.send_message(client_id, channel, bytes);
@@ -320,9 +465,10 @@ impl Server {
             match owner {
                 Some(owner_id) if owner_id != sync.sender => {
                     log::warn!(
-                        "Rejected sync of network object {} owned by {owner_id} from {}",
+                        "Rejected sync of network object {} of {} from {}",
                         sync.network_object_id,
-                        sync.sender
+                        self.player(owner_id),
+                        self.player(sync.sender)
                     );
                     continue;
                 }
@@ -462,5 +608,13 @@ impl Drop for Server {
             #[cfg(feature = "steam")]
             ServerTransport::Steam(host) => host.disconnect_all(&mut self.server),
         }
+    }
+}
+
+/// What the log calls the player whose network object ids are from `id_range`.
+pub(crate) fn player(id_range: Option<NetworkIdRange>) -> String {
+    match id_range {
+        Some(number) => format!("Player {number}"),
+        None => "An unknown player".into(),
     }
 }
