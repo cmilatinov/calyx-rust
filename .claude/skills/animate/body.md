@@ -26,6 +26,8 @@
 | A jump looks like a hop | Hips and feet rise together | Crouch deep, let the hips leave first, tuck the knees at the top |
 | A foot lands on its toes and the clip is over | The cut ends before the weight is on it | Key the foot on the floor some frames earlier, `foot_turn` 20 degrees back, then hips over it and down 5 cm |
 | The standing leg looks twisted after a kick | The body turned back and the foot did not | `foot_turn` it along with the hips |
+| Two hands do not hold one grip | Each hand has its own path | Key both at the same frames, the left one 10 cm from the right one, back along the weapon |
+| The body freezes after the hit | The take waits there | Hips sink a little further, then rise within ten frames, and the hands and the step back follow |
 | A robot at the end | Keys that stand still | End on the take, or let hips and chest settle by a centimetre or two |
 | A weapon arm looks frozen | The game or the keys hold it while the body moves | Let it follow the chest, and key it only for the strike |
 | Nothing seems to happen | The camera looks along the movement | Judge a movement ahead from the side, and a sideways one from the front |
