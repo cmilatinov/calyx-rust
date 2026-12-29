@@ -44,3 +44,34 @@ player.advance(seconds);
 `SkeletonMotion` remembers how the bones moved, so that a transition can go on
 from there. Keep one for each skeleton, and read all its bones each frame, also
 the bones that you do not draw.
+
+## Inverse kinematics
+
+Clips are recorded on flat ground and know no targets. The functions in
+`crates/calyx_core/src/math/ik.rs` correct a pose. They take joints as points in
+one space of your choice, and use no scene, skeleton or physics.
+
+- **`Limb::solve`** bends two bones, equal or not, until their end is on a target.
+  The middle joint goes to the side that `bend` points to. Toward a target too far
+  or too near, the limb is stretched or folded.
+- **`Limb::turns`** gives the turns that take the two bones from one pose to
+  another. Put each in front of its bone's rotation.
+- **`turn_toward`** turns one direction to another, up to a limit.
+- **`FootPlacement`** keeps one foot on uneven ground. Each frame it takes the foot
+  as it would be on flat ground (`FootStep`) and a function that finds the
+  surface at a point (`Ground`). While `down` is set, the foot stays where it
+  came down. It lets go when `down` ends or the leg cannot reach, and then waits
+  for the next step. `up` need not be the sky: for a run on a wall it points
+  away from the wall.
+- **`drop_to_reach`** says how far the hips have to go down so that a leg reaches
+  a foot.
+
+```rust
+use calyx_engine::math::ik::Limb;
+
+let arm = Limb { root: shoulder, middle: elbow, end: wrist };
+let bent = Limb::solve(&arm.root, arm.lengths(), &handle, &Vec3::new(0.0, -1.0, 0.0));
+let [upper, lower] = arm.turns(&bent);
+upper_arm_rotation = upper * upper_arm_rotation;
+forearm_rotation = lower * forearm_rotation;
+```
