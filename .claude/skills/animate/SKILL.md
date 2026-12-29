@@ -48,8 +48,9 @@ animator or a motion capture made. It shows the timing, the weight and what the 
    a browser where they are signed in, or name the clip and ask them for the file. Export
    FBX Binary, With Skin, at 30 frames per second.
 
-Keep the file in `<project>/.calyx/references/`, which Git ignores: Mixamo lets a game use
-its clips and forbids passing on the files. Then draw its sheets, which lie beside it:
+Keep the file in `<project>/.calyx/references/`: Mixamo lets a game use its clips and
+forbids passing on the files, so they stay out of Git. Then draw its sheets, which lie
+beside it. The script also makes Git ignore that folder:
 
 ```sh
 "C:/Program Files/Blender Foundation/Blender 5.3/blender" --background --python-exit-code 1 \

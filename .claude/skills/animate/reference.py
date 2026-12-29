@@ -3,7 +3,8 @@
 blender --background --python-exit-code 1 --python reference.py -- <file> [clip=<name>] [cut=<first>-<last>] [<role>=<bone>...]
 
 It writes <file>_side.png, _front.png, _left_hand.png and _right_hand.png beside the GLB or
-FBX. A role is one of ROLES with its side, such as `left_hand`.
+FBX, with the clip and the cut in the name when they are given. In a folder called
+`references` it also makes Git ignore everything. A role is one of ROLES with its side, such as `left_hand`.
 """
 
 import re
@@ -116,12 +117,15 @@ def main():
     name, cut = bones.pop("clip", None), bones.pop("cut", None)
     figure = Reference(path, bones, name, cut)
     poses = [SimpleNamespace(hips=figure.hips(frame)) for frame in range(figure.frames)]
-    folder = path.with_suffix("")
+    if path.parent.name == "references":
+        (path.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+    parts = [path.stem, *(re.sub(r"[^\w-]+", "_", part) for part in (name, cut) if part)]
+    folder = path.with_name("_".join(parts) + "_sheets")
     folder.mkdir(exist_ok=True)
     save_sheets(Studio(figure, poses, 240), folder, figure.frames)
     (folder / "view.png").unlink()
     for sheet in folder.glob("*.png"):
-        sheet.replace(path.with_name(f"{path.stem}_{sheet.name}"))
+        sheet.replace(path.with_name("_".join([*parts, sheet.name])))
     folder.rmdir()
     print(f"{figure.frames} frames, {figure.frames / clip.FPS:.2f} s", flush=True)
 
