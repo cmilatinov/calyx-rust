@@ -20,11 +20,11 @@ const TURN: f32 = 1.9;
 /// How fast its height follows the course, per second.
 const RISE: f32 = 12.0;
 /// How far ahead of the shoulder the hand holds the rail.
-const AHEAD: f32 = 0.27;
+const AHEAD: f32 = 0.36;
 /// Seconds until the hand is on a rail, or back at its side.
 const GRAB: f32 = 0.35;
 /// How far the hand is raised on its way to a rail, so that it comes down on the rail from above.
-const OVER: f32 = 0.2;
+const OVER: f32 = 0.1;
 /// How far beside the rail, toward the body, the hand rises.
 const BESIDE: f32 = 0.15;
 /// How far the wrist is above a rail that the palm lies on.
@@ -44,6 +44,8 @@ pub struct ComponentCourseWalker {
     pub rails: GameObjectRef,
     /// The hand bone, which has a Limb IK.
     pub hand: GameObjectRef,
+    /// The bone where the arm of that hand begins.
+    pub shoulder: GameObjectRef,
     /// The object that slides along the rail. Its child is the target of the hand.
     pub grip: GameObjectRef,
     /// In meters per second. The feet of the clip slide at any other speed than its own.
@@ -63,6 +65,7 @@ impl Default for ComponentCourseWalker {
             course: Default::default(),
             rails: Default::default(),
             hand: Default::default(),
+            shoulder: Default::default(),
             grip: Default::default(),
             speed: 1.29,
             reach: 0.7,
@@ -137,8 +140,8 @@ impl ComponentCourseWalker {
     fn grab(&self, scene: &mut Scene, body: &Transform, way: &Vec3, seconds: f32) -> Option<()> {
         let hand = self.hand.game_object(scene)?;
         let grip = self.grip.game_object(scene)?;
-        let shoulder = scene.parent(scene.parent(hand)?)?;
-        let shoulder = scene.world_transform(shoulder).position;
+        let shoulder = scene.world_transform(self.shoulder.game_object(scene)?);
+        let shoulder = shoulder.position;
         let hold = self.hold(&children(scene, &self.rails), &shoulder, body);
         let holds = hold.is_some();
         let step = if holds { seconds } else { -seconds } / GRAB;

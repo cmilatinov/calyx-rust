@@ -514,6 +514,48 @@ fn a_foot_stays_where_it_came_down_until_it_lifts() {
 }
 
 #[test]
+fn frames_of_uneven_length_do_not_move_a_foot_that_stands() {
+    // The foot goes back in the clip as fast as the body goes forward.
+    const BACK: Keys = &[("thigh", &[(0.0, [0.1, 0.0, 0.2]), (1.0, [0.1, 0.0, -0.2])])];
+    for moves_first in [true, false] {
+        let mut figure = Figure::new(PERSON, &[BACK]);
+        figure.floor(Vec3::zeros(), vec3(4.0, 0.5, 4.0), 0.0);
+        figure.stand(&FEET, "hips", |_| {});
+        figure.step(2);
+        let stood = figure.sole("foot").0;
+        let (mut place, mut before) = (0.0, 1.0 / 60.0);
+        for frame in 0..12 {
+            let seconds = [0.016, 0.040, 0.008, 0.016][frame % 4];
+            place += 0.4 * if moves_first { seconds } else { before };
+            before = seconds;
+            figure.move_to(vec3(0.0, 0.0, place));
+            figure.runner.set_step_seconds(seconds.into());
+            figure.step(1);
+            assert_near(figure.sole("foot").0, stood, 0.002);
+        }
+    }
+}
+
+#[test]
+fn a_foot_bone_at_the_sole_stands_flat() {
+    let mut figure = Figure::person();
+    // Above the ankle along the ground, as in most skeletons, and not the up of the world.
+    let foot = figure.bones["foot"];
+    let place = figure.scene().transform(foot).matrix() * nalgebra_glm::rotation(1.2, &Vec3::x());
+    figure.scene().set_transform(foot, &place);
+    let lean = 0.2_f32;
+    figure.floor(vec3(0.0, SOLE, 0.0), vec3(4.0, 0.5, 4.0), lean);
+    figure.stand(&FEET, "hips", |ik| {
+        ik.sole_height = 0.0;
+        ik.lift_height = 0.2;
+    });
+    figure.step(60);
+    let turned = figure.runner.scene().world_transform(foot).rotation
+        * nalgebra::UnitQuaternion::from_axis_angle(&Vec3::x_axis(), -1.2);
+    assert_near(turned * Vec3::y(), vec3(-lean.sin(), lean.cos(), 0.0), 0.01);
+}
+
+#[test]
 fn a_foot_that_swings_low_does_not_stand() {
     // Back along the ground for most of a second, and forward again just above it.
     const LOW: Keys = &[(

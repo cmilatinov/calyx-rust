@@ -167,7 +167,8 @@ impl Ground {
 #[derive(Clone, Copy, Debug)]
 pub struct FootStep {
     pub pose: FootPose,
-    /// From the ankle to the middle of the sole, square to the sole, in the foot's own space.
+    /// From the ankle to the middle of the sole, square to the sole, in the foot's own space. It also
+    /// says which way the sole faces, so it is a millimeter or more long.
     pub sole: Vec3,
     /// Away from the flat ground of the animation, one long.
     pub up: Vec3,

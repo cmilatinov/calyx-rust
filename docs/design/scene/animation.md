@@ -66,6 +66,8 @@ Clips are recorded on flat ground and know no targets. Three components
 - **Targets.** A target that another component moves in the same frame may be one
   frame old. One that a bone of the same skeleton carries is not: a limb comes after
   the one that carries its target, so a second hand can hold what the first one has.
+  Heads come before hands, because they turn the spine that carries the arms. A head whose
+  target hangs on a hand with a Limb IK therefore looks at where the clip puts that hand.
 - **Twist bones.** Limb IK bends the two bones above it. If a twist bone sits between
   the forearm and the hand, set `lower` to the forearm. Foot IK has no such setting, so
   its feet have to be children of the shins, and those of the thighs.

@@ -19,8 +19,8 @@ mod limb;
 mod look_at;
 
 /// Corrects the pose of the bones under `animator`: first the feet, which move the hips, then
-/// heads and last hands. `seconds` have passed since the last time, and `clock` in all. Returns whether there was
-/// anything to correct.
+/// heads and last hands. `seconds` is what the animator adds to its `clock` after this. Returns
+/// whether there was anything to correct.
 pub(super) fn apply(scene: &mut Scene, animator: GameObject, seconds: f32, clock: f32) -> bool {
     let feet = ComponentFootIk::apply(scene, animator, seconds, clock);
     let looks = ComponentLookAtIk::apply(scene, animator, seconds);

@@ -5,6 +5,7 @@ use crate::math::ik::{drop_to_reach, FootPlacement, FootPose, FootStep, Ground};
 use crate::physics::PhysicsQuery;
 use crate::render::{GizmoCategory, Gizmos};
 use crate::scene::{GameObject, GameObjectRef, Scene};
+use nalgebra::{Isometry3, Point3};
 use nalgebra_glm::{vec4, Vec3};
 
 /// How fast the hips follow the drop that the legs need, per second.
@@ -84,14 +85,23 @@ impl Default for ComponentFootIk {
 #[derive(Clone, Default)]
 struct Walk {
     feet: Vec<FootPlacement>,
-    /// Where the ankles were animated to, and nothing on the first frame.
-    ankles: Vec<Option<Vec3>>,
+    /// Where the ankles were animated to, in the space of the object, and nothing on the first
+    /// frame.
+    ankles: Vec<Option<Point3<f32>>>,
     /// How far the hips are down.
     drop: f32,
-    /// The animator's clock and place then.
-    last: Option<(f32, Vec3)>,
+    last: Option<Last>,
     /// Where the feet have found ground, for the gizmos.
     contacts: Vec<(Vec3, Vec3)>,
+}
+
+/// The frame before.
+#[derive(Clone)]
+struct Last {
+    seconds: f32,
+    /// The animator's clock at its end.
+    clock: f32,
+    body: Isometry3<f32>,
 }
 
 /// One foot as it is animated.
@@ -103,6 +113,35 @@ struct Leg {
     /// From the ankle to the ball along the flat ground.
     ball: Vec3,
     ground: Option<Ground>,
+}
+
+impl Last {
+    /// How fast an ankle goes over the ground that was at `was` in the space of the object, which
+    /// is at `body` now.
+    fn velocity(
+        &self,
+        body: &Isometry3<f32>,
+        was: &Point3<f32>,
+        ankle: &Point3<f32>,
+        up: &Vec3,
+        seconds: f32,
+    ) -> Vec3 {
+        let flat = |way: Vec3| way - up * way.dot(up);
+        let carried = body * was;
+        // The clip shows what the last frame's seconds have added to its clock.
+        let animated = flat(ankle - carried) / self.seconds.max(1e-4);
+        let moved = flat(carried - self.body * was);
+        // What moves the object may run before the animator or after it, so its way belongs to this
+        // frame's seconds or to the last ones. Frames of uneven length must not make a foot that
+        // stands look like one that swings.
+        let [now, before] =
+            [seconds, self.seconds].map(|seconds| animated + moved / seconds.max(1e-4));
+        if now.norm() < before.norm() {
+            now
+        } else {
+            before
+        }
+    }
 }
 
 impl ComponentFootIk {
@@ -124,25 +163,31 @@ impl ComponentFootIk {
         let mut legs = self.legs(scene, animator, &body.position, &up);
         let longest = legs.iter().map(|leg| leg.step.leg).fold(0.0, f32::max);
         // After a pause of its own or a jump of the object, the old places mean nothing.
-        let goes_on = self.state.last.is_some_and(|(then, there)| {
-            clock - then <= seconds * 1.5 + 1e-4 && (body.position - there).norm() < longest
+        let last = self.state.last.take().filter(|last| {
+            let way = body.position - last.body.translation.vector;
+            (clock - last.clock).abs() < 1e-4 && way.norm() < longest
         });
-        if !goes_on || self.state.feet.len() != self.feet.len() {
+        if last.is_none() || self.state.feet.len() != self.feet.len() {
             self.state = Walk {
                 feet: vec![FootPlacement::default(); self.feet.len()],
                 ankles: vec![None; self.feet.len()],
                 ..Default::default()
             };
         }
-        self.state.last = Some((clock, body.position));
+        let now = Isometry3::from_parts(body.position.into(), body.rotation);
         for leg in &mut legs {
-            let ankle = leg.step.pose.ankle;
-            if let Some(was) = self.state.ankles[leg.index].replace(ankle) {
-                let way = (ankle - was) / seconds.max(1e-4);
-                leg.step.velocity = way - up * way.dot(&up);
+            let ankle = Point3::from(leg.step.pose.ankle);
+            let was = self.state.ankles[leg.index].replace(now.inverse() * ankle);
+            if let Some((was, last)) = was.zip(last.as_ref()) {
+                leg.step.velocity = last.velocity(&now, &was, &ankle, &up, seconds);
                 leg.step.down &= leg.step.velocity.norm() <= SWINGS * leg.step.leg;
             }
         }
+        self.state.last = Some(Last {
+            seconds,
+            clock: clock + seconds,
+            body: now,
+        });
 
         let weight = self.weight.clamp(0.0, 1.0);
         // The hips go down no further than the lowest ground under a foot that stands asks for.
@@ -207,8 +252,10 @@ impl ComponentFootIk {
             let foot = scene.world_transform(chain.end);
             // The sole is flat on the ground in the rest pose.
             let rest = rest_pose(scene, animator, chain.end).rotation;
-            let sole = rest.inverse() * Vec3::y() * -self.sole_height;
-            let height = (foot.position - floor).dot(up) - self.sole_height;
+            // It is never zero long, since it also says which way the sole faces.
+            let sole_height = self.sole_height.max(1e-3);
+            let sole = rest.inverse() * Vec3::y() * -sole_height;
+            let height = (foot.position - floor).dot(up) - sole_height;
             let step = FootStep {
                 pose: FootPose {
                     ankle: foot.position,
