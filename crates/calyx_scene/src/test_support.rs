@@ -74,6 +74,10 @@ fn test_gpu() -> &'static TestGpu {
     GPU.get_or_init(|| {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: wgpu::Backends::all(),
+            // wgpu shares one sampler between all that ask for the same, and names it again for
+            // each without a lock (gfx-rs/wgpu#6867). Tests in several threads that load textures
+            // at once would then free its last name twice.
+            flags: wgpu::InstanceFlags::default() | wgpu::InstanceFlags::DISCARD_HAL_LABELS,
             ..Default::default()
         });
         let request_adapter = |force_fallback_adapter| {
