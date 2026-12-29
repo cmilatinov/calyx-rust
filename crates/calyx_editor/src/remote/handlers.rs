@@ -96,10 +96,7 @@ impl EditorAppState {
         let Some(remote) = &mut self.remote else {
             return;
         };
-        let events = remote.runtime.take_scheduled_events();
-        if !events.is_empty() {
-            raw_input.events.extend(events);
-        }
+        remote.runtime.inject_scheduled_events(raw_input);
 
         if remote.pending_window_shots.is_empty() {
             return;

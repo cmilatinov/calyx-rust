@@ -1,6 +1,7 @@
 //! Plays back a value that another peer sends, evenly and a little late.
 
 use crate::core::AbsoluteTime;
+use crate::net::outgoing_syncs::REMINDS;
 use lerp::Lerp;
 use std::collections::VecDeque;
 
@@ -41,6 +42,8 @@ pub(crate) struct Playback<T> {
     strays: Vec<(AbsoluteTime, AbsoluteTime, T)>,
     /// How often it was measured anew.
     restarts: u32,
+    /// See [`Self::behind`].
+    behind: Option<AbsoluteTime>,
 }
 
 /// Seconds from a time stamp to this peer's clock, for the samples of late that
@@ -85,6 +88,7 @@ impl<T> Default for Playback<T> {
             shown: None,
             strays: Vec::new(),
             restarts: 0,
+            behind: None,
         }
     }
 }
@@ -177,6 +181,12 @@ impl<T: Clone + Lerp<f32>> Playback<T> {
         self.restarts
     }
 
+    /// How old the value was when it was last shown, in seconds, without the time that
+    /// the fastest samples take to get here. `None` until the other peer sent one.
+    pub(crate) fn behind(&self) -> Option<AbsoluteTime> {
+        self.behind
+    }
+
     /// The value to show when this peer's clock reads `now`: what the other
     /// peer had `delay` seconds before its latest samples, or its oldest one
     /// while none is that old. Forgets the samples before it.
@@ -187,6 +197,13 @@ impl<T: Clone + Lerp<f32>> Playback<T> {
         interpolate: bool,
     ) -> Option<T> {
         let shown = now - self.shown_lag(now) - delay;
+        self.behind = self.lag.map(|lag| {
+            let newest = self.samples.back().map_or(shown, |(time, _)| *time);
+            // Until the next reminder nobody can tell a value that stays the same from one
+            // whose samples are lost.
+            let is_overdue = shown - newest > REMINDS;
+            now - lag.seconds() - if is_overdue { newest } else { shown }
+        });
         let next = self.samples.partition_point(|(time, _)| *time <= shown);
         self.samples.drain(..next.saturating_sub(1));
         let (time, value) = self.samples.front()?;

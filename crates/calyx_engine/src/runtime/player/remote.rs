@@ -65,8 +65,8 @@ impl PlayerRemote {
         self.headless
     }
 
-    pub fn take_scheduled_events(&mut self) -> Vec<egui::Event> {
-        self.runtime.take_scheduled_events()
+    pub fn inject_scheduled_events(&mut self, raw_input: &mut egui::RawInput) {
+        self.runtime.inject_scheduled_events(raw_input);
     }
 
     /// Runs the commands received since the last call.

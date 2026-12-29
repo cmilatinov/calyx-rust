@@ -62,6 +62,13 @@ impl ComponentNetworkTransform {
     pub fn restarts(&self) -> u32 {
         self.transform.restarts()
     }
+
+    /// How old the place that the owner sent is that is shown, in seconds, without the
+    /// time that it takes to get here at best. `None` for an object of this peer, and
+    /// until its owner sent something.
+    pub fn behind(&self) -> Option<f32> {
+        self.transform.behind()
+    }
 }
 
 impl ComponentUpdate for ComponentNetworkTransform {

@@ -75,6 +75,24 @@ fn key_press_holds_its_modifiers() {
     );
 }
 
+/// An action with a modifier asks which ones the frame holds, and not the event.
+#[test]
+fn the_frames_of_a_key_hold_its_modifiers() {
+    let script: Vec<InputEventSpec> =
+        serde_json::from_str(r#"[{"type":"key_press","key":"F2","modifiers":{"shift":true}}]"#)
+            .expect("script should parse");
+    let mut runtime = test_runtime();
+    let buckets = compile_input_events(&script, game_rect).expect("script should compile");
+    runtime.schedule_events(buckets);
+    let frames = [(); 3].map(|()| {
+        let mut raw = egui::RawInput::default();
+        runtime.inject_scheduled_events(&mut raw);
+        (raw.events.len(), raw.modifiers)
+    });
+    let (shift, none) = (egui::Modifiers::SHIFT, egui::Modifiers::NONE);
+    assert_eq!(frames, [(1, shift), (1, shift), (0, none)]);
+}
+
 #[test]
 fn a_trailing_wait_extends_the_schedule() {
     let events = [

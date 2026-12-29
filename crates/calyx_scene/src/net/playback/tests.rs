@@ -100,6 +100,30 @@ fn samples_play_in_the_order_they_were_sent() {
     }
 }
 
+#[test]
+fn it_knows_how_far_behind_it_is() {
+    let mut playback = Playback::default();
+    playback.seed(0.0f32);
+    playback.value(9.0, DELAY, true);
+    assert_eq!(playback.behind(), None, "nothing came yet");
+    // Nobody knows the 0.2 seconds that each sample takes.
+    let sent = |tick: u32| f64::from(tick) * TICK;
+    for tick in 0..=30 {
+        playback.receive(sent(tick), sent(tick) + 0.2, 0.0);
+        playback.value(sent(tick) + 0.2, DELAY, true);
+    }
+    let behind = |playback: &Playback<f32>| playback.behind().unwrap();
+    assert!((behind(&playback) - DELAY).abs() < 0.001);
+    // It may rest there for as long as it takes to the next reminder.
+    let mut at = |now: f64| {
+        playback.value(now + 0.2, DELAY, true);
+        behind(&playback)
+    };
+    assert!((at(sent(30) + 0.5) - DELAY).abs() < 0.001);
+    // After that its samples are lost.
+    assert!((at(sent(30) + 1.5) - 1.5).abs() < 0.001);
+}
+
 /// Shows a peer that moves at 1 m/s and sends its place in every tick, which takes
 /// `takes` seconds there. Returns when each frame is and what it shows.
 fn shown_by_ticks(ticks: u32, takes: impl Fn(u32) -> f64) -> Vec<(f64, f64)> {

@@ -257,6 +257,17 @@ impl RemoteRuntime {
         self.input_schedule.pop_front().unwrap_or_default()
     }
 
+    /// Adds the events of the current frame to its raw input. The modifiers of a key are
+    /// held for the frame too, as a window reports them.
+    pub fn inject_scheduled_events(&mut self, raw_input: &mut egui::RawInput) {
+        for event in self.take_scheduled_events() {
+            if let egui::Event::Key { modifiers, .. } = &event {
+                raw_input.modifiers |= *modifiers;
+            }
+            raw_input.events.push(event);
+        }
+    }
+
     /// Whether a `step_frames` operation is already counting down. A second
     /// one would strand the first: whichever finishes earlier pauses the
     /// simulation, and the other then stops advancing.

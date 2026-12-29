@@ -11,6 +11,14 @@ use typed_builder::TypedBuilder;
 const LOG_HISTORY_LIMIT: usize = 1000;
 static LOG_HISTORY: OnceLock<Mutex<LogHistory>> = OnceLock::new();
 
+/// The file that the process logs to.
+static LOG_FILE: OnceLock<PathBuf> = OnceLock::new();
+
+/// The file that the process logs to, or `None` when it has none.
+pub fn log_file() -> Option<&'static Path> {
+    LOG_FILE.get().map(PathBuf::as_path)
+}
+
 static WARNED_KEYS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
 /// Logs a warning the first time `key` is seen, so per-frame problems do not flood the log.
@@ -125,6 +133,7 @@ impl<T: LoggerImplementation> Log<T> {
                         "Logging initialized; max_level={max_level}, file={}",
                         log_file_path.display()
                     );
+                    let _ = LOG_FILE.set(log_file_path);
                 }
                 installed
             }

@@ -138,6 +138,12 @@ impl<T: Serialize + DeserializeOwned + Clone + Lerp<f32>> Synchronized<T> {
         self.playback.restarts()
     }
 
+    /// How old what the owner sent was when it was last shown, in seconds, without the
+    /// time that the fastest syncs take to get here. `None` until one came.
+    pub fn behind(&self) -> Option<f32> {
+        self.playback.behind().map(|behind| behind as f32)
+    }
+
     fn update_remote(
         &mut self,
         ctx: &mut ComponentEventContext,

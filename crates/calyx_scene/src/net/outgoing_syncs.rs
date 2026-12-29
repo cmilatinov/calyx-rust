@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 
 /// How often a value that stays the same is sent, in seconds. The last change may have
 /// been lost.
-const REMINDS: AbsoluteTime = 0.5;
+pub(crate) const REMINDS: AbsoluteTime = 0.5;
 
 /// After how many seconds without an update a component is forgotten.
 const FORGETS: AbsoluteTime = 5.0;

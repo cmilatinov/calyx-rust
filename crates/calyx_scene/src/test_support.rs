@@ -744,6 +744,14 @@ impl HeadlessSceneRunner {
         commands
     }
 
+    /// Advances the networking of a runner whose scene is one of several peers. The host of
+    /// a game does so in every frame, and [`Self::step`] leaves it out.
+    pub fn update_network(&mut self) {
+        let Resources { network, time, .. } = &mut self.resources;
+        network.update(time);
+        network.update_scene(&mut self.scene, &self.registries);
+    }
+
     /// Advances the scene by `step_count` fixed steps.
     pub fn step_many(&mut self, step_count: usize) {
         for _ in 0..step_count {

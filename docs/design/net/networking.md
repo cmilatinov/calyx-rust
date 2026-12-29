@@ -149,6 +149,27 @@ together and say nothing about who somebody is.
 - A frame of over a quarter of a second has a warning, since the others hear nothing
   meanwhile.
 
+## The network view
+
+`ComponentNetworkView` shows a player how the connections are, so that somebody who plays a
+package can say whether what felt wrong was the network, and whose. It belongs once into a
+scene.
+
+- The project's action map binds `show_network`, which opens and closes the view, and
+  `mark_moment`. A game can also call `show` and `mark`.
+- The table has a row for each other peer with its `LinkState` and how late it is shown.
+  What is past a limit of the log is orange and has a `!`. Above it stand the session's number
+  and the name of the log file (`logging::log_file`).
+- The game gives a peer its name and the object it moves with `introduce`. With `remarks` it
+  names a column of its own and fills it with `remark`. The names do not go into the log.
+- A client is connected to the host only. While its view is open, the host tells it once a
+  second how the other clients are.
+- Marking a moment writes these numbers into the player's own log, also while the view is
+  closed. The other peers do not hear of it. A game that sees `marks` grow can add what else
+  it knows.
+- How late a peer is shown is `ComponentNetworkTransform::behind`, the age of its place
+  beyond the best travel time, plus half the ping.
+
 ## Sockets
 
 - `Network::host` binds the server's UDP socket to the address it is given.

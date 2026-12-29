@@ -74,7 +74,7 @@ impl PlayerGame {
             return;
         }
         if let Some(remote) = &mut self.remote {
-            raw_input.events.extend(remote.take_scheduled_events());
+            remote.inject_scheduled_events(raw_input);
         }
     }
 
