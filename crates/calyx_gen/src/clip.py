@@ -1058,7 +1058,7 @@ class Studio:
     def hand(self, frame, side, way, path):
         """One hand from close by, without what is between it and the camera."""
         self.scene.frame_set(frame)
-        rig, (fingers, _, _) = self.figure.rig, self.figure.fingers[side]
+        rig, fingers = self.figure.rig, self.figure.fingers[side][0]
         names = [self.figure.bone[side + "_hand"], *(bone.name for bone in fingers)]
         joints = [rig.matrix_world @ rig.pose.bones[name].head for name in names]
         width = HAND * self.high
