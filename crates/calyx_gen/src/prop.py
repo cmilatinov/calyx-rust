@@ -125,6 +125,9 @@ def closed_mesh(high):
     mesh.materials.clear()
     while mesh.uv_layers:
         mesh.uv_layers.remove(mesh.uv_layers[0])
+    # The normals of the file do not fit once the mesh has fewer triangles.
+    if normals := mesh.attributes.get("custom_normal"):
+        mesh.attributes.remove(normals)
     return mesh
 
 

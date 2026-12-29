@@ -388,7 +388,8 @@ cargo run --release -p calyx_gen -- queue status
   object is not cleaned up or imported. [`model`](#props) does that when you run it, and
   then uses the object from Colab for the same image and seed. When that object is
   broken, `model` says so and makes no local one in its place. Set another `seed` then,
-  and add the asset again. In Calyx the GLB itself looks
+  and add the asset again. A closed object keeps its own surface, with all its parts, so
+  the check for loose parts is only for the others. In Calyx the GLB itself looks
   [mirrored](../assets/model-import.md#axes), and the prop from `model` does not.
 
 What goes wrong:
@@ -396,7 +397,8 @@ What goes wrong:
 - **No GPU.** Colab gives one account one machine with a GPU at a time. While another
   session has it, or none is free, `queue run` asks again every 20 seconds.
 - **A failed item** is listed with its reason, and the next one starts.
-- **A lost machine.** Its item runs once more on a new one.
+- **A lost machine.** Its item runs once more on a new one. The units that the run prints at
+  its end are those of the last machine.
 - **No connection.** `queue run` keeps asking Colab until it answers, because the machine
   may still use units. The item that ran then counts as failed.
 - **A killed run.** Start `queue run` again. It stops the machine that was left

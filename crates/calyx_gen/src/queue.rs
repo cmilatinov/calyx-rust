@@ -101,6 +101,8 @@ struct Rented {
     since: Instant,
     /// How many units it uses in an hour, once Colab said so.
     per_hour: Option<f64>,
+    /// Whether another session of the account was seen, whose units are in there too.
+    shared: bool,
     set_up: Vec<Kind>,
 }
 
@@ -337,34 +339,34 @@ impl Queue<'_> {
         out: &mut dyn Write,
     ) -> Result<(), String> {
         if rented.is_none() {
-            let mut waited = false;
+            let mut said = String::new();
             loop {
                 let reason = match worker.machine.start() {
                     Ok(Some(gpu)) => {
                         let _ = writeln!(out, "  rented a machine with a {gpu}");
                         break;
                     }
-                    Ok(None) => "It allows one at a time, so another session of yours may \
-                                 have it"
+                    Ok(None) => "Colab gives no GPU now. Asking again until there is one. It \
+                                 allows one at a time, so another session of yours may have it"
                         .to_string(),
                     // It may have started although the answer was lost.
                     Err(_) if until_it_answers(worker, out, || worker.machine.is_running()) => {
                         break
                     }
-                    Err(reason) => reason,
+                    Err(reason) => {
+                        format!("Colab could not be asked for a machine. Trying again. {reason}")
+                    }
                 };
-                if !waited {
-                    let _ = writeln!(
-                        out,
-                        "  Colab gives no GPU now. Asking again until there is one. {reason}"
-                    );
-                    waited = true;
+                if reason != said {
+                    let _ = writeln!(out, "  {reason}");
+                    said = reason;
                 }
                 std::thread::sleep(worker.poll);
             }
             *rented = Some(Rented {
                 since: Instant::now(),
                 per_hour: None,
+                shared: false,
                 set_up: Vec::new(),
             });
         }
@@ -451,16 +453,15 @@ impl Queue<'_> {
 }
 
 impl Rented {
+    /// Asks how many units Colab takes in an hour now, for all sessions of the account.
     fn ask_speed(&mut self, worker: &Worker, out: &mut dyn Write) {
-        if self.per_hour.is_some() {
-            return;
-        }
         let Ok(units) = worker.machine.units() else {
             return;
         };
         if units.per_hour > 0.0 {
             self.per_hour = Some(units.per_hour);
-            if units.sessions > 1 {
+            if units.sessions > 1 && !self.shared {
+                self.shared = true;
                 let _ = writeln!(
                     out,
                     "  another Colab session of yours runs too, so the units include it"

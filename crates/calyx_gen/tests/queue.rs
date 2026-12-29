@@ -34,6 +34,8 @@ struct FakeColab {
     silent: Cell<u32>,
     /// How often asking for it fails before it is given.
     start_errors: Cell<u32>,
+    /// From which item on another session runs too, which uses as much.
+    shared_from: Cell<usize>,
     /// Whether it starts without saying so.
     starts_silently: Cell<bool>,
     fates: RefCell<Vec<Fate>>,
@@ -52,6 +54,7 @@ impl FakeColab {
             busy: Cell::new(0),
             silent: Cell::new(0),
             start_errors: Cell::new(0),
+            shared_from: Cell::new(usize::MAX),
             starts_silently: Cell::new(false),
             fates: RefCell::new(fates.to_vec()),
             log: RefCell::default(),
@@ -139,9 +142,11 @@ impl Machine for FakeColab {
     }
 
     fn units(&self) -> Result<Units, String> {
+        let sessions = 1 + u32::from(self.made.get() >= self.shared_from.get());
+        let running = f64::from(u8::from(self.running.get()));
         Ok(Units {
-            per_hour: if self.running.get() { 180_000.0 } else { 0.0 },
-            sessions: 1,
+            per_hour: 180_000.0 * running * f64::from(sessions),
+            sessions,
         })
     }
 
@@ -396,7 +401,26 @@ fn errors_while_waiting_for_a_gpu_do_not_count_as_tries() {
     let again = ["start", "set up", "lamp"];
     assert_eq!(colab.asked(), [&again[..], &again, &["stop"]].concat());
     assert_eq!(said.matches("no network").count(), 1, "{said}");
+    assert!(!said.contains("gives no GPU"), "{said}");
     assert!(setup.object("lamp").is_some());
+}
+
+#[test]
+fn units_include_another_session_that_starts_later() {
+    let setup = Setup::new("shared");
+    setup
+        .add(&[setup.prop("lamp"), setup.prop("crate"), setup.prop("sign")])
+        .unwrap();
+    let colab = FakeColab::new(&[]);
+    colab.shared_from.set(2);
+    let said = setup.run(&colab);
+    assert_eq!(said.matches("another Colab session").count(), 1, "{said}");
+    let used = units(&said, "finished, ");
+    // An item takes at least 20 ms, at 50 units in a second and then at 100.
+    assert!(
+        used[0] >= 1.0 && used[1..].iter().all(|used| *used >= 2.0),
+        "{said}"
+    );
 }
 
 #[test]

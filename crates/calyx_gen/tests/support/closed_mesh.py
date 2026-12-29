@@ -10,8 +10,11 @@ bpy.ops.mesh.select_all(action="SELECT")
 bpy.ops.mesh.edge_split()
 bpy.ops.object.mode_set(mode="OBJECT")
 assert open_edges(cube.data) == 24
+cube.data.normals_split_custom_set([(0, 0, 1)] * len(cube.data.loops))
+assert cube.data.has_custom_normals
 closed = closed_mesh(cube)
 assert len(closed.vertices) == 8 and open_edges(closed) == 0
+assert not closed.has_custom_normals
 
 bpy.ops.mesh.primitive_grid_add(x_subdivisions=10, y_subdivisions=10)
 assert closed_mesh(bpy.context.object) is None

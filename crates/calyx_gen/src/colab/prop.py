@@ -104,4 +104,6 @@ shutil.copy(JOB["image"], COMFY + "/input/calyx.png")
 written = prop("calyx.png", JOB["seed"]).run()
 for ending, path in ((".glb", JOB["object"]), (".png", JOB["outline"])):
     [file] = [file for file in written if file.endswith(ending)]
-    shutil.move(file, path)
+    # ComfyUI does not write a file again that it made before, such as the outline of the
+    # same image with another seed.
+    shutil.copy(file, path)
