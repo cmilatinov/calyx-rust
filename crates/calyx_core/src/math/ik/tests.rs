@@ -293,3 +293,25 @@ fn a_foot_lands_on_the_ground_where_it_is_and_not_where_its_animation_is() {
     assert!(sole.z < 0.2, "it is still on its way");
     assert_abs_diff_eq!(sole.y, 0.0, epsilon = 1e-5);
 }
+
+#[test]
+fn a_foot_that_lands_again_at_once_does_not_turn() {
+    let mut foot = FootPlacement::default();
+    let at = |yaw: f32, down: bool| FootStep {
+        pose: FootPose {
+            ankle: vec3(0.0, 0.1, 0.0),
+            rotation: UnitQuaternion::from_axis_angle(&Vec3::y_axis(), yaw),
+        },
+        down,
+        ..walk(0.0)
+    };
+    let first = foot.step(&at(0.0, true), DT, slope);
+    let lifted = foot.step(&at(0.7, false), DT, slope);
+    assert_eq!(lifted, first);
+    let landed = foot.step(&at(0.7, true), DT, slope);
+    assert!(foot.held().is_some());
+    assert!(landed.rotation.angle_to(&first.rotation) < 0.05);
+    assert!((landed.ankle - first.ankle).norm() < 0.01);
+    let normal = slope(&landed.ankle).unwrap().normal;
+    assert_abs_diff_eq!(landed.rotation * Vec3::y(), normal, epsilon = 1e-4);
+}

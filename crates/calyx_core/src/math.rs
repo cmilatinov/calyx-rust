@@ -24,7 +24,6 @@ mod color;
 mod curve;
 mod dist;
 mod gradient;
-
 mod scalar_value;
 mod transform;
 
