@@ -263,10 +263,7 @@ impl ViewState {
         let is_host = network.is_host();
         let session = network.local_id().map(|_| SessionNumbers {
             is_host,
-            is_over_steam: match is_host {
-                true => network.host_addr().is_none(),
-                false => network.lobby().is_some(),
-            },
+            is_over_steam: network.is_over_steam(),
             number: network.session(),
             // It stays in the session until the game leaves it.
             is_over: !is_host && !network.is_connected(),

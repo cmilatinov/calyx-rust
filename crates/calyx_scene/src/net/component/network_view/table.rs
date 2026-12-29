@@ -170,7 +170,8 @@ impl PeerNumbers {
         if let Some(behind) = self.behind {
             line += &format!(", shown {behind:.2} s behind");
         }
-        if let Some(remark) = &self.remark {
+        // Without a name the game has no such column.
+        if let Some(remark) = self.remark.as_ref().filter(|_| !remarks.is_empty()) {
             line += &format!(", {}: {}", remarks.to_lowercase(), remark.text);
         }
         line

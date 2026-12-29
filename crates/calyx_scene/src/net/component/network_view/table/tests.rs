@@ -184,5 +184,7 @@ fn the_log_gets_all_numbers_and_no_names() {
              0.03 s ago",
         ]
     );
+    let without = &numbers.lines("")[1];
+    assert!(without.ends_with(", shown 0.12 s behind"), "{without}");
     assert_eq!(Numbers::default().lines("Agrees"), ["No session"]);
 }

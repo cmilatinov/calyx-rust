@@ -552,6 +552,15 @@ impl Network {
         }
     }
 
+    /// Whether this peer hosts over Steam or joined a host there. That stays so when the
+    /// session ends, until the peer leaves it.
+    pub(crate) fn is_over_steam(&self) -> bool {
+        match &self.server {
+            Some(server) => server.udp_addr().is_none(),
+            None => self.client.is_over_steam(),
+        }
+    }
+
     /// Returns whether the local client is connected to a server.
     ///
     /// A host does not connect to its own server, so this stays `false` for

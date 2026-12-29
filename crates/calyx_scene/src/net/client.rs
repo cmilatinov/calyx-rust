@@ -394,6 +394,15 @@ impl Client {
         self.transport.is_some()
     }
 
+    /// Whether that transport is Steam, also once the connection is lost.
+    pub(crate) fn is_over_steam(&self) -> bool {
+        match self.transport {
+            #[cfg(feature = "steam")]
+            Some(ClientTransport::Steam(_)) => true,
+            Some(ClientTransport::Udp(_)) | None => false,
+        }
+    }
+
     /// Returns whether the client is fully connected.
     pub fn is_connected(&self) -> bool {
         let connected = self.client.is_connected();
