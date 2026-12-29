@@ -46,17 +46,25 @@ CHAINS = {
 FINGERS = ("index", "middle", "ring", "pinky", "little")
 # How far the bones of a finger in a fist turn from the way along the hand, in degrees.
 FIST = (88, 178, 235)
-# How much more than the middle finger the others bend in a loose hand. In a fist all are alike.
-LOOSE = {"index": 0.7, "ring": 1.1, "pinky": 1.1, "little": 1.1}
-# How much closer to the middle finger than the knuckles the tips would be in a flat hand. It
-# is half as much in a loose one, and nothing from half a fist on, where the tips point back.
-GATHERED = {"index": 0.5, "ring": 0.6, "pinky": 0.8, "little": 0.8}
+# The same for a loose hand, which is no small fist: it bends most in the middle joints, and
+# more from finger to finger.
+LOOSE = {
+    "index": (12, 38, 50),
+    "middle": (18, 47, 62),
+    "ring": (23, 54, 70),
+    "pinky": (25, 57, 74),
+    "little": (25, 57, 74),
+}
+# How much closer to the middle finger than the knuckles the rest of a finger would be in a
+# flat hand, where it lies along its neighbour. It is half as much in a loose one, and nothing
+# from half a fist on, where the tips point back.
+GATHERED = {"index": 0.4, "ring": 0.5, "pinky": 0.68, "little": 0.68}
 # Where the bones of a thumb point in a loose hand: along it, across to the thumb, to the palm.
-LOOSE_THUMB = ((0.72, 0.6, 0.35), (0.92, 0.25, 0.3), (0.95, 0.1, 0.3))
+LOOSE_THUMB = ((0.78, 0.5, 0.38), (0.93, 0.2, 0.3), (0.92, -0.15, 0.36))
 # How often a loose finger would swing in a second on its own. The slower, the later it follows.
 SWINGS = {"index": 1.5, "middle": 1.3, "ring": 1.15, "pinky": 1.1, "little": 1.1, "thumb": 1.7}
 # How much of the arm's swing goes into the fingers, and the most that is, in radians.
-SWAY, MOST = 0.6, 0.17
+SWAY, MOST = 0.6, 0.15
 # How much of it each bone of a finger has turned against the hand, and the hand itself.
 JOINTS, WRIST = (0.6, 1.1, 1.4), 0.8
 # How much higher than at rest an ankle that carries weight is, in meters.
@@ -740,6 +748,8 @@ def finger_sways(figure, poses, job):
             swings.append(math.atan2(arm.dot(ahead), -arm.z))
         swings = np.unwrap(swings)
         drive = MOST * np.tanh(SWAY * (swings - swings.mean()) / MOST)
+        # A hand that hangs is nearer to closed than to flat, so it closes by less than it opens.
+        drive = np.where(drive > 0, 0.5 * drive, drive)
         # Only a loose hand gives way, neither a flat one nor half a fist.
         closed = job[side + "_grip"]
         drive *= min(1, 5 * closed) * min(1, max(0, 2 - 4 * closed))
@@ -780,20 +790,24 @@ def finger_turns(figure, job, sways=None, frame=0):
             spots = points[word]
             ways = [unit(end - start) for start, end in zip(spots, spots[1:])]
             ways = [*ways, ways[-1]] if ways else [along]
-            bends = closed * (1 + (LOOSE.get(word, 1) - 1) * (1 - closed))
             off = (spots[0] - center).dot(thumb) * GATHERED.get(word, 0) * loose * max(0, 1 - 2 * closed)
-            long = sum(lengths_of(spots))
-            gathers = along.rotation_difference(along * long - thumb * off) if long else Quaternion()
+            first = next(iter(lengths_of(spots)), 0)
+            # Only the first bone leans, or the fingers would meet at their tips with holes between.
+            leans = along.rotation_difference(along * first - thumb * off) if first else Quaternion()
             for number, bone in enumerate(bones):
                 way = ways[number]
                 angle = math.atan2(way.dot(palm), way.dot(along))
                 flat = along * math.cos(angle) + palm * math.sin(angle)
                 beside = Quaternion().slerp(way.rotation_difference(flat), loose)
                 # The ends turn by more than half a circle, so the angle grows, not a slerp.
-                bent = loose * (bends * math.radians(FIST[min(number, 2)]) - angle)
+                hangs, folds = LOOSE[word][min(number, 2)], FIST[min(number, 2)]
+                wanted = hangs + (folds - hangs) * max(0, 5 * closed - 1) / 4
+                bent = loose * (math.radians(wanted) - angle)
                 if sways:
                     bent += sways[side, word][frame] * JOINTS[min(number, 2)]
-                turn = gathers @ Quaternion(along.cross(palm), bent) @ beside
+                turn = Quaternion(along.cross(palm), bent) @ beside
+                if number == 0:
+                    turn = leans @ turn
                 turns[bone.name] = (side + "_hand", turn)
         bones, spots = digits.get("thumb", []), points.get("thumb", [])
         if len(bones) < 3 or len(knuckles) < 2:

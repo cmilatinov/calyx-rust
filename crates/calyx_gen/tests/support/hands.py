@@ -53,13 +53,13 @@ same = close(open_hand, 0.0)
 for word, spots in open_hand.items():
     assert all((a - b).length < 1e-5 for a, b in zip(spots, same[word])), word
 
-for grip in (0.3, 0.5, 0.75, 1.0):
+for grip in (0.2, 0.5, 0.75, 1.0):
     closed = close(open_hand, grip)
     # The tips come together in a loose hand, but no finger gets into the next one.
     across = [closed[word][3].dot(THUMB) for word in SPREAD]
     gaps = [a - b for a, b in zip(across, across[1:])]
     assert all(0.01 < gap < 0.028 for gap in gaps), f"{gaps} between the tips at {grip}"
-    assert grip > 0.3 or max(gaps) < 0.025, f"{gaps} between the tips at {grip}"
+    assert grip > 0.2 or max(gaps) < 0.025, f"{gaps} between the tips at {grip}"
     for word in SPREAD:
         start = closed[word][0]
         for spot in closed[word][1:]:
