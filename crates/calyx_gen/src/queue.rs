@@ -125,7 +125,6 @@ impl Queue<'_> {
     ) -> Result<(), String> {
         // A mistake in any file shows before the first one is added.
         let approved = approved(project, assets)?;
-        let folder = std::path::absolute(project.folder()).map_err(|err| err.to_string())?;
         let old = self.items()?;
         // A new batch starts with an empty list.
         let new_batch = !old
@@ -133,7 +132,7 @@ impl Queue<'_> {
             .any(|(_, item)| matches!(item.state, State::Waiting | State::Running));
         for (place, item) in &old {
             let again = item.kind == Kind::Prop
-                && item.project == folder
+                && item.project == project.folder()
                 && approved.iter().any(|prop| prop.name == item.asset);
             let done = matches!(item.state, State::Finished(_));
             if item.state != State::Running && (again || new_batch && done) {
@@ -147,7 +146,7 @@ impl Queue<'_> {
             })?;
             let item = Item {
                 kind: Kind::Prop,
-                project: folder.clone(),
+                project: project.folder().to_path_buf(),
                 asset: prop.name,
                 image_sha256: prop.image.sha256,
                 seed: prop.seed,
