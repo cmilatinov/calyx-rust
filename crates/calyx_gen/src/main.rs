@@ -35,6 +35,7 @@ use calyx_gen::sfx::sfx;
 use calyx_gen::sky::sky;
 use calyx_gen::sound_tool::MossSoundEffect;
 use calyx_gen::stage::Stages;
+use calyx_gen::text_to_video::{Filmer, Wan};
 use calyx_gen::texture::texture;
 use calyx_gen::video::{GemX, Watcher};
 use clap::{Parser, Subcommand};
@@ -285,6 +286,7 @@ fn run(cli: Cli) -> Result<(), String> {
         } => {
             let kimodo = Kimodo::installed(&catalog, &cli.tools);
             let gem_x = GemX::installed(&catalog, &cli.tools);
+            let wan = Wan::installed(&catalog, &cli.tools);
             let gpu = Gpu::of_this_pc();
             let stages = Stages::new(&cli.tools);
             let animator = Animator {
@@ -294,6 +296,14 @@ fn run(cli: Cli) -> Result<(), String> {
                     Ok(tool) => Ok(Recorder {
                         tool,
                         lock_file: gpu::lock_file("motion"),
+                        stages: &stages,
+                    }),
+                    Err(err) => Err(err.clone()),
+                },
+                film: match &wan {
+                    Ok(tool) => Ok(Filmer {
+                        tool,
+                        gpu: &gpu,
                         stages: &stages,
                     }),
                     Err(err) => Err(err.clone()),

@@ -14,7 +14,8 @@
 //! tests can run without a GPU. Images are [`image::ImageTool`],
 //! 3D objects [`image_to_3d::ImageTo3d`], mesh work [`mesh::MeshTool`], people
 //! [`person::BodyTool`], their motions [`motion::MotionTool`] and
-//! [`video::VideoTool`], clips [`clip::ClipTool`], sounds
+//! [`video::VideoTool`], videos of them [`text_to_video::TextToVideo`], clips
+//! [`clip::ClipTool`], sounds
 //! [`sound_tool::SoundTool`] and music [`music_tool::MusicTool`].
 
 pub mod audio;
@@ -51,6 +52,7 @@ pub mod sky;
 pub mod sound_tool;
 pub mod stage;
 mod tarball;
+pub mod text_to_video;
 pub mod texture;
 pub mod vibe;
 pub mod video;

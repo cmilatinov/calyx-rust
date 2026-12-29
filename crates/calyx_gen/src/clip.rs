@@ -14,6 +14,7 @@ use crate::mesh::Blender;
 use crate::model::Work;
 use crate::motion::{Act, MotionRequest, Recorder};
 use crate::project::{AssetFile, Project};
+use crate::text_to_video::{Filmer, FootageRequest, LONGEST};
 use crate::video::{VideoRequest, Watcher};
 
 /// The files of a clip in a job's folder, and how the name of each ends in the project.
@@ -63,6 +64,9 @@ pub struct ClipSettings {
     /// What the character does, as a sentence. Without it or a video, they stand still and only the
     /// keys move them.
     pub says: Option<String>,
+    /// How the sentence becomes a take.
+    #[serde(default)]
+    pub source: Origin,
     /// A video of a person who does it, instead of a sentence. Its path starts at the
     /// asset file.
     pub video: Option<PathBuf>,
@@ -99,6 +103,17 @@ pub struct ClipSettings {
     pub keys: Vec<Key>,
 }
 
+/// How a sentence becomes a take.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    /// Kimodo makes the motion.
+    #[default]
+    Kimodo,
+    /// A video is generated first, and the motion is taken from it.
+    Video,
+}
+
 /// A pose at one frame of the clip.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Key {
@@ -125,6 +140,11 @@ impl ClipSettings {
         self.says.is_some() || self.video.is_some()
     }
 
+    /// Whether a sentence becomes a video first.
+    fn is_filmed(&self) -> bool {
+        self.source == Origin::Video
+    }
+
     /// Whether the values make sense.
     fn check(&self) -> Result<(), String> {
         if self.video.is_some() {
@@ -136,6 +156,19 @@ impl ClipSettings {
             }
             if self.seeds.len() > 1 {
                 return Err("a video gives one take, so there is nothing for seeds".to_string());
+            }
+        }
+        if self.is_filmed() {
+            if self.says.is_none() {
+                return Err("source is only for says".to_string());
+            }
+            if !self.then.is_empty() {
+                return Err("then does not work with source = \"video\"".to_string());
+            }
+            if self.frames > LONGEST {
+                return Err(format!(
+                    "a generated video has {LONGEST} frames, so frames cannot be more"
+                ));
             }
         }
         let sentences = self
@@ -366,13 +399,19 @@ pub struct Animator<'a> {
     pub tool: &'a dyn ClipTool,
     /// Or why there is none, which matters only to a clip with a sentence.
     pub motion: Result<Recorder<'a>, String>,
-    /// The same for a clip with a video.
+    /// The same for a sentence that becomes a video.
+    pub film: Result<Filmer<'a>, String>,
+    /// The same for a clip with a video, generated or not.
     pub video: Result<Watcher<'a>, String>,
 }
 
 impl Animator<'_> {
     fn recorder(&self) -> Result<&Recorder<'_>, String> {
         self.motion.as_ref().map_err(Clone::clone)
+    }
+
+    fn filmer(&self) -> Result<&Filmer<'_>, String> {
+        self.film.as_ref().map_err(Clone::clone)
     }
 
     fn watcher(&self) -> Result<&Watcher<'_>, String> {
@@ -387,6 +426,9 @@ struct Record<'a> {
     description: &'a str,
     /// Nothing generated a clip of keys alone.
     motion: Option<&'a ToolInfo>,
+    /// What generated the videos of the takes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    video: Option<&'a ToolInfo>,
     tool: &'a str,
     takes: &'a [Take],
 }
@@ -406,6 +448,12 @@ struct Take {
 enum Source {
     Words(MotionRequest),
     Video(VideoRequest),
+    Filmed {
+        #[serde(flatten)]
+        footage: FootageRequest,
+        #[serde(flatten)]
+        video: VideoRequest,
+    },
 }
 
 /// One asset file, once its values make sense.
@@ -426,8 +474,13 @@ pub fn motion(animator: &Animator, assets: &[PathBuf], out: &mut dyn Write) -> R
         .iter()
         .map(|path| wanted(animator.project, path))
         .collect::<Result<Vec<_>, String>>()?;
-    if clips.iter().any(|clip| clip.settings.says.is_some()) {
-        animator.recorder()?;
+    for settings in clips.iter().map(|clip| &clip.settings) {
+        if settings.is_filmed() {
+            animator.filmer()?;
+            animator.watcher()?;
+        } else if settings.says.is_some() {
+            animator.recorder()?;
+        }
     }
     for clip in &clips {
         if let Some(video) = &clip.video {
@@ -484,24 +537,26 @@ fn one(animator: &Animator, clip: &Wanted, out: &mut dyn Write) -> Result<(), St
     };
     let mut takes = Vec::new();
     for &seed in seeds {
-        let words = settings.sentence(seed).map(Source::Words);
-        let request = words.or_else(|| clip.video.clone().map(Source::Video));
-        let (name, motion) = match &request {
-            Some(Source::Words(request)) => {
+        let (name, request, motion) = match (settings.sentence(seed), &clip.video) {
+            (Some(words), _) => {
                 let _ = write!(out, "{}, seed {seed}: ", clip.name);
-                let motion = animator.recorder()?.record(request, out)?;
-                (format!("{leaf}_{seed}"), Some(motion))
+                let (request, motion) = if settings.is_filmed() {
+                    filmed(animator, words, out)?
+                } else {
+                    let motion = animator.recorder()?.record(&words, out)?;
+                    (Source::Words(words), motion)
+                };
+                (format!("{leaf}_{seed}"), Some(request), Some(motion))
             }
-            Some(Source::Video(request)) => {
+            (None, Some(video)) => {
                 let _ = write!(out, "{}: ", clip.name);
-                (
-                    leaf.to_string(),
-                    Some(animator.watcher()?.watch(request, out)?),
-                )
+                let motion = animator.watcher()?.watch(video, out)?;
+                let request = Source::Video(video.clone());
+                (leaf.to_string(), Some(request), Some(motion))
             }
-            None => {
+            (None, None) => {
                 let _ = writeln!(out, "{}", clip.name);
-                (leaf.to_string(), None)
+                (leaf.to_string(), None, None)
             }
         };
         let work = Work::new()?;
@@ -556,10 +611,17 @@ fn one(animator: &Animator, clip: &Wanted, out: &mut dyn Write) -> Result<(), St
     let record = Record {
         asset: &clip.name,
         description: &clip.description,
-        motion: match (&settings.says, &clip.video) {
-            (Some(_), _) => Some(animator.recorder()?.tool.info()),
-            (None, Some(_)) => Some(animator.watcher()?.tool.info()),
-            (None, None) => None,
+        motion: if settings.is_filmed() || clip.video.is_some() {
+            Some(animator.watcher()?.tool.info())
+        } else if settings.says.is_some() {
+            Some(animator.recorder()?.tool.info())
+        } else {
+            None
+        },
+        video: if settings.is_filmed() {
+            Some(animator.filmer()?.tool.info())
+        } else {
+            None
         },
         tool: animator.tool.version(),
         takes: &takes,
@@ -567,6 +629,24 @@ fn one(animator: &Animator, clip: &Wanted, out: &mut dyn Write) -> Result<(), St
     let record = serde_json::to_string_pretty(&record).expect("records serialize");
     std::fs::write(output.join("motion-record.json"), record)
         .map_err(|err| format!("cannot write the record: {err}"))
+}
+
+/// The motion of somebody who does what `words` say in a generated video.
+fn filmed(
+    animator: &Animator,
+    words: MotionRequest,
+    out: &mut dyn Write,
+) -> Result<(Source, PathBuf), String> {
+    let footage = FootageRequest {
+        prompt: words.prompt,
+        seed: words.seed,
+    };
+    let path = animator.filmer()?.film(&footage, out)?;
+    let _ = writeln!(out, "  its video is {}", path.display());
+    let video = VideoRequest::new(path, words.frames)?;
+    let _ = write!(out, "  its motion: ");
+    let motion = animator.watcher()?.watch(&video, out)?;
+    Ok((Source::Filmed { footage, video }, motion))
 }
 
 impl ClipTool for Blender {

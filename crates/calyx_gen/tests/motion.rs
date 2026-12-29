@@ -11,6 +11,7 @@ use calyx_gen::mesh::Blender;
 use calyx_gen::motion::{MotionRequest, MotionTool, Recorder, MOTION};
 use calyx_gen::project::Project;
 use calyx_gen::stage::Stages;
+use calyx_gen::text_to_video::{Filmer, FootageRequest, TextToVideo, FOOTAGE};
 use calyx_gen::video::{VideoRequest, VideoTool, Watcher};
 use serde_json::Value;
 
@@ -117,6 +118,29 @@ impl VideoTool for FakeVideo {
     }
 }
 
+/// Films whatever it is told, in videos that differ with the words and the seed.
+struct FakeCamera {
+    info: ToolInfo,
+    made: RefCell<Vec<FootageRequest>>,
+}
+
+impl TextToVideo for FakeCamera {
+    fn info(&self) -> &ToolInfo {
+        &self.info
+    }
+
+    fn needs_mib(&self) -> u64 {
+        4500
+    }
+
+    fn generate(&self, request: &FootageRequest, folder: &Path, _: &GpuLock) -> Result<(), String> {
+        self.made.borrow_mut().push(request.clone());
+        let video = format!("{}{}", request.prompt, request.seed);
+        std::fs::write(folder.join(FOOTAGE), video).unwrap();
+        Ok(())
+    }
+}
+
 fn info(model: &str) -> ToolInfo {
     ToolInfo {
         model: model.to_string(),
@@ -163,7 +187,9 @@ struct Setup {
     root: PathBuf,
     motion: FakeMotion,
     video: FakeVideo,
+    camera: FakeCamera,
     installed: bool,
+    camera_installed: bool,
     video_installed: bool,
     clip: FakeClip,
 }
@@ -185,7 +211,12 @@ impl Setup {
                 info: info("videos"),
                 seen: RefCell::new(Vec::new()),
             },
+            camera: FakeCamera {
+                info: info("footage"),
+                made: RefCell::new(Vec::new()),
+            },
             installed: true,
+            camera_installed: true,
             video_installed: true,
             clip: FakeClip(RefCell::new(Vec::new())),
         }
@@ -219,6 +250,14 @@ impl Setup {
                     stages: &stages,
                 }),
                 false => Err("Kimodo is not installed".to_string()),
+            },
+            film: match self.camera_installed {
+                true => Ok(Filmer {
+                    tool: &self.camera,
+                    gpu: &gpu,
+                    stages: &stages,
+                }),
+                false => Err("Wan is not installed".to_string()),
             },
             video: match self.video_installed {
                 true => Ok(Watcher {
@@ -322,6 +361,23 @@ fn mistakes_stop_before_any_take_is_made() {
             "then is only for says",
         ),
         (format!("{VIDEO} frames = 60"), "cannot read"),
+        (
+            format!("{VIDEO} {FILMED} frames = 60"),
+            "source is only for says",
+        ),
+        (
+            format!("{SAYS} {FILMED} then = [{{ says = \"They jump.\", frames = 45 }}]"),
+            "then does not work with source",
+        ),
+        (
+            format!("{} {FILMED}", SAYS.replace("60", "91")),
+            "a generated video has 90 frames",
+        ),
+        (format!("{SAYS} source = \"wan\""), "unknown variant `wan`"),
+        (
+            key(3, "hips = [0, 1, 0]").replace("cut", "source = \"video\"\nseeds = [1, 2]\ncut"),
+            "keys fit one take only",
+        ),
         (SAYS.replace("60", "900"), "frames has to be from 15 to 300"),
         (format!("{SAYS} seeds = [1, 1]"), "different numbers"),
         (format!("{SAYS} cut = [40, 60]"), "up to 59"),
@@ -355,9 +411,11 @@ fn mistakes_stop_before_any_take_is_made() {
         assert!(failed.contains(why), "{failed}");
     }
     assert!(setup.motion.made.borrow().is_empty());
+    assert!(setup.camera.made.borrow().is_empty());
 }
 
 const VIDEO: &str = "video = \"kick.mp4\"\n";
+const FILMED: &str = "source = \"video\"\n";
 
 #[test]
 fn a_video_gives_one_take_that_changes_with_it() {
@@ -409,6 +467,79 @@ fn a_video_that_is_too_short_is_refused() {
     let failed = setup.run(&setup.clip, &settings).unwrap_err();
     assert_eq!(failed, "GEM-X is not installed");
     setup.run(&setup.clip, SAYS).unwrap();
+}
+
+#[test]
+fn a_sentence_can_become_a_video_first() {
+    let mut setup = Setup::new("filmed");
+    setup.installed = false;
+    let settings = format!("{SAYS} {FILMED} seeds = [4, 7]");
+    let said = setup.run(&setup.clip, &settings).unwrap();
+    assert!(said.contains("generating a video with footage"), "{said}");
+    assert!(said.contains("generating it with videos"), "{said}");
+    for seed in [4, 7] {
+        let glb = setup.output().join(format!("kick_{seed}.glb"));
+        assert!(glb.is_file(), "{}", glb.display());
+    }
+    assert_eq!(setup.camera.made.borrow()[1].prompt, "A person kicks.");
+    let videos: Vec<_> = setup.video.seen.borrow().clone();
+    assert!(
+        said.contains(&videos[1].path.display().to_string()),
+        "{said}"
+    );
+    assert_ne!(videos[0].sha256, videos[1].sha256);
+    let record = setup.record();
+    assert_eq!(record["video"]["model"], "footage");
+    assert_eq!(record["motion"]["model"], "videos");
+    let request = &record["takes"][1]["request"];
+    assert_eq!(request["prompt"], "A person kicks.");
+    assert_eq!(
+        (&request["seed"], &request["frames"]),
+        (&7.into(), &60.into())
+    );
+    assert_eq!(request["sha256"], *videos[1].sha256);
+
+    // The chosen take is not generated again.
+    let chosen = format!("{SAYS} {FILMED} seeds = [7]\n");
+    let cut = "cut = [10, 40]\n[[motion.key]]\nframe = 4\nhips = [0, -0.1, 0]";
+    setup.run(&setup.clip, &format!("{chosen}{cut}")).unwrap();
+    let made = |setup: &Setup| {
+        (
+            setup.camera.made.borrow().len(),
+            setup.video.seen.borrow().len(),
+        )
+    };
+    assert_eq!(made(&setup), (2, 2));
+
+    // The video is stored apart from the motion in it, and each is made again when what
+    // decides it changes.
+    let longer = chosen.replace("60", "70");
+    setup.run(&setup.clip, &longer).unwrap();
+    assert_eq!(made(&setup), (2, 3));
+    setup.video.info.arguments = vec!["converter 2".to_string()];
+    setup.run(&setup.clip, &longer).unwrap();
+    assert_eq!(made(&setup), (2, 4));
+    setup.camera.info.arguments = vec!["another gym".to_string()];
+    setup.run(&setup.clip, &longer).unwrap();
+    assert_eq!(setup.camera.made.borrow().len(), 3);
+}
+
+#[test]
+fn a_filmed_sentence_needs_both_tools_before_the_first_take() {
+    let mut setup = Setup::new("no camera");
+    let settings = format!("{SAYS} {FILMED}");
+    setup.video_installed = false;
+    let failed = setup.run(&setup.clip, &settings).unwrap_err();
+    assert_eq!(failed, "GEM-X is not installed");
+    assert!(setup.camera.made.borrow().is_empty());
+    setup.camera_installed = false;
+    let failed = setup.run(&setup.clip, &settings).unwrap_err();
+    assert_eq!(failed, "Wan is not installed");
+
+    // Kimodo stays the default, and needs neither.
+    setup.run(&setup.clip, SAYS).unwrap();
+    assert_eq!(setup.motion.made.borrow().len(), 1);
+    assert!(setup.record().get("video").is_none());
 }
 
 /// The numbers of a frame in the table of places, whose first one is the frame.

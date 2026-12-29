@@ -47,11 +47,16 @@ Kimodo, and Meta's for its text encoder. MPFB is GPL, which covers the add-on an
 what it makes.
 
 A tool with `only_for` in the catalog is for some work only. `doctor` shows it, and installs
-it when asked with `doctor --with <work>`. There is one kind so far, `video`: GEM-X and what
-it needs, 10 GB of downloads for [clips from a video](#a-video-of-a-person). It is written in
-Python, so its `[tool.build]` script makes a Python of its own in `tools/gem-x` with uv. The
-packages are in `[tool.build.files]`, each with its version and hash, and changing one builds
-it again.
+it when asked with `doctor --with <work>`. There are two kinds:
+
+- `video` is GEM-X and what it needs, 10 GB of downloads for
+  [clips from a video](#a-video-of-a-person).
+- `text-to-video` is Wan 2.2 14B and what it needs, 25.6 GB of downloads for
+  [videos from a sentence](#a-generated-video). It needs `video` too.
+
+GEM-X is written in Python, so its `[tool.build]` script makes a Python of its own in
+`tools/gem-x` with uv. The packages are in `[tool.build.files]`, each with its version and
+hash, and changing one builds it again.
 
 - GEM-X's code is Apache-2.0 and OpenMDW-1.1, and SOMA's body is Apache-2.0. The weights,
   ViTPose among them, have NVIDIA's Open Model License, and NVIDIA calls them ready for
@@ -59,6 +64,8 @@ it again.
 - The YOLOX person detector is Apache-2.0, but was trained on Human-Art, whose images are for
   non-commercial use. Whether that binds what the detector finds is not settled. Ask before a
   game that is sold depends on it.
+- Wan 2.2, its Lightning files, its VAE and its text encoder are all Apache-2.0. They run in
+  the same `sd-cli` as the images.
 - FFmpeg is GPL, which covers the program and not what it converts.
 
 To replace a model, change its catalog entry and the code that starts it.
@@ -82,7 +89,7 @@ into both. The models are the same.
   gcc 14 or later.
 - **A killed `calyx_gen`** takes its sound server with it, through the signal that
   Linux sends when a parent ends.
-- **Clips from a video** are not made, because GEM-X is installed with a script and
+- **Clips from a video**, generated or not, are not made, because GEM-X is installed with a script and
   packages for Windows.
 - **Stored stages** are not shared with Windows, since the programs differ.
 
@@ -459,6 +466,7 @@ says = "A fighter does a strong front push kick with the right leg."
 frames = 30          # at 30 in a second, from 15 to 300
 then = [{ says = "A person jumps backward and lands in a crouch.", frames = 45 }]
 seeds = [1, 2, 3]    # a take with each; 1 when left out
+source = "kimodo"    # or "video", which generates a video of it first
 # video = "kick.mp4"  # instead of says, then and seeds; its path starts at this file
 cut = [14, 62]       # the first and last frame to keep; all when left out
 turn = 0             # degrees to the right
@@ -481,7 +489,8 @@ free = ["right_foot", "hips"]
 ```
 
 Kimodo makes the takes, on the processor, in 2 to 4 minutes each. They are
-[stored](#stored-stages), so another cut or key takes only the half minute in Blender.
+[stored](#stored-stages), so another cut or key takes only the half minute in Blender. With
+`source = "video"` they come from [a generated video](#a-generated-video).
 Without `says` or `video` the character stands still, and only the keys move it for `frames`
 frames.
 That needs Blender only. A loop without a `cut` needs 45 frames to look in.
@@ -505,9 +514,44 @@ The take is stored by the contents of the video, so another video under the same
 new one. Videos are large and may show a face, so `.gitignore` keeps those in `asset_sources`
 out of Git here. Another project needs the same lines.
 
+### A generated video
+
+With `source = "video"` beside `says`, Wan 2.2 14B generates a video of somebody who does it,
+and GEM-X takes the motion from that. It needs
+`doctor --with video --with text-to-video` once. A take needs 5 minutes for the video and 2
+for its motion. Several `seeds` work, `then` does not, and `frames` is at most 90, because
+every video has 49 frames at 16 in a second.
+
+- **What `says` says.** `text_to_video.rs` puts the man, his clothes, the gym and the camera
+  around it. So write only what "he" does, from "Seen from the side," on, and what he holds:
+
+  ```toml
+  says = """Seen from the side, he holds a wooden training sword with both hands, lifts it high \
+  over his right shoulder, then steps forward with his right foot and swings it down hard in a \
+  diagonal cut to his left hip."""
+  source = "video"
+  frames = 90
+  ```
+
+- **Broken videos.** Some people get a leg too many or change direction in the air, and GEM-X
+  makes a motion of that too. `motion` prints the path of each video. `/animate` has the
+  command that shows its frames.
+- **What it is good at.** Fresh critics compared the best of three seeds on the same
+  character, without keys and without knowing which was which:
+
+  | Move | Usable videos | Wan | Kimodo |
+  | --- | --- | --- | --- |
+  | Swing of a sword in both hands | 2 of 3 | 5 of 10 | 3, a chop with one hand |
+  | Standing backflip | 1 of 3 | 4 | 2, a jump that does not turn over |
+  | High side kick | 3 of 3 | 5, a front kick | 8 |
+
+  None of Wan's clips was good enough without keys. The kick in a real video got 6.
+- **The 5B model** of Wan 2.2 lost all three moves. It broke all three backflips and is not in
+  the catalog.
+
 ### What comes out
 
-In `assets/calyx_gen/<asset>/`, with the seed in the name of each take of Kimodo:
+In `assets/calyx_gen/<asset>/`, with the seed in the name of each take from a sentence:
 
 | File | Holds |
 | --- | --- |
@@ -820,7 +864,7 @@ measured, and only a person can say whether a sound is good.
 
 ## Stored stages
 
-A finished image, sound, motion or 3D object is kept in `stages/<stage>/<hash>/` in the
+A finished image, video, sound, motion or 3D object is kept in `stages/<stage>/<hash>/` in the
 Calyx Tools folder. The hash covers the prompt, seed, size or length, edges, the
 input image's contents, the tool's arguments and the hashes of its files and list of
 packages, which
@@ -846,6 +890,9 @@ finishing of sounds, in a few seconds.
   people can be made while a GPU job runs or waits.
 - GEM-X waits for 4300 MiB. It used 4080 MiB for a video of 6 seconds, which took 4 minutes.
   It finds the person on the processor first, and holds the lock during that too.
+- Wan waits for 6000 MiB. Nine videos used up to 5907 MiB and took 5 minutes each. An 8 GB GPU
+  has that much free only when little else runs. The lock is free between the video and
+  its motion.
 - Blender does not use the GPU, and the lock is free while it works. Only the pictures of
   `motion` are drawn on it, with Workbench, which needs little memory.
 - `calyx_gen` never closes another program. `photo` stops only the editor that it

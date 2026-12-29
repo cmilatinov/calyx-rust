@@ -118,10 +118,10 @@ impl Catalog {
 
     /// This catalog with each tool of `programs` in place of the one with its name,
     /// and without what only the Windows programs need. GEM-X is installed by a script
-    /// for Windows alone, so there is no work with videos elsewhere.
+    /// for Windows alone, and all tools for some work only are for videos.
     fn with_programs(mut self, programs: Self) -> Self {
         self.tools
-            .retain(|tool| tool.name != CUDA_RUNTIME && tool.only_for.as_deref() != Some("video"));
+            .retain(|tool| tool.name != CUDA_RUNTIME && tool.only_for.is_none());
         for program in programs.tools {
             let own = self.tools.iter_mut().find(|tool| tool.name == program.name);
             *own.expect("the catalog has every program") = program;

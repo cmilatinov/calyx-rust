@@ -546,3 +546,64 @@ bytes = 368200375
 sha256 = "1c6fccc5cd450eb563b1fe4eba13c9bdf9ea8263b6ae1cb3ada765aa4ebea2c7"
 url = "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_x_8xb8-300e_humanart-a39d44ed.zip"
 unpack_only = ["20230928/yolox_onnx/yolox_x_8xb8-300e_humanart-a39d44ed/end2end.onnx"]
+
+# What makes the video, when it comes from words.
+[[tool]]
+name = "Wan 2.2 14B"
+version = "text to video, Q4_K_S, revision 73eafba5"
+license = "Apache-2.0"
+only_for = "text-to-video"
+
+[[tool.file]]
+path = "models/wan2.2/Wan2.2-T2V-A14B-HighNoise-Q4_K_S.gguf"
+bytes = 8746512896
+sha256 = "4943639d985db2aba0e6038daaca3cd244b6c86175d7ad8bf92182f4b2251bbf"
+url = "https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_K_S.gguf"
+
+[[tool.file]]
+path = "models/wan2.2/Wan2.2-T2V-A14B-LowNoise-Q4_K_S.gguf"
+bytes = 8746512896
+sha256 = "55439a8ee4c56c609f1754581dafe4408dbffdc14d07c60f5921051794cd3c99"
+url = "https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_S.gguf"
+
+[[tool]]
+name = "Wan 2.2 Lightning"
+version = "250928 for text to video in 4 steps, revision 18bccf88"
+license = "Apache-2.0"
+only_for = "text-to-video"
+
+[[tool.file]]
+path = "models/wan2.2/lightning_250928_high.safetensors"
+bytes = 2453812864
+sha256 = "905950365a2e663d57463cd08ddfd51e2db29a49208317fdc7d97d17e61be8d3"
+url = "https://huggingface.co/lightx2v/Wan2.2-Lightning/resolve/18bccf8884ec0a078eed79785eb4ef13ea16ce1e/Wan2.2-T2V-A14B-4steps-lora-250928/high_noise_model.safetensors"
+
+[[tool.file]]
+path = "models/wan2.2/lightning_250928_low.safetensors"
+bytes = 1226977424
+sha256 = "09b26832d05c2a2fdfa344da126dd90ed4ff6663c30511e735e915df3c8646af"
+url = "https://huggingface.co/lightx2v/Wan2.2-Lightning/resolve/18bccf8884ec0a078eed79785eb4ef13ea16ce1e/Wan2.2-T2V-A14B-4steps-lora-250928/low_noise_model.safetensors"
+
+[[tool]]
+name = "UMT5-XXL text encoder"
+version = "Q5_K_M, revision b535255b"
+license = "Apache-2.0"
+only_for = "text-to-video"
+
+[[tool.file]]
+path = "models/wan2.2/umt5-xxl-encoder-Q5_K_M.gguf"
+bytes = 4145878880
+sha256 = "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce"
+url = "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q5_K_M.gguf"
+
+[[tool]]
+name = "Wan 2.1 VAE"
+version = "revision 73eafba5"
+license = "Apache-2.0"
+only_for = "text-to-video"
+
+[[tool.file]]
+path = "models/wan2.2/Wan2.1_VAE.safetensors"
+bytes = 253815318
+sha256 = "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+url = "https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/VAE/Wan2.1_VAE.safetensors"

@@ -44,11 +44,14 @@ says all of this is a yes.
 A take gives weight, balance and overlap that keys have to be worked for. Choose where it
 comes from:
 
-- The developer gave a video: use it, and skip Kimodo.
-- Else start with Kimodo.
-- Three takes of Kimodo, one changed sentence and three more all fail: ask the developer
-  for a phone clip of the move, and wait for it.
+- The developer gave a video: use it, and skip Kimodo and Wan.
 - A strike that needs a weapon at an exact place: keys alone.
+- The body turns over in the air, or both hands swing one weapon: start with Wan. It beat
+  Kimodo at these two in a blind test.
+- Everything else, kicks among it: start with Kimodo.
+- Three takes of Kimodo, one changed sentence and three more all fail: Wan.
+- Three takes of Wan, one changed sentence and three more all fail: ask the developer for
+  a phone clip of the move, and wait for it.
 
 **Kimodo.** Write `says` in plain words about the movement of the body, and make three takes
 (`seeds = [1, 2, 3]`). Chain sentences with `then` when one of them gets lost.
@@ -57,7 +60,24 @@ Look at both sheets of each take, every frame. Choose a take and its `cut`. When
 fits, change the sentence once and make three more. Kimodo knows nothing of objects, and
 seldom gets a body that turns over or the leg that leads a leap.
 
-**A video.** Name it as `video` in place of `says`. `frames` counts from its start, so cut
+**Wan.** It generates a video of a man who does the move, and GEM-X takes the motion from
+it. Set `source = "video"` beside `says`, with `frames = 90` and `seeds = [1, 2, 3]`. Write
+`says` about "he", from "Seen from the side," on: how he stands, each thing he does in
+order, how he lands, and what he holds. The man, the gym and the camera are added to it.
+
+Check every video before you look at its take. `motion` prints its path:
+
+```sh
+"C:/Program Files/Calyx Tools/tools/gem-x/bin/ffmpeg" -y -i <video.avi> -vf "select=not(mod(n\,2)),scale=320:-1,tile=7x4" -fps_mode vfr -frames:v 1 <sheet.png>
+```
+
+Drop a video where a limb is extra, swaps sides, melts or disappears, where the held
+object jumps from hand to hand, or where the move is another one. Then choose the take and
+`cut` from the sheets of the rest, as for Kimodo. The take still needs keys: expect the
+other foot in front, an end before the weight has settled, and a turn that slows down in
+the air.
+
+**A phone clip.** Name it as `video` in place of `says`. `frames` counts from its start, so cut
 a long one down to the agreed part first. Look at both sheets of the whole take, then
 choose a `cut` that goes from a stance on both feet to a landing that has taken the
 weight. It gives one take: a bad one needs another `cut` or a new clip, and seeds change
