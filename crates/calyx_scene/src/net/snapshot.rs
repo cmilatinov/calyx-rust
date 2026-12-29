@@ -225,6 +225,40 @@ impl ReplicationRecord {
         entries
     }
 
+    /// The messages of a snapshot that has only the spawn that made
+    /// `network_object_id`, none if no recorded spawn did.
+    pub fn messages_of(&self, network_object_id: NetworkObjectId) -> Vec<GameMessage> {
+        let spawn = self.spawn_of.get(&network_object_id);
+        let Some(spawn) = spawn.and_then(|key| self.spawns.get(key)) else {
+            return Vec::new();
+        };
+        let ids: BTreeSet<_> = spawn.network_object_ids.values().copied().collect();
+        let mut entries = self.entries();
+        entries.retain(|entry| match entry {
+            SnapshotEntry::Spawn {
+                network_object_ids, ..
+            } => network_object_ids.values().any(|id| ids.contains(id)),
+            SnapshotEntry::Destroy { network_object_id }
+            | SnapshotEntry::Owner {
+                network_object_id, ..
+            }
+            | SnapshotEntry::ComponentEnabled {
+                network_object_id, ..
+            } => ids.contains(network_object_id),
+        });
+        let payloads = self.payloads.iter();
+        let payloads = payloads.filter(|((id, _), _)| ids.contains(id));
+        let payloads = payloads.map(|(&(network_object_id, component_uuid), data)| {
+            GameMessage::SnapshotComponent {
+                network_object_id,
+                component_uuid,
+                data: data.clone(),
+            }
+        });
+        let spawn = GameMessage::JoinSnapshot { entries };
+        [spawn].into_iter().chain(payloads).collect()
+    }
+
     /// Builds the snapshot messages for a joining client, in the order they
     /// must be sent: [`GameMessage::JoinSnapshot`] chunks of up to
     /// `chunk_bytes` encoded bytes each, then one

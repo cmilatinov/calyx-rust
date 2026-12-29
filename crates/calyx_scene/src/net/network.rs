@@ -6,6 +6,7 @@ use crate::math::Transform;
 use crate::net::client::{Client, THE_HOST};
 use crate::net::game_message::{encode, send_outgoing, GameInbox, OutgoingMessage};
 use crate::net::object_index::NetworkObjectIndex;
+use crate::net::outgoing_syncs::OutgoingSyncs;
 use crate::net::replication::{
     assign_network_ids, discard_instance, find_network_object, place_instance,
     prefab_network_objects, NetworkReplicationSync, ReplicationContext,
@@ -13,7 +14,8 @@ use crate::net::replication::{
 use crate::net::server::Server;
 use crate::net::{
     ComponentNetworkObject, Departure, GameMessage, LinkState, MessageHandler,
-    MessageHandlerResult, MessageQueue, MessageSender, NetEvent, NetMessage, NetworkIdRange, Relay,
+    MessageHandlerResult, MessageQueue, MessageSender, NetEvent, NetMessage, NetworkIdRange,
+    NetworkObjectId, Relay,
 };
 use crate::registries::Registries;
 use crate::scene::{GameObject, Prefab, Scene};
@@ -49,6 +51,8 @@ pub struct Network {
     /// Game messages the local peer sent, sent on by the next
     /// [`Network::update_scene`].
     outbox: Vec<OutgoingMessage>,
+    /// The values of this peer's synchronized components, sent by the next tick.
+    pub(super) syncs: OutgoingSyncs,
     /// Whether the loss of the client's connection was reported as a
     /// [`NetEvent::Disconnected`].
     reported_disconnect: bool,
@@ -83,6 +87,7 @@ impl Network {
             host_id: None,
             inbox: GameInbox::default(),
             outbox: Vec::new(),
+            syncs: OutgoingSyncs::default(),
             reported_disconnect: false,
             tick_rate,
             tick_period: 1.0 / tick_rate,
@@ -144,6 +149,7 @@ impl Network {
         self.host_id = host_id;
         self.inbox.clear();
         self.outbox.clear();
+        self.syncs.clear();
         self.reported_disconnect = false;
     }
 
@@ -213,6 +219,7 @@ impl Network {
         while self.accumulated_time >= self.tick_period {
             self.accumulated_time -= self.tick_period;
             let duration = Duration::from_secs_f32(self.tick_period);
+            self.send_syncs();
             if let Some(server) = &mut self.server {
                 server.update(&mut self.queue, duration);
                 if self.tick_sync_timer >= 1.0 {
@@ -252,6 +259,40 @@ impl Network {
             },
             &mut NetworkTimeSync,
         );
+    }
+
+    /// Sends what the synchronized components of this peer have to say in this tick.
+    fn send_syncs(&mut self) {
+        let Some(local_id) = self.local_id else {
+            return;
+        };
+        for message in self.syncs.tick(local_id) {
+            let result = match &mut self.server {
+                Some(server) => server.broadcast_message_except(local_id, &message),
+                None => self.client.send_message(&message),
+            };
+            if let Err(e) = result {
+                log::warn!("Failed to send SyncComponent: {e}");
+            }
+        }
+    }
+
+    /// Sends `peer` the spawn that made the network object once more, with everything
+    /// that changed about it since, as a client that joins gets it. A peer that still
+    /// has the object ignores it. Only for the host. Returns whether there was such a
+    /// spawn.
+    pub fn spawn_again(&mut self, peer: ClientId, network_object_id: NetworkObjectId) -> bool {
+        let Some(server) = &mut self.server else {
+            return false;
+        };
+        let messages = server.record().messages_of(network_object_id);
+        for message in &messages {
+            if let Err(e) = server.send_message(peer, message) {
+                log::warn!("Failed to send a spawn again: {e}");
+                return false;
+            }
+        }
+        !messages.is_empty()
     }
 
     /// Writes into the log why the connection to the host is over, and what it was
@@ -493,6 +534,17 @@ impl Network {
                 .into_iter()
                 .chain(self.client.client_ids.iter().copied())
                 .collect(),
+        }
+    }
+
+    /// How many peers have come into the session since this one did. Whoever tells the
+    /// others something only when it changes has to tell it again when this does: the
+    /// newest has not heard it. The number of [peers](Self::peers) does not say so, as
+    /// another one may have left at the same time.
+    pub fn arrivals(&self) -> u32 {
+        match &self.server {
+            Some(server) => server.arrivals(),
+            None => self.client.arrivals(),
         }
     }
 

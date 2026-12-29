@@ -12,6 +12,7 @@ mod link;
 mod message;
 mod network;
 mod object_index;
+mod outgoing_syncs;
 mod playback;
 mod replication;
 mod server;

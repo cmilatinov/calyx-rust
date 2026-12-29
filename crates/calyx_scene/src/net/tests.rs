@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 mod journal;
+mod repair;
 
 const TICK: Duration = Duration::from_millis(16);
 
@@ -318,7 +319,7 @@ fn unconsumed_messages_expire_at_end_of_tick() {
 #[test]
 fn protocol_id_is_schema_derived() {
     assert_ne!(GameMessage::PROTOCOL_ID, 42069);
-    assert_eq!(GameMessage::PROTOCOL_ID, 0x6ad0_e6d2_259d_38aa);
+    assert_eq!(GameMessage::PROTOCOL_ID, 0x1754_6b44_a7f5_98e7);
 }
 
 #[test]

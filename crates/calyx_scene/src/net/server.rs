@@ -1,20 +1,21 @@
 use crate::error::BoxedError;
 use crate::net::ending::Ending;
 use crate::net::link::{LinkState, LinkWatch};
-use crate::net::message::{GameChannel, GameMessage};
+use crate::net::message::{connection_config, GameChannel, GameMessage};
+use crate::net::outgoing_syncs::{grouped, Sample};
 #[cfg(feature = "steam")]
 use crate::net::steam::SteamHost;
 use crate::net::{
-    Departure, MessageQueue, MessageSender, NetworkIdRange, NetworkObjectId, ReplicationRecord,
-    ServerEvent, SessionStamp, SnapshotPlan, SNAPSHOT_CHUNK_BYTES, SNAPSHOT_LIVE_HEADROOM_BYTES,
+    Departure, MessageQueue, MessageRoute, MessageSender, NetworkIdRange, NetworkObjectId,
+    ReplicationRecord, ServerEvent, SessionStamp, SnapshotPlan, SNAPSHOT_CHUNK_BYTES,
+    SNAPSHOT_LIVE_HEADROOM_BYTES,
 };
 use crate::steam::{LobbyId, Steam};
-use renet::{Bytes, ClientId, ConnectionConfig, RenetServer};
+use renet::{ClientId, RenetServer};
 use renet_netcode::{NetcodeServerTransport, ServerAuthentication, ServerConfig};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::{SocketAddr, UdpSocket};
 use std::time::{Duration, SystemTime};
-use uuid::Uuid;
 
 /// What carries the server's packets to its clients.
 enum ServerTransport {
@@ -83,7 +84,7 @@ pub struct Server {
     transport: ServerTransport,
     /// Component syncs received from clients, waiting for
     /// [`Server::relay_component_syncs`] to check their sender's ownership.
-    pending_syncs: Vec<PendingSync>,
+    pending_syncs: Vec<(ClientId, MessageRoute, Sample)>,
     /// Network object id range reserved for each peer that joined this
     /// session, the host included. A range stays reserved after its peer
     /// leaves, since its objects may outlive the connection.
@@ -98,17 +99,8 @@ pub struct Server {
     /// The short number that the logs know this session by.
     session: u32,
     guests: HashMap<ClientId, Guest>,
-}
-
-/// Component sync a client sent, kept encoded so the relay forwards the
-/// client's bytes unchanged.
-struct PendingSync {
-    sender: ClientId,
-    network_object_id: NetworkObjectId,
-    component_uuid: Uuid,
-    data: Vec<u8>,
-    channel: GameChannel,
-    bytes: Bytes,
+    /// How many clients have come so far.
+    arrivals: u32,
 }
 
 impl Server {
@@ -159,7 +151,7 @@ impl Server {
 
     fn with_transport(transport: ServerTransport, host_id: ClientId) -> Self {
         Self {
-            server: RenetServer::new(ConnectionConfig::default()),
+            server: RenetServer::new(connection_config()),
             transport,
             pending_syncs: Vec::new(),
             id_ranges: HashMap::new(),
@@ -168,6 +160,7 @@ impl Server {
             host_id,
             session: 1000 + rand::random::<u32>() % 9000,
             guests: HashMap::new(),
+            arrivals: 0,
         }
     }
 
@@ -281,6 +274,7 @@ impl Server {
             let event = match event {
                 renet::ServerEvent::ClientConnected { client_id } => {
                     self.guests.insert(client_id, Guest::default());
+                    self.arrivals += 1;
                     self.welcome_client(client_id);
                     ServerEvent::ClientConnected { client_id }
                 }
@@ -323,23 +317,27 @@ impl Server {
                         log::warn!("Rejected a message from {}: it {reason}", sender());
                         continue;
                     }
-                    if let GameMessage::SyncComponent {
-                        network_object_id,
-                        component_uuid,
-                        data,
-                        ..
-                    } = &message
-                    {
-                        pending_syncs.push(PendingSync {
-                            sender: client_id,
-                            network_object_id: *network_object_id,
-                            component_uuid: *component_uuid,
-                            data: data.clone(),
-                            channel: message.channel(),
-                            bytes,
-                        });
+                    for message in message.split() {
+                        if let GameMessage::SyncComponent {
+                            time,
+                            network_object_id,
+                            component_uuid,
+                            data,
+                            ..
+                        } = &message
+                        {
+                            let route = MessageRoute {
+                                network_object_id: *network_object_id,
+                                component_uuid: *component_uuid,
+                            };
+                            let sample = Sample {
+                                time: *time,
+                                data: data.clone(),
+                            };
+                            pending_syncs.push((client_id, route, sample));
+                        }
+                        queue.queue_message(MessageSender::Client(client_id), message);
                     }
-                    queue.queue_message(MessageSender::Client(client_id), message);
                 }
             }
         }
@@ -459,28 +457,32 @@ impl Server {
         &mut self,
         mut owner_of: impl FnMut(NetworkObjectId) -> Option<ClientId>,
     ) {
-        for sync in std::mem::take(&mut self.pending_syncs) {
-            let owner = owner_of(sync.network_object_id)
-                .or_else(|| self.record.owner(sync.network_object_id));
+        let mut accepted: BTreeMap<ClientId, Vec<_>> = BTreeMap::new();
+        for (sender, route, sample) in std::mem::take(&mut self.pending_syncs) {
+            let id = route.network_object_id;
+            let owner = owner_of(id).or_else(|| self.record.owner(id));
             match owner {
-                Some(owner_id) if owner_id != sync.sender => {
+                Some(owner_id) if owner_id != sender => {
                     log::warn!(
-                        "Rejected sync of network object {} of {} from {}",
-                        sync.network_object_id,
+                        "Rejected sync of network object {id} of {} from {}",
                         self.player(owner_id),
-                        self.player(sync.sender)
+                        self.player(sender)
                     );
                     continue;
                 }
-                Some(_) => self.record.component_sync(
-                    sync.network_object_id,
-                    sync.component_uuid,
-                    &sync.data,
-                ),
+                Some(_) => self
+                    .record
+                    .component_sync(id, route.component_uuid, &sample.data),
                 None => {}
             }
-            self.server
-                .broadcast_message_except(sync.sender, sync.channel, sync.bytes);
+            accepted.entry(sender).or_default().push((route, sample));
+        }
+        for (sender, samples) in accepted {
+            for message in grouped(sender, samples) {
+                if let Err(e) = self.broadcast_message_except(sender, &message) {
+                    log::warn!("Failed to pass on syncs: {e}");
+                }
+            }
         }
     }
 
@@ -557,6 +559,11 @@ impl Server {
         self.server
             .send_message(client_id, message.channel(), bytes);
         Ok(())
+    }
+
+    /// How many clients have come so far.
+    pub(crate) fn arrivals(&self) -> u32 {
+        self.arrivals
     }
 
     /// Returns a snapshot of all connected client IDs.

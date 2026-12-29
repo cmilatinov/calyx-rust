@@ -1,7 +1,8 @@
 use crate::core::AbsoluteTime;
 use crate::math::Transform;
+use crate::net::ids::network_object_id;
 use crate::net::{Departure, NetworkIdRange, NetworkObjectId, RelayTarget, SnapshotEntry};
-use renet::{ClientId, DefaultChannel};
+use renet::{ClientId, ConnectionConfig, DefaultChannel};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use uuid::Uuid;
@@ -24,6 +25,18 @@ impl GameChannel {
         Self::ReliableUnordered,
         Self::ReliableOrdered,
     ];
+}
+
+/// How renet runs the connections. The reliable channels come first: a tick carries only
+/// so many bytes, and what may get lost must not hold up what may not.
+pub(crate) fn connection_config() -> ConnectionConfig {
+    let mut channels = DefaultChannel::config();
+    channels.reverse();
+    ConnectionConfig {
+        server_channels_config: channels.clone(),
+        client_channels_config: channels,
+        ..ConnectionConfig::default()
+    }
 }
 
 impl From<GameChannel> for u8 {
@@ -109,6 +122,17 @@ pub enum GameMessage {
         component_uuid: Uuid,
         data: Vec<u8>,
     },
+    /// What `SyncComponent` says of one object, for many at once. They have the same
+    /// component, their ids are in the same range, and their owner's clock read the
+    /// same. Whoever gets it [splits](Self::split) it up.
+    SyncGroup {
+        time: AbsoluteTime,
+        from_client_id: ClientId,
+        component_uuid: Uuid,
+        id_range: NetworkIdRange,
+        /// The last half of each object's id, and the component's data.
+        values: Vec<(u32, Vec<u8>)>,
+    },
     /// Ownership transfer for a replicated object.
     TransferOwnership {
         network_object_id: NetworkObjectId,
@@ -171,6 +195,8 @@ impl GameMessage {
         "SyncTime(current_time:AbsoluteTime),",
         "SyncComponent(time:AbsoluteTime,network_object_id:NetworkObjectId,",
         "from_client_id:ClientId,component_uuid:Uuid,data:Vec<u8>),",
+        "SyncGroup(time:AbsoluteTime,from_client_id:ClientId,component_uuid:Uuid,",
+        "id_range:NetworkIdRange,values:Vec<(u32,Vec<u8>)>),",
         "TransferOwnership(network_object_id:NetworkObjectId,",
         "from_client_id:ClientId,to_client_id:ClientId),",
         "SpawnPrefab(network_object_ids:HashMap<u32,NetworkObjectId>,",
@@ -202,6 +228,7 @@ impl GameMessage {
     pub fn claimed_sender(&self) -> Option<ClientId> {
         match self {
             Self::SyncComponent { from_client_id, .. }
+            | Self::SyncGroup { from_client_id, .. }
             | Self::TransferOwnership { from_client_id, .. }
             | Self::SpawnPrefab { from_client_id, .. }
             | Self::DestroyGameObject { from_client_id, .. }
@@ -233,6 +260,31 @@ impl GameMessage {
         }
     }
 
+    /// The messages to handle in place of this one: those of a group, or only itself.
+    pub(crate) fn split(self) -> Vec<Self> {
+        let Self::SyncGroup {
+            time,
+            from_client_id,
+            component_uuid,
+            id_range,
+            values,
+        } = self
+        else {
+            return vec![self];
+        };
+        let split = values.into_iter().map(|(number, data)| {
+            let network_object_id = network_object_id(id_range, number);
+            Self::SyncComponent {
+                time,
+                network_object_id,
+                from_client_id,
+                component_uuid,
+                data,
+            }
+        });
+        split.collect()
+    }
+
     /// How many network objects a part of a join snapshot brings.
     pub(crate) fn spawned_objects(&self) -> usize {
         let Self::JoinSnapshot { entries } = self else {
@@ -250,7 +302,9 @@ impl GameMessage {
     /// Returns the transport channel to use for this message type.
     pub fn channel(&self) -> GameChannel {
         match self {
-            Self::SyncTime { .. } | Self::SyncComponent { .. } => GameChannel::Unreliable,
+            Self::SyncTime { .. } | Self::SyncComponent { .. } | Self::SyncGroup { .. } => {
+                GameChannel::Unreliable
+            }
             // `SelfConnected` shares the ordered channel with the join
             // snapshot and live lifecycle messages, so a client always knows
             // its id before it applies any of them.

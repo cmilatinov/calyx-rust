@@ -17,6 +17,10 @@ pub struct ComponentNetworkTransform {
     #[reflect_skip]
     #[serde(skip)]
     transform: Synchronized<Transform>,
+    /// Where the others hear that it is, if it belongs to this peer.
+    #[reflect_skip]
+    #[serde(skip)]
+    told: Option<Transform>,
 }
 
 impl Default for ComponentNetworkTransform {
@@ -28,7 +32,35 @@ impl Default for ComponentNetworkTransform {
                     .component_uuid(ComponentTransform::type_uuid())
                     .build(),
             ),
+            told: None,
         }
+    }
+}
+
+/// How far something moves, in metres, before that is sent, and how much of its scale or
+/// of a part of its rotation changes.
+const MOVES: f32 = 0.0005;
+const TURNS: f32 = 0.0001;
+
+/// Whether `a` and `b` are the same to everybody who sees them. Physics changes the last
+/// digits of what it holds in place all the time, and only what changes is sent.
+fn looks_like(a: &Transform, b: &Transform) -> bool {
+    let (turned, there) = (a.rotation.coords, b.rotation.coords);
+    let turns = (turned - there).norm().min((turned + there).norm());
+    (a.position - b.position).norm() < MOVES && (a.scale - b.scale).norm() < MOVES && turns < TURNS
+}
+
+impl ComponentNetworkTransform {
+    /// Forgets where the owner said the object is, and shows it where it is said to
+    /// be next.
+    pub fn start_anew(&mut self) {
+        self.transform.start_anew();
+    }
+
+    /// How often the owner's places were timed anew, as they suddenly took another
+    /// time to get here.
+    pub fn restarts(&self) -> u32 {
+        self.transform.restarts()
     }
 }
 
@@ -46,6 +78,7 @@ impl ComponentUpdate for ComponentNetworkTransform {
         let Some(mut net_transform) = this.read(ctx.scene, |c| c.clone()) else {
             return;
         };
+        let told = &mut net_transform.told;
         if let Some(value) = net_transform.transform.update(
             &mut ctx,
             resources,
@@ -58,7 +91,9 @@ impl ComponentUpdate for ComponentNetworkTransform {
                 let Some(c_transform) = entry.get_component::<ComponentTransform>().ok() else {
                     return Default::default();
                 };
-                c_transform.transform
+                let there = c_transform.transform;
+                let stays = told.filter(|told| looks_like(told, &there));
+                *told.insert(stays.unwrap_or(there))
             },
         ) {
             ctx.scene
@@ -69,5 +104,24 @@ impl ComponentUpdate for ComponentNetworkTransform {
         this.write(ctx.scene, |c| {
             *c = net_transform;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nalgebra::UnitQuaternion;
+    use nalgebra_glm::Vec3;
+
+    #[test]
+    fn what_physics_holds_in_place_stays_where_it_is() {
+        let at = |along: f32, turned: f32| {
+            let place = Vec3::new(12.3 + along, -0.0542, 97.6);
+            let turned = UnitQuaternion::from_euler_angles(0.3, 1.2 + turned, -0.7);
+            Transform::from_components(place, turned, Vec3::repeat(1.0))
+        };
+        assert!(looks_like(&at(0.0, 0.0), &at(0.000_01, 0.000_01)));
+        assert!(!looks_like(&at(0.0, 0.0), &at(0.002, 0.0)));
+        assert!(!looks_like(&at(0.0, 0.0), &at(0.0, 0.002)));
     }
 }

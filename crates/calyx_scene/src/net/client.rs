@@ -1,7 +1,7 @@
 use crate::error::BoxedError;
 use crate::net::ending::Ending;
 use crate::net::link::{LinkState, LinkWatch};
-use crate::net::message::{GameChannel, GameMessage};
+use crate::net::message::{connection_config, GameChannel, GameMessage};
 use crate::net::server::player;
 #[cfg(feature = "steam")]
 use crate::net::steam::SteamGuest;
@@ -38,6 +38,8 @@ pub struct Client {
     id_ranges: HashMap<ClientId, NetworkIdRange>,
     /// The number of the session, once the client is in it.
     session: Option<u32>,
+    /// How many other clients have come since then.
+    arrivals: u32,
     /// Time since it began to connect.
     joining_for: Duration,
     /// Whether the log knows that the connection is open.
@@ -50,12 +52,13 @@ pub struct Client {
 impl Default for Client {
     fn default() -> Self {
         Self {
-            client: RenetClient::new(Default::default()),
+            client: RenetClient::new(connection_config()),
             transport: None,
             client_ids: Default::default(),
             network_ids: Default::default(),
             id_ranges: HashMap::new(),
             session: None,
+            arrivals: 0,
             joining_for: Duration::ZERO,
             was_open: false,
             link: LinkWatch::default(),
@@ -173,6 +176,8 @@ impl Client {
 
         client.update(duration);
 
+        // Only a guest over Steam has any.
+        #[cfg_attr(not(feature = "steam"), allow(unused_mut))]
         let mut steps: Vec<String> = Vec::new();
         match transport {
             Some(ClientTransport::Udp(transport)) => {
@@ -237,7 +242,9 @@ impl Client {
                     size += bytes;
                 }
                 is_open = true;
-                queue.queue_message(MessageSender::Server, message);
+                for message in message.split() {
+                    queue.queue_message(MessageSender::Server, message);
+                }
             }
         }
         if is_open && !std::mem::replace(&mut self.was_open, true) {
@@ -289,6 +296,7 @@ impl Client {
     pub(crate) fn meet(&mut self, client_id: ClientId, id_range: NetworkIdRange) {
         self.client_ids.push(client_id);
         self.id_ranges.insert(client_id, id_range);
+        self.arrivals += 1;
     }
 
     /// What the log calls the peer `client_id`. See `Server::player`.
@@ -299,6 +307,11 @@ impl Client {
     /// The range that the ids of the peer `client_id` are from, if it is known.
     pub(crate) fn id_range(&self, client_id: ClientId) -> Option<NetworkIdRange> {
         self.id_ranges.get(&client_id).copied()
+    }
+
+    /// How many other clients have come since this one is in the session.
+    pub(crate) fn arrivals(&self) -> u32 {
+        self.arrivals
     }
 
     /// The number of the session, once the client is in it.

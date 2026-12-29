@@ -4,6 +4,7 @@
 use super::{accounts_to_admit, JoinAttempts, LobbyLeavers};
 use crate::error::BoxedError;
 use crate::net::ending::Ending;
+use crate::net::message::connection_config;
 use crate::net::Departure;
 use crate::steam::{LobbyId, LobbyMembership, Steam};
 use renet::{ClientId, DisconnectReason, RenetClient, RenetServer};
@@ -234,7 +235,7 @@ impl SteamGuest {
             ));
             self.disconnect();
             // A renet client that disconnected stays so.
-            *renet = RenetClient::new(Default::default());
+            *renet = RenetClient::new(connection_config());
         } else {
             self.end(ending, renet);
         }
