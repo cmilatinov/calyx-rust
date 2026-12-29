@@ -17,6 +17,8 @@ const STEEP: f32 = 0.5;
 /// A foot stands if its animation moves it slower than this over the ground, in leg lengths per
 /// second. Feet swing low just before they come down.
 const SWINGS: f32 = 0.7;
+/// Over about how many seconds the speed of the object is measured.
+const WHILE: f32 = 0.1;
 /// How much of a leg's length is used. The last bit straightens a knee with a snap.
 const LEG: f32 = 0.998;
 const GIZMO_CROSS: f32 = 0.12;
@@ -88,6 +90,10 @@ struct Walk {
     /// Where the ankles were animated to, in the space of the object, and nothing on the first
     /// frame.
     ankles: Vec<Option<Point3<f32>>>,
+    /// How far the object has carried each ankle lately, and in how many seconds. Both fade over
+    /// [`WHILE`].
+    ways: Vec<Vec3>,
+    seconds: f32,
     /// How far the hips are down.
     drop: f32,
     last: Option<Last>,
@@ -115,32 +121,27 @@ struct Leg {
     ground: Option<Ground>,
 }
 
-impl Last {
-    /// How fast an ankle goes over the ground that was at `was` in the space of the object, which
-    /// is at `body` now.
+impl Walk {
+    /// How fast the ankle of the foot at `index` goes over the ground, unless this is its first
+    /// frame. The object is at `body` now.
     fn velocity(
-        &self,
+        &mut self,
+        index: usize,
+        ankle: &Vec3,
         body: &Isometry3<f32>,
-        was: &Point3<f32>,
-        ankle: &Point3<f32>,
-        up: &Vec3,
         seconds: f32,
-    ) -> Vec3 {
-        let flat = |way: Vec3| way - up * way.dot(up);
+    ) -> Option<Vec3> {
+        let ankle = Point3::from(*ankle);
+        let was = self.ankles[index].replace(body.inverse() * ankle)?;
+        let last = self.last.as_ref()?;
         let carried = body * was;
         // The clip shows what the last frame's seconds have added to its clock.
-        let animated = flat(ankle - carried) / self.seconds.max(1e-4);
-        let moved = flat(carried - self.body * was);
-        // What moves the object may run before the animator or after it, so its way belongs to this
-        // frame's seconds or to the last ones. Frames of uneven length must not make a foot that
-        // stands look like one that swings.
-        let [now, before] =
-            [seconds, self.seconds].map(|seconds| animated + moved / seconds.max(1e-4));
-        if now.norm() < before.norm() {
-            now
-        } else {
-            before
-        }
+        let animated = (ankle - carried) / last.seconds.max(1e-4);
+        // Physics moves the object in steps of its own, and other code before or after the animator,
+        // so its way in one frame does not fit that frame's seconds. Over a while it does.
+        let way = &mut self.ways[index];
+        *way = *way * (-seconds / WHILE).exp() + (carried - last.body * was);
+        Some(animated + *way / self.seconds.max(1e-4))
     }
 }
 
@@ -171,15 +172,19 @@ impl ComponentFootIk {
             self.state = Walk {
                 feet: vec![FootPlacement::default(); self.feet.len()],
                 ankles: vec![None; self.feet.len()],
+                ways: vec![Vec3::zeros(); self.feet.len()],
                 ..Default::default()
             };
         }
         let now = Isometry3::from_parts(body.position.into(), body.rotation);
+        if last.is_some() {
+            self.state.seconds = self.state.seconds * (-seconds / WHILE).exp() + seconds;
+        }
+        self.state.last = last;
         for leg in &mut legs {
-            let ankle = Point3::from(leg.step.pose.ankle);
-            let was = self.state.ankles[leg.index].replace(now.inverse() * ankle);
-            if let Some((was, last)) = was.zip(last.as_ref()) {
-                leg.step.velocity = last.velocity(&now, &was, &ankle, &up, seconds);
+            let ankle = &leg.step.pose.ankle;
+            if let Some(way) = self.state.velocity(leg.index, ankle, &now, seconds) {
+                leg.step.velocity = way - up * way.dot(&up);
                 leg.step.down &= leg.step.velocity.norm() <= SWINGS * leg.step.leg;
             }
         }

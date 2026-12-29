@@ -665,7 +665,8 @@ entry point that registers its types and post-process passes, and as an
   `sandbox_authoring` holds the knockout scene's builder. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
-- **`demos`**: demo scenes, with the terrain demo's rover as its only code.
+- **`demos`**: demo scenes, with the terrain demo's rover and the walker
+  of the inverse kinematics demo as its only code.
 
 ## Seams
 

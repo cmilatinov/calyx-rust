@@ -514,24 +514,44 @@ fn a_foot_stays_where_it_came_down_until_it_lifts() {
 }
 
 #[test]
-fn frames_of_uneven_length_do_not_move_a_foot_that_stands() {
+fn a_foot_stands_however_the_body_and_the_frames_are_timed() {
     // The foot goes back in the clip as fast as the body goes forward.
-    const BACK: Keys = &[("thigh", &[(0.0, [0.1, 0.0, 0.2]), (1.0, [0.1, 0.0, -0.2])])];
-    for moves_first in [true, false] {
+    const SPEED: f64 = 0.8;
+    const BACK: Keys = &[("thigh", &[(0.0, [0.1, 0.0, 0.4]), (1.0, [0.1, 0.0, -0.4])])];
+    const UNEVEN: &[f64] = &[0.016, 0.040, 0.008, 0.016];
+    const FAST: &[f64] = &[1.0 / 144.0];
+    /// Where the body is after so many seconds, of which the last frame took the second number.
+    type Place = fn(f64, f64) -> f64;
+    let cases: [(&str, &[f64], Place); 3] = [
+        ("moved before the animator", UNEVEN, |time, _| time),
+        ("moved after the animator", UNEVEN, |time, frame| {
+            time - frame
+        }),
+        ("moved by physics", FAST, |time, _| {
+            (time * 60.0).floor() / 60.0
+        }),
+    ];
+    for (name, frames, place) in cases {
         let mut figure = Figure::new(PERSON, &[BACK]);
         figure.floor(Vec3::zeros(), vec3(4.0, 0.5, 4.0), 0.0);
-        figure.stand(&FEET, "hips", |_| {});
-        figure.step(2);
-        let stood = figure.sole("foot").0;
-        let (mut place, mut before) = (0.0, 1.0 / 60.0);
-        for frame in 0..12 {
-            let seconds = [0.016, 0.040, 0.008, 0.016][frame % 4];
-            place += 0.4 * if moves_first { seconds } else { before };
-            before = seconds;
-            figure.move_to(vec3(0.0, 0.0, place));
-            figure.runner.set_step_seconds(seconds.into());
+        figure.stand(&["foot"], "hips", |_| {});
+        let mut time = 0.0;
+        let mut stood = None;
+        for seconds in frames.iter().cycle() {
+            time += seconds;
+            let way = place(time, *seconds) * SPEED;
+            figure.move_to(vec3(0.0, 0.0, way as f32));
+            figure.runner.set_step_seconds(*seconds);
             figure.step(1);
-            assert_near(figure.sole("foot").0, stood, 0.002);
+            // At the start it does not know yet how fast the body is.
+            if time > 0.05 {
+                let now = figure.sole("foot").0.z;
+                let stood = *stood.get_or_insert(now);
+                assert!((now - stood).abs() < 0.002, "{name}: {now}, not {stood}");
+            }
+            if time > 0.2 {
+                break;
+            }
         }
     }
 }
