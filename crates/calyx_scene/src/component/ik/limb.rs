@@ -1,11 +1,15 @@
-use super::{bend_of, bones_with, part, turn_to, Chain};
+use super::{bend_of, bones_with, part, rest_pose, turn_to, Chain};
 use crate as calyx_engine;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
+use crate::math::ik::Limb;
 use crate::render::{GizmoCategory, Gizmos};
 use crate::scene::{GameObject, GameObjectRef, Scene};
-use nalgebra_glm::vec4;
+use nalgebra::UnitQuaternion;
+use nalgebra_glm::{vec4, Vec3};
 
 const GIZMO_TARGET_RADIUS: f32 = 0.04;
+/// Degrees from which on a limit is none.
+const OFF: f32 = 180.0;
 
 /// Brings a hand, a foot or the end of any other limb to a target object, by bending the two bones
 /// above it. It sits on the bone at the end, under a [`ComponentAnimator`] that plays a graph.
@@ -35,6 +39,14 @@ pub struct ComponentLimbIk {
     pub lower: GameObjectRef,
     /// Whether the bone also takes the target's rotation.
     pub match_rotation: bool,
+    /// How far the elbow or knee bends from straight to reach the target, at most. The bone stops
+    /// short of a target that is nearer.
+    #[reflect_attr(min = 0.0, max = 180.0, speed = 0.5, unit = "°")]
+    pub max_bend: f32,
+    /// How far the bone turns from its rest pose to take the target's rotation, at most. It is
+    /// measured against the lower bone, so it limits a wrist or an ankle.
+    #[reflect_attr(min = 0.0, max = 180.0, speed = 0.5, unit = "°")]
+    pub max_turn: f32,
     /// How much of the correction is applied, from 0 to 1.
     #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
     pub weight: f32,
@@ -48,6 +60,8 @@ impl Default for ComponentLimbIk {
             upper: Default::default(),
             lower: Default::default(),
             match_rotation: false,
+            max_bend: 180.0,
+            max_turn: 180.0,
             weight: 1.0,
         }
     }
@@ -95,18 +109,90 @@ impl ComponentLimbIk {
         let limb = chain.limb(scene);
         let target = scene.world_transform(target);
         let was = scene.world_transform(chain.end).rotation;
-        let mut bend = bend_of(&limb);
-        if let Some(toward) = self.bend_toward.game_object(scene) {
-            let to = scene.world_transform(toward).position - limb.root;
-            let share = |way: nalgebra_glm::Vec3| way.try_normalize(1e-6).unwrap_or(way);
-            bend = share(bend) * (1.0 - weight) + share(to) * weight;
-        }
-        let goal = limb.end + (target.position - limb.end) * weight;
+        let toward = self.bend_toward.game_object(scene);
+        let toward = toward.map(|it| scene.world_transform(it).position);
+        // How the hand is held against the forearm: animated, and at full weight. Between two poses
+        // that keep to the limit it does so too, whatever the arm does.
+        let limited = self.match_rotation && self.max_turn < OFF;
+        let held = limited.then(|| {
+            let animated = held_at_rest(scene, chain).inverse() * was;
+            let bones = [chain.root, chain.middle];
+            let before = bones.map(|it| scene.transform(it).matrix());
+            let (goal, bend) = self.aim(&limb, &target.position, toward, 1.0);
+            chain.reach(scene, &goal, &bend);
+            let full = held_at_rest(scene, chain).inverse() * target.rotation;
+            for (bone, matrix) in bones.iter().zip(&before) {
+                scene.set_transform(*bone, matrix);
+            }
+            (animated, full)
+        });
+        let (goal, bend) = self.aim(&limb, &target.position, toward, weight);
         chain.reach(scene, &goal, &bend);
-        if self.match_rotation {
+        if let Some((animated, full)) = held {
+            let limit = self.max_turn.to_radians();
+            let held = part(&animated, &within(&full, limit), weight);
+            let held = within(&held, limit.max(animated.angle()));
+            let rotation = held_at_rest(scene, chain) * held;
+            turn_to(scene, chain.end, &rotation);
+        } else if self.match_rotation {
             turn_to(scene, chain.end, &part(&was, &target.rotation, weight));
         }
     }
+
+    /// Where the end of `limb` goes at a `weight`, and which way its middle joint is bent then.
+    fn aim(&self, limb: &Limb, target: &Vec3, toward: Option<Vec3>, weight: f32) -> (Vec3, Vec3) {
+        let animated = bend_of(limb);
+        let to = toward.map(|it| it - limb.root);
+        if self.max_bend < OFF {
+            let nearest = Limb::nearest(limb.lengths(), self.max_bend.to_radians());
+            return part_round(limb, target, nearest, &to.unwrap_or(animated), weight);
+        }
+        let share = |way: Vec3| way.try_normalize(1e-6).unwrap_or(way);
+        let bend = to.map_or(animated, |to| {
+            share(animated) * (1.0 - weight) + share(to) * weight
+        });
+        (limb.end + (target - limb.end) * weight, bend)
+    }
+}
+
+/// How the lower bone of `chain` holds the end bone in the rest pose, in the world.
+fn held_at_rest(scene: &Scene, chain: &Chain) -> UnitQuaternion<f32> {
+    scene.world_transform(chain.middle).rotation
+        * rest_pose(scene, chain.middle, chain.end).rotation
+}
+
+/// `turn`, or as much of it as `limit` radians allow.
+fn within(turn: &UnitQuaternion<f32>, limit: f32) -> UnitQuaternion<f32> {
+    let angle = turn.angle();
+    if angle > limit {
+        part(&UnitQuaternion::identity(), turn, limit / angle)
+    } else {
+        *turn
+    }
+}
+
+/// The place `weight` of the way from the end of `limb` to `target`, but no nearer to its root
+/// than `nearest`, and the side its middle joint is on then. The limb turns there as a whole: on
+/// the straight way, which may lead past its root, it would fold.
+fn part_round(limb: &Limb, target: &Vec3, nearest: f32, bend: &Vec3, weight: f32) -> (Vec3, Vec3) {
+    let (from, to) = (limb.end - limb.root, target - limb.root);
+    let far = from.norm() + (to.norm().max(nearest) - from.norm()) * weight;
+    let frame = |way: &Vec3, side: &Vec3| UnitQuaternion::face_towards(way, side);
+    let way = from.try_normalize(1e-6).unwrap_or_else(Vec3::z);
+    // A straight limb bends to where it will be bent.
+    let side = [bend_of(limb), *bend, Vec3::y(), Vec3::x()]
+        .into_iter()
+        .find(|side| way.cross(side).norm() > 1e-4 * side.norm().max(1e-2))
+        .unwrap_or_else(Vec3::y);
+    let was = frame(&way, &side);
+    let way = to.try_normalize(1e-6).unwrap_or(way);
+    let side = if way.cross(bend).norm() > 1e-4 {
+        *bend
+    } else {
+        was * Vec3::y()
+    };
+    let now = part(&was, &frame(&way, &side), weight);
+    (limb.root + now * Vec3::z() * far, now * Vec3::y())
 }
 
 impl ComponentGizmos for ComponentLimbIk {

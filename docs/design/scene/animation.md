@@ -71,6 +71,11 @@ Clips are recorded on flat ground and know no targets. Three components
 - **Twist bones.** Limb IK bends the two bones above it. If a twist bone sits between
   the forearm and the hand, set `lower` to the forearm. Foot IK has no such setting, so
   its feet have to be children of the shins, and those of the thighs.
+- **Limits.** Limb IK has two, both off at 180 degrees. `max_bend` is how far the elbow
+  or knee bends from straight: the hand stops short of a target that is too near, on the
+  way to it. `max_turn` is how far the hand or foot turns from its rest pose, against the
+  bone above it, to take the rotation of the target. For an arm that swings something,
+  95 and 75 look right. Neither changes a pose that is only animated.
 - **Rest pose.** The skeleton's rest pose says what is straight: the soles are flat in
   it, and a head looks along +Z of the animator's object. No bone names are used.
 - **Ground.** Foot IK takes the animation for one on flat ground at the height of its
@@ -99,6 +104,8 @@ scene, skeleton or physics.
 - **`Limb::solve`** bends two bones, equal or not, until their end is on a target.
   The middle joint goes to the side that `bend` points to. Toward a target too far
   or too near, the limb is stretched or folded.
+- **`Limb::nearest`** says how near the end may come to the root when the middle joint
+  bends by at most an angle. Keep the target at least that far away.
 - **`Limb::turns`** gives the turns that take the two bones from one pose to
   another. Put each in front of its bone's rotation.
 - **`turn_toward`** turns one direction to another, up to a limit.

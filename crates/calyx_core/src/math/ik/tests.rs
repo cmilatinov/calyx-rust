@@ -49,6 +49,16 @@ fn a_limb_goes_into_a_stretch_without_a_jump() {
 }
 
 #[test]
+fn a_limb_comes_as_near_as_its_bend_lets_it() {
+    for degrees in [0.0_f32, 40.0, 90.0, 135.0, 180.0] {
+        let near = Limb::nearest([0.5, 0.4], degrees.to_radians());
+        let limb = Limb::solve(&HIP, [0.5, 0.4], &(HIP + Vec3::z() * near), &Vec3::y());
+        let bend = (limb.middle - limb.root).angle(&(limb.end - limb.middle));
+        assert_abs_diff_eq!(bend.to_degrees(), degrees, epsilon = 0.1);
+    }
+}
+
+#[test]
 fn a_limb_without_a_direction_is_still_a_limb() {
     for (lengths, target, bend) in [
         ([0.5, 0.5], HIP, Vec3::z()),
