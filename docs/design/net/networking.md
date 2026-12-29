@@ -7,8 +7,10 @@ snapshot of the replicated state.
 
 Code: `crates/calyx_scene/src/net/` (`network.rs`, `replication.rs`,
 `game_message.rs`, `server.rs`, `client.rs`, `message.rs`, `ids.rs`,
-`snapshot.rs`, `sync.rs`, `playback.rs`, `steam.rs`, and the network components in
-`component/`). The lobby calls are in `crates/calyx_scene/src/steam.rs`.
+`snapshot.rs`, `sync.rs`, `outgoing_syncs.rs`, `playback.rs`, `link.rs`, `ending.rs`,
+`steam.rs`, and the network components in `component/`). The lobby calls are in
+`crates/calyx_scene/src/steam.rs`, and `vendor/renet_steam` is a patched copy of that crate
+(its `README.md` lists the changes).
 
 ## Model
 
@@ -38,21 +40,35 @@ Code: `crates/calyx_scene/src/net/` (`network.rs`, `replication.rs`,
 
 ## Synchronized components
 
-`ComponentNetworkTransform` and `ComponentNetworkAnimator` send their value every
-update while this peer owns the object, and show what its owner sent otherwise.
+`ComponentNetworkTransform` and `ComponentNetworkAnimator` send their value while this
+peer owns the object, and show what its owner sent otherwise.
 
+- The latest value of each component leaves with the network tick, whatever the frame
+  rate is (`outgoing_syncs.rs`). Those of one moment travel together in a `SyncGroup`
+  that fits into a packet, and the receiver takes it apart again.
+- A value that stays the same leaves only every half second, in case the last change was
+  lost. A transform counts as the same until it is off by half a millimetre, since physics
+  changes the last digits of what it holds in place.
+- A tick carries 60 000 bytes. The reliable channels are served first, so syncs beyond
+  that never hold up what must arrive.
 - A sync carries its owner's own clock (`Time::static_time`), which `SyncTime` never
   sets. The receiver measures how far behind its clock the syncs arrive that take
   the least time, and shows the value three network ticks behind those
   (`playback.rs`). So the motion is even at any latency, and right after a peer
   joined. Only syncs that take over 30 ms longer than the fastest of the last one to
   two seconds make it uneven.
+- A sync that comes over a quarter of a second later than that is only late, and nothing
+  jumps. Once three in a row do, that is how long they take now, and the playback is timed
+  anew (`ComponentNetworkTransform::restarts` counts it).
 - When the object gets another owner, it stays where it is until the first sync of
   that one.
 - Until the playback reaches the first sync, that one shows.
 - `Network::instantiate_prefab_at` spawns a prefab in a place, on every peer from
   the first frame. `instantiate_prefab` leaves it where the prefab has it until the
   first sync.
+- When a peer shows something wrongly, a game can repair it. `Network::spawn_again` sends a
+  peer the entry of the join snapshot for one object, which a peer that has it ignores.
+  `ComponentNetworkTransform::start_anew` forgets where the owner said the object is.
 
 ## Game messages
 
@@ -101,9 +117,34 @@ value's `Relay`:
   [Steam lobby](#steam-sessions) could not open. `Network::local_id`, `host_id`,
   `is_host` and `peers` tell a game who it is and who else is in the
   session; clients learn the host's id from `SelfConnected`.
+- `PeerDisconnected` and `Disconnected` carry a `Departure`: the peer `Left`, was `Lost`, or
+  was `Refused`.
+- A game that tells something only when it changes has to tell it again to whoever joins.
+  `Network::arrivals` counts them. The number of peers does not show it when one comes as
+  another leaves.
 - Dropping a `Server` disconnects its clients, and dropping a `Client`
   disconnects it from the server, so both sides report the departure at
   once rather than on a timeout.
+
+## The log of a session
+
+Players send their logs around after a play test, so the logs of all peers can be read
+together and say nothing about who somebody is.
+
+- A peer is a number, `Player 2`, which is its [id range](#ids) (`Network::number_of`). No
+  Steam id, address or name is logged.
+- Both sides write the short number of the session (`Network::session`) and what the host's
+  clock reads.
+- Each step of joining has a line with the time since it began. A game adds its own with
+  `Network::log_join_step`.
+- Every ten seconds there is a line about each connection: ping, loss, bytes in and out,
+  the time since the peer was heard, and over Steam its quality rating. One that gets
+  silent, loses packets or gets slow has a warning at once (`link.rs`). `Network::link` gives
+  a game the same numbers.
+- When a connection ends, the log says why, with the library's own reason (`ending.rs`). For
+  one that was lost, the state of each of the last 30 seconds follows.
+- A frame of over a quarter of a second has a warning, since the others hear nothing
+  meanwhile.
 
 ## Sockets
 
@@ -179,7 +220,8 @@ Tests have no Steam client, so the code that calls Steam
 - Network object ids are `range << 32 | counter`. The server reserves a range
   for each peer as it joins (the host takes the first, range 0 stays with
   objects authored into a scene, and a range is never handed out twice in a
-  session) and sends it in `SelfConnected`.
+  session) and sends it in `SelfConnected`. A peer that comes back gets a new
+  one, also over Steam, where its peer id is the same as before.
 - Each peer's `NetworkIdAllocator` counts up within its own range, so honest
   peers never collide.
 - The server refuses a client's whole `SpawnPrefab` when an id is outside the
@@ -191,6 +233,13 @@ Tests have no Steam client, so the code that calls Steam
   network objects too, which catches spawns of a prefab the host could not
   load.
 
+## What a peer leaves behind
+
+The objects of a peer that is gone stay in every scene, and in the snapshot for those who
+join. `Network::is_left_behind` tells the host which these are, also when the peer is back
+with the same id. The host may destroy them with `Network::destroy_game_object`, for
+everyone, although it does not own them.
+
 ## Join snapshot
 
 A client that joins mid-session gets a snapshot of the replicated state
@@ -200,9 +249,8 @@ changed at runtime.
   updated wherever it accepts a change, the host's own included: accepted
   spawns with their ids and spawner, destroyed scene-file (range 0) ids,
   owners, the last enabled state set on each component, and the latest
-  relayed payload of each synchronized component. Syncs are sent unreliably
-  every update, so a component that stops sending would otherwise never reach
-  a joiner.
+  relayed payload of each synchronized component. Syncs are sent unreliably,
+  so a component that stops sending would otherwise never reach a joiner.
 - **Order.** The moment the transport reports the client, `Server::update`
   sends it `SelfConnected`, then `JoinSnapshot` chunks of `SnapshotEntry` in
   apply order (destroys of scene-file objects, prefab spawns with owner, ids

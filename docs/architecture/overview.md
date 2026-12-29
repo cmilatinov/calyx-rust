@@ -224,7 +224,9 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   `Network::receive::<M>()`, with connection `NetEvent`s from
   `Network::take_events`. A session runs over UDP or through a Steam lobby:
   `client.rs` and `server.rs` each hold an enum over the two transports, and
-  `steam.rs` holds the Steam ones. See [Networking](../design/net/networking.md).
+  `steam.rs` holds the Steam ones. `link.rs` watches each connection and
+  `ending.rs` says why one ended, both for the log. See
+  [Networking](../design/net/networking.md).
 - **`navigation`**: `ComponentNavMeshSurface`, which generates a navigation
   mesh from the scene's colliders with `calyx_navigation`, the meshes a scene
   holds (`Scene::nav_mesh`), and `ComponentNavMeshAgent`, which walks on them.
