@@ -131,3 +131,16 @@ let [upper, lower] = arm.turns(&bent);
 upper_arm_rotation = upper * upper_arm_rotation;
 forearm_rotation = lower * forearm_rotation;
 ```
+
+What Riftrunner, the first game to use them without a scene, needed besides:
+
+- **The ground you see.** Its floor is broken up by a shader, up to 20 cm below the
+  flat plane that the runner moves on. Feet looked right only once `Ground` returned
+  the height that the shader draws. A test compares the two.
+- **A hand that slides.** Measure the wall ahead of the hand, not only beside it, and
+  begin to lift the hand before an edge or a gap. After it has lifted, let it wait
+  about a quarter of a second, or it twitches at each gap in a row of them.
+- **A target that is hit.** Take the target's position after everything that moves it
+  in that frame. An enemy that recoils in the frame of the hit is otherwise missed.
+- **A target too far.** Lean the body toward it. An arm that stretches to its full
+  length looks stiff.
