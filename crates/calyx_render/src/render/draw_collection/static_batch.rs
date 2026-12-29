@@ -126,6 +126,7 @@ struct DrawInputs {
     mesh: AssetId,
     material: AssetId,
     cast_shadows: bool,
+    shadow_only: bool,
     transform: [[f32; 4]; 4],
 }
 
@@ -159,10 +160,11 @@ pub(crate) fn draw_hash(
     mesh: AssetId,
     material: AssetId,
     cast_shadows: bool,
+    shadow_only: bool,
     transform: &[[f32; 4]; 4],
 ) -> u64 {
     let mut hasher = DefaultHasher::new();
-    (mesh, material, cast_shadows).hash(&mut hasher);
+    (mesh, material, cast_shadows, shadow_only).hash(&mut hasher);
     transform
         .map(|column| column.map(f32::to_bits))
         .hash(&mut hasher);
@@ -193,8 +195,8 @@ pub(crate) struct BatchContext<'a> {
 /// how they draw, since the batches were made, the ones made since, and the
 /// ones that cannot batch.
 ///
-/// An object batches when it is visible and its mesh is enabled, its
-/// material uses the PBR shader and is not alpha blended, its mesh has no bones, one level of
+/// An object batches when it is visible, its mesh is enabled and shows not
+/// only as a shadow, its material uses the PBR shader and is not alpha blended, its mesh has no bones, one level of
 /// detail and no fourth UV channel, which batches carry object ids in, and neither it nor an
 /// ancestor has a rigid body other than a fixed one. Moving objects, such as
 /// tanks, therefore draw on their own from the start. An object that leaves
@@ -488,6 +490,7 @@ impl StaticBatches {
                         inputs.mesh,
                         inputs.material,
                         inputs.cast_shadows,
+                        inputs.shadow_only,
                         &inputs.transform,
                     )
                 })
@@ -533,9 +536,14 @@ fn draw_inputs(
     {
         return None;
     }
-    let (mesh, material, cast_shadows) = scene
-        .read_component::<ComponentMesh, _, _>(game_object, |c_mesh| {
-            (c_mesh.mesh.id(), c_mesh.material.id(), c_mesh.cast_shadows)
+    let (mesh, material, cast_shadows, shadow_only) =
+        scene.read_component::<ComponentMesh, _, _>(game_object, |c_mesh| {
+            (
+                c_mesh.mesh.id(),
+                c_mesh.material.id(),
+                c_mesh.cast_shadows,
+                c_mesh.shadow_only,
+            )
         })?;
     let registries = context.registries;
     let mesh_ref = context.resolved.resolve_id::<Mesh>(registries, mesh)?;
@@ -546,6 +554,7 @@ fn draw_inputs(
         mesh,
         material,
         cast_shadows,
+        shadow_only,
         transform: scene.world_transform(game_object).matrix().into(),
     };
     Some((inputs, mesh_ref, material_ref))
@@ -577,6 +586,9 @@ fn batchable(
         return None;
     }
     let (inputs, mesh, material) = draw_inputs(scene, game_object, visibility, context)?;
+    if inputs.shadow_only {
+        return None;
+    }
     {
         let material = material.read();
         if material.shader.id() != batched_shader

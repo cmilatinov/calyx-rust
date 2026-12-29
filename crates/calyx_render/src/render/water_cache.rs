@@ -179,8 +179,8 @@ impl WaterlineChanges {
     /// The pieces `entity`'s mesh cuts through the water whose
     /// world-to-local transform is `from_world` inside `region`, with the
     /// object's id, or `None` when it cuts none: it is hidden, its mesh is
-    /// disabled or missing, a rigid body moves it, or it stands clear of the
-    /// surface.
+    /// disabled, missing or only a shadow, a rigid body moves it, or it stands
+    /// clear of the surface.
     fn cut(
         &mut self,
         registries: &Registries,
@@ -190,8 +190,10 @@ impl WaterlineChanges {
         (least, greatest): (Vec2, Vec2),
     ) -> Option<(Uuid, Vec<Vec<Vec2>>)> {
         let object = scene.game_object_from_entity(entity)?;
-        let source = scene.read_component::<ComponentMesh, _, _>(object, |c| c.mesh.clone())?;
-        if !scene.is_component_enabled::<ComponentMesh>(object)
+        let (source, shadow_only) = scene
+            .read_component::<ComponentMesh, _, _>(object, |c| (c.mesh.clone(), c.shadow_only))?;
+        if shadow_only
+            || !scene.is_component_enabled::<ComponentMesh>(object)
             || !scene.is_visible_in_hierarchy(object)
             || !is_fixed(scene, object)
         {

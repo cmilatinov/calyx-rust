@@ -34,6 +34,8 @@ pub(crate) struct DrawBatch {
     pub instances: Range<u32>,
     /// Whether the batch's meshes draw into shadow maps.
     pub cast_shadows: bool,
+    /// Whether no view shows the batch's meshes, only shadow maps.
+    pub shadow_only: bool,
 }
 
 /// What the light storage bind group binds: the scene shader's group 2

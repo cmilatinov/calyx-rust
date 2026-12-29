@@ -49,7 +49,8 @@ fixed, and the light keeps the place it had when the probes were measured.
 
 The probes see opaque PBR, ground and water materials, the ones the G-buffer
 draws. They do not see grass, blended materials or materials with their own
-shader. All five kinds of surface receive the light.
+shader. All five kinds of surface receive the light. A `shadow_only` mesh shades
+the surfaces the probes see, and they do not see the mesh itself.
 
 ## The sky
 

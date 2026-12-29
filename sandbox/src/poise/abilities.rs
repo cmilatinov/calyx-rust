@@ -1454,6 +1454,7 @@ pub(super) fn cube(
             mesh: AssetRef::from_id(CUBE_MESH.parse().expect("cube mesh id")),
             material: AssetRef::from_id(material.parse().expect("material id")),
             cast_shadows: false,
+            shadow_only: false,
         },
     );
 }

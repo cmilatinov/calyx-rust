@@ -1136,6 +1136,7 @@ fn main() {
             mesh: AssetRef::from_id(mesh),
             material: AssetRef::from_id(asset_id(&assets, "game/materials/creek_bank")),
             cast_shadows: true,
+            shadow_only: false,
         },
     );
 

@@ -95,6 +95,7 @@ pub(crate) fn shell_visual() -> ComponentMesh {
         ),
         material: AssetRef::from_id(SIGNAL_MATERIAL.parse().expect("shell material id")),
         cast_shadows: false,
+        shadow_only: false,
     }
 }
 
