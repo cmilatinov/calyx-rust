@@ -23,6 +23,7 @@ use std::time::Duration;
 
 mod journal;
 mod repair;
+mod returning;
 
 const TICK: Duration = Duration::from_millis(16);
 

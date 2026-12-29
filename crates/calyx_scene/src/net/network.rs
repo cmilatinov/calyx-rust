@@ -13,7 +13,7 @@ use crate::net::replication::{
 };
 use crate::net::server::Server;
 use crate::net::{
-    ComponentNetworkObject, Departure, GameMessage, LinkState, MessageHandler,
+    network_id_range, ComponentNetworkObject, Departure, GameMessage, LinkState, MessageHandler,
     MessageHandlerResult, MessageQueue, MessageSender, NetEvent, NetMessage, NetworkIdRange,
     NetworkObjectId, Relay,
 };
@@ -36,6 +36,9 @@ use std::time::Duration;
 pub struct Network {
     /// Local client connection and transport state.
     pub(super) client: Client,
+    /// The id that a test gave this peer.
+    #[cfg(any(test, feature = "test-support"))]
+    test_id: Option<ClientId>,
     /// Local host server when running in listen-server mode.
     pub(super) server: Option<Server>,
     /// Shared queue of decoded protocol messages.
@@ -80,6 +83,8 @@ impl Network {
         assert!(tick_rate > 0.0);
         Self {
             client: Default::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            test_id: None,
             server: None,
             queue: Default::default(),
             local_id: None,
@@ -141,7 +146,11 @@ impl Network {
     /// Leaves the session and its Steam lobby, if any. A host ends the
     /// session for everyone. Dropping the network does the same.
     pub fn leave(&mut self) {
-        *self = Self::new(self.tick_rate);
+        *self = Self {
+            #[cfg(any(test, feature = "test-support"))]
+            test_id: self.test_id,
+            ..Self::new(self.tick_rate)
+        };
     }
 
     /// Forgets the game messages and events of any earlier session.
@@ -361,9 +370,10 @@ impl Network {
     /// Destroys `game_object` locally and tells the other peers to destroy
     /// their copy.
     ///
-    /// Only the owner of a network object may destroy it. Returns `false`,
-    /// leaving the object in place, when the local peer has no id yet, the
-    /// object has no [`ComponentNetworkObject`], or another peer owns it.
+    /// Only the owner of a network object may destroy it, and the host may do it
+    /// with one that a peer [left behind](Self::is_left_behind). Returns
+    /// `false`, leaving the object in place, when the local peer has no id yet,
+    /// the object has no [`ComponentNetworkObject`], or another peer owns it.
     pub fn destroy_game_object(&mut self, scene: &mut Scene, game_object: GameObject) -> bool {
         let Some(client_id) = self.local_id else {
             return false;
@@ -373,7 +383,7 @@ impl Network {
         else {
             return false;
         };
-        if owner_id != client_id {
+        if owner_id != client_id && !self.is_left_behind(scene, game_object) {
             log::warn!(
                 "Refusing to destroy network object {network_object_id} of {}",
                 self.player(owner_id)
@@ -383,7 +393,8 @@ impl Network {
         scene.delete(game_object);
         let message = GameMessage::DestroyGameObject {
             network_object_id,
-            from_client_id: client_id,
+            // The others check that its owner wants that.
+            from_client_id: owner_id,
         };
         let result = match &mut self.server {
             Some(server) => {
@@ -396,6 +407,26 @@ impl Network {
             log::warn!("Failed to send DestroyGameObject: {e}");
         }
         true
+    }
+
+    /// Whether the owner of `game_object` is gone, as far as the host knows. Also if
+    /// that peer spawned it, went and came back with the same id, as over Steam.
+    /// Such an object stays in every scene, and in the snapshot for those who join,
+    /// until the host [destroys](Self::destroy_game_object) it.
+    pub fn is_left_behind(&self, scene: &Scene, game_object: GameObject) -> bool {
+        let Some(server) = &self.server else {
+            return false;
+        };
+        let object = scene
+            .read_component::<ComponentNetworkObject, _, _>(game_object, |c| (c.id, c.owner_id));
+        let Some((id, owner)) = object else {
+            return false;
+        };
+        let mut here = server.client_ids_iter().chain([server.host_id()]);
+        let is_here = here.any(|peer| peer == owner);
+        let range = network_id_range(id);
+        // Those of range 0 belong to the scene.
+        range != 0 && (!is_here || server.former_range_of(range) == Some(owner))
     }
 
     /// Enables or disables `game_object`'s component of type `component_uuid`
@@ -476,10 +507,22 @@ impl Network {
     /// The connection completes over the following [`Network::update`]
     /// calls; [`Network::is_connected`] tells when it has.
     pub fn connect(&mut self, server_addr: SocketAddr) -> Result<(), BoxedError> {
-        self.client.connect(server_addr)?;
+        #[cfg(any(test, feature = "test-support"))]
+        let client_id = self.test_id;
+        #[cfg(not(any(test, feature = "test-support")))]
+        let client_id = None;
+        let client_id = client_id.unwrap_or_else(Client::generate_client_id);
+        self.client.connect_as(server_addr, client_id)?;
         self.server = None;
         self.start_session(None);
         Ok(())
+    }
+
+    /// From now on this peer always [connects](Self::connect) with the id
+    /// `client_id`, as it does over Steam. At an address it has a new one each time.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn always_be(&mut self, client_id: ClientId) {
+        self.test_id = Some(client_id);
     }
 
     /// Enters the Steam `lobby` and connects to its host.

@@ -80,15 +80,18 @@ struct Guest {
 
 /// Local authoritative server plus its transport.
 pub struct Server {
-    server: RenetServer,
+    pub(super) server: RenetServer,
     transport: ServerTransport,
     /// Component syncs received from clients, waiting for
     /// [`Server::relay_component_syncs`] to check their sender's ownership.
     pending_syncs: Vec<(ClientId, MessageRoute, Sample)>,
     /// Network object id range reserved for each peer that joined this
-    /// session, the host included. A range stays reserved after its peer
-    /// leaves, since its objects may outlive the connection.
+    /// session, the host included, and for one that came back the last one. A
+    /// range stays reserved after its peer leaves, since its objects may outlive
+    /// the connection.
     id_ranges: HashMap<ClientId, NetworkIdRange>,
+    /// The ranges of peers that came back with the same id, from before.
+    former_ranges: HashMap<NetworkIdRange, ClientId>,
     /// Next range [`Server::reserve_id_range`] hands out; 0 is never used.
     next_id_range: NetworkIdRange,
     /// Replicated state changed at runtime, sent to each client that joins.
@@ -155,6 +158,7 @@ impl Server {
             transport,
             pending_syncs: Vec::new(),
             id_ranges: HashMap::new(),
+            former_ranges: HashMap::new(),
             next_id_range: 1,
             record: ReplicationRecord::default(),
             host_id,
@@ -498,17 +502,24 @@ impl Server {
         &mut self.record
     }
 
-    /// Returns the network object id range reserved for `client_id`,
-    /// reserving the next unused one on first call. Returns `None` once every
-    /// range is used up.
+    /// Reserves the next unused network object id range for `client_id`, which
+    /// has just joined. Returns `None` once every range is used up.
+    ///
+    /// Over Steam a peer that comes back has the same id as before. It gets
+    /// another range all the same: it counts from the start of it, and what it
+    /// spawned before may still be there.
     pub fn reserve_id_range(&mut self, client_id: ClientId) -> Option<NetworkIdRange> {
-        if let Some(&range) = self.id_ranges.get(&client_id) {
-            return Some(range);
-        }
         let range = self.next_id_range;
         self.next_id_range = range.checked_add(1)?;
-        self.id_ranges.insert(client_id, range);
+        if let Some(former) = self.id_ranges.insert(client_id, range) {
+            self.former_ranges.insert(former, client_id);
+        }
         Some(range)
+    }
+
+    /// The peer that had `range` before it left and came back, if one did.
+    pub(crate) fn former_range_of(&self, range: NetworkIdRange) -> Option<ClientId> {
+        self.former_ranges.get(&range).copied()
     }
 
     /// Returns the network object id range reserved for `client_id`, if any.

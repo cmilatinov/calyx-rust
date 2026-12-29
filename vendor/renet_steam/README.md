@@ -13,6 +13,9 @@ is without its example, and with these changes:
 - `SteamServerTransport::take_refusals` tells why it let somebody not in.
 - `SteamClientTransport::disconnect_reason` is `None` when Steam gave no reason, and not the
   one of a side that left.
+- A client whose game crashed can connect again before the server knows that it was gone. It
+  gets a new connection, where 2.1.0 goes on with the state of the old one, and needs no
+  free place.
 - No Steam id is logged, as players send their logs around.
 
 Once a release has the first of these, delete this folder and name that release in the

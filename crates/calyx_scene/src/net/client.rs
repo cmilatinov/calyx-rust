@@ -97,6 +97,15 @@ impl Client {
     /// The socket binds on every interface ([`Client::bind_addr`]), so the
     /// host can be on this machine or on another one.
     pub fn connect(&mut self, server_addr: SocketAddr) -> Result<(), BoxedError> {
+        self.connect_as(server_addr, Self::generate_client_id())
+    }
+
+    /// As [`Self::connect`], with the id `client_id`.
+    pub(crate) fn connect_as(
+        &mut self,
+        server_addr: SocketAddr,
+        client_id: ClientId,
+    ) -> Result<(), BoxedError> {
         *self = Self::default();
         // Not where, as the address may be a friend's home.
         log::info!("Joining, 0.00 s: looking for a host at an address");
@@ -111,8 +120,6 @@ impl Client {
                 log::error!("System time error: {e}");
                 Box::new(e) as Box<dyn std::error::Error + Send + Sync>
             })?;
-
-        let client_id = Self::generate_client_id();
 
         let authentication = ClientAuthentication::Unsecure {
             server_addr,
