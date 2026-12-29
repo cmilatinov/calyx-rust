@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use calyx_authoring::tools;
+use calyx_gen::build::build;
 use calyx_gen::catalog::Catalog;
 use calyx_gen::clip::{motion, Animator};
 use calyx_gen::concept::{concept, Studio};
@@ -21,8 +22,9 @@ use calyx_gen::gpu::{self, Gpu};
 use calyx_gen::image::Flux2Klein;
 use calyx_gen::image_to_3d::Trellis2;
 use calyx_gen::import::import;
+use calyx_gen::measure::measure;
 use calyx_gen::mesh::Blender;
-use calyx_gen::model::{model, Workshop};
+use calyx_gen::model::{self, model, Workshop};
 use calyx_gen::motion::{Kimodo, Recorder};
 use calyx_gen::music::music;
 use calyx_gen::music_tool::AceStep;
@@ -118,6 +120,40 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Photographs a generated object straight from every side with rulers over
+    /// it, to model a clean one from.
+    Measure {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which takes the pictures; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// The object, a GLB; made from the concept image when left out.
+        #[arg(long)]
+        object: Option<PathBuf>,
+        /// Degrees to turn it to the left as seen from above, so that it looks
+        /// at the camera in `front.png`.
+        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
+        turn: f64,
+        /// An asset file with a `[model]` table.
+        asset: PathBuf,
+    },
+    /// Makes a prop with the Blender script beside each asset file, which has
+    /// the same name and ends in `.py`.
+    Build {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Blender, which runs the scripts; defaults to the newest one
+        /// installed.
+        #[arg(long)]
+        blender: Option<PathBuf>,
+        /// Asset files with a `[model]` table.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
     /// Makes walls, corners, openings, a floor and a ceiling that fit together,
     /// as prefabs with colliders.
     Pieces {
@@ -160,7 +196,7 @@ enum Action {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
-    /// Adds what `model` and `person` made to the project, as prefabs with a
+    /// Adds what `model`, `build` and `person` made to the project, as prefabs with a
     /// collider.
     Import {
         /// The game's folder, which has a `project.toml`.
@@ -239,6 +275,40 @@ fn run(cli: Cli) -> Result<(), String> {
             };
             model(&shop, &assets, &mut out)
         }
+        Action::Measure {
+            project,
+            blender,
+            object,
+            turn,
+            asset,
+        } => {
+            let project = Project::open(&project)?;
+            let blender = Blender::find(blender, &cli.tools)?;
+            let object = match object {
+                Some(object) => object,
+                None => {
+                    let shop = Workshop {
+                        project: &project,
+                        tool: &Trellis2::installed(&catalog, &cli.tools)?,
+                        mesh: &blender,
+                        gpu: &Gpu::of_this_pc(),
+                        stages: &Stages::new(&cli.tools),
+                    };
+                    model::rough(&shop, &asset, &mut out)?
+                }
+            };
+            measure(&project, &blender, &asset, &object, turn, &mut out)
+        }
+        Action::Build {
+            project,
+            blender,
+            assets,
+        } => build(
+            &Project::open(&project)?,
+            &Blender::find(blender, &cli.tools)?,
+            &assets,
+            &mut out,
+        ),
         Action::Pieces {
             project,
             blender,

@@ -9,7 +9,8 @@ Code: `crates/calyx_gen/src/`.
 
 The `/vibe` skill in Claude Code makes a whole room with it from one sentence.
 Its instructions are in `.claude/skills/vibe/`, and those of its agents in
-`.claude/agents/vibe-*.md`. The agents read this file for the commands.
+`.claude/agents/vibe-*.md`. The agents read this file for the commands. The `/model`
+skill makes [one clean model by hand](#modelled-by-hand).
 
 ## Tools and licenses
 
@@ -142,7 +143,7 @@ approved = ["station/props/sled", "station/surfaces/planks"]
 | `shapes`, `materials`, `detail` | The prompts of style sheets and concepts |
 | `palette` | Those prompts and the corrections |
 | `wear`, `roughness` | The corrections |
-| `texture_density` | `model`, `pieces` and `photo` |
+| `texture_density` | `model`, `build`, `pieces` and `photo` |
 | `approved` | `photo` |
 | `feeling`, `avoid`, `light`, `sound`, `music` | No command. The agents that make a scene read them |
 
@@ -339,6 +340,53 @@ prop is not in the generated object, or 1% of the prop has no color. It also rej
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
 
+### Modelled by hand
+
+The generator melts grilles, invents backs and fuses fingers. For a prop that has to
+look right from close by, a Blender script beside the asset file makes the mesh, and the
+generated object only supplies the measurements. The `/model` skill in
+`.claude/skills/model/` says how to work with these two commands:
+
+```sh
+cargo run --release -p calyx_gen -- measure --project sandbox sandbox/asset_sources/arena/tractor.toml
+cargo run --release -p calyx_gen -- build --project sandbox sandbox/asset_sources/arena/tractor.toml
+```
+
+`measure` makes the object from the concept image as `model` does, or takes the GLB named
+with `--object`. It scales the object to `size`, and writes to `measure/` in the asset's
+folder:
+
+- `front.png`, `back.png`, `left.png`, `right.png`, `top.png` and `bottom.png`, without
+  perspective and with a ruler in meters over them
+- `cut_side.png`, `cut_front.png` and `cut_top.png`, the object cut in half
+- `rough.glb`, the object in the place where the pictures show it
+
+`build` runs `<asset>.py`, here `tractor.py`. The script calls the shapes of `shapes.py`
+without an import:
+
+```python
+box((-0.4, 0.4), (-0.3, 0.3), (0.2, 0.9), "#4B6F3A", bevel=0.02)
+with mirrored():
+    wheel((0.5, 0, 0.3), 0.3, 0.2, 0.17, "#E6B93A", lugs=14)
+```
+
+Lengths are in meters. The front is at -Y, the object's left at +X, and the floor at
+z = 0. `rough()` loads the measured object with its textures, for a script that
+repairs it instead of building all of it.
+
+`build` then takes away the triangles that nobody can see, bakes all colors with the
+darkness of their creases onto one set of textures, and makes the levels of detail. The
+`[model]` table gives `size`, `triangles`, `texture` and `lods`, and the
+[vibe](#one-style) the pixels per meter. Its other rules do not touch the colors, since the
+script chooses them. Parts from `rough()` and `load` keep their hidden triangles and may
+have holes, because a character shows its armpits when it moves. Take away what a new
+part covers with `remove`. The files are those of `model`, so `import` works the same. The
+review picture shows eight sides.
+
+It rejects a prop that is more than 5% longer or shorter than `size`, one with too many
+triangles, and one with a part that has a hole or is inside out, and names the line of the
+script that made the part. The picture of a rejected prop is written, the prop is not.
+
 ## People
 
 ```toml
@@ -446,7 +494,7 @@ cut = [14, 62]       # the first and last frame to keep; all when left out
 turn = 0             # degrees to the right
 loop = false         # the end goes over into the start
 in_place = false     # true when the game moves the character
-left_grip = 0.3      # from 0, a flat hand, to 1, a fist
+left_grip = 0.3      # from 0, as at rest, over 0.2, a loose hand, to 1, a fist
 right_grip = 0.3
 
 [motion.bones]       # only the bones it does not find itself
@@ -466,6 +514,10 @@ Kimodo makes the takes, on the processor, in 2 to 4 minutes each. They are
 [stored](#stored-stages), so another cut or key takes only the half minute in Blender.
 Without `says` the character stands still, and only the keys move it for `frames` frames.
 That needs Blender only. A loop without a `cut` needs 45 frames to look in.
+
+Kimodo knows no fingers, so the grips shape them. In a loose hand they fan out a little, but
+never more than the model's own, and they and the wrist follow the swing of the arm a moment
+later. Fingers bend badly when their joints are not in the middle of them.
 
 ### What comes out
 
@@ -821,6 +873,7 @@ starts itself.
 `tests/model.rs` does the same for `model` and `import` with a fake `ImageTo3d`
 and `MeshTool`. Its tests of `prop.py` need Blender and are ignored by
 default. Run them with `cargo test -p calyx_gen --test model -- --ignored`.
+`tests/build.rs` has the same two kinds of test for `measure` and `build`.
 `tests/person.rs` has the same two kinds of test for `person` and for `import` of a
 person. The one in Blender needs the installed MakeHuman too.
 `tests/pieces.rs` and `tests/motion.rs` have the same two kinds of test for `pieces` and

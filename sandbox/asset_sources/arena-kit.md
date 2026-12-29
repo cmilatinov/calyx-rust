@@ -17,7 +17,8 @@ have 1, the terrain's, so a prop keeps its outline in front of a wall.
 
 | Made by | Models |
 | --- | --- |
-| `calyx_gen`, then repainted | `barn`, `barrier_hazard`, `chicken_coop`, `drain_pipe`, `feed_trough`, `fence`, `fuel_tank`, `hand_cart`, `hay_cart`, `lamp`, `lighthouse`, `market_stall`, `orchard_tree`, `sandbag_stack`, `shipping_container`, `silo`, `tool_shed`, `tractor`, `tree`, `tree_large`, `water_tower`, `well`, `windmill`, `woodpile` |
+| `calyx_gen`, then repainted | `barn`, `barrier_hazard`, `chicken_coop`, `drain_pipe`, `feed_trough`, `fence`, `fuel_tank`, `hand_cart`, `hay_cart`, `lamp`, `lighthouse`, `market_stall`, `orchard_tree`, `sandbag_stack`, `shipping_container`, `silo`, `tool_shed`, `tree`, `tree_large`, `water_tower`, `well`, `windmill`, `woodpile` |
+| `calyx_gen`, then repainted. `tractor.py` builds a better one that the arena does not use yet | `tractor` |
 | Blender scripts | `bridge`, `chimney`, `crate_framed`, `crate_large`, `depot_crane`, `depot_shed`, `farmhouse`, `greenhouse`, `hay_bale`, `hedgerow`, `rock_large`, `rock_medium`, `wall_long`, `wall_short`, and the windmill's sails |
 
 `calyx_gen` makes a model from its file in `arena/` or `destructibles/`, in the
