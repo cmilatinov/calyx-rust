@@ -9,7 +9,9 @@ use crate::component::{
 };
 use crate::input::Input;
 use crate::logging;
-use crate::net::{ComponentNetworkTransform, LinkState, NetMessage, Network, Relay};
+use crate::net::{
+    ComponentNetworkTransform, LinkState, NetMessage, Network, NetworkIdRange, Relay,
+};
 use crate::resource::Resources;
 use crate::scene::{GameObject, Scene};
 use crate::ui::{
@@ -99,8 +101,8 @@ struct ViewState {
     /// How long until it looks at the numbers again.
     waits: f32,
     numbers: Numbers,
-    /// Those who left, and how much longer they are shown.
-    gone: Vec<(PeerNumbers, f32)>,
+    /// Those who left.
+    gone: Vec<Gone>,
     /// What the game says about the peers.
     peers: HashMap<ClientId, Peer>,
     /// The session whose host knows whether this client watches, and what it knows.
@@ -111,6 +113,16 @@ struct ViewState {
     /// The clients that watch, on the host, and how long until they get a report.
     watchers: BTreeSet<ClientId>,
     report_waits: f32,
+}
+
+/// A peer that has left.
+#[derive(Clone, Debug)]
+struct Gone {
+    peer: PeerNumbers,
+    /// How much longer it is shown, in seconds.
+    left: f32,
+    /// The highest number of a peer until it left. Whoever comes later has a higher one.
+    newest: NetworkIdRange,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -256,6 +268,8 @@ impl ViewState {
                 false => network.lobby().is_some(),
             },
             number: network.session(),
+            // It stays in the session until the game leaves it.
+            is_over: !is_host && !network.is_connected(),
         });
         let peers = match session {
             Some(_) => network.peers(),
@@ -273,17 +287,25 @@ impl ViewState {
         } else {
             let is_here =
                 |before: &PeerNumbers| numbers.iter().any(|it| it.number == before.number);
+            let newest = before.peers.iter().map(|it| it.number).max();
+            let newest = newest.unwrap_or_default();
             let left = before.peers.into_iter();
             let left = left.filter(|before| !before.is_gone && !is_here(before));
-            self.gone.extend(left.map(|before| {
-                let is_gone = true;
-                (PeerNumbers { is_gone, ..before }, GONE_SHOWS)
+            self.gone.extend(left.map(|before| Gone {
+                peer: PeerNumbers {
+                    is_gone: true,
+                    ..before
+                },
+                left: GONE_SHOWS,
+                newest,
             }));
         }
-        // Whoever comes back has another number.
-        let is_back = |gone: &PeerNumbers| numbers.iter().any(|it| it.name == gone.name);
-        self.gone.retain(|(gone, _)| !is_back(gone));
-        numbers.extend(self.gone.iter().map(|(peer, _)| peer.clone()));
+        // Two peers can have the same name, so only one that came since is the same again.
+        self.gone.retain(|gone| {
+            let mut since = numbers.iter().filter(|it| it.number > gone.newest);
+            !since.any(|it| it.name == gone.peer.name)
+        });
+        numbers.extend(self.gone.iter().map(|gone| gone.peer.clone()));
         self.numbers = Numbers {
             session,
             peers: numbers,
@@ -315,6 +337,7 @@ impl ViewState {
             number,
             name: name.unwrap_or_else(|| format!("Player {number}")),
             link: own.or(report.map(|it| it.link)),
+            is_host: network.host_id() == Some(peer),
             is_from_host: own.is_none() && report.is_some(),
             behind: behind.zip(way).map(|(behind, way)| behind + way / 2.0),
             remark: remark.or_else(|| report.and_then(|it| it.remark.clone())),
@@ -396,9 +419,9 @@ impl ComponentUpdate for ComponentNetworkView {
             state.marked = MARKED_SHOWS;
             state.write_down(&remarks, network, scene);
         }
-        state.gone.retain_mut(|(_, left)| {
-            *left -= passed;
-            *left > 0.0
+        state.gone.retain_mut(|gone| {
+            gone.left -= passed;
+            gone.left > 0.0
         });
         state.waits -= passed;
         if state.waits <= 0.0 {

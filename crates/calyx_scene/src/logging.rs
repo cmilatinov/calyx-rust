@@ -14,7 +14,8 @@ static LOG_HISTORY: OnceLock<Mutex<LogHistory>> = OnceLock::new();
 /// The file that the process logs to.
 static LOG_FILE: OnceLock<PathBuf> = OnceLock::new();
 
-/// The file that the process logs to, or `None` when it has none.
+/// The file that the process logs to, or `None` when it has none. A project's own code gets
+/// `None` in the editor too, as its library has a copy of the engine that starts no log.
 pub fn log_file() -> Option<&'static Path> {
     LOG_FILE.get().map(PathBuf::as_path)
 }

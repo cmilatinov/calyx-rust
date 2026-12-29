@@ -110,6 +110,8 @@ pub struct RemoteRuntime {
     /// Synthetic egui events scheduled per upcoming frame; the front entry is
     /// delivered on the next `raw_input_hook` call.
     pub input_schedule: VecDeque<Vec<egui::Event>>,
+    /// The keys that the delivered events hold down, and the modifiers of each.
+    held_keys: Vec<(egui::Key, egui::Modifiers)>,
     /// Deferred operations polled at the end of every frame.
     pub pending: Vec<PendingOp>,
 }
@@ -121,6 +123,7 @@ impl RemoteRuntime {
             frame_index: 0,
             hooks_run: 0,
             input_schedule: VecDeque::new(),
+            held_keys: Vec::new(),
             pending: Vec::new(),
         }
     }
@@ -258,11 +261,24 @@ impl RemoteRuntime {
     }
 
     /// Adds the events of the current frame to its raw input. The modifiers of a key are
-    /// held for the frame too, as a window reports them.
+    /// held in every frame from its press to its release, as a window reports them.
     pub fn inject_scheduled_events(&mut self, raw_input: &mut egui::RawInput) {
+        for (_, modifiers) in &self.held_keys {
+            raw_input.modifiers |= *modifiers;
+        }
         for event in self.take_scheduled_events() {
-            if let egui::Event::Key { modifiers, .. } = &event {
+            if let egui::Event::Key {
+                key,
+                pressed,
+                modifiers,
+                ..
+            } = &event
+            {
                 raw_input.modifiers |= *modifiers;
+                self.held_keys.retain(|(held, _)| held != key);
+                if *pressed {
+                    self.held_keys.push((*key, *modifiers));
+                }
             }
             raw_input.events.push(event);
         }

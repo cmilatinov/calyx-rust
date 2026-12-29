@@ -159,7 +159,9 @@ scene.
   `mark_moment`. A game can also call `show` and `mark`.
 - The table has a row for each other peer with its `LinkState` and how late it is shown.
   What is past a limit of the log is orange and has a `!`. Above it stand the session's number
-  and the name of the log file (`logging::log_file`).
+  and the name of the log file (`logging::log_file`). Once a client has lost the host, it
+  says that the connection is over, until the game leaves the session.
+- Who left is shown as gone for ten seconds, or until a peer with the same name comes.
 - The game gives a peer its name and the object it moves with `introduce`. With `remarks` it
   names a column of its own and fills it with `remark`. The names do not go into the log.
 - A client is connected to the host only. While its view is open, the host tells it once a

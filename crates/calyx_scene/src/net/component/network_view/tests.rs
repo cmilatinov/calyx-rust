@@ -254,6 +254,60 @@ fn who_left_is_gone_for_a_while() {
     assert_eq!(peers.rows(0).len(), 1);
 }
 
+/// The game gives the names, and two peers may have the same.
+#[test]
+fn who_left_is_gone_although_another_has_its_name() {
+    let mut peers = Peers::new(2);
+    let object = peers.object_of(peers.id(0))[0];
+    let introduce = |peers: &mut Peers| {
+        for guest in peers.0[0].resources().network.peers() {
+            peers.view(0, |view| view.introduce(guest, "Violet", object));
+        }
+    };
+    introduce(&mut peers);
+    peers.view(0, |view| view.show(true));
+    peers.play(0.6);
+    peers.0.remove(1);
+    peers.until("the host knows", |peers| {
+        peers.0[0].resources().network.peers().len() == 1
+    });
+    peers.play(0.6);
+    let gone = |peers: &mut Peers| {
+        let rows = peers.rows(0).into_iter();
+        rows.map(|row| (row[0].clone(), row[1] == "gone !"))
+            .collect::<Vec<_>>()
+    };
+    let violet = |is_gone| ("Violet".to_string(), is_gone);
+    assert_eq!(gone(&mut peers), [violet(false), violet(true)]);
+
+    peers.join();
+    introduce(&mut peers);
+    peers.play(0.6);
+    assert_eq!(
+        gone(&mut peers),
+        [violet(false), violet(false)],
+        "it is back"
+    );
+}
+
+/// The game may leave the session only later, and that is when a player marks the moment.
+#[test]
+fn a_mark_says_that_the_connection_is_over() {
+    let log = LogCapture::start();
+    let mut peers = Peers::new(1);
+    peers.play(0.5);
+    peers.0[0].resources_mut().network.leave();
+    peers.until("the guest knows", |peers| {
+        !peers.0[1].resources().network.is_connected()
+    });
+    log.take();
+    peers.press(1, Modifiers::SHIFT);
+    let lines = log.take();
+    let has = |end: &str| lines.iter().any(|line| line.ends_with(end));
+    assert!(has(", connection over"), "{lines:#?}");
+    assert!(has("Player 1: the connection to it is over"), "{lines:#?}");
+}
+
 #[test]
 fn it_shows_how_late_a_peer_is_seen() {
     let mut peers = Peers::new(1);
@@ -374,6 +428,7 @@ fn terrible() -> PeerNumbers {
             text: "12 enemies".into(),
             is_bad: true,
         }),
+        is_host: false,
         is_gone: false,
     }
 }

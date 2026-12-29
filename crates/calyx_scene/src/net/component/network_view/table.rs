@@ -21,6 +21,8 @@ pub(super) struct PeerNumbers {
     pub name: String,
     /// `None` while this peer does not know, as for everything here.
     pub link: Option<LinkState>,
+    /// Whether it is the host, which a client is connected to itself.
+    pub is_host: bool,
     /// Whether that is the host's connection to it, as the host said.
     pub is_from_host: bool,
     /// How many seconds late the peer is shown.
@@ -36,6 +38,8 @@ pub(super) struct SessionNumbers {
     pub is_host: bool,
     pub is_over_steam: bool,
     pub number: Option<u32>,
+    /// Whether the connection to the host is over, and the game has not left yet.
+    pub is_over: bool,
 }
 
 impl fmt::Display for SessionNumbers {
@@ -47,10 +51,14 @@ impl fmt::Display for SessionNumbers {
         } else {
             " at an address"
         })?;
-        match self.number {
-            Some(number) => write!(f, ", session {number}"),
-            None => Ok(()),
+        if let Some(number) = self.number {
+            write!(f, ", session {number}")?;
         }
+        f.write_str(if self.is_over {
+            ", connection over"
+        } else {
+            ""
+        })
     }
 }
 
@@ -156,6 +164,7 @@ impl PeerNumbers {
         };
         match &self.link {
             Some(link) => line += &link.to_string(),
+            None if self.is_host => line += "the connection to it is over",
             None => line += "only the host knows how it is",
         }
         if let Some(behind) = self.behind {

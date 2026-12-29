@@ -12,6 +12,7 @@ fn good() -> PeerNumbers {
             silent: 0.03,
             quality: None,
         }),
+        is_host: false,
         is_from_host: false,
         behind: Some(0.12),
         remark: Some(Remark {
@@ -27,6 +28,7 @@ fn session() -> Option<SessionNumbers> {
         is_host: true,
         is_over_steam: true,
         number: Some(4711),
+        is_over: false,
     })
 }
 
@@ -123,8 +125,16 @@ fn the_title_says_which_session_it_is() {
         is_host: false,
         is_over_steam: false,
         number: None,
+        is_over: false,
     };
     assert_eq!(title(Some(guest)), "Guest at an address");
+    let lost = SessionNumbers {
+        number: Some(4711),
+        is_over: true,
+        ..guest
+    };
+    let expected = "Guest at an address, session 4711, connection over";
+    assert_eq!(title(Some(lost)), expected);
     assert_eq!(title(None), "No session");
 }
 

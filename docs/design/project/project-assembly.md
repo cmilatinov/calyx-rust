@@ -222,6 +222,8 @@ Safe as they are:
   unused; the scene's change set tracks writes) and `WORLD_ID_COUNTER` (keys
   Legion query caches, and the engine builds a fresh query per use);
 - `warn_once` keys (a warning can show once per copy);
+- `logging::log_file`: the DLL's copy names no file, as only the host starts the
+  log. The network view, which shows the name, is the host's own code;
 - `inventory` registrations (each copy collects its own, which is how
   `register_crate` finds only the DLL's types).
 
