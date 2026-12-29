@@ -1176,13 +1176,17 @@ fn the_knockout_arena_has_fog_brush_and_cover_that_blocks_sight() {
 fn the_rail_gun_is_heard_from_its_trigger_to_its_shot() {
     use crate::combat_sounds::ComponentCombatSounds;
     use calyx_engine::assets::AssetAccess;
-    use calyx_engine::component::ComponentID;
+    use calyx_engine::component::ComponentAudioListener;
     use calyx_engine::utils::Uuid;
     let copy = calyx_engine::test_support::TestAssets::game();
     let game = game_scene(&copy);
     let registries = copy.registries();
     let (_, sounds) = game.query::<ComponentCombatSounds>().next().unwrap();
     let player = crate::vision::local_player(&game).expect("a player");
+    assert!(
+        game.has::<ComponentAudioListener>(player),
+        "heard from the tank"
+    );
     let settings = game
         .read_component::<guns::ComponentTankGuns, _, _>(player, |guns| *guns)
         .unwrap();

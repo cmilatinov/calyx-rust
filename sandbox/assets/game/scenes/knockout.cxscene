@@ -58882,6 +58882,7 @@
         "mass": 100.0,
         "ty": "KinematicPositionBased"
       },
+      "b1e0f8c4-6c7f-4d5b-9a61-0f6f3b9f2c17": {},
       "c1d6a5de-3f58-4d0b-8a4e-7b0f52c7e911": {
         "pad_cooldown": 7.0,
         "pad_life": 20.0,

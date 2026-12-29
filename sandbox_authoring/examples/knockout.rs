@@ -21,7 +21,8 @@ use author::{asset_id, stable, write_meta, Author, PLAYER_PREFAB};
 use calyx_authoring::{TYPE_MATERIAL, TYPE_MESH, TYPE_TEXTURE};
 use calyx_engine::assets::AssetRef;
 use calyx_engine::component::{
-    ColliderShape, ComponentCollider, ComponentID, ComponentMesh, ComponentRigidBody, RigidBodyType,
+    ColliderShape, ComponentAudioListener, ComponentCollider, ComponentID, ComponentMesh,
+    ComponentRigidBody, RigidBodyType,
 };
 use calyx_engine::math::{Color, Transform};
 use calyx_engine::scene::{GameObject, GameObjectRef};
@@ -33,6 +34,7 @@ use nalgebra::UnitQuaternion;
 use nalgebra_glm::{vec2, vec3, Vec2, Vec3};
 use sandbox::arena::ComponentArena;
 use sandbox::collision::LOW_COVER;
+use sandbox::combat_sounds::ComponentCombatSounds;
 use sandbox::drive_surface::ComponentDriveSurface;
 use sandbox::poise::breakable::ComponentBreakable;
 use sandbox::poise::domination::{ComponentCaptureZone, ComponentDomination};
@@ -1302,6 +1304,12 @@ fn main() {
     author
         .scene
         .add_component(game, ComponentDomination::default());
+    let sound = |name| AssetRef::from_id(asset_id(&assets, &format!("game/sounds/{name}")));
+    let mut sounds = ComponentCombatSounds::default();
+    sounds.rail_charge = sound("rail_gun_charge");
+    sounds.rail_shot = sound("rail_gun_shot");
+    sounds.rail_volume = 0.55;
+    author.scene.add_component(game, sounds);
 
     // The player and two bots against three bots.
     for (team, side, paint) in [
@@ -1337,7 +1345,12 @@ fn main() {
                 author.crew(tank, team, paint, driver);
             }
             let body = author.part(tank, "Tank");
-            if !player {
+            if player {
+                // The player hears the match from the tank, not from the camera high above it.
+                author
+                    .scene
+                    .add_component(body, ComponentAudioListener::default());
+            } else {
                 // So that "Tank" alone names the player's.
                 author
                     .scene
