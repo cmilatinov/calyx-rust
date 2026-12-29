@@ -74,6 +74,9 @@ zstd.workspace = true
 renet_steam = { workspace = true, optional = true }
 steamworks = { workspace = true, optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal.workspace = true
+
 [lints.rust]
 # `--cfg calyx_no_profiling` compiles the profiler's CPU scopes out; see `profiler`.
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(calyx_no_profiling)'] }

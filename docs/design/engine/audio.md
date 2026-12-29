@@ -6,7 +6,8 @@ Game code asks for sounds through a resource, and the host plays them with
 Code: `crates/calyx_scene/src/audio/` (`manager.rs` for `AudioManager` and
 `Sound`, `output.rs` for `AudioOutput`, `sources.rs` for the sounds of audio
 sources, `hearing.rs` for distance and direction, `group.rs` for the volume
-groups, `playback.rs` for one clip that plays, `device.rs` for the audio device)
+groups, `playback.rs` for one clip that plays, `mixer.rs` for the tracks,
+`device.rs` for the audio device)
 and
 `crates/calyx_scene/src/assets/audio_clip.rs`.
 
@@ -125,6 +126,20 @@ the audio thread would go on with objects whose code is in the old assembly.
 
 - The player and the editor open the system's default audio device. Kira moves
   to another when that one goes away.
+- `AudioManager::device` chooses another by its id. `AudioManager::devices` lists what
+  there is, once the game asked with `look_for_devices`. A game saves the id and not the
+  name, which two devices can share.
+- A device needs a mixer of its own in Kira. So when it changes, looped sounds and the
+  music start over there, and other sounds end.
+- While the chosen device is not there, the default one plays, and the engine looks for
+  it every three seconds. On Linux it also looks every three seconds whether the chosen
+  one is still there, since PulseAudio moves what plays without telling.
+- Opening a device and listing them can take longer than a frame, so threads of the host
+  do it.
+- On Linux both go through PulseAudio, which PipeWire serves too, and through ALSA
+  without it. PulseAudio needs a buffer size, or it plays everything two seconds late.
+  A device that a game saved under the one is not there under the other.
+- In the editor each play starts on the default device, as the player does.
 - Without a device the host logs one warning and the game is silent.
 - A headless host and every test are silent and open no device.
 - Silence is mixed too, by the frame's length. So `AudioManager::is_playing`
