@@ -932,13 +932,25 @@ class Studio:
         """One frame, seen from `way`, which is [right, up, ahead]. Left and right are as
         the character has them."""
         self.scene.frame_set(frame)
-        way = self.figure.way(way).normalized()
         middle = Vector(self.path[frame])
         middle.z = 0.52 * self.high + 0.5 * (middle.z - self.stands)
+        return self.shoot(middle, way, 1.3 * self.high, 5 * self.high, path)
+
+    def hand(self, frame, side, way, path):
+        """One hand from close by, without what is between it and the camera."""
+        self.scene.frame_set(frame)
+        rig, (fingers, _, _) = self.figure.rig, self.figure.fingers[side]
+        names = [self.figure.bone[side + "_hand"], *(bone.name for bone in fingers)]
+        joints = [rig.matrix_world @ rig.pose.bones[name].head for name in names]
+        width = HAND * self.high
+        return self.shoot(sum(joints, Vector()) / len(joints), way, width, 0.6 * width, path)
+
+    def shoot(self, middle, way, width, distance, path):
+        way = self.figure.way(way).normalized()
         lens = self.camera.data
-        lens.type, lens.ortho_scale = "ORTHO", 1.3 * self.high
-        self.camera.location = middle + way * 5 * self.high
-        lens.clip_end = 20 * self.high
+        lens.type, lens.ortho_scale = "ORTHO", width
+        self.camera.location = middle + way * distance
+        lens.clip_start, lens.clip_end = 0.001 * self.high, 20 * self.high
         self.camera.rotation_euler = way.to_track_quat("Z", "Y").to_euler()
         self.scene.render.filepath = str(path)
         bpy.ops.render.render(write_still=True)
@@ -960,22 +972,38 @@ def save_image(pixels, path):
 
 
 SIDE, FRONT = (1, 0.1, 0.12), (-0.75, 0.22, 1)
+# How much a picture of a hand shows, as a share of the character's height.
+HAND = 0.24
 
 
 def save_sheets(studio, folder, frames):
-    """At most 32 moments of the clip from its right side, and from its front left."""
-    columns, step = 8, math.ceil(frames / 32)
-    shown = range(0, frames, step)
-    rows, size = math.ceil(len(shown) / columns), studio.size
+    """At most 32 moments of the clip from its right side and from its front left, and of each
+    hand from its outer side and from the front, beside each other."""
+    view = folder / "view.png"
+    shown = range(0, frames, math.ceil(frames / 32))
     for name, way in (("side", SIDE), ("front", FRONT)):
-        sheet = np.zeros((rows * size, columns * size, 4), np.float32)
-        sheet[..., 3] = 1
-        for number, frame in enumerate(shown):
-            pixels = studio.picture(frame, way, folder / "view.png")
-            stamp(pixels, frame)
-            row, column = rows - 1 - number // columns, number % columns
-            sheet[row * size : (row + 1) * size, column * size : (column + 1) * size] = pixels
-        save_image(sheet, folder / f"{name}.png")
+        pictures = [(frame, studio.picture(frame, way, view)) for frame in shown]
+        save_sheet(pictures, studio.size, folder / f"{name}.png")
+    for side, out in (("left", -1), ("right", 1)):
+        pictures = [
+            (frame, studio.hand(frame, side, way, view))
+            for frame in shown
+            for way in ((out, 0.1, 0.12), (0, 0.1, 1))
+        ]
+        save_sheet(pictures, studio.size, folder / f"{side}_hand.png")
+
+
+def save_sheet(pictures, size, path):
+    """Rows of eight pictures, each with the number of its frame."""
+    columns = 8
+    rows = math.ceil(len(pictures) / columns)
+    sheet = np.zeros((rows * size, columns * size, 4), np.float32)
+    sheet[..., 3] = 1
+    for number, (frame, pixels) in enumerate(pictures):
+        stamp(pixels, frame)
+        row, column = rows - 1 - number // columns, number % columns
+        sheet[row * size : (row + 1) * size, column * size : (column + 1) * size] = pixels
+    save_image(sheet, path)
 
 
 def save_film(studio, folder, frames):

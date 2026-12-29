@@ -16,10 +16,12 @@ use crate::motion::{Act, MotionRequest, Recorder};
 use crate::project::{AssetFile, Project};
 
 /// The files of a clip in a job's folder, and how the name of each ends in the project.
-pub const CLIP: [(&str, &str); 5] = [
+pub const CLIP: [(&str, &str); 7] = [
     ("clip.glb", ".glb"),
     ("side.png", "_side.png"),
     ("front.png", "_front.png"),
+    ("left_hand.png", "_left_hand.png"),
+    ("right_hand.png", "_right_hand.png"),
     ("film.mp4", ".mp4"),
     ("places.csv", "_places.csv"),
 ];
