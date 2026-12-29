@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::catalog::Catalog;
 use crate::colab::{Job, Machine};
-use crate::colab_prop;
+use crate::colab_object;
 use crate::concept::copy_unchanged;
 use crate::gpu::take_turn;
 use crate::image::Reference;
@@ -54,6 +54,7 @@ pub struct Worker<'a> {
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Prop,
+    Person,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -117,21 +118,22 @@ impl Queue<'_> {
 
     /// Adds the approved concept images of `assets` to the end. An asset that
     /// waits already, or that failed, is replaced.
-    pub fn add_props(
+    pub fn add(
         &self,
+        kind: Kind,
         project: &Project,
         assets: &[PathBuf],
         out: &mut dyn Write,
     ) -> Result<(), String> {
         // A mistake in any file shows before the first one is added.
-        let approved = approved(project, assets)?;
+        let approved = approved(project, kind, assets)?;
         let old = self.items()?;
         // A new batch starts with an empty list.
         let new_batch = !old
             .iter()
             .any(|(_, item)| matches!(item.state, State::Waiting | State::Running));
         for (place, item) in &old {
-            let again = item.kind == Kind::Prop
+            let again = item.kind == kind
                 && item.project == project.folder()
                 && approved.iter().any(|prop| prop.name == item.asset);
             let done = matches!(item.state, State::Finished(_));
@@ -145,7 +147,7 @@ impl Queue<'_> {
                 std::fs::rename(copy, place.join(IMAGE)).map_err(|err| err.to_string())
             })?;
             let item = Item {
-                kind: Kind::Prop,
+                kind,
                 project: project.folder().to_path_buf(),
                 asset: prop.name,
                 image_sha256: prop.image.sha256,
@@ -286,7 +288,7 @@ impl Queue<'_> {
             path: place.join(IMAGE),
             sha256: item.image_sha256.clone(),
         };
-        let info = colab_prop::info(self.catalog)?;
+        let info = colab_object::info(self.catalog, item.kind)?;
         let stage = object_stage(self.stages, &info, &image, item.seed);
         if let Some(folder) = stage.finished() {
             return Ok(folder.join(crate::model::GENERATED));
@@ -298,7 +300,13 @@ impl Queue<'_> {
             let made = ready.and_then(|()| {
                 stage.run(|folder| {
                     let object = folder.join(crate::model::GENERATED);
-                    let job = colab_prop::job(self.catalog, &image.path, item.seed, &object)?;
+                    let job = colab_object::job(
+                        self.catalog,
+                        item.kind,
+                        &image.path,
+                        item.seed,
+                        &object,
+                    )?;
                     worker.machine.run(&job)
                 })
             });
@@ -374,9 +382,9 @@ impl Queue<'_> {
             // Afterwards the machine may be gone, and Colab says 0 then.
             rented.ask_speed(worker, out);
             let started = Instant::now();
-            let done = worker.machine.run(&match kind {
-                Kind::Prop => colab_prop::setup(self.catalog)?,
-            });
+            let done = worker
+                .machine
+                .run(&colab_object::setup(self.catalog, kind)?);
             let units = used(rented.spent(worker, started, out));
             let what = if done.is_ok() { "set" } else { "could not set" };
             let _ = writeln!(out, "  {what} the machine up, {units}");
@@ -393,7 +401,7 @@ impl Queue<'_> {
         let file = folder.join(format!("{leaf}_colab.glb"));
         let record = Record {
             asset: &item.asset,
-            tool: &colab_prop::info(self.catalog)?,
+            tool: &colab_object::info(self.catalog, item.kind)?,
             seed: item.seed,
             units,
             concept: &item.concept,

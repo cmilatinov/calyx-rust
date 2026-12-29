@@ -427,3 +427,26 @@ path = "models/background_removal/birefnet.safetensors"
 bytes = 444473596
 sha256 = "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154"
 url = "https://huggingface.co/Comfy-Org/BiRefNet/resolve/884af709e9b795d89dafbf97f29c8d6a2386f5c6/background_removal/birefnet.safetensors"
+
+[[colab]]
+name = "SDForcer"
+version = "BF16, revision 4458aea0"
+license = "MIT"
+
+[[colab.file]]
+path = "models/diffusion_models/sdforcer_bf16.safetensors"
+bytes = 11018585912
+sha256 = "6fb0a37c45204e9b09650dcfdd5863d667c372ac08caaaab14b0bd248af841d0"
+url = "https://huggingface.co/Comfy-Org/SDForcer/resolve/4458aea05cfb55fbd0353433187b219495cc49d1/diffusion_models/sdforcer_bf16.safetensors"
+
+[[colab.file]]
+path = "models/vae/sdforcer_shape_vae_fp16.safetensors"
+bytes = 1097045320
+sha256 = "cb298acaf2cea9ea409be6661e489499374ee362306ce2b315a464d37f4581d1"
+url = "https://huggingface.co/Comfy-Org/SDForcer/resolve/4458aea05cfb55fbd0353433187b219495cc49d1/vae/sdforcer_shape_vae_fp16.safetensors"
+
+[[colab.file]]
+path = "models/vae/trellis_2_texture_vae_encdec_bf16.safetensors"
+bytes = 1657261852
+sha256 = "64d228d6209b4cda54b7d5474ba889981d7dcf4618092fedc8b71569d2f0dd50"
+url = "https://huggingface.co/Comfy-Org/SDForcer/resolve/4458aea05cfb55fbd0353433187b219495cc49d1/vae/trellis_2_texture_vae_encdec_bf16.safetensors"

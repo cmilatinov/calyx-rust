@@ -107,6 +107,17 @@ impl AssetFile {
         Some(path.parent().unwrap_or(path).join(image))
     }
 
+    /// The `[body]` table, once its values make sense. `path` is the asset file, for the
+    /// error.
+    pub fn body_settings(&self, path: &Path) -> Result<&BodySettings, String> {
+        let settings = self
+            .body
+            .as_ref()
+            .ok_or("it needs a [body] table with the height in meters")
+            .and_then(|settings| settings.check().map(|()| settings));
+        settings.map_err(|err| format!("{}: {err}", path.display()))
+    }
+
     /// The `[model]` table, once its values make sense. `path` is the asset
     /// file, for the error.
     pub fn model_settings(&self, path: &Path) -> Result<&ModelSettings, String> {

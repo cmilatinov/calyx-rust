@@ -106,9 +106,8 @@ pub fn concept(
         .iter()
         .map(|path| {
             let (name, asset) = studio.project.asset::<AssetFile>(path)?;
-            if let Some(body) = &asset.body {
-                body.check()
-                    .map_err(|err| format!("{}: {err}", path.display()))?;
+            if asset.body.is_some() {
+                asset.body_settings(path)?;
             }
             let supplied = asset.supplied(path).map(Supplied::read).transpose()?;
             Ok((name, asset, supplied))

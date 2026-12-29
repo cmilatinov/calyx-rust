@@ -13,7 +13,7 @@ use calyx_authoring::tools;
 use calyx_engine::utils::uuid_from_str;
 use calyx_gen::catalog::Catalog;
 use calyx_gen::colab::{Job, Machine, Units};
-use calyx_gen::colab_prop;
+use calyx_gen::colab_object;
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{Part, ToolInfo};
@@ -23,7 +23,7 @@ use calyx_gen::mesh::{Blender, MeshTool, PropJob, Report, PROP, REVIEW};
 use calyx_gen::model::{model, Workshop};
 use calyx_gen::pieces::{PiecesJob, PiecesReport};
 use calyx_gen::project::Project;
-use calyx_gen::queue::{Queue, Worker};
+use calyx_gen::queue::{Kind, Queue, Worker};
 use calyx_gen::stage::Stages;
 use meshes::{assert_unmirrored, contents, triangles};
 use painted::Game;
@@ -242,7 +242,7 @@ impl Setup {
             mesh,
             gpu: &self.gpu(),
             stages: &Stages::new(&self.root.join("tools")),
-            colab: &colab_prop::info(&Catalog::built_in())?,
+            colab: &colab_object::info(&Catalog::built_in(), Kind::Prop)?,
         };
         model(&shop, &[asset.to_path_buf()], &mut out)?;
         Ok(String::from_utf8(out).unwrap())
@@ -338,7 +338,12 @@ fn an_object_from_colab_is_used_and_never_replaced_by_a_local_one() {
     let queue = Queue::new(&tools, &catalog, &stages);
     let project = Project::open(&setup.root.join("game")).unwrap();
     queue
-        .add_props(&project, std::slice::from_ref(&lamp), &mut Vec::new())
+        .add(
+            Kind::Prop,
+            &project,
+            std::slice::from_ref(&lamp),
+            &mut Vec::new(),
+        )
         .unwrap();
     let worker = Worker {
         machine: &FakeColab("from Colab"),
@@ -415,7 +420,7 @@ fn a_supplied_image_counts_until_its_file_changes() {
             mesh: &mesher,
             gpu: &game.gpu(),
             stages: &Stages::new(&game.sources().join("tools")),
-            colab: &colab_prop::info(&Catalog::built_in()).unwrap(),
+            colab: &colab_object::info(&Catalog::built_in(), Kind::Prop).unwrap(),
         };
         model(&shop, &[lamp], &mut Vec::new())
     };
@@ -686,7 +691,7 @@ fn a_prop_from_blender_follows_the_vibe() {
         mesh: &Blender::find(None, &tools::default_folder()).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
-        colab: &colab_prop::info(&Catalog::built_in()).unwrap(),
+        colab: &colab_object::info(&Catalog::built_in(), Kind::Prop).unwrap(),
     };
     model(&shop, &[table], &mut Vec::new()).unwrap();
 

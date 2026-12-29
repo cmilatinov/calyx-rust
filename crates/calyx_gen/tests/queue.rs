@@ -7,7 +7,7 @@ use std::time::Duration;
 use calyx_gen::catalog::Catalog;
 use calyx_gen::colab::{Job, Machine, Units};
 use calyx_gen::project::Project;
-use calyx_gen::queue::{Queue, Worker};
+use calyx_gen::queue::{Kind, Queue, Worker};
 use calyx_gen::stage::Stages;
 use serde_json::{json, Value};
 
@@ -206,9 +206,26 @@ impl Setup {
         (result, String::from_utf8(out).unwrap())
     }
 
+    /// The asset file of a person whose supplied image holds their name.
+    fn person(&self, name: &str) -> PathBuf {
+        let path = self.prop(name);
+        let text = format!("description = \"{name}\"\nimage = \"{name}.png\"\n");
+        std::fs::write(&path, text + "[body]\nheight = 1.8\n").unwrap();
+        let image = path.with_extension("png");
+        std::fs::write(&image, name).unwrap();
+        let sha256 = calyx_gen::hash::of_file(&image).unwrap();
+        let record = json!({ "images": [{ "sha256": sha256 }] }).to_string();
+        std::fs::write(self.output(name).join("record.json"), record).unwrap();
+        path
+    }
+
     fn add(&self, assets: &[PathBuf]) -> Result<(), String> {
+        self.add_as(Kind::Prop, assets)
+    }
+
+    fn add_as(&self, kind: Kind, assets: &[PathBuf]) -> Result<(), String> {
         let project = Project::open(&self.root.join("game"))?;
-        self.with(|queue, out| queue.add_props(&project, assets, out))
+        self.with(|queue, out| queue.add(kind, &project, assets, out))
             .0
     }
 
@@ -478,4 +495,26 @@ fn nothing_is_added_when_one_asset_has_a_mistake() {
     let err = setup.add(&[lamp, barrel]).unwrap_err();
     assert!(err.contains("calyx_gen concept"), "{err}");
     assert!(setup.status().contains("empty"));
+}
+
+#[test]
+fn people_from_the_developers_images_are_made_with_their_own_model() {
+    let setup = Setup::new("people");
+    let farmer = setup.person("farmer");
+    setup.add(&[setup.prop("lamp")]).unwrap();
+    setup
+        .add_as(Kind::Person, std::slice::from_ref(&farmer))
+        .unwrap();
+    let colab = FakeColab::new(&[]);
+    setup.run(&colab);
+    // Each kind needs models of its own.
+    let done = ["start", "set up", "lamp", "set up", "farmer", "stop"];
+    assert_eq!(colab.asked(), done);
+    assert_eq!(setup.object("farmer").as_deref(), Some("farmer"));
+    let record = std::fs::read(setup.output("farmer").join("colab-record.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_slice(&record).unwrap();
+    assert_eq!(record["model"], "SDForcer");
+
+    let error = setup.add(&[farmer]).unwrap_err();
+    assert!(error.contains("[model]"), "{error}");
 }

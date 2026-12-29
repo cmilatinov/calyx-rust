@@ -26,7 +26,7 @@ pub mod catalog;
 pub mod character;
 pub mod clip;
 pub mod colab;
-pub mod colab_prop;
+pub mod colab_object;
 pub mod concept;
 pub mod correct;
 pub mod doctor;
