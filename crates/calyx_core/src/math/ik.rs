@@ -51,6 +51,16 @@ impl Limb {
         ]
     }
 
+    /// How near the end of two bones of the `lengths` comes to their root when the middle joint
+    /// bends by at most `limit` radians from straight.
+    pub fn nearest(lengths: [f32; 2], limit: f32) -> f32 {
+        let [upper, lower] = lengths;
+        let limit = limit.clamp(0.0, std::f32::consts::PI);
+        (upper * upper + lower * lower + 2.0 * upper * lower * limit.cos())
+            .max(0.0)
+            .sqrt()
+    }
+
     /// The turns that take the upper and the lower bone from how this limb holds them to how `to`
     /// does. Put each in front of the rotation that its bone has in the same space.
     pub fn turns(&self, to: &Limb) -> [UnitQuaternion<f32>; 2] {

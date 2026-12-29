@@ -1,9 +1,11 @@
-use super::{bend_of, bones_with, part, turn_to, Chain};
+use super::{bend_of, bones_with, part, rest_pose, turn_to, Chain};
 use crate as calyx_engine;
 use crate::component::{component, ComponentGizmos, ComponentReadContext, HookTarget};
+use crate::math::ik::Limb;
 use crate::render::{GizmoCategory, Gizmos};
 use crate::scene::{GameObject, GameObjectRef, Scene};
-use nalgebra_glm::vec4;
+use nalgebra::UnitQuaternion;
+use nalgebra_glm::{vec4, Vec3};
 
 const GIZMO_TARGET_RADIUS: f32 = 0.04;
 
@@ -35,6 +37,14 @@ pub struct ComponentLimbIk {
     pub lower: GameObjectRef,
     /// Whether the bone also takes the target's rotation.
     pub match_rotation: bool,
+    /// How far the elbow or knee bends from straight to reach the target, at most. The bone stops
+    /// short of a target that is nearer.
+    #[reflect_attr(min = 0.0, max = 180.0, speed = 0.5, unit = "°")]
+    pub max_bend: f32,
+    /// How far the bone turns from its rest pose to take the target's rotation, at most. It is
+    /// measured against the lower bone, so it limits a wrist or an ankle.
+    #[reflect_attr(min = 0.0, max = 180.0, speed = 0.5, unit = "°")]
+    pub max_turn: f32,
     /// How much of the correction is applied, from 0 to 1.
     #[reflect_attr(min = 0.0, max = 1.0, speed = 0.01)]
     pub weight: f32,
@@ -48,6 +58,8 @@ impl Default for ComponentLimbIk {
             upper: Default::default(),
             lower: Default::default(),
             match_rotation: false,
+            max_bend: 180.0,
+            max_turn: 180.0,
             weight: 1.0,
         }
     }
@@ -98,15 +110,49 @@ impl ComponentLimbIk {
         let mut bend = bend_of(&limb);
         if let Some(toward) = self.bend_toward.game_object(scene) {
             let to = scene.world_transform(toward).position - limb.root;
-            let share = |way: nalgebra_glm::Vec3| way.try_normalize(1e-6).unwrap_or(way);
+            let share = |way: Vec3| way.try_normalize(1e-6).unwrap_or(way);
             bend = share(bend) * (1.0 - weight) + share(to) * weight;
         }
-        let goal = limb.end + (target.position - limb.end) * weight;
+        let nearest = Limb::nearest(limb.lengths(), self.max_bend.to_radians());
+        let aim = no_nearer(&limb, &target.position, nearest);
+        // On the way there it folds no further either, unless it is animated to.
+        let nearest = nearest.min((limb.end - limb.root).norm());
+        let goal = no_nearer(&limb, &(limb.end + (aim - limb.end) * weight), nearest);
         chain.reach(scene, &goal, &bend);
         if self.match_rotation {
-            turn_to(scene, chain.end, &part(&was, &target.rotation, weight));
+            let to = self.within_turn(scene, chain, &target.rotation);
+            turn_to(scene, chain.end, &part(&was, &to, weight));
         }
     }
+
+    /// `rotation` for the bone at the end, or as much of it as `max_turn` allows.
+    fn within_turn(
+        &self,
+        scene: &Scene,
+        chain: &Chain,
+        rotation: &UnitQuaternion<f32>,
+    ) -> UnitQuaternion<f32> {
+        let limit = self.max_turn.to_radians();
+        let rest = scene.world_transform(chain.middle).rotation
+            * rest_pose(scene, chain.middle, chain.end).rotation;
+        let angle = rest.angle_to(rotation);
+        if angle > limit {
+            part(&rest, rotation, limit / angle)
+        } else {
+            *rotation
+        }
+    }
+}
+
+/// `place`, or if it is nearer to the root of `limb` than `nearest`, the place that far away.
+fn no_nearer(limb: &Limb, place: &Vec3, nearest: f32) -> Vec3 {
+    let to = place - limb.root;
+    if to.norm() >= nearest {
+        return *place;
+    }
+    let way = to.try_normalize(1e-6);
+    let way = way.or_else(|| (limb.end - limb.root).try_normalize(1e-6));
+    way.map_or(*place, |way| limb.root + way * nearest)
 }
 
 impl ComponentGizmos for ComponentLimbIk {
