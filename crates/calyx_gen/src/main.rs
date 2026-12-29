@@ -56,8 +56,8 @@ enum Action {
     /// Lists every tool and model, and installs the missing ones once you
     /// approve the downloads.
     Doctor {
-        /// Also installs the tools that only some work needs: `video` for clips from
-        /// a video of a person.
+        /// Also installs the tools that only some work needs: `video` for clips from a
+        /// video of a person, and `text-to-video` beside it for videos from a sentence.
         #[arg(long)]
         with: Vec<String>,
     },
