@@ -166,7 +166,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
   component type for type-erased construction, binding and serialization, and
   each type's lifecycle hooks as reflected functions, built from the
   `TypeRegistry`), and the built-in components: transform, cameras, meshes,
-  lights, physics bodies, animation, particles, foliage,
+  lights, physics bodies, animation, inverse kinematics (`ik/`), particles, foliage,
   grass and the post-process volumes and effects. `post_process_volume/`
   holds the global and local volumes and `PostProcessSettings`, their
   resolution into one view's effects; `post_process/` holds the effects and

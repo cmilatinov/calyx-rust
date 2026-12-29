@@ -27,6 +27,12 @@ pub struct ComponentLimbIk {
     pub target: GameObjectRef,
     /// What the elbow or knee points to. Without one it bends the way it is animated.
     pub bend_toward: GameObjectRef,
+    /// The bone where the limb begins, such as the upper arm. Without one it is the parent of the
+    /// lower bone.
+    pub upper: GameObjectRef,
+    /// The bone that bends against the upper one, such as the forearm. Without one it is the parent
+    /// of this bone, which is wrong if there is a twist bone between them.
+    pub lower: GameObjectRef,
     /// Whether the bone also takes the target's rotation.
     pub match_rotation: bool,
     /// How much of the correction is applied, from 0 to 1.
@@ -39,6 +45,8 @@ impl Default for ComponentLimbIk {
         Self {
             target: Default::default(),
             bend_toward: Default::default(),
+            upper: Default::default(),
+            lower: Default::default(),
             match_rotation: false,
             weight: 1.0,
         }
@@ -46,13 +54,19 @@ impl Default for ComponentLimbIk {
 }
 
 impl ComponentLimbIk {
+    fn chain(&self, scene: &Scene, end: GameObject) -> Option<Chain> {
+        let [upper, lower] = [&self.upper, &self.lower].map(|bone| bone.game_object(scene));
+        Chain::through(scene, end, upper, lower)
+    }
+
     pub(super) fn apply(scene: &mut Scene, animator: GameObject) -> bool {
         let mut limbs: Vec<(Self, Chain, GameObject)> = bones_with::<Self>(scene, animator)
             .into_iter()
             .filter_map(|end| {
                 let limb = scene.read_component::<Self, _, _>(end, Clone::clone)?;
                 let target = limb.target.game_object(scene)?;
-                Some((limb, Chain::ending_in(scene, end)?, target))
+                let chain = limb.chain(scene, end)?;
+                Some((limb, chain, target))
             })
             .collect();
         let any = !limbs.is_empty();
@@ -103,14 +117,14 @@ impl ComponentGizmos for ComponentLimbIk {
         let ComponentReadContext {
             scene, game_object, ..
         } = ctx;
-        let Some(chain) = Chain::ending_in(scene, game_object) else {
-            return;
-        };
         if !scene.is_component_enabled::<Self>(game_object) {
             return;
         }
-        let limb = chain.limb(scene);
         this.read(scene, |ik| {
+            let Some(chain) = ik.chain(scene, game_object) else {
+                return;
+            };
+            let limb = chain.limb(scene);
             gizmos.set_depth_test_enabled(false);
             gizmos.set_color(&vec4(0.2, 0.9, 1.0, 1.0));
             gizmos.line(&limb.root, &limb.middle);

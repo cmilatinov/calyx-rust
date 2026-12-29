@@ -48,9 +48,21 @@ struct Chain {
 impl Chain {
     /// The chain that ends in `end`, if two objects are above it.
     fn ending_in(scene: &Scene, end: GameObject) -> Option<Self> {
-        let middle = scene.parent(end)?;
-        let root = scene.parent(middle)?;
-        Some(Self { root, middle, end })
+        Self::through(scene, end, None, None)
+    }
+
+    /// The chain that ends in `end` and bends at `lower`, or at the parent of `end` without one. It
+    /// begins at `upper`, or at the parent of `lower`. Each has to be above the next.
+    fn through(
+        scene: &Scene,
+        end: GameObject,
+        upper: Option<GameObject>,
+        lower: Option<GameObject>,
+    ) -> Option<Self> {
+        let middle = lower.or_else(|| scene.parent(end))?;
+        let root = upper.or_else(|| scene.parent(middle))?;
+        let above = |high, low| high != low && scene.is_descendant(high, low);
+        (above(root, middle) && above(middle, end)).then_some(Self { root, middle, end })
     }
 
     /// Its joints in the world.

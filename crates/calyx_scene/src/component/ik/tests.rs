@@ -338,6 +338,33 @@ fn an_elbow_points_to_its_object_and_a_hand_takes_the_rotation_of_its_target() {
 }
 
 #[test]
+fn a_limb_bends_at_the_bones_it_is_given() {
+    const TWISTED: Bones = &[
+        ("upper arm", "", [0.2, 1.4, 0.0]),
+        ("forearm", "upper arm", [0.28, 0.0, -0.03]),
+        ("twist", "forearm", [0.12, 0.0, 0.0]),
+        ("hand", "twist", [0.13, 0.0, 0.03]),
+    ];
+    let mut figure = Figure::new(TWISTED, &[&[]]);
+    let goal = vec3(0.35, 1.2, 0.3);
+    let (_, target) = figure.mark(goal);
+    let lower = GameObjectRef::new(figure.runner.scene().uuid(figure.bones["forearm"]));
+    let twist = figure.runner.scene().transform(figure.bones["twist"]);
+    figure.give(
+        "hand",
+        ComponentLimbIk {
+            target,
+            lower,
+            ..Default::default()
+        },
+    );
+    figure.step(1);
+    assert_near(figure.at("hand"), goal, 1e-3);
+    let after = figure.runner.scene().transform(figure.bones["twist"]);
+    assert!(after.rotation.angle_to(&twist.rotation) < 1e-3);
+}
+
+#[test]
 fn a_hand_does_not_trail_what_the_other_hand_carries() {
     let mut figure = Figure::person();
     let (goal, target) = figure.mark(vec3(0.1, 1.2, 0.35));
@@ -419,6 +446,21 @@ fn feet_stand_flat_on_a_slope() {
 }
 
 #[test]
+fn toes_do_not_go_into_the_edge_of_a_step() {
+    let mut figure = Figure::person();
+    figure.floor(Vec3::zeros(), vec3(4.0, 0.5, 4.0), 0.0);
+    // It begins between the ankles and the toes.
+    figure.floor(vec3(0.0, 0.1, 1.05), vec3(1.0, 0.05, 1.0), 0.0);
+    figure.stand(&FEET, "hips", |_| {});
+    figure.step(60);
+    for foot in FEET {
+        let (sole, up) = figure.sole(foot);
+        assert!((sole.y - 0.1).abs() < 0.005, "{sole:?}");
+        assert_near(up, Vec3::y(), 0.01);
+    }
+}
+
+#[test]
 fn the_hips_go_down_for_a_foot_on_a_lower_step() {
     let mut figure = Figure::person();
     figure.floor(vec3(1.0, 0.0, 0.0), vec3(1.0, 0.5, 2.0), 0.0);
@@ -469,6 +511,37 @@ fn a_foot_stays_where_it_came_down_until_it_lifts() {
     }
     assert!((last.z - place).abs() < 0.01, "{last:?} at {place}");
     assert!((last.y - 0.2).abs() < 0.01, "{last:?}");
+}
+
+#[test]
+fn a_foot_that_swings_low_does_not_stand() {
+    // Back along the ground for most of a second, and forward again just above it.
+    const LOW: Keys = &[(
+        "thigh",
+        &[
+            (0.0, [0.1, 0.0, 0.15]),
+            (0.7, [0.1, 0.0, -0.15]),
+            (0.75, [0.1, 0.02, -0.15]),
+            (0.95, [0.1, 0.02, 0.15]),
+            (1.0, [0.1, 0.0, 0.15]),
+        ],
+    )];
+    let mut figure = Figure::new(PERSON, &[LOW]);
+    figure.floor(Vec3::zeros(), vec3(4.0, 0.5, 4.0), 0.0);
+    figure.stand(&FEET, "hips", |_| {});
+    // The body moves as the foot does in the clip, so that the foot stands still on the ground.
+    let mut place = 0.0;
+    let mut soles = Vec::new();
+    for _ in 0..115 {
+        place += 0.3 / 0.7 / 60.0;
+        figure.move_to(vec3(0.0, 0.0, place));
+        figure.step(1);
+        soles.push(figure.sole("foot").0.z);
+    }
+    let moved = |from: usize, to: usize| soles[to] - soles[from];
+    assert!(moved(65, 100).abs() < 0.002, "{soles:?}");
+    // In the swing it goes along with the clip at once, and does not catch up at the end.
+    assert!(moved(105, 111) > 0.1, "{soles:?}");
 }
 
 #[test]
@@ -552,7 +625,7 @@ fn four_legs_stand_on_four_heights() {
         let at = figure.at(paw);
         figure.floor(vec3(at.x, top, at.z), vec3(0.14, 0.2, 0.14), 0.0);
     }
-    figure.stand(&PAWS, "rump", |_| {});
+    figure.stand(&PAWS, "rump", |ik| ik.ball_distance = 0.0);
     figure.step(90);
     for (paw, top) in PAWS.iter().zip(tops) {
         let sole = figure.sole(paw).0;

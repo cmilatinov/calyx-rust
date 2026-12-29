@@ -13,6 +13,9 @@ const HIPS: f32 = 14.0;
 const SPARE: f32 = 0.05;
 /// The steepest ground a foot stands on, as the cosine of its angle: 60 degrees.
 const STEEP: f32 = 0.5;
+/// A foot stands if its animation moves it slower than this over the ground, in leg lengths per
+/// second. Feet swing low just before they come down.
+const SWINGS: f32 = 0.7;
 /// How much of a leg's length is used. The last bit straightens a knee with a snap.
 const LEG: f32 = 0.998;
 const GIZMO_CROSS: f32 = 0.12;
@@ -41,7 +44,11 @@ pub struct ComponentFootIk {
     /// How far the sole is below the ankle.
     #[reflect_attr(min = 0.0, speed = 0.005)]
     pub sole_height: f32,
-    /// A foot whose sole is animated lower than this above the ground stands.
+    /// How far the ball of the foot is ahead of the ankle, along +Z of the object in the rest pose.
+    /// The sole stands on what is below both. Zero for a paw or a hoof.
+    #[reflect_attr(min = 0.0, speed = 0.005)]
+    pub ball_distance: f32,
+    /// A foot whose sole is animated lower than this above the ground stands, unless it swings.
     #[reflect_attr(min = 0.0, speed = 0.005)]
     pub lift_height: f32,
     /// How far above or below the object's height a foot looks for ground.
@@ -63,6 +70,7 @@ impl Default for ComponentFootIk {
             feet: Vec::new(),
             hips: Default::default(),
             sole_height: 0.08,
+            ball_distance: 0.14,
             lift_height: 0.03,
             step_height: 0.4,
             ground: GroupMask::ALL,
@@ -76,6 +84,8 @@ impl Default for ComponentFootIk {
 #[derive(Clone, Default)]
 struct Walk {
     feet: Vec<FootPlacement>,
+    /// Where the ankles were animated to, and nothing on the first frame.
+    ankles: Vec<Option<Vec3>>,
     /// How far the hips are down.
     drop: f32,
     /// The animator's clock and place then.
@@ -90,6 +100,8 @@ struct Leg {
     /// Its place among the feet of the component.
     index: usize,
     step: FootStep,
+    /// From the ankle to the ball along the flat ground.
+    ball: Vec3,
     ground: Option<Ground>,
 }
 
@@ -118,10 +130,19 @@ impl ComponentFootIk {
         if !goes_on || self.state.feet.len() != self.feet.len() {
             self.state = Walk {
                 feet: vec![FootPlacement::default(); self.feet.len()],
+                ankles: vec![None; self.feet.len()],
                 ..Default::default()
             };
         }
         self.state.last = Some((clock, body.position));
+        for leg in &mut legs {
+            let ankle = leg.step.pose.ankle;
+            if let Some(was) = self.state.ankles[leg.index].replace(ankle) {
+                let way = (ankle - was) / seconds.max(1e-4);
+                leg.step.velocity = way - up * way.dot(&up);
+                leg.step.down &= leg.step.velocity.norm() <= SWINGS * leg.step.leg;
+            }
+        }
 
         let weight = self.weight.clamp(0.0, 1.0);
         // The hips go down no further than the lowest ground under a foot that stands asks for.
@@ -138,18 +159,18 @@ impl ComponentFootIk {
         for leg in &mut legs {
             let hip = leg.step.hip;
             leg.step.hip = hip - up * most;
-            let mut found = None;
-            let placement = &mut self.state.feet[leg.index];
+            let mut placement = self.state.feet[leg.index];
             let pose = placement.step(&leg.step, seconds, |below| {
-                found = Self::ground(scene, animator, self.ground, self.step_height, below, &up)
-                    .map(|ground| (below + up * ground.rise, ground));
-                found.map(|(_, ground)| ground)
+                self.below_sole(scene, animator, below, &leg.ball, &up)
             });
+            self.state.feet[leg.index] = placement;
             if let Some(held) = placement.held() {
                 let point = held.ankle + held.rotation * leg.step.sole;
                 let normal = -(held.rotation * leg.step.sole).normalize();
                 self.state.contacts.push((point, normal));
-            } else if let Some((point, ground)) = found {
+            } else if let Some(ground) = leg.ground {
+                let sole = leg.step.pose.ankle + leg.step.pose.rotation * leg.step.sole;
+                let point = sole + up * (ground.rise - leg.step.height);
                 self.state.contacts.push((point, ground.normal));
             }
             let was = leg.step.pose;
@@ -195,21 +216,44 @@ impl ComponentFootIk {
                 },
                 sole,
                 up: *up,
+                velocity: Vec3::zeros(),
                 height: (foot.position + foot.rotation * sole - floor).dot(up),
                 down: height < self.lift_height,
                 hip: limb.root,
                 leg: limb.lengths().iter().sum::<f32>() * LEG,
             };
             let below = foot.position + foot.rotation * sole - up * step.height;
-            let ground = Self::ground(scene, animator, self.ground, self.step_height, &below, up);
+            let front = foot.rotation * rest.inverse() * Vec3::z();
+            let front = (front - up * front.dot(up)).try_normalize(1e-3);
+            let ball = front.map_or_else(Vec3::zeros, |front| front * self.ball_distance);
+            let ground = self.below_sole(scene, animator, &below, &ball, up);
             Some(Leg {
                 chain,
                 index,
                 step,
+                ball,
                 ground,
             })
         })
         .collect()
+    }
+
+    /// The ground for a sole whose ankle is above `point`.
+    fn below_sole(
+        &self,
+        scene: &Scene,
+        animator: GameObject,
+        point: &Vec3,
+        ball: &Vec3,
+        up: &Vec3,
+    ) -> Option<Ground> {
+        let ground =
+            |at: &Vec3| Self::ground(scene, animator, self.ground, self.step_height, at, up);
+        let ankle = ground(point);
+        if *ball == Vec3::zeros() {
+            return ankle;
+        }
+        Ground::below_sole(ankle, ground(&(point + ball)), ball, up)
     }
 
     /// The ground at most `step` above or below `point`.
@@ -236,7 +280,7 @@ impl ComponentFootIk {
             .physics()
             .cast_ray(from, -up, 2.0 * step, true, query)?;
         // A ray that begins in a collider meets a step too high to stand on.
-        (hit.distance > 0.0 && hit.normal.dot(up) > STEEP).then(|| Ground {
+        (hit.distance > 0.0 && hit.normal.dot(up) > STEEP).then_some(Ground {
             rise: step - hit.distance,
             normal: hit.normal,
         })

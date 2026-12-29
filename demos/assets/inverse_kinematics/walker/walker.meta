@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "029ad620-5414-5683-887d-cf18effc3a11",
+    "name": "inverse_kinematics/walker/walker",
+    "display_name": "walker",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

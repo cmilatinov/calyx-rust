@@ -1,5 +1,13 @@
 # Third-Party Demo Assets
 
+## The walker (in this repository)
+
+`assets/inverse_kinematics/walker/` was made with `calyx_gen person` from
+`asset_sources/inverse_kinematics/walker.toml`. The body, hair and clothes are
+MakeHuman assets under CC0-1.0. The clips were generated with Kimodo SOMA RP v1.1,
+whose NVIDIA Open Model License leaves what it generates to its user.
+`person-record.json` lists every tool with its version and license.
+
 ## RPG Poly Pack - Lite (not in this repository)
 
 The first demo, `assets/rpg_poly/rpg_poly.cxscene`, is the demo village of

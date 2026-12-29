@@ -135,6 +135,7 @@ fn walk(time: f32) -> FootStep {
         sole: SOLE,
         up: Vec3::y(),
         height,
+        velocity: Vec3::zeros(),
         down: part < 0.5,
         hip: vec3(0.0, 1.0, time),
         leg: 1.2,
@@ -314,4 +315,63 @@ fn a_foot_that_lands_again_at_once_does_not_turn() {
     assert!((landed.ankle - first.ankle).norm() < 0.01);
     let normal = slope(&landed.ankle).unwrap().normal;
     assert_abs_diff_eq!(landed.rotation * Vec3::y(), normal, epsilon = 1e-4);
+}
+
+#[test]
+fn a_foot_in_the_air_is_above_an_edge_before_it_gets_there() {
+    // A step 0.15 high begins at z = 0.6, and the foot swings toward it 2 cm above the ground.
+    let step_up = |p: &Vec3| {
+        Some(Ground {
+            rise: if p.z > 0.6 { 0.15 } else { 0.0 },
+            normal: Vec3::y(),
+        })
+    };
+    let mut foot = FootPlacement::default();
+    let mut last: Option<Vec3> = None;
+    for frame in 0..60 {
+        let z = 3.0 * frame as f32 * DT;
+        let mut step = walk(0.0);
+        step.pose.ankle = vec3(0.0, 0.1 + 0.02, z);
+        step.height = 0.02;
+        step.velocity = vec3(0.0, 0.0, 3.0);
+        step.down = false;
+        step.hip = vec3(0.0, 1.0, z);
+        let ankle = foot.step(&step, DT, step_up).ankle;
+        if (0.5..0.6).contains(&z) {
+            assert!(ankle.y > 0.1 + 0.15, "{ankle:?}");
+        }
+        if z < 0.2 {
+            assert!((ankle.y - 0.12).abs() < 1e-3, "{ankle:?}");
+        }
+        if let Some(last) = last.replace(ankle) {
+            assert!((ankle.y - last.y).abs() < 0.06, "{last:?} to {ankle:?}");
+        }
+    }
+}
+
+#[test]
+fn a_sole_is_on_the_higher_side_of_an_edge_and_in_a_bend_touches_both() {
+    let up = Vec3::y();
+    let ball = vec3(0.0, 0.0, 0.15);
+    let flat = |rise: f32| Ground { rise, normal: up };
+    let below = |heel, toes| Ground::below_sole(heel, toes, &ball, &up).unwrap();
+    for (heel, toes, rise) in [(0.0, 0.1, 0.1), (0.1, 0.0, 0.1), (0.2, 0.2, 0.2)] {
+        let ground = below(Some(flat(heel)), Some(flat(toes)));
+        assert!((ground.rise - rise).abs() < 1e-6 && ground.normal == up);
+    }
+    assert_eq!(below(None, Some(flat(0.1))).rise, 0.1);
+    assert_eq!(below(Some(flat(0.1)), None).rise, 0.1);
+
+    // A slope of 0.5 along z.
+    let normal = vec3(0.0, 1.0, -0.5).normalize();
+    let on_slope = |rise: f32| Ground { rise, normal };
+    let same = below(Some(on_slope(0.1)), Some(on_slope(0.1 + 0.075)));
+    assert!((same.rise - 0.1).abs() < 1e-5 && (same.normal - normal).norm() < 1e-5);
+    // The foot of the slope is halfway between the two: the sole goes from one to the other.
+    let bend = below(Some(flat(0.0)), Some(on_slope(0.0375)));
+    let at_ball = -bend.normal.z / bend.normal.y * ball.z;
+    assert!(bend.rise == 0.0 && (at_ball - 0.0375).abs() < 1e-5);
+    // Past its top it lies on the flat ground.
+    let top = below(Some(on_slope(0.0)), Some(flat(0.0375)));
+    assert!((top.rise - 0.0375).abs() < 1e-6 && top.normal == up);
 }
