@@ -2,8 +2,8 @@
 
 `calyx_gen` makes concept images, props, people, animation clips, textures and skies from
 words, with models that run on the developer's own PC. A
-[queue](#making-props-on-google-colab) makes props with a larger model on Google Colab. It
-works for any Calyx project.
+[queue](#making-props-and-people-on-google-colab) makes props and people with larger models
+on Google Colab. It works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
 
@@ -362,10 +362,10 @@ prop is not in the generated object, or 1% of the prop has no color. It also rej
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
 
-## Making props on Google Colab
+## Making props and people on Google Colab
 
-A queue makes approved props with the full TRELLIS.2, which needs more GPU memory
-than an 8 GB card has. The PC's own GPU stays free.
+A queue makes approved props with the full TRELLIS.2, and [people](#people-from-a-concept-image)
+with a model made from it. Both need more GPU memory than an 8 GB card has. The PC's own GPU stays free.
 
 ```sh
 cargo run --release -p calyx_gen -- queue add prop --project sandbox sandbox/asset_sources/props/lantern.toml
@@ -411,6 +411,40 @@ same time, its units are in the reported ones too, and `queue run` says so.
 The scripts for the machine are in `src/colab/`. The models are in `catalog.toml` as
 `[[colab]]`, and `doctor` lists them without downloading them. The machine installs them
 in about three minutes and checks their hashes.
+
+### People from a concept image
+
+```toml
+# asset_sources/farm/people/farmer.toml, for `concept` and `queue add person`
+description = "sturdy middle-aged woman farmer with a wide straw hat and blue denim overalls"
+seed = 1      # of the images
+images = 4
+
+[body]
+height = 1.75  # in meters, from the soles to the top of the head or hat
+concept = 1    # the number of the approved image; 1 when left out
+seed = 1       # of the 3D generator; 1 when left out
+```
+
+```sh
+cargo run --release -p calyx_gen -- concept --project sandbox sandbox/asset_sources/farm/people/farmer.toml
+cargo run --release -p calyx_gen -- queue add person --project sandbox sandbox/asset_sources/farm/people/farmer.toml
+```
+
+- **The concept image** shows the whole person from the front, with the arms away from the
+  body and the fingers spread, because the 3D generator joins what touches. Choose one with
+  five fingers on each hand. With `image`, it is [your own](#your-own-image).
+- **The queue** makes the body with SDForcer and then the skeleton with SkinTokens, on the
+  same machine. `<name>_colab.glb` has 22 bones, at most four of them for each point, and
+  no bones in the fingers. It is not scaled to `height` yet, and it has no normal map, since
+  that one showed the wrong surface where hair or a collar lies close over skin.
+- **The hands** need work by hand. The `/model` skill says in `rig.md` how to put approved
+  hands with finger bones on, and scales the person at the same time.
+- **Moving.** Then `motion` makes a clip in which they stand and one in which they walk, and
+  [`character`](#a-finished-character) and `import` make the prefab.
+
+[MakeHuman people](#people) need none of this work, but only come in the shapes and clothes
+that it has.
 
 ### Modelled by hand
 
@@ -494,7 +528,8 @@ color = "#738073"
 over = "toigo_wool_pants"
 ```
 
-People are not generated from an image. MakeHuman's body, hair and clothes are modelled
+These people are not generated from an image, as those
+[from the queue](#people-from-a-concept-image) are. MakeHuman's body, hair and clothes are modelled
 by people and fit each other. What TRELLIS.2 made of a photo of a person had a melted
 face and fingers grown together. The motions are generated from the two sentences.
 

@@ -13,7 +13,7 @@ grilles, invented backs, fused fingers. So take the measurements from its rough
 shape, and make the surface yourself. The developer judges pictures. Find what they
 would find before they do.
 
-Read "Props" and "Modelled by hand" in `docs/design/tools/asset-gen.md` first. Run
+Read "Props", "Making props and people on Google Colab" and "Modelled by hand" in `docs/design/tools/asset-gen.md` first. Run
 everything from the root of the calyx-rust checkout. The project is the first word if
 that is a folder with a `project.toml`, else the current folder.
 
@@ -30,8 +30,19 @@ Done when the developer picked one. An image they gave you is already picked.
 
 ## 2. Rough shape
 
-Run `$gen measure --project <project> <asset file>`. It makes the object from the
-concept image, or takes the one named with `--object`. Look at all nine pictures in
+Make it on Google Colab, whose larger model gives better shapes than the one on the PC:
+
+```sh
+$gen queue add prop --project <project> <asset file>    # `person` for people
+$gen queue run
+```
+
+`queue run` may wait for a free GPU, so run it in the background. Tell the developer the
+units it prints. Its machine is `calyx-gen-queue`. Leave every other Colab session alone.
+
+Then run `$gen measure --project <project> <asset file>`, which takes the object from Colab.
+It makes one on the PC when there is none, or takes the one named with `--object`. A person
+has no `[model]` table, so look at their GLB in Blender instead. Look at all nine pictures in
 `measure/`. When `front.png` shows another side, run it again with `--turn`, since every
 number below counts from there.
 
@@ -86,8 +97,8 @@ Set `triangles` and `texture` in the asset file for what the object is: about 30
 - `remove` what a new part covers, such as the hair under a helmet. `build` takes hidden
   faces only from the parts you made.
 - `pull` and `smooth` correct a dent or a bump, `recolor` a wrong spot.
-- Make a new concept image when both hands are wrong. Fingers cannot be modelled well
-  from shapes.
+- When both hands are wrong, put on a pair that the developer approved, as
+  [rig.md](rig.md) says. Fingers cannot be modelled well from shapes.
 
 ## 5. Build and compare
 
@@ -102,10 +113,11 @@ Done when a whole pass over the eight views finds nothing to correct.
 
 ## 6. Skeleton
 
-Only for characters that move. `calyx_gen` has no command for it yet, so the model needs
-a rig from another tool, or one that you make as [rig.md](rig.md) says. Read that too when a
-rigged mesh tears, pinches or has mittens for hands. Give its bones names that `motion`
-knows, such as `left_hand` and `left_index_1`, or the fingers stay stretched. The GLB of
+Only for characters that move. A person from the queue has a skeleton already, but without
+finger bones. Put approved hands on them as [rig.md](rig.md) says. A mesh that you built or
+repaired has none, so make one as that file says. Read it too when a rigged mesh tears,
+pinches or has mittens for hands. Give the bones names that `motion` knows, such as
+`left_hand` and `left_index_1`, or the fingers stay stretched. The GLB of
 `build` is mirrored for Calyx, so the character's right side is at +X in it. Then make a
 walk with the `/animate` skill, and look at the hands, elbows, knees and the places you repaired in every frame. A repair that looked
 right standing can tear when it bends.

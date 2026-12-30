@@ -31,6 +31,9 @@
 | The hands collapse onto the belly after a sweep | They are pulled in as the chest stops | Turn the chest on to 90 degrees, and keep the hands low and well away from the body |
 | A robot at the end | Keys that stand still | End on the take, or let hips and chest go a little past the pose, come back, and then breathe |
 | A weapon arm looks frozen | The game or the keys hold it while the body moves | Let it follow the chest, and key it only for the strike |
+| A person who stands looks frozen | The take hardly moves | Key a slow shift of the hips to one side and back, and let the chest rise and fall with the breath |
+| The feet creep while standing | The take moves them a little | The same key for each foot in the first and the last frame of the clip |
+| The fingers of a hanging hand are splayed | A grip below 0.2 | 0.2, a loose hand |
 | Nothing seems to happen | The camera looks along the movement | Judge a movement ahead from the side, and a sideways one from the front |
 
 ## A weapon in both hands

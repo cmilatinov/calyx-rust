@@ -37,6 +37,9 @@ read this file.
 Done when each clip has a line that the developer agreed to. A request that already
 says all of this is a yes.
 
+A person from the Colab queue has no finger bones. Put hands on them first, as
+`.claude/skills/model/rig.md` says, and use that GLB as the `character`.
+
 ### A reference
 
 Animate every character beside a reference: a clip of the same kind of move that an
@@ -88,6 +91,8 @@ Correct what is wrong in the cut, and only that. `<take>_places.csv` has where
 everything is in each frame, in the numbers of a key. Begin with the part that causes
 the fault: hips before chest, chest before hands. `free` a part again as soon as the
 take is good again.
+
+Keys fit one take only, so leave just its number in `seeds` before you write the first.
 
 Key against the reference: put its sheet beside yours and match the poses of the wind-up,
 the hit and the settling, elbows, knees and wrists included.
