@@ -20,12 +20,14 @@
 //! machine is a [`colab::Machine`].
 
 pub mod audio;
+pub mod body;
 pub mod build;
 pub mod catalog;
 pub mod character;
 pub mod clip;
 pub mod colab;
-pub mod colab_prop;
+pub mod colab_object;
+pub mod colab_skeleton;
 pub mod concept;
 pub mod correct;
 pub mod doctor;

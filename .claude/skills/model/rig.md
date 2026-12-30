@@ -1,7 +1,8 @@
 # A skeleton for a finished mesh
 
 For a mesh without bones, such as one from TRELLIS.2. It is one fused lump: cloth, straps
-and hands are grown together, and hollow things are filled.
+and hands are grown together, and hollow things are filled. A person from the queue has a
+skeleton, so they need only [new hands](#new-hands-for-a-person-from-the-queue).
 
 ## Before the mesh
 
@@ -39,6 +40,24 @@ and hands are grown together, and hollow things are filled.
   them late and swing past it.
 - **A carried object.** Give it its own path, and put the hands on it after the body's
   motion is done.
+
+## New hands for a person from the queue
+
+Their skeleton has 22 bones: hips, spine, neck, head, and four for each arm and leg. The
+fingers have none. Take a pair of hands with finger bones that the developer approved for
+another person.
+
+1. Name the bones by the shape of the tree, not by their numbers.
+2. Cut the old hand off about 2 cm above the wrist and the new one just past its cuff.
+   Cut the skin only: a sleeve beside the cut stays whole.
+3. Turn the new hand to the forearm and scale it until its wrist is as wide as the arm. A
+   hand that is too wide looks like a glove. For the farmer that was 0.82.
+4. Use the better hand for both sides, mirrored, with the bone names of the other side.
+5. Join the cuts with rings of vertices that go from one outline to the other, and smooth
+   them. Vertices in the same place need the same weights, or a crack opens at the palm.
+6. Give both hands one skin color, the middle one of the person's own two. Weaken shadows that
+   were painted into the hand, also a few pixels past the edges of its texture pieces.
+7. Count five fingers on each hand, from both sides, in every frame of a walk.
 
 ## In Blender
 

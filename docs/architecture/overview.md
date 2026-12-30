@@ -110,7 +110,7 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
   in headless Blender; see [Model Generator](../design/tools/model-gen.md).
 - **`calyx_gen`** (binary): generates assets from words with models that run
-  on the developer's PC, and approved props on Google Colab, for any project; see
+  on the developer's PC, and approved props and people on Google Colab, for any project; see
   [Asset Generator](../design/tools/asset-gen.md).
 - **`calyx_authoring`** (library): what `calyx_unity_import`,
   `calyx_model_gen` and `calyx_gen` share: version 5 ids, the headless Blender runner, which

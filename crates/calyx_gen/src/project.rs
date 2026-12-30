@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
 
+use crate::body::BodySettings;
 use crate::character::CharacterSettings;
 use crate::clip::ClipSettings;
 use crate::person::PersonSettings;
@@ -45,6 +46,9 @@ pub struct AssetFile {
     pub image: Option<PathBuf>,
     /// How `model` makes a prop of it.
     pub model: Option<ModelSettings>,
+    /// The person whose body is made from the concept image. The description is then the
+    /// person, such as "sturdy old farmer in blue overalls".
+    pub body: Option<BodySettings>,
     /// How `person` makes a person of it. The description is then only for
     /// the reader.
     pub person: Option<PersonSettings>,
@@ -101,6 +105,17 @@ impl AssetFile {
     pub fn supplied(&self, path: &Path) -> Option<PathBuf> {
         let image = self.image.as_ref()?;
         Some(path.parent().unwrap_or(path).join(image))
+    }
+
+    /// The `[body]` table, once its values make sense. `path` is the asset file, for the
+    /// error.
+    pub fn body_settings(&self, path: &Path) -> Result<&BodySettings, String> {
+        let settings = self
+            .body
+            .as_ref()
+            .ok_or("it needs a [body] table with the height in meters")
+            .and_then(|settings| settings.check().map(|()| settings));
+        settings.map_err(|err| format!("{}: {err}", path.display()))
     }
 
     /// The `[model]` table, once its values make sense. `path` is the asset

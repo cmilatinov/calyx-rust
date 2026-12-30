@@ -18,13 +18,16 @@ use serde_json::Value;
 
 use crate::catalog::Catalog;
 use crate::colab::{Job, Machine};
-use crate::colab_prop;
+use crate::colab_object;
+use crate::colab_skeleton;
 use crate::concept::copy_unchanged;
+use crate::glb::Glb;
 use crate::gpu::take_turn;
+use crate::hash;
 use crate::image::Reference;
 use crate::model::{approved, object_stage};
 use crate::project::Project;
-use crate::stage::Stages;
+use crate::stage::{Stage, Stages};
 
 const ITEM: &str = "item.json";
 const IMAGE: &str = "image.png";
@@ -54,6 +57,7 @@ pub struct Worker<'a> {
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Prop,
+    Person,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -65,6 +69,9 @@ struct Item {
     /// The approved image, without its place.
     image_sha256: String,
     seed: u32,
+    /// How tall a person is, in meters.
+    #[serde(default)]
+    height: Option<f64>,
     /// Where the image came from, for the record.
     concept: Value,
     state: State,
@@ -117,21 +124,22 @@ impl Queue<'_> {
 
     /// Adds the approved concept images of `assets` to the end. An asset that
     /// waits already, or that failed, is replaced.
-    pub fn add_props(
+    pub fn add(
         &self,
+        kind: Kind,
         project: &Project,
         assets: &[PathBuf],
         out: &mut dyn Write,
     ) -> Result<(), String> {
         // A mistake in any file shows before the first one is added.
-        let approved = approved(project, assets)?;
+        let approved = approved(project, kind, assets)?;
         let old = self.items()?;
         // A new batch starts with an empty list.
         let new_batch = !old
             .iter()
             .any(|(_, item)| matches!(item.state, State::Waiting | State::Running));
         for (place, item) in &old {
-            let again = item.kind == Kind::Prop
+            let again = item.kind == kind
                 && item.project == project.folder()
                 && approved.iter().any(|prop| prop.name == item.asset);
             let done = matches!(item.state, State::Finished(_));
@@ -145,11 +153,12 @@ impl Queue<'_> {
                 std::fs::rename(copy, place.join(IMAGE)).map_err(|err| err.to_string())
             })?;
             let item = Item {
-                kind: Kind::Prop,
+                kind,
                 project: project.folder().to_path_buf(),
                 asset: prop.name,
                 image_sha256: prop.image.sha256,
                 seed: prop.seed,
+                height: prop.height,
                 concept: prop.concept,
                 state: State::Waiting,
             };
@@ -286,20 +295,47 @@ impl Queue<'_> {
             path: place.join(IMAGE),
             sha256: item.image_sha256.clone(),
         };
-        let info = colab_prop::info(self.catalog)?;
+        let info = colab_object::info(self.catalog, item.kind)?;
         let stage = object_stage(self.stages, &info, &image, item.seed);
+        let object = self.on_machine(worker, rented, item.kind, &stage, units, out, |object| {
+            colab_object::job(self.catalog, item.kind, &image.path, item.seed, object)
+        })?;
+        if item.kind == Kind::Prop {
+            return Ok(object);
+        }
+        let info = colab_skeleton::info(self.catalog)?;
+        let decides = (hash::of_file(&object)?, item.seed, info.versions());
+        let stage = self.stages.stage("skeleton", &decides);
+        self.on_machine(worker, rented, item.kind, &stage, units, out, |skinned| {
+            Ok(colab_skeleton::job(&object, item.seed, skinned))
+        })
+    }
+
+    /// The file that `job` writes on the machine for `stage`, made now unless an earlier
+    /// run made it.
+    #[allow(clippy::too_many_arguments)]
+    fn on_machine(
+        &self,
+        worker: &Worker,
+        rented: &mut Option<Rented>,
+        kind: Kind,
+        stage: &Stage,
+        units: &mut Option<f64>,
+        out: &mut dyn Write,
+        job: impl Fn(&Path) -> Result<Job, String>,
+    ) -> Result<PathBuf, String> {
         if let Some(folder) = stage.finished() {
             return Ok(folder.join(crate::model::GENERATED));
         }
         let mut attempt = 1;
         loop {
-            let ready = self.set_up(worker, rented, item.kind, out);
+            let ready = self.set_up(worker, rented, kind, out);
             let started = ready.is_ok().then(Instant::now);
             let made = ready.and_then(|()| {
                 stage.run(|folder| {
-                    let object = folder.join(crate::model::GENERATED);
-                    let job = colab_prop::job(self.catalog, &image.path, item.seed, &object)?;
-                    worker.machine.run(&job)
+                    worker
+                        .machine
+                        .run(&job(&folder.join(crate::model::GENERATED))?)
                 })
             });
             if let (Some(rented), Some(started)) = (rented.as_mut(), started) {
@@ -374,9 +410,9 @@ impl Queue<'_> {
             // Afterwards the machine may be gone, and Colab says 0 then.
             rented.ask_speed(worker, out);
             let started = Instant::now();
-            let done = worker.machine.run(&match kind {
-                Kind::Prop => colab_prop::setup(self.catalog)?,
-            });
+            let done = worker
+                .machine
+                .run(&colab_object::setup(self.catalog, kind)?);
             let units = used(rented.spent(worker, started, out));
             let what = if done.is_ok() { "set" } else { "could not set" };
             let _ = writeln!(out, "  {what} the machine up, {units}");
@@ -391,16 +427,27 @@ impl Queue<'_> {
         let folder = Project::open(&item.project)?.output(&item.asset)?;
         let leaf = item.asset.rsplit('/').next().unwrap_or(&item.asset);
         let file = folder.join(format!("{leaf}_colab.glb"));
+        let mut tool = colab_object::info(self.catalog, item.kind)?;
+        if item.kind == Kind::Person {
+            tool.parts.extend(colab_skeleton::info(self.catalog)?.parts);
+        }
         let record = Record {
             asset: &item.asset,
-            tool: &colab_prop::info(self.catalog)?,
+            tool: &tool,
             seed: item.seed,
             units,
             concept: &item.concept,
         };
         let record = serde_json::to_string_pretty(&record).expect("records serialize");
-        std::fs::copy(object, &file)
-            .and_then(|_| std::fs::write(folder.join("colab-record.json"), record))
+        let mut made = std::fs::read(object)
+            .map_err(|err| format!("cannot read {}: {err}", object.display()))?;
+        if let Some(height) = item.height {
+            let mut person = Glb::read(&made)?;
+            person.stand(height)?;
+            made = person.write();
+        }
+        std::fs::write(&file, made)
+            .and_then(|()| std::fs::write(folder.join("colab-record.json"), record))
             .map_err(|err| format!("cannot write {}: {err}", file.display()))?;
         Ok(file)
     }

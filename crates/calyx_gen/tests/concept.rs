@@ -432,3 +432,28 @@ fn a_project_has_its_full_path() {
     let project = Project::open(Path::new("../../sandbox")).unwrap();
     assert!(project.folder().is_absolute());
 }
+
+#[test]
+fn a_person_is_drawn_whole_with_open_hands() {
+    let setup = Setup::new("body");
+    let tool = FakePainter::new("v1");
+    let text = "description = \"old farmer in blue overalls.\"\n[body]\nheight = ";
+    let farmer = [setup.asset("farmer.toml", &format!("{text}1.8"))];
+    setup.run(&tool, &farmer).unwrap();
+    let image = std::fs::read_to_string(setup.output("farmer").join("concept-1.png")).unwrap();
+    for words in [
+        "a single old farmer in blue overalls, ",
+        "arms straight and raised sideways",
+        "clear gaps between the fingers",
+        "front view",
+    ] {
+        assert!(image.contains(words), "{image}");
+    }
+    assert!(!image.contains("prop"), "{image}");
+
+    tool.made();
+    setup.asset("farmer.toml", &format!("{text}180"));
+    let error = setup.run(&tool, &farmer).unwrap_err();
+    assert!(error.contains("height"), "{error}");
+    assert!(tool.made().is_empty());
+}

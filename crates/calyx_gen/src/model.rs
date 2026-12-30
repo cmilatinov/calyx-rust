@@ -8,7 +8,7 @@ use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::colab_prop::OUTLINE;
+use crate::colab_object::OUTLINE;
 use crate::concept::{concept_file, copy_unchanged, prompt};
 use crate::correct::{correct, Correction};
 use crate::glb::Glb;
@@ -18,6 +18,7 @@ use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
 use crate::mesh::{MeshTool, Picture, PropJob, Report, PROP, REVIEW, TEXTURES};
 use crate::project::{AssetFile, ModelSettings, Project};
+use crate::queue::Kind;
 use crate::stage::{Stage, Stages};
 use crate::vibe::{Style, Vibe};
 
@@ -109,18 +110,32 @@ pub(crate) struct Approved {
     pub name: String,
     pub image: Reference,
     pub seed: u32,
+    /// How tall a person is, in meters.
+    pub height: Option<f64>,
     /// The image as a record describes it.
     pub concept: Value,
 }
 
 /// The chosen concept images of `assets`.
-pub(crate) fn approved(project: &Project, assets: &[PathBuf]) -> Result<Vec<Approved>, String> {
+pub(crate) fn approved(
+    project: &Project,
+    kind: Kind,
+    assets: &[PathBuf],
+) -> Result<Vec<Approved>, String> {
     let approved = |path: &PathBuf| {
         let (name, asset) = project.asset::<AssetFile>(path)?;
+        let (seed, height) = match kind {
+            Kind::Prop => (asset.model_settings(path)?.seed, None),
+            Kind::Person => {
+                let body = asset.body_settings(path)?;
+                (body.seed, Some(body.height))
+            }
+        };
         let concept = concept_of(project, path, &asset)?;
         Ok(Approved {
             name,
-            seed: asset.model_settings(path)?.seed,
+            seed,
+            height,
             concept: serde_json::to_value(&concept).expect("records serialize"),
             image: concept.image,
         })
@@ -169,16 +184,17 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
     }
 }
 
-/// Which concept image the prop of the asset file at `path` is made from. One
+/// Which concept image the prop or person of the asset file at `path` is made from. One
 /// that the developer supplied is the only one.
 pub(crate) fn concept_index(path: &Path, asset: &AssetFile) -> Result<u32, String> {
     match asset.supplied(path) {
         Some(_) => Ok(0),
+        None if asset.body.is_some() => Ok(asset.body_settings(path)?.concept.get() - 1),
         None => Ok(asset.model_settings(path)?.concept.get() - 1),
     }
 }
 
-/// The concept image to make the prop of the asset file at `path` from, unless
+/// The concept image to make the prop or person of the asset file at `path` from, unless
 /// it is outdated. A generated one is when the description, the seed or the look
 /// of the vibe changed, and one that the developer supplied when its file did.
 fn concept_of(project: &Project, path: &Path, asset: &AssetFile) -> Result<Concept, String> {
