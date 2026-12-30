@@ -5359,29 +5359,18 @@ name = "sandbox"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "calyx_authoring",
  "calyx_engine",
  "dirs",
  "eframe",
  "egui",
+ "image",
  "log",
  "nalgebra",
  "nalgebra-glm",
  "serde",
  "serde_json",
  "toml 0.9.12+spec-1.1.0",
-]
-
-[[package]]
-name = "sandbox_authoring"
-version = "0.1.0"
-dependencies = [
- "calyx_authoring",
- "calyx_engine",
- "image",
- "nalgebra",
- "nalgebra-glm",
- "sandbox",
- "serde_json",
 ]
 
 [[package]]

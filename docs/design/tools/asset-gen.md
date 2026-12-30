@@ -933,7 +933,7 @@ seed = 1        # 1 when left out
 ```
 
 ```sh
-cargo run --release -p calyx_gen -- sfx --project demos demos/asset_sources/station/snow_footstep.toml
+cargo run --release -p calyx_gen -- sfx --project sandbox sandbox/asset_sources/station/snow_footstep.toml
 ```
 
 `sfx` writes mono files, `sound-<n>.wav`, made by MOSS-SoundEffect v2.0. The
