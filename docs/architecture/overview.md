@@ -16,8 +16,7 @@ files; new code follows the rule.
 ## Workspace crates
 
 The crates live under `crates/`, each named with a `calyx_` prefix; the two
-game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
-`sandbox_authoring`, sit at the repository root.
+game projects, `sandbox` and `demos`, sit at the repository root.
 
 - **`calyx_core`** (library): the base of the engine: `reflect`, `math`,
   `utils`, `core`, `error`, `plugin` and `ext`. It
@@ -121,10 +120,8 @@ game projects, `sandbox` and `demos`, and the sandbox's authoring programs,
 - **`calyx_icon_atlas`** (binary): packs SVG or PNG icons into one PNG atlas
   and JSON manifest; its `README.md` documents the options.
 - **`sandbox`** (cdylib + rlib + binary `game`): the tank game project; see
-  below.
-- **`sandbox_authoring`** (examples only): the programs that write the
-  sandbox's committed content: `knockout` (the scene, its ground, masks and
-  the tank prefab). They are examples because they need the engine's
+  below. Its `knockout` example writes the knockout scene, its ground, masks
+  and the tank prefab. It is an example because it needs the engine's
   `test-support` registries, which a binary's dependency would add to every
   `cargo build --workspace`.
 - **`demos`** (cdylib + rlib + binary `demos_game`): a project of standalone
@@ -662,7 +659,7 @@ entry point that registers its types and post-process passes, and as an
   `poise` is the knockout prototype, the only scene there is. The first
   arena was removed, so the menu, the lobby, the sessions and the first HUD
   run only in the tests' match scene (`sandbox/tests/match_scene/`) for now.
-  `sandbox_authoring` holds the knockout scene's builder. See
+  `sandbox/examples/knockout/` holds the knockout scene's builder. See
   [Sandbox Gameplay](../design/sandbox/gameplay.md) and
   [Tank Game Visual Direction](../design/art/tank-game-direction.md).
 - **`demos`**: demo scenes, with the terrain demo's rover and the walker

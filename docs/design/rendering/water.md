@@ -8,7 +8,7 @@ Code: `crates/calyx_scene/src/water.rs` and `crates/calyx_scene/src/water/`
 (`mesh.rs`, `waterline.rs`, `component.rs`),
 `crates/calyx_render/src/render/water_cache.rs`,
 `assets/engine/shaders/mesh/water*.wgsl`.
-`sandbox_authoring/examples/knockout.rs` builds the knockout scene's sea and
+`sandbox/examples/knockout/main.rs` builds the knockout scene's sea and
 river, with the ground's heightmap from the same outlines.
 
 ## Mesh

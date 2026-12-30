@@ -1,6 +1,6 @@
 //! PROTOTYPE (#610): authors `assets/game/scenes/knockout.cxscene`, the
 //! knockout prototype's domination match. Run from the repository root:
-//! `cargo run --release -p sandbox_authoring --example knockout`.
+//! `cargo run --release -p sandbox --example knockout`.
 //!
 //! The map is four islands of about one size, one in the middle and three round
 //! it, with a river between them all. Each has a theme: the west team's is a
