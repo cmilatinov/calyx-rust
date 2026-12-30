@@ -58,7 +58,7 @@ LOOSE = {
 # How far a loose finger points away from the middle one at most, in degrees, if it was modelled
 # to. It is less in half a fist and nothing from 0.7 of one on, where the tips point back.
 # The little finger leans to the ring finger, since it seems to stick out otherwise.
-FANS = {"index": 7, "ring": 3, "pinky": -8, "little": -8}
+FANS = {"index": 7, "ring": 3, "pinky": -5, "little": -5}
 # Where the bones of a thumb point in a loose hand: along it, across to the thumb, to the palm.
 LOOSE_THUMB = ((0.78, 0.5, 0.38), (0.93, 0.2, 0.3), (0.92, -0.15, 0.36))
 # How often a loose finger would swing in a second on its own. The slower, the later it follows.
