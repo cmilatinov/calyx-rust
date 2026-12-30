@@ -13,6 +13,19 @@ model, prompt, seed, seconds, steps, guidance, output = json.loads(sys.argv[1])
 pipeline = MossSoundEffectPipeline.from_pretrained(
     model, torch_dtype=torch.bfloat16, device="cuda"
 )
+engine = pipeline.engine
+decode = engine.vae.decode
+
+
+def decode_alone(latents):
+    # The other models have done their part, and all of them together do not fit in 16 GB.
+    engine.dit.to("meta")
+    engine.text_encoder.to("meta")
+    torch.cuda.empty_cache()
+    return decode(latents)
+
+
+engine.vae.decode = decode_alone
 sound = pipeline(
     prompt=prompt, seconds=seconds, seed=seed, num_inference_steps=steps, cfg_scale=guidance
 )
