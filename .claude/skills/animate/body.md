@@ -22,8 +22,30 @@
 | Arms tangle at the end of a swing | The hands went further around than the chest | Turn the chest as far as the hands |
 | A limb cannot reach its place | The target is longer away than the arm | Hips and chest go there, not the hand |
 | A leg is torn straight | The step is too long for hips at that height | Lower the hips, or shorten the step |
-| The rear leg drags on the way back | The feet move first | Hips first, then one step |
+| The rear leg drags, or the feet swap, on the way back | The feet move first | Hips first, then one low step that gathers the feet |
 | A jump looks like a hop | Hips and feet rise together | Crouch deep, let the hips leave first, tuck the knees at the top |
-| A robot at the end | Keys that stand still | End on the take, or let hips and chest settle by a centimetre or two |
+| The rear shin folds flat in a step | The foot leaves before the hips have passed it | Keep it planted and pushing until they have, hips tall while it passes, then sink |
+| The rear leg is torn straight in a lunge | The hip opens only about 28 degrees behind the body | Shorten the lunge, or lean the hips ahead |
+| A hand is stuck in the thigh | A low finish over a front knee that is bent deep | Raise the hips or the finish |
+| An upward cut looks weak | The arms rise over a bent front leg | Hips from about 0.7 of their standing height to all of it through the stroke, over the front foot |
+| The hands collapse onto the belly after a sweep | They are pulled in as the chest stops | Turn the chest on to 90 degrees, and keep the hands low and well away from the body |
+| A robot at the end | Keys that stand still | End on the take, or let hips and chest go a little past the pose, come back, and then breathe |
 | A weapon arm looks frozen | The game or the keys hold it while the body moves | Let it follow the chest, and key it only for the strike |
 | Nothing seems to happen | The camera looks along the movement | Judge a movement ahead from the side, and a sideways one from the front |
+
+## A weapon in both hands
+
+- Key both hands at the same frames, about a hand's width apart along the grip, so that
+  neither leaves it.
+- A weapon lies aslant in the fist, about 24 degrees from square to the forearm. Held
+  square, it makes the wrists fold.
+- When the wrists point down, move the hands and tilt the weapon instead.
+- Take the hands around the shoulders at about arm's length. The straight way across passes
+  close to the chest and folds both arms.
+- The elbows hang from the shoulders, and the forearm rolls with the hand.
+- The hit lands well ahead of the front foot, and the blade is the last thing to arrive.
+
+A game that aims its cuts has to compute them, since a strike lasts about three frames and a
+recorded one misses. Move the weapon on an arc around the shoulders and let the arms follow.
+An arm that is solved from nothing in each frame flips between two answers, so start from
+the last frame's, and limit how far and how fast each joint turns.

@@ -676,7 +676,15 @@ mirrored characters too, such as those of `person`.
 
 Kimodo can also fill in the motion between given poses. That is left out: when critics
 compared eight sword attacks made so with the same ones made of keys, without knowing
-which was which, they chose the keys every time.
+which was which, they chose the keys every time. Whoever tries it again needs to know:
+
+- Its root is not the hips but the smoothest path within 6 cm of them. Give it that path in
+  every frame, and poses only at the key ones and where one knee passes the other.
+- It has not seen fast lunges and glides through them. Ask for the strike about 2.8 times
+  slower, and play it back at speed.
+- Use only its legs, the path of its hips and its lean. It opens the chest while the weapon is
+  still drawn back.
+- It swaps the legs in a leap, whatever the seed.
 
 ## Textures
 
@@ -866,6 +874,9 @@ turns it along each post and board. The grain of a wooden `outside` runs up.
   [static batches](../rendering/draw-collection.md#static-batches).
 
 ## Sounds
+
+`sfx` makes sounds on this PC. For sounds that the developer generates with ElevenLabs, use
+the `/sound` skill in `.claude/skills/sound/`.
 
 ```toml
 # asset_sources/station/snow_footstep.toml, for `sfx`
