@@ -261,6 +261,10 @@ fn mistakes_stop_before_any_take_is_made() {
             format!("{SAYS} left_holds = \"leg_joint_R_3\""),
             "a part of the body",
         ),
+        (
+            key(3, "left_hand_on = [0.4, 0.1, 0.0]"),
+            "left_hand_on needs to know",
+        ),
         (key(3, "left_grip = -0.1"), "from 0 to 1"),
         (key(3, "free = [\"left_grip\"]"), "cannot free left_grip"),
         (

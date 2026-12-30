@@ -144,6 +144,9 @@ class Figure:
         self.held = {side: job[side + "_holds"] for side in SIDES}
         # The two ends of what each hand holds, at rest. The first is on the side of the thumb.
         self.ends = {}
+        # Where the middle of the fist is on it, and whose keys move it in the hand.
+        self.fist = {}
+        self.moved = {side for side in SIDES if any(side + "_held" in key for key in job["keys"])}
         self.stick = {side: self.stick_of(side) for side in SIDES}
         self.leg = sum(
             (self.rest[s + "_shin"] - self.rest[s + "_thigh"]).length
@@ -284,15 +287,18 @@ class Figure:
         middle = Vector(points.mean(0))
         along = (points - points.mean(0)) @ np.array(way)
         self.ends[side] = [middle + way * float(far) for far in (along.max(), along.min())]
+        wrist = self.rest[side + "_hand"]
+        self.fist[side] = middle + way * way.dot(wrist - middle)
         return way
 
     def follows(self):
-        """What a hand holds without being its parent, with the side of that hand. It may hang on
-        a finger, which bends."""
+        """What a hand holds that does not simply hang on it, with the side of that hand. It may
+        hang on a finger, which bends, or keys move it in the hand."""
         found = {}
         for side, name in self.held.items():
             above = self.rig.data.bones[name].parent if name else None
-            if name and (above is None or above.name != self.bone[side + "_hand"]):
+            hangs = above is not None and above.name == self.bone[side + "_hand"]
+            if name and (side in self.moved or not hangs):
                 found[name] = side
         return found
 
@@ -624,6 +630,9 @@ class Pose:
         self.hips = Vector(base.hips[frame])
         self.place = {}
         self.missed = {}
+        # How far what a hand holds has gone through the fist, and how it is turned in it.
+        self.slid = dict.fromkeys(SIDES, 0.0)
+        self.leans = {side: Quaternion() for side in SIDES}
         self.update()
 
     def update(self):
@@ -679,10 +688,51 @@ class Pose:
             self.turn[end] = by @ self.turn[end]
         self.update()
 
+    def hold(self, side, slid, aslant, out):
+        """Moves what a hand holds in it: how far through the fist to the side of the thumb, and by
+        how many degrees it leans to the fingers and out of the palm."""
+        _, along, thumb, palm = self.figure.fingers[side]
+        self.slid[side] = slid
+        self.leans[side] = Quaternion(thumb.cross(along), math.radians(aslant)) @ Quaternion(
+            thumb.cross(palm), math.radians(out)
+        )
+
+    def held_turn(self, side):
+        return self.turn[side + "_hand"] @ self.leans[side]
+
+    def held_at(self, side, spot):
+        """Where the point of a held object is that is at `spot` at rest."""
+        hand, fist = side + "_hand", self.figure.fist[side]
+        moved = spot - fist + self.figure.stick[side] * self.slid[side]
+        return (
+            self.place[hand]
+            + self.turn[hand] @ (fist - self.figure.rest[hand])
+            + self.held_turn(side) @ moved
+        )
+
+    def grab(self, side, far, reach, out, counts, joint=None):
+        """Puts a hand on what the other one holds, `far` from that one's fist to the side of its
+        thumb. The object is `reach` ahead of the wrist and `out` of the palm."""
+        other = SIDES[1 - SIDES.index(side)]
+        figure, hand = self.figure, side + "_hand"
+        way = self.held_turn(other) @ figure.stick[other]
+        fist = self.place[other + "_hand"] + self.turn[other + "_hand"] @ (
+            figure.fist[other] - figure.rest[other + "_hand"]
+        )
+        spot = fist + way * far
+        _, along, _, palm = figure.fingers[side]
+        was = self.place[hand].copy()
+        # The hand turns as the arm reaches, which moves the wrist again.
+        for _ in range(4):
+            self.aim(side, way, counts)
+            wrist = spot - self.turn[hand] @ (along * reach + palm * out)
+            self.reach(side, "hand", was.lerp(wrist, counts), joint)
+        self.aim(side, way, counts)
+
     def aim(self, side, way, counts):
         """Turns the hand until what it holds points along `way`."""
         hand, lower = side + "_hand", side + "_forearm"
-        held = self.turn[hand] @ self.figure.stick[side]
+        held = self.held_turn(side) @ self.figure.stick[side]
         by = Quaternion().slerp(held.rotation_difference(unit(way)), counts)
         self.turn[hand] = by @ self.turn[hand]
         # The forearm twists with it.
@@ -733,7 +783,14 @@ def key(figure, base, job):
         pose.update()
         poses.append(pose)
 
-    limbs = [(side, end) for end in ("foot", "hand") for side in SIDES]
+    for side in SIDES:
+        held = track(job, side + "_held", frames, np.zeros((frames, 3)))
+        for frame, pose in enumerate(poses):
+            if held:
+                pose.hold(side, *(float(value) for value in held[0][frame]))
+    # A hand that grabs what the other one holds comes after it.
+    hands = sorted(SIDES, key=lambda side: any(side + "_hand_on" in key for key in job["keys"]))
+    limbs = [(side, end) for end, sides in (("foot", SIDES), ("hand", hands)) for side in sides]
     for side, end in limbs:
         role = f"{side}_{end}"
         if end == "foot":
@@ -743,6 +800,7 @@ def key(figure, base, job):
         moved = track(job, role, frames, [figure.shown(place) for place in was])
         points = track(job, f"{side}_{CHAINS[end][2]}", frames)
         aims = track(job, f"{side}_hand_aim", frames) if end == "hand" else None
+        grabs = track(job, f"{side}_hand_on", frames) if end == "hand" else None
         for frame, pose in enumerate(poses):
             target, wanted = Vector(was[frame]), 0
             if moved:
@@ -756,6 +814,8 @@ def key(figure, base, job):
                 pose.spin([r for r in (role, side + "_toe") if r in pose.turn], by)
             if aims and aims[1][frame] > 0:
                 pose.aim(side, figure.way(aims[0][frame]), aims[1][frame])
+            if grabs and grabs[1][frame] > 0:
+                pose.grab(side, *(float(n) for n in grabs[0][frame]), grabs[1][frame], joint)
     return poses
 
 
@@ -948,8 +1008,7 @@ def save(figure, poses, fingers, name):
             if bone.name in roles:
                 turn = now.turn[roles[bone.name]]
             elif bone.name in follows:
-                hand = follows[bone.name] + "_hand"
-                turn = now.turn[hand]
+                turn = now.held_turn(follows[bone.name])
             elif bone.name in fingers[frame]:
                 hand, bent = fingers[frame][bone.name]
                 turn = now.turn[hand] @ bent
@@ -961,8 +1020,8 @@ def save(figure, poses, fingers, name):
                 if roles.get(bone.name) == "hips":
                     matrix.translation = into @ now.place["hips"]
                 elif bone.name in follows:
-                    away = figure.joint(bone.name) - figure.rest[hand]
-                    matrix.translation = into @ (now.place[hand] + turn @ away)
+                    spot = figure.joint(bone.name)
+                    matrix.translation = into @ now.held_at(follows[bone.name], spot)
             whole[bone.name] = matrix
             if bone.name in moved:
                 pose = rig.pose.bones[bone.name]
@@ -1050,10 +1109,7 @@ def save_places(figure, poses, path):
         for frame, pose in enumerate(poses):
             places = [pose.hips, *(pose.place[role] for role in roles)]
             for side, ends in figure.ends.items():
-                hand = side + "_hand"
-                for end in ends:
-                    away = pose.turn[hand] @ (end - figure.rest[hand])
-                    places.append(pose.place[hand] + away)
+                places += [pose.held_at(side, end) for end in ends]
             numbers = [round(n, 3) for place in places for n in figure.shown(place)]
             table.writerow([frame, *numbers])
 

@@ -669,7 +669,9 @@ A weapon with a bone of its own needs `right_holds` or `left_holds`. The bone th
 the hand, whatever it hangs on, and `right_hand_aim` points the longest way through the
 weapon's mesh. Without it, the aim is that of a stick held square in the fist, which a
 weapon that lies aslant misses. The hand holds the weapon as at rest. For a weapon in both
-hands, name it at the hand that leads and key the other one beside it.
+hands, name it at the hand that leads and give the other one a `*_hand_on`. A long weapon
+may slide and lean in the fist with `*_held`, which keeps the wrist straight as the arm
+reaches out.
 
 ### What comes out
 
@@ -701,6 +703,8 @@ meters, from the spot on the floor below the hips at the start of the clip.
 | `hips` | How far they move away from where the take has them |
 | `hips_turn`, `chest_turn`, `head_turn`, `left_foot_turn`, `right_foot_turn` | How far they lean ahead, turn to the right and tilt to the right, in degrees, on top of the take |
 | `left_elbow`, `right_elbow`, `left_knee`, `right_knee` | The direction the joint points, for a hand or foot with a key |
+| `left_held`, `right_held` | What the hand holds, moved in it: how far it slides through the fist to the side of the thumb in meters, then how many degrees it leans to the fingers and out of the palm |
+| `left_hand_on`, `right_hand_on` | Puts the hand on what the other one holds: how far from that fist, to the side of its thumb, in meters, then how far ahead of the wrist and how far out of the palm the object lies |
 | `left_grip`, `right_grip` | One number: how closed the hand is from here on, instead of the clip's grip. `free` does not take it, and a loop has to end as closed as it starts |
 | `left_hand_aim`, `right_hand_aim` | The direction of what the hand holds, or of a stick in an empty fist, on the side of the thumb |
 

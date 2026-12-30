@@ -45,8 +45,9 @@
 
 - Name its bone in `right_holds` or `left_holds`, so that it follows that hand and
   `*_hand_aim` points the weapon itself.
-- Key both hands at the same frames, about a hand's width apart along the grip, so that
-  neither leaves it.
+- Give the other hand a `*_hand_on`, at least a hand's width from the first one, so that it
+  stays on the weapon. Without a `*_holds`, key both hands at the same frames instead.
+- Let a long weapon slide and lean in the fist with `*_held` when a stroke has to reach far.
 - A weapon lies aslant in the fist, about 24 degrees from square to the forearm. Held
   square, it makes the wrists fold.
 - When the wrists point down, move the hands and tilt the weapon instead.

@@ -36,7 +36,7 @@ const FRAMES: std::ops::RangeInclusive<u32> = 15..=300;
 const LOOP: [u32; 2] = [45, 10];
 
 /// What a key can set.
-const PARTS: [&str; 16] = [
+const PARTS: [&str; 20] = [
     "hips",
     "hips_turn",
     "chest_turn",
@@ -53,6 +53,10 @@ const PARTS: [&str; 16] = [
     "right_foot_turn",
     "left_knee",
     "right_knee",
+    "left_held",
+    "right_held",
+    "left_hand_on",
+    "right_hand_on",
 ];
 
 /// The `[motion]` table of an asset file.
@@ -235,6 +239,18 @@ impl ClipSettings {
                 value.iter().any(|n| !n.is_finite()) || (points && value.iter().all(|n| *n == 0.0))
             }) {
                 return Err(format!("{part} at frame {} points nowhere", key.frame));
+            }
+        }
+        for (part, holds) in [
+            ("left_held", &self.left_holds),
+            ("right_held", &self.right_holds),
+            ("left_hand_on", &self.right_holds),
+            ("right_hand_on", &self.left_holds),
+        ] {
+            if holds.is_none() && self.keys.iter().any(|key| key.set.contains_key(part)) {
+                return Err(format!(
+                    "{part} needs to know what that is. Set left_holds or right_holds"
+                ));
             }
         }
         self.check_grips()
