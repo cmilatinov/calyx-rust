@@ -103,10 +103,11 @@ Done when a whole pass over the eight views finds nothing to correct.
 ## 6. Skeleton
 
 Only for characters that move. `calyx_gen` has no command for it yet, so the model needs
-a rig from another tool. Give its bones names that `motion` knows, such as `left_hand` and
-`left_index_1`, or the fingers stay stretched. The GLB of `build` is mirrored for Calyx, so
-the character's right side is at +X in it. Then make a walk with the `/animate` skill, and look at the
-hands, elbows, knees and the places you repaired in every frame. A repair that looked
+a rig from another tool, or one that you make as [rig.md](rig.md) says. Read that too when a
+rigged mesh tears, pinches or has mittens for hands. Give its bones names that `motion`
+knows, such as `left_hand` and `left_index_1`, or the fingers stay stretched. The GLB of
+`build` is mirrored for Calyx, so the character's right side is at +X in it. Then make a
+walk with the `/animate` skill, and look at the hands, elbows, knees and the places you repaired in every frame. A repair that looked
 right standing can tear when it bends.
 
 ## 7. Show it in Calyx
