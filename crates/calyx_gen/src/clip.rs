@@ -237,7 +237,38 @@ impl ClipSettings {
                 return Err(format!("{part} at frame {} points nowhere", key.frame));
             }
         }
+        self.check_grips()
+    }
+
+    /// Whether each hand of a loop is as closed at its end as at its start.
+    fn check_grips(&self) -> Result<(), String> {
+        let sides = [
+            ("left_grip", self.left_grip, self.keyed(|key| key.left_grip)),
+            (
+                "right_grip",
+                self.right_grip,
+                self.keyed(|key| key.right_grip),
+            ),
+        ];
+        for (part, grip, keyed) in sides {
+            let starts = keyed.get(&0).copied().unwrap_or(grip);
+            let ends = keyed.values().next_back().copied().unwrap_or(grip);
+            if self.loops && starts != ends {
+                return Err(format!(
+                    "{part} is {starts} at the start of the loop and {ends} at its end"
+                ));
+            }
+        }
         Ok(())
+    }
+
+    /// What the keys set, by their frame.
+    fn keyed(&self, grip: impl Fn(&Key) -> Option<f64>) -> BTreeMap<u32, f64> {
+        let set = self
+            .keys
+            .iter()
+            .filter_map(|key| Some((key.frame, grip(key)?)));
+        set.collect()
     }
 
     /// Whether what the hands hold has a bone of its own.
