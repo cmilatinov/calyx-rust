@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! <tools>/queue/<number>/item.json    what to make and how far it is
-//! <tools>/queue/<number>/image.png    the approved image, unless it is a sound
+//! <tools>/queue/<number>/image.png    the approved image, unless it is a sound or music
 //! ```
 
 use std::io::Write;
@@ -25,11 +25,12 @@ use crate::gpu::take_turn;
 use crate::hash;
 use crate::image::{Flux2Klein, Reference, ToolInfo};
 use crate::model::{self, object_stage};
+use crate::music::{self, MusicFile};
 use crate::project::Project;
 use crate::sfx::{self, SoundFile};
 use crate::stage::{Stage, Stages};
 use crate::texture::{self, TextureFile};
-use crate::{colab_skeleton, colab_sound, colab_texture};
+use crate::{colab_music, colab_skeleton, colab_sound, colab_texture};
 
 const ITEM: &str = "item.json";
 const IMAGE: &str = "image.png";
@@ -62,6 +63,7 @@ pub enum Kind {
     Person,
     Texture,
     Sfx,
+    Music,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -82,6 +84,7 @@ enum Order {
     Person(Figure),
     Texture(Surface),
     Sfx { sound: SoundFile },
+    Music { track: MusicFile },
 }
 
 /// A prop or a person.
@@ -114,6 +117,7 @@ impl Order {
             Self::Person(_) => Kind::Person,
             Self::Texture(_) => Kind::Texture,
             Self::Sfx { .. } => Kind::Sfx,
+            Self::Music { .. } => Kind::Music,
         }
     }
 }
@@ -180,7 +184,7 @@ impl Queue<'_> {
     }
 
     /// Adds what the developer approved of `assets` to the end: the image, or the
-    /// description of a sound. An asset that waits already, or that failed, is replaced.
+    /// description of a sound or track. An asset that waits already, or that failed, is replaced.
     pub fn add(
         &self,
         kind: Kind,
@@ -255,6 +259,17 @@ impl Queue<'_> {
                 asset,
                 image: None,
                 order: Order::Sfx { sound },
+            });
+        }
+        if kind == Kind::Music {
+            let (asset, track) = project.asset::<MusicFile>(path)?;
+            track
+                .full_request(1)
+                .map_err(|err| format!("{}: {err}", path.display()))?;
+            return Ok(New {
+                asset,
+                image: None,
+                order: Order::Music { track },
             });
         }
         let picture_tool = Flux2Klein::pinned(self.catalog)?;
@@ -454,6 +469,20 @@ impl Queue<'_> {
                 let (asset, units) = (&item.asset, bench.units);
                 sfx::write_takes(&project, asset, sound, &tool, units, takes, out)
             }
+            Order::Music { track } => {
+                let tool = colab_music::info(self.catalog)?;
+                for number in 1..=track.takes.get() {
+                    let request = track.full_request(number)?;
+                    let stage = music::music_stage(self.stages, &tool, &request);
+                    self.on_machine(bench, &stage, out, |folder| {
+                        Ok(colab_music::job(&request, &folder.join(music::MUSIC)))
+                    })?;
+                }
+                let takes = music::stored_takes(self.stages, &tool, track)?;
+                let project = Project::open(&item.project)?;
+                let (asset, units) = (&item.asset, bench.units);
+                music::write_takes(&project, asset, track, &tool, units, takes, out)
+            }
         }
     }
 
@@ -585,6 +614,7 @@ impl Queue<'_> {
             ],
             Kind::Texture => vec![colab_texture::setup(self.catalog)?],
             Kind::Sfx => vec![colab_sound::setup(self.catalog)?],
+            Kind::Music => vec![colab_music::setup(self.catalog)?],
         })
     }
 

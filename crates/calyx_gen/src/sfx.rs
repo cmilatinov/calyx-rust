@@ -3,7 +3,7 @@
 
 use std::io::Write;
 use std::num::{NonZeroU32, NonZeroUsize};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -12,9 +12,10 @@ use crate::colab_sound::LONGEST_SECONDS;
 use crate::concept::one_line;
 use crate::image::ToolInfo;
 use crate::project::{description, Project};
-use crate::recording::{write, write_clips, Booth, Record, Take};
+use crate::recording::{write, Booth, Record};
 use crate::sound_tool::{SoundRequest, SoundTool};
 use crate::stage::{Stage, Stages};
+use crate::takes::{named, remove_earlier, Made, Takes, SOUND_FILE};
 
 pub(crate) const SOUND: &str = "sound.wav";
 
@@ -45,7 +46,7 @@ pub struct SoundFile {
     pub take: Option<NonZeroU32>,
 }
 
-fn four() -> NonZeroU32 {
+pub(crate) fn four() -> NonZeroU32 {
     NonZeroU32::new(4).expect("it is not zero")
 }
 
@@ -143,39 +144,6 @@ pub fn sfx(
     Ok(())
 }
 
-/// What the files of an asset's sounds and of its takes start with.
-const SOUND_FILE: &str = "sound";
-const TAKE_FILE: &str = "take";
-
-/// `clips` with the names of their files.
-fn named(start: &str, clips: Vec<Clip>) -> Vec<(String, Clip)> {
-    let clips = clips.into_iter().enumerate();
-    clips
-        .map(|(index, clip)| (format!("{start}-{}.wav", index + 1), clip))
-        .collect()
-}
-
-/// Removes the sounds of an earlier run from the asset's output `folder`, which may be
-/// more than the new ones.
-fn remove_earlier(folder: &Path) -> Result<(), String> {
-    let failed = |err: std::io::Error| format!("cannot clean {}: {err}", folder.display());
-    for entry in std::fs::read_dir(folder).map_err(failed)? {
-        let entry = entry.map_err(failed)?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let numbers = name.strip_suffix(".wav").and_then(|name| {
-            let sound = name.strip_prefix(SOUND_FILE);
-            sound.or_else(|| name.strip_prefix(TAKE_FILE))
-        });
-        let ours = |numbers: &str| {
-            numbers.starts_with('-') && numbers.chars().all(|c| c == '-' || c.is_ascii_digit())
-        };
-        if numbers.is_some_and(ours) {
-            std::fs::remove_file(entry.path()).map_err(failed)?;
-        }
-    }
-    Ok(())
-}
-
 /// The stage that keeps the sound `info` makes for `request`, as [`SOUND`].
 pub(crate) fn sound_stage(stages: &Stages, info: &ToolInfo, request: &SoundRequest) -> Stage {
     stages.stage("sound", &(request, &info.arguments, info.versions()))
@@ -208,63 +176,22 @@ pub(crate) fn write_takes(
     takes: Vec<(u32, SoundRequest, PathBuf)>,
     out: &mut dyn Write,
 ) -> Result<PathBuf, String> {
-    let finished: Vec<_> = takes
-        .into_iter()
-        .map(|(number, request, sound)| {
-            let clips = Clip::read(&sound).and_then(|clip| finished(asset, clip));
-            (number, request, clips)
-        })
-        .collect();
-    let chosen = finished.iter().find(|(number, _, clips)| match asset.take {
-        Some(take) => *number == take.get(),
-        None => clips.is_ok(),
+    let takes = takes.into_iter().map(|(number, request, sound)| Made {
+        number,
+        seed: request.seed,
+        clips: Clip::read(&sound).and_then(|clip| finished(asset, clip)),
+        request,
     });
-    let (chosen, request, clips) = match (chosen, asset.take) {
-        (Some((number, request, Ok(clips))), _) => (*number, request.clone(), clips.clone()),
-        (Some((number, _, Err(err))), _) => return Err(format!("{name}, take {number}: {err}")),
-        (None, Some(take)) => {
-            return Err(format!(
-                "{name}: there is no take {take}; set `takes` to at least {take} and add it to \
-                 the queue"
-            ))
-        }
-        (None, None) => {
-            let problem = finished.into_iter().find_map(|(_, _, clips)| clips.err());
-            let problem = problem.unwrap_or_default();
-            return Err(format!("{name}: no take can be used. {problem}"));
-        }
-    };
-    let folder = project.output(name)?;
-    remove_earlier(&folder)?;
-    let mut takes = Vec::new();
-    for (number, request, clips) in finished {
-        let (sounds, problem) = match clips {
-            Ok(clips) => {
-                let clips = named(&format!("{TAKE_FILE}-{number}"), clips);
-                let what = format!("{name}, take {number},");
-                (write_clips(&folder, &what, asset.looped, clips, out)?, None)
-            }
-            Err(problem) => (Vec::new(), Some(problem)),
-        };
-        takes.push(Take {
-            take: number,
-            seed: request.seed,
-            chosen: number == chosen,
-            sounds,
-            problem,
-        });
-    }
-    let record = Record {
-        asset: name,
+    let takes = Takes {
+        name,
         description: &asset.description,
         tool,
-        request: &request,
         units,
-        sounds: Vec::new(),
-        takes,
+        looped: asset.looped,
+        chosen: asset.take,
+        made: takes.collect(),
     };
-    let clips = named(SOUND_FILE, clips);
-    write(project, record, asset.looped, clips, out)
+    takes.write(project, |clips| named(SOUND_FILE, clips), out)
 }
 
 /// The sound of `request` as the tool makes it.

@@ -18,6 +18,7 @@ use calyx_gen::catalog::Catalog;
 use calyx_gen::character::character;
 use calyx_gen::clip::{motion, Animator};
 use calyx_gen::colab::Colab;
+use calyx_gen::colab_music;
 use calyx_gen::colab_object;
 use calyx_gen::colab_sound;
 use calyx_gen::concept::{concept, Studio};
@@ -294,6 +295,15 @@ enum AddAction {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Music, each track in as many takes as its asset file says.
+    Music {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files as `music` takes them, with a `bpm` and a `key`.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
 }
 
 /// The GPUs that fit every kind of item, the fastest first.
@@ -308,6 +318,7 @@ fn queue_action(command: QueueAction, queue: &Queue) -> Result<(), String> {
                 AddAction::Person { project, assets } => (Kind::Person, project, assets),
                 AddAction::Texture { project, assets } => (Kind::Texture, project, assets),
                 AddAction::Sfx { project, assets } => (Kind::Sfx, project, assets),
+                AddAction::Music { project, assets } => (Kind::Music, project, assets),
             };
             queue.add(kind, &Project::open(&project)?, &assets, &mut out)
         }
@@ -366,7 +377,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };
-            music(&booth, &assets, &mut out)
+            music(&booth, &colab_music::info(&catalog)?, &assets, &mut out)
         }
         Action::Model {
             project,

@@ -155,6 +155,10 @@ impl Machine for FakeColab {
         match fate {
             Fate::Made => {
                 match (input, job.outputs.as_slice()) {
+                    (None, [(_, file)]) if file.ends_with("music.wav") => {
+                        let hum = (0..32 * RATE).map(|at| 0.1 * (at as f32 * 0.06).sin());
+                        Clip::new(vec![hum.collect()]).write(file).unwrap()
+                    }
                     (None, [(_, file)]) => tone(seed.unwrap()).write(file).unwrap(),
                     (Some(_), [(_, file)]) => std::fs::write(file, skinned()).unwrap(),
                     // The object comes with its outline.
@@ -865,4 +869,37 @@ fn a_sound_comes_in_takes_to_choose_from() {
     assert!(err.contains("there is no take 4"), "{err}");
     // A failed choice leaves the sounds as they were.
     assert!(folder.join("sound-1.wav").is_file());
+}
+
+#[test]
+fn music_comes_in_takes_that_play_without_an_end() {
+    let game = Game::new("queue music");
+    let setup = Setup {
+        root: game.root.clone(),
+    };
+    let text = "description = \"beeps\"\nseconds = 10\nseed = 6\ntakes = 2\n";
+    let asset = game.asset("theme.toml", text);
+    let add = || setup.add_as(Kind::Music, std::slice::from_ref(&asset));
+    assert!(add().unwrap_err().contains("needs `bpm` and `key`"));
+    game.asset(
+        "theme.toml",
+        &format!("{text}bpm = 60\nkey = \"D minor\"\ntake = 2"),
+    );
+    add().unwrap();
+    let colab = FakeColab::new(&[]);
+    setup.run(&colab);
+    assert_eq!(
+        colab.asked(),
+        ["start", "set up", "sound 6", "sound 7", "stop"]
+    );
+    let folder = game.output("theme");
+    let read = |file: &str| std::fs::read(folder.join(file)).unwrap();
+    assert_eq!(read("music.wav"), read("take-2-1.wav"));
+    let clip = Clip::read(&folder.join("take-1-1.wav")).unwrap();
+    assert!((8.5..=11.5).contains(&clip.seconds()), "{}", clip.seconds());
+    assert!((clip.loudness() + 20.0).abs() < 0.1, "{}", clip.loudness());
+    let record = painted::record(&folder);
+    assert_eq!(record["model"], "ACE-Step 1.5 XL SFT");
+    assert_eq!(record["request"]["key"], "D minor");
+    assert_eq!(record["takes"][1]["chosen"], true);
 }

@@ -703,3 +703,32 @@ path = "moss_model/vae/vae_128d_48k.pth"
 bytes = 1486465965
 sha256 = "07e6139ff33bd21ba8a7a7f40ed24aab13ac0d100cd686f8a9f3e03dc5251cb1"
 url = "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0/resolve/517659da401f2702565ddafda9379efc7ccfc6ab/vae/vae_128d_48k.pth"
+
+[[colab]]
+name = "ACE-Step 1.5 XL SFT"
+version = "BF16, revision 371bb168"
+license = "MIT, repackaged under Apache-2.0"
+
+[[colab.file]]
+path = "models/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors"
+bytes = 9974719930
+sha256 = "3c05ae268353b3540fb1fd7db4fd77ffbda9802ec641b624e15648e030ecf3ce"
+url = "https://huggingface.co/Comfy-Org/ACE-Step-1.5/resolve/371bb1680f8c88d8c1083f6ffb6330d3d55bff76/split_files/diffusion_models/acestep_v1.5_xl_sft_bf16.safetensors"
+
+[[colab.file]]
+path = "models/text_encoders/qwen_0.6b_ace15.safetensors"
+bytes = 1191588248
+sha256 = "fd4590c82153b8ddb67e15a2e7aaa8afa8b83a858c8a9b82a4831063156aa7a7"
+url = "https://huggingface.co/Comfy-Org/ACE-Step-1.5/resolve/371bb1680f8c88d8c1083f6ffb6330d3d55bff76/split_files/text_encoders/qwen_0.6b_ace15.safetensors"
+
+[[colab.file]]
+path = "models/text_encoders/qwen_4b_ace15.safetensors"
+bytes = 8379154232
+sha256 = "ffe5ffb855086c2ab55e467e9859fb01894781020a0376484dd19de166b79873"
+url = "https://huggingface.co/Comfy-Org/ACE-Step-1.5/resolve/371bb1680f8c88d8c1083f6ffb6330d3d55bff76/split_files/text_encoders/qwen_4b_ace15.safetensors"
+
+[[colab.file]]
+path = "models/vae/ace_1.5_vae.safetensors"
+bytes = 337431732
+sha256 = "6de92e3a862acd287e08b024ac90f0783a8635451b728721a33ff03565bcb2bb"
+url = "https://huggingface.co/Comfy-Org/ACE-Step-1.5/resolve/371bb1680f8c88d8c1083f6ffb6330d3d55bff76/split_files/vae/ace_1.5_vae.safetensors"

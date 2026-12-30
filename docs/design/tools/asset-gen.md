@@ -2,8 +2,8 @@
 
 `calyx_gen` makes concept images, props, people, animation clips, textures and skies from
 words, with models that run on the developer's own PC. A
-[queue](#making-approved-assets-on-google-colab) makes props, people, textures and sound
-effects with larger models on Google Colab. It works for any Calyx project.
+[queue](#making-approved-assets-on-google-colab) makes props, people, textures, sound
+effects and music with larger models on Google Colab. It works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
 
@@ -367,8 +367,8 @@ empty object, a flat one, and an open edge or too many triangles at any level.
 
 A queue makes approved props with the full TRELLIS.2, and [people](#people-from-a-concept-image)
 with a model made from it. It also gives [textures](#larger-textures-from-the-queue) better
-maps and makes [several takes of a sound](#takes-from-the-queue). Most of that needs more
-GPU memory than an 8 GB card has, and the PC's own GPU stays free. Skies and music are made
+maps and makes [several takes of a sound or track](#takes-from-the-queue). Most of that
+needs more GPU memory than an 8 GB card has, and the PC's own GPU stays free. Skies are made
 on the PC only.
 
 ```sh
@@ -381,7 +381,7 @@ cargo run --release -p calyx_gen -- queue status
   `colab usage`, which asks you to sign in to Google. The queue needs a paid Colab
   plan or units.
 - **Approval.** Add an asset only once the developer approved its concept image, or the
-  description of a sound. `queue add prop` copies the concept image that `model` would use and the `seed`, so
+  description of a sound or track. `queue add prop` copies the concept image that `model` would use and the `seed`, so
   later changes to the files do not matter. Adding an asset again replaces its
   waiting or failed item.
 - **Running.** `queue run` makes the items in the order they were added, also those
@@ -1000,6 +1000,11 @@ numbers.
   the same description, seed and length, and makes none on the PC.
 - **More takes.** Raise `takes` and add the asset again. Only the new ones are made.
 - **A take that cannot be used**, such as a silent one, is on the page with the reason.
+
+`queue add music` does the same with ACE-Step 1.5 XL SFT for an asset file of
+[`music`](#music). The chosen take is `music.wav`, and `music` uses the takes from Colab. This
+model does not choose the tempo or the key, so the asset file needs `bpm` and `key`. It has no
+separate plan.
 
 ## Music
 
