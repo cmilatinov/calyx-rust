@@ -89,6 +89,9 @@ pub struct ClipSettings {
     pub left_grip: f64,
     #[serde(default = "relaxed")]
     pub right_grip: f64,
+    /// The bone of what the hand holds. It follows the hand, and the hand aims it.
+    pub left_holds: Option<String>,
+    pub right_holds: Option<String>,
     /// The bones whose names say too little, by their part.
     #[serde(default)]
     pub bones: BTreeMap<String, String>,
@@ -103,6 +106,9 @@ pub struct Key {
     /// The parts that move as in the take again from here on.
     #[serde(default)]
     pub free: Vec<String>,
+    /// How closed the hands are from here on.
+    pub left_grip: Option<f64>,
+    pub right_grip: Option<f64>,
     /// Three numbers for each of [`PARTS`] that it sets.
     #[serde(flatten)]
     pub set: BTreeMap<String, [f64; 3]>,
@@ -134,10 +140,12 @@ impl ClipSettings {
                 FRAMES.end()
             ));
         }
-        if [self.left_grip, self.right_grip]
+        let keyed = self
+            .keys
             .iter()
-            .any(|grip| !(0.0..=1.0).contains(grip))
-        {
+            .flat_map(|key| [key.left_grip, key.right_grip]);
+        let mut grips = keyed.flatten().chain([self.left_grip, self.right_grip]);
+        if grips.any(|grip| !(0.0..=1.0).contains(&grip)) {
             return Err("left_grip and right_grip have to be from 0 to 1".to_string());
         }
         if !self.turn.is_finite() {
@@ -190,7 +198,7 @@ impl ClipSettings {
         if self.says.is_some() && self.seeds.len() > 1 {
             return Err("keys fit one take only, so seeds has to be the chosen one".to_string());
         }
-        let mut used = BTreeSet::new();
+        let (mut used, mut gripped) = (BTreeSet::new(), BTreeSet::new());
         for key in &self.keys {
             if key.frame > last {
                 return Err(format!(
@@ -198,10 +206,21 @@ impl ClipSettings {
                     key.frame
                 ));
             }
+            let grips = [("left_grip", key.left_grip), ("right_grip", key.right_grip)];
+            for (part, grip) in grips {
+                if grip.is_some() && !gripped.insert((key.frame, part)) {
+                    return Err(format!("two keys at frame {} set {part}", key.frame));
+                }
+            }
+            if let Some(part) = key.free.iter().find(|part| part.ends_with("_grip")) {
+                return Err(format!(
+                    "a key cannot free {part}. Set it to the grip of the clip instead"
+                ));
+            }
             for part in key.set.keys().chain(&key.free) {
                 if !PARTS.contains(&part.as_str()) {
                     return Err(format!(
-                        "a key cannot set {part}. It can set {}",
+                        "a key cannot set {part}. It can set {}, left_grip, right_grip",
                         PARTS.join(", ")
                     ));
                 }
@@ -217,6 +236,61 @@ impl ClipSettings {
             }) {
                 return Err(format!("{part} at frame {} points nowhere", key.frame));
             }
+        }
+        self.check_grips()
+    }
+
+    /// Whether each hand of a loop is as closed at its end as at its start.
+    fn check_grips(&self) -> Result<(), String> {
+        let sides = [
+            ("left_grip", self.left_grip, self.keyed(|key| key.left_grip)),
+            (
+                "right_grip",
+                self.right_grip,
+                self.keyed(|key| key.right_grip),
+            ),
+        ];
+        for (part, grip, keyed) in sides {
+            let starts = keyed.get(&0).copied().unwrap_or(grip);
+            let ends = keyed.values().next_back().copied().unwrap_or(grip);
+            if self.loops && starts != ends {
+                return Err(format!(
+                    "{part} is {starts} at the start of the loop and {ends} at its end"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// What the keys set, by their frame.
+    fn keyed(&self, grip: impl Fn(&Key) -> Option<f64>) -> BTreeMap<u32, f64> {
+        let set = self
+            .keys
+            .iter()
+            .filter_map(|key| Some((key.frame, grip(key)?)));
+        set.collect()
+    }
+
+    /// Whether what the hands hold has a bone of its own.
+    fn check_held(&self, glb: &Glb, bones: &Bones) -> Result<(), String> {
+        let joints = glb.joints();
+        let held = [
+            ("left_holds", &self.left_holds),
+            ("right_holds", &self.right_holds),
+        ];
+        for (setting, name) in held {
+            let Some(name) = name else { continue };
+            if !joints.iter().any(|joint| joint.name == *name) {
+                return Err(format!("{setting} is {name}, which is none of its bones"));
+            }
+            if bones.has(name) {
+                return Err(format!("{setting} is {name}, which is a part of the body"));
+            }
+        }
+        if self.left_holds.is_some() && self.left_holds == self.right_holds {
+            return Err(
+                "only one hand can lead what both hold, so leave the other out".to_string(),
+            );
         }
         Ok(())
     }
@@ -254,6 +328,8 @@ pub struct ClipJob {
     pub in_place: bool,
     pub left_grip: f64,
     pub right_grip: f64,
+    pub left_holds: Option<String>,
+    pub right_holds: Option<String>,
     pub keys: Vec<Key>,
 }
 
@@ -412,9 +488,9 @@ fn wanted(project: &Project, path: &Path) -> Result<Wanted, String> {
     let character = std::path::absolute(&character).unwrap_or(character);
     let in_character = |err: String| in_file(format!("{}: {err}", character.display()));
     let file = std::fs::read(&character).map_err(|err| in_character(err.to_string()))?;
-    let bones = Glb::read(&file)
-        .and_then(|glb| Bones::find(&glb, &settings.bones))
-        .map_err(in_character)?;
+    let glb = Glb::read(&file).map_err(in_character)?;
+    let bones = Bones::find(&glb, &settings.bones).map_err(in_character)?;
+    settings.check_held(&glb, &bones).map_err(in_character)?;
     Ok(Wanted {
         name,
         description: asset.description,
@@ -461,6 +537,8 @@ fn one(animator: &Animator, clip: &Wanted, out: &mut dyn Write) -> Result<(), St
             in_place: settings.in_place,
             left_grip: settings.left_grip,
             right_grip: settings.right_grip,
+            left_holds: settings.left_holds.clone(),
+            right_holds: settings.right_holds.clone(),
             keys: settings.keys.clone(),
         };
         let _ = writeln!(

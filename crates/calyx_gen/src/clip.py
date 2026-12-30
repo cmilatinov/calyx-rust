@@ -141,6 +141,10 @@ class Figure:
         self.rest = {role: self.joint(name) for role, name in self.bone.items()}
         self.right = 1 if self.rest["right_thigh"].x > self.rest["left_thigh"].x else -1
         self.fingers = {side: self.fingers_of(side) for side in SIDES}
+        self.held = {side: job[side + "_holds"] for side in SIDES}
+        # The two ends of what each hand holds, at rest. The first is on the side of the thumb.
+        self.ends = {}
+        self.stick = {side: self.stick_of(side) for side in SIDES}
         self.leg = sum(
             (self.rest[s + "_shin"] - self.rest[s + "_thigh"]).length
             + (self.rest[s + "_foot"] - self.rest[s + "_shin"]).length
@@ -162,6 +166,11 @@ class Figure:
             ahead = (spot["left_thigh"] - spot["right_thigh"]).cross(UP)
         # The clip may begin crouched, so the pictures need the height at rest.
         low, high = self.height()
+        # They stand on their feet, although a weapon may hang lower.
+        feet = [name for role, name in self.bone.items() if role.endswith(("_foot", "_toe"))]
+        soles = self.points_of(feet)
+        if len(soles):
+            low = float(soles[:, 2].min())
         self.high = high - low
         middle = (spot["left_thigh"] + spot["right_thigh"]) / 2
         turn = Quaternion(UP, -math.atan2(ahead.x, -ahead.y)).to_matrix().to_4x4()
@@ -172,6 +181,47 @@ class Figure:
                 obj.parent = self.holder
         self.holder.matrix_world = turn @ Matrix.Translation((-middle.x, -middle.y, -low))
         bpy.context.view_layer.update()
+
+    def parts_of(self, names):
+        """Of each mesh its corners at rest, and which of them follow the bones `names` more
+        than any other."""
+        for obj in self.meshes:
+            points = np.empty(len(obj.data.vertices) * 3, np.float32)
+            obj.data.vertices.foreach_get("co", points)
+            ours = np.full(len(obj.data.vertices), obj.parent_bone in names)
+            groups = {group.index for group in obj.vertex_groups if group.name in names}
+            for vertex in obj.data.vertices if groups else ():
+                most = max(vertex.groups, key=lambda group: group.weight, default=None)
+                ours[vertex.index] |= most is not None and most.group in groups
+            world = np.array(obj.matrix_world)
+            yield obj.data, points.reshape(-1, 3) @ world[:3, :3].T + world[:3, 3], ours
+
+    def points_of(self, names):
+        """The corners at rest that follow the bones `names` more than any other."""
+        found = [points[ours] for _, points, ours in self.parts_of(names)]
+        return np.concatenate([np.empty((0, 3)), *found])
+
+    def longest_way(self, names):
+        """The way in which the surface that follows the bones `names` reaches farthest. Every
+        part counts by its area, since a small guard can have more corners than a long blade."""
+        found = [np.empty((0, 3, 3))]
+        for mesh, points, ours in self.parts_of(names):
+            mesh.calc_loop_triangles()
+            corners = np.empty(len(mesh.loop_triangles) * 3, np.int32)
+            mesh.loop_triangles.foreach_get("vertices", corners)
+            corners = corners.reshape(-1, 3)
+            found.append(points[corners[ours[corners].all(1)]])
+        found = np.concatenate(found)
+        a, b, c = found.transpose(1, 0, 2)
+        areas = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+        if areas.sum() < 1e-12:
+            return None
+        middles = found.mean(1)
+        found = found - np.average(middles, axis=0, weights=areas)
+        whole = found.sum(1)
+        spread = np.einsum("f,fki,fkj->ij", areas, found, found)
+        spread += np.einsum("f,fi,fj->ij", areas, whole, whole)
+        return unit(np.linalg.eigh(spread)[1][:, -1])
 
     def height(self):
         """How low and how high its meshes reach as they are now."""
@@ -217,6 +267,34 @@ class Figure:
         # Not every character has its palms down at rest, but no hand is the other one.
         palm = along.cross(thumb) * (1 if wrist.x > 0 else -1)
         return found, along, thumb, palm
+
+    def stick_of(self, side):
+        """The way that a hand's `aim` turns: along what it holds, else along a stick in its fist.
+        It points out of the fist on the side of the thumb."""
+        thumb, name = self.fingers[side][2], self.held[side]
+        if not name:
+            return thumb
+        bones = self.rig.data.bones
+        names = [name, *(bone.name for bone in bones[name].children_recursive)]
+        way = self.longest_way(names)
+        if way is None:
+            raise SystemExit(f"error: {side}_holds is {name}, but nothing of the mesh follows it")
+        way = way if way.dot(thumb) >= 0 else -way
+        points = self.points_of(names)
+        middle = Vector(points.mean(0))
+        along = (points - points.mean(0)) @ np.array(way)
+        self.ends[side] = [middle + way * float(far) for far in (along.max(), along.min())]
+        return way
+
+    def follows(self):
+        """What a hand holds without being its parent, with the side of that hand. It may hang on
+        a finger, which bends."""
+        found = {}
+        for side, name in self.held.items():
+            above = self.rig.data.bones[name].parent if name else None
+            if name and (above is None or above.name != self.bone[side + "_hand"]):
+                found[name] = side
+        return found
 
     def along(self, start, end):
         return unit(self.rest[end] - self.rest[start])
@@ -604,7 +682,7 @@ class Pose:
     def aim(self, side, way, counts):
         """Turns the hand until what it holds points along `way`."""
         hand, lower = side + "_hand", side + "_forearm"
-        held = self.turn[hand] @ self.figure.fingers[side][2]
+        held = self.turn[hand] @ self.figure.stick[side]
         by = Quaternion().slerp(held.rotation_difference(unit(way)), counts)
         self.turn[hand] = by @ self.turn[hand]
         # The forearm twists with it.
@@ -736,7 +814,17 @@ def sway(drive, often, loops):
     return np.array([*found, found[0]] if loops else found)
 
 
-def finger_sways(figure, poses, job):
+def grip(job, side, frames):
+    """How closed a hand is in every frame. Up to its first key it comes from the clip's own grip."""
+    name = side + "_grip"
+    given = sorted((key["frame"], key[name]) for key in job["keys"] if key.get(name) is not None)
+    if not given or given[0][0] > 0:
+        given.insert(0, (0, job[name]))
+    at, closed = zip(*given)
+    return curve(at, [[value] for value in closed], frames)[:, 0]
+
+
+def finger_sways(figure, poses, job, grips):
     """How far each finger bends in every frame because the arm swings, in radians."""
     found = {}
     for side in SIDES:
@@ -751,8 +839,8 @@ def finger_sways(figure, poses, job):
         # A hand that hangs is nearer to closed than to flat, so it closes by less than it opens.
         drive = np.where(drive > 0, 0.2 * drive, drive)
         # Only a loose hand gives way, neither a flat one nor half a fist.
-        closed = job[side + "_grip"]
-        drive *= min(1, 5 * closed) * min(1, max(0, 2 - 4 * closed))
+        closed = grips[side]
+        drive *= np.clip(5 * closed, 0, 1) * np.clip(2 - 4 * closed, 0, 1)
         for word, often in SWINGS.items():
             found[side, word] = sway(drive, often, job["loop"])
     return found
@@ -769,12 +857,12 @@ def loosen_wrists(figure, poses, job, sways):
             pose.turn[hand] = pose.turn[hand] @ Quaternion(along.cross(palm), WRIST * by)
 
 
-def finger_turns(figure, job, sways=None, frame=0):
-    """The turn of each finger bone against the hand, for hands as closed as the job says."""
+def finger_turns(figure, grips, sways=None, frame=0):
+    """The turn of each finger bone against the hand. `grips` has how closed each hand is."""
     turns = {}
     for side in SIDES:
         _, along, thumb, palm = figure.fingers[side]
-        closed = job[side + "_grip"]
+        closed = grips[side]
         # A hand may rest with its fingers spread or bent in any way. It is a loose one from a
         # fifth of a fist on.
         loose = min(1, 5 * closed)
@@ -845,7 +933,8 @@ def save(figure, poses, fingers, name):
     order = [b for b in rig.data.bones if b.parent is None]
     for bone in order:
         order.extend(bone.children)
-    moved = [bone.name for bone in order if bone.name in roles or bone.name in fingers[0]]
+    follows = figure.follows()
+    moved = [b.name for b in order if b.name in {*roles, *fingers[0], *follows}]
     for pose in rig.pose.bones:
         pose.rotation_mode = "QUATERNION"
     for frame, now in enumerate(poses):
@@ -858,6 +947,9 @@ def save(figure, poses, fingers, name):
             turn = None
             if bone.name in roles:
                 turn = now.turn[roles[bone.name]]
+            elif bone.name in follows:
+                hand = follows[bone.name] + "_hand"
+                turn = now.turn[hand]
             elif bone.name in fingers[frame]:
                 hand, bent = fingers[frame][bone.name]
                 turn = now.turn[hand] @ bent
@@ -868,6 +960,9 @@ def save(figure, poses, fingers, name):
                 matrix.translation = held.translation
                 if roles.get(bone.name) == "hips":
                     matrix.translation = into @ now.place["hips"]
+                elif bone.name in follows:
+                    away = figure.joint(bone.name) - figure.rest[hand]
+                    matrix.translation = into @ (now.place[hand] + turn @ away)
             whole[bone.name] = matrix
             if bone.name in moved:
                 pose = rig.pose.bones[bone.name]
@@ -876,7 +971,7 @@ def save(figure, poses, fingers, name):
                 turned.make_compatible(pose.rotation_quaternion)
                 pose.rotation_quaternion = turned
                 pose.keyframe_insert("rotation_quaternion", frame=frame)
-                if roles.get(bone.name) == "hips":
+                if roles.get(bone.name) == "hips" or bone.name in follows:
                     pose.location = basis.translation
                     pose.keyframe_insert("location", frame=frame)
     return action
@@ -948,10 +1043,17 @@ def save_places(figure, poses, path):
     roles = ["left_hand", "right_hand", "left_foot", "right_foot"]
     with open(path, "w", newline="", encoding="utf-8") as file:
         table = csv.writer(file)
-        head = [f"{role}_{axis}" for role in ("hips", *roles) for axis in ("right", "up", "ahead")]
+        held = [f"{side}_{end}" for side in figure.ends for end in ("held_top", "held_end")]
+        named = ("hips", *roles, *held)
+        head = [f"{role}_{axis}" for role in named for axis in ("right", "up", "ahead")]
         table.writerow(["frame", *head])
         for frame, pose in enumerate(poses):
             places = [pose.hips, *(pose.place[role] for role in roles)]
+            for side, ends in figure.ends.items():
+                hand = side + "_hand"
+                for end in ends:
+                    away = pose.turn[hand] @ (end - figure.rest[hand])
+                    places.append(pose.place[hand] + away)
             numbers = [round(n, 3) for place in places for n in figure.shown(place)]
             table.writerow([frame, *numbers])
 
@@ -1173,9 +1275,13 @@ def make_clip(job):
     poses = key(figure, base, job)
     scene = bpy.context.scene
     scene.render.fps, scene.frame_start, scene.frame_end = FPS, 0, len(poses) - 1
-    sways = finger_sways(figure, poses, job)
+    grips = {side: grip(job, side, len(poses)) for side in SIDES}
+    sways = finger_sways(figure, poses, job, grips)
     loosen_wrists(figure, poses, job, sways)
-    fingers = [finger_turns(figure, job, sways, frame) for frame in range(len(poses))]
+    fingers = [
+        finger_turns(figure, {side: grips[side][frame] for side in SIDES}, sways, frame)
+        for frame in range(len(poses))
+    ]
     save(figure, poses, fingers, job["name"])
     report = {"cut": cut, **measure(figure, poses, job, turn @ drift)}
     save_places(figure, poses, folder / "places.csv")

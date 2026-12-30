@@ -631,6 +631,7 @@ loop = false         # the end goes over into the start
 in_place = false     # true when the game moves the character
 left_grip = 0.3      # from 0, as at rest, over 0.2, a loose hand, to 1, a fist
 right_grip = 0.3
+right_holds = "club" # the bone of what the hand holds, or left_holds; left out for an empty hand
 
 [motion.bones]       # only the bones it does not find itself
 left_toe = "Bone.031"
@@ -655,6 +656,12 @@ and the little finger rests beside the ring finger, but never more than the mode
 and they and the wrist follow the swing of the arm a moment later. Fingers bend badly
 when their joints are not in the middle of them.
 
+A weapon with a bone of its own needs `right_holds` or `left_holds`. The bone then follows
+the hand, whatever it hangs on, and `right_hand_aim` points the longest way through the
+weapon's mesh. Without it, the aim is that of a stick held square in the fist, which a
+weapon that lies aslant misses. The hand holds the weapon as at rest. For a weapon in both
+hands, name it at the hand that leads and key the other one beside it.
+
 ### What comes out
 
 In `assets/calyx_gen/<asset>/`, with the seed in the name of each take:
@@ -665,7 +672,7 @@ In `assets/calyx_gen/<asset>/`, with the seed in the name of each take:
 | `<name>_1_side.png`, `<name>_1_front.png` | At most 32 numbered frames, from the right side and the front left. The right limbs are orange, the left ones blue |
 | `<name>_1_left_hand.png`, `<name>_1_right_hand.png` | The same frames of each hand from close by, first from its outer side and then from the front |
 | `<name>_1.mp4` | Both views, twice at full speed and once at a third of it |
-| `<name>_1_places.csv` | Where hips, hands and feet are in every frame, in the numbers of a key |
+| `<name>_1_places.csv` | Where hips, hands, feet and the two ends of what a hand holds are in every frame, in the numbers of a key. `held_top` is the end on the side of the thumb |
 | `motion-record.json` | Where the takes came from, and their measurements |
 
 `motion` prints which way the hips look at the start, in the middle and at the end, and
@@ -676,7 +683,7 @@ be meant. `import` does not take clips.
 
 ### Keys
 
-A key has three numbers for each part that it moves. Places are `[right, up, ahead]` in
+A key has three numbers for each part that it moves, and one for a grip. Places are `[right, up, ahead]` in
 meters, from the spot on the floor below the hips at the start of the clip.
 
 | Part | Numbers |
@@ -685,7 +692,8 @@ meters, from the spot on the floor below the hips at the start of the clip.
 | `hips` | How far they move away from where the take has them |
 | `hips_turn`, `chest_turn`, `head_turn`, `left_foot_turn`, `right_foot_turn` | How far they lean ahead, turn to the right and tilt to the right, in degrees, on top of the take |
 | `left_elbow`, `right_elbow`, `left_knee`, `right_knee` | The direction the joint points, for a hand or foot with a key |
-| `left_hand_aim`, `right_hand_aim` | The direction of a stick in the fist, on the side of the thumb |
+| `left_grip`, `right_grip` | One number: how closed the hand is from here on, instead of the clip's grip. `free` does not take it, and a loop has to end as closed as it starts |
+| `left_hand_aim`, `right_hand_aim` | The direction of what the hand holds, or of a stick in an empty fist, on the side of the thumb |
 
 Between two keys a part moves on a smooth curve that never goes beyond them, so a foot
 with two equal keys stands still. Before its first key a part leaves the take slowly, from

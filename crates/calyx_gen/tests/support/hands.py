@@ -38,7 +38,7 @@ def close(joints, grip):
     figure = SimpleNamespace(
         fingers={side: (bones, ALONG, THUMB, PALM) for side in clip.SIDES}, joint=names.get
     )
-    turns = clip.finger_turns(figure, {"left_grip": grip, "right_grip": grip})
+    turns = clip.finger_turns(figure, dict.fromkeys(clip.SIDES, grip))
     closed = {}
     for word, spots in joints.items():
         closed[word] = [spots[0]]
@@ -139,4 +139,12 @@ swing = [clip.math.cos(2 * clip.math.pi * n / 36) for n in range(37)]
 late = [clip.sway(swing, clip.SWINGS[word], True) for word in ("index", "pinky")]
 assert all(abs(moved[0] - moved[-1]) < 1e-6 for moved in late)
 assert 0 < late[0].argmax() < late[1].argmax() < 12, [moved.argmax() for moved in late]
+
+# A key opens or closes a hand from there on, and the other one keeps the grip of the clip.
+keys = [{"frame": 20, "left_grip": 0.8}, {"frame": 10, "left_grip": 0.0, "right_grip": None}]
+job = {"left_grip": 0.3, "right_grip": 0.5, "keys": keys}
+closed = clip.grip(job, "left", 30)
+assert [round(float(closed[frame]), 6) for frame in (0, 10, 20, 29)] == [0.3, 0, 0.8, 0.8], closed
+assert 0 < closed[5] < 0.3 and 0 < closed[15] < 0.8, closed
+assert all(clip.grip(job, "right", 30) == 0.5)
 print("the hands close")
