@@ -507,13 +507,17 @@ fn people_from_the_developers_images_are_made_with_their_own_model() {
         .unwrap();
     let colab = FakeColab::new(&[]);
     setup.run(&colab);
-    // Each kind needs models of its own.
-    let done = ["start", "set up", "lamp", "set up", "farmer", "stop"];
+    // Each kind needs models of its own, and a person gets a skeleton after the body.
+    let done = [
+        "start", "set up", "lamp", "set up", "farmer", "farmer", "stop",
+    ];
     assert_eq!(colab.asked(), done);
     assert_eq!(setup.object("farmer").as_deref(), Some("farmer"));
     let record = std::fs::read(setup.output("farmer").join("colab-record.json")).unwrap();
     let record: serde_json::Value = serde_json::from_slice(&record).unwrap();
     assert_eq!(record["model"], "SDForcer");
+    let parts = record["parts"].as_array().unwrap();
+    assert!(parts.iter().any(|part| part["name"] == "SkinTokens"));
 
     let error = setup.add(&[farmer]).unwrap_err();
     assert!(error.contains("[model]"), "{error}");

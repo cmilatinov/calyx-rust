@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use crate::catalog::Catalog;
 use crate::colab::Job;
+use crate::colab_skeleton;
 use crate::image::ToolInfo;
 use crate::queue::{script, setup_job, Kind};
 
@@ -77,7 +78,7 @@ const OUTLINE_ON_MACHINE: &str = "/content/calyx_outline.png";
 /// Where the object is in the concept image, white on black, beside the object.
 pub(crate) const OUTLINE: &str = "outline.png";
 
-const COMFY: &str = include_str!("colab/comfy.py");
+pub(crate) const COMFY: &str = include_str!("colab/comfy.py");
 const OBJECT_SCRIPT: &str = include_str!("colab/object.py");
 
 /// What a record says about it, and what decides which stored object is used.
@@ -100,7 +101,11 @@ pub fn info(catalog: &Catalog, kind: Kind) -> Result<ToolInfo, String> {
 /// Installs the program and the models on the machine.
 pub fn setup(catalog: &Catalog, kind: Kind) -> Result<Job, String> {
     let settings = json!({ "files": files(catalog, kind)? });
-    Ok(setup_job(script(&settings, &[COMFY, "set_up()"])))
+    let mut script = script(&settings, &[COMFY, "set_up()"]);
+    if kind == Kind::Person {
+        script = format!("{script}\n{}", colab_skeleton::setup(catalog)?);
+    }
+    Ok(setup_job(script))
 }
 
 /// Makes the object in `image` and writes it to `object`, with [`OUTLINE`] beside it.
@@ -141,8 +146,14 @@ pub fn job(
 
 /// The files of the program and the models, as the catalog pins them.
 fn files(catalog: &Catalog, kind: Kind) -> Result<Vec<Value>, String> {
+    let names = [&[kind.recipe().model], &PARTS[..]].concat();
+    files_of(catalog, &names)
+}
+
+/// The files of `names` in the catalog, as a script gets them.
+pub(crate) fn files_of(catalog: &Catalog, names: &[&str]) -> Result<Vec<Value>, String> {
     let mut files = Vec::new();
-    for name in [kind.recipe().model].iter().chain(&PARTS) {
+    for name in names {
         for file in &catalog.on_colab(name)?.files {
             files.push(json!({ "path": file.path, "url": file.url, "sha256": file.sha256 }));
         }

@@ -19,12 +19,14 @@ use serde_json::Value;
 use crate::catalog::Catalog;
 use crate::colab::{Job, Machine};
 use crate::colab_object;
+use crate::colab_skeleton;
 use crate::concept::copy_unchanged;
 use crate::gpu::take_turn;
+use crate::hash;
 use crate::image::Reference;
 use crate::model::{approved, object_stage};
 use crate::project::Project;
-use crate::stage::Stages;
+use crate::stage::{Stage, Stages};
 
 const ITEM: &str = "item.json";
 const IMAGE: &str = "image.png";
@@ -290,24 +292,45 @@ impl Queue<'_> {
         };
         let info = colab_object::info(self.catalog, item.kind)?;
         let stage = object_stage(self.stages, &info, &image, item.seed);
+        let object = self.on_machine(worker, rented, item.kind, &stage, units, out, |object| {
+            colab_object::job(self.catalog, item.kind, &image.path, item.seed, object)
+        })?;
+        if item.kind == Kind::Prop {
+            return Ok(object);
+        }
+        let info = colab_skeleton::info(self.catalog)?;
+        let decides = (hash::of_file(&object)?, item.seed, info.versions());
+        let stage = self.stages.stage("skeleton", &decides);
+        self.on_machine(worker, rented, item.kind, &stage, units, out, |skinned| {
+            Ok(colab_skeleton::job(&object, item.seed, skinned))
+        })
+    }
+
+    /// The file that `job` writes on the machine for `stage`, made now unless an earlier
+    /// run made it.
+    #[allow(clippy::too_many_arguments)]
+    fn on_machine(
+        &self,
+        worker: &Worker,
+        rented: &mut Option<Rented>,
+        kind: Kind,
+        stage: &Stage,
+        units: &mut Option<f64>,
+        out: &mut dyn Write,
+        job: impl Fn(&Path) -> Result<Job, String>,
+    ) -> Result<PathBuf, String> {
         if let Some(folder) = stage.finished() {
             return Ok(folder.join(crate::model::GENERATED));
         }
         let mut attempt = 1;
         loop {
-            let ready = self.set_up(worker, rented, item.kind, out);
+            let ready = self.set_up(worker, rented, kind, out);
             let started = ready.is_ok().then(Instant::now);
             let made = ready.and_then(|()| {
                 stage.run(|folder| {
-                    let object = folder.join(crate::model::GENERATED);
-                    let job = colab_object::job(
-                        self.catalog,
-                        item.kind,
-                        &image.path,
-                        item.seed,
-                        &object,
-                    )?;
-                    worker.machine.run(&job)
+                    worker
+                        .machine
+                        .run(&job(&folder.join(crate::model::GENERATED))?)
                 })
             });
             if let (Some(rented), Some(started)) = (rented.as_mut(), started) {
@@ -399,9 +422,13 @@ impl Queue<'_> {
         let folder = Project::open(&item.project)?.output(&item.asset)?;
         let leaf = item.asset.rsplit('/').next().unwrap_or(&item.asset);
         let file = folder.join(format!("{leaf}_colab.glb"));
+        let mut tool = colab_object::info(self.catalog, item.kind)?;
+        if item.kind == Kind::Person {
+            tool.parts.extend(colab_skeleton::info(self.catalog)?.parts);
+        }
         let record = Record {
             asset: &item.asset,
-            tool: &colab_object::info(self.catalog, item.kind)?,
+            tool: &tool,
             seed: item.seed,
             units,
             concept: &item.concept,
