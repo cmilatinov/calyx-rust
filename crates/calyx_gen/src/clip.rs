@@ -106,6 +106,9 @@ pub struct Key {
     /// The parts that move as in the take again from here on.
     #[serde(default)]
     pub free: Vec<String>,
+    /// How closed the hands are from here on.
+    pub left_grip: Option<f64>,
+    pub right_grip: Option<f64>,
     /// Three numbers for each of [`PARTS`] that it sets.
     #[serde(flatten)]
     pub set: BTreeMap<String, [f64; 3]>,
@@ -137,10 +140,12 @@ impl ClipSettings {
                 FRAMES.end()
             ));
         }
-        if [self.left_grip, self.right_grip]
+        let keyed = self
+            .keys
             .iter()
-            .any(|grip| !(0.0..=1.0).contains(grip))
-        {
+            .flat_map(|key| [key.left_grip, key.right_grip]);
+        let mut grips = keyed.flatten().chain([self.left_grip, self.right_grip]);
+        if grips.any(|grip| !(0.0..=1.0).contains(&grip)) {
             return Err("left_grip and right_grip have to be from 0 to 1".to_string());
         }
         if !self.turn.is_finite() {
@@ -193,13 +198,19 @@ impl ClipSettings {
         if self.says.is_some() && self.seeds.len() > 1 {
             return Err("keys fit one take only, so seeds has to be the chosen one".to_string());
         }
-        let mut used = BTreeSet::new();
+        let (mut used, mut gripped) = (BTreeSet::new(), BTreeSet::new());
         for key in &self.keys {
             if key.frame > last {
                 return Err(format!(
                     "a key is at frame {}, but the last one is {last}",
                     key.frame
                 ));
+            }
+            let grips = [("left_grip", key.left_grip), ("right_grip", key.right_grip)];
+            for (part, grip) in grips {
+                if grip.is_some() && !gripped.insert((key.frame, part)) {
+                    return Err(format!("two keys at frame {} set {part}", key.frame));
+                }
             }
             for part in key.set.keys().chain(&key.free) {
                 if !PARTS.contains(&part.as_str()) {

@@ -781,7 +781,17 @@ def sway(drive, often, loops):
     return np.array([*found, found[0]] if loops else found)
 
 
-def finger_sways(figure, poses, job):
+def grip(job, side, frames):
+    """How closed a hand is in every frame. Up to its first key it comes from the clip's own grip."""
+    name = side + "_grip"
+    given = sorted((key["frame"], key[name]) for key in job["keys"] if key.get(name) is not None)
+    if not given or given[0][0] > 0:
+        given.insert(0, (0, job[name]))
+    at, closed = zip(*given)
+    return curve(at, [[value] for value in closed], frames)[:, 0]
+
+
+def finger_sways(figure, poses, job, grips):
     """How far each finger bends in every frame because the arm swings, in radians."""
     found = {}
     for side in SIDES:
@@ -796,8 +806,8 @@ def finger_sways(figure, poses, job):
         # A hand that hangs is nearer to closed than to flat, so it closes by less than it opens.
         drive = np.where(drive > 0, 0.2 * drive, drive)
         # Only a loose hand gives way, neither a flat one nor half a fist.
-        closed = job[side + "_grip"]
-        drive *= min(1, 5 * closed) * min(1, max(0, 2 - 4 * closed))
+        closed = grips[side]
+        drive *= np.clip(5 * closed, 0, 1) * np.clip(2 - 4 * closed, 0, 1)
         for word, often in SWINGS.items():
             found[side, word] = sway(drive, often, job["loop"])
     return found
@@ -814,12 +824,12 @@ def loosen_wrists(figure, poses, job, sways):
             pose.turn[hand] = pose.turn[hand] @ Quaternion(along.cross(palm), WRIST * by)
 
 
-def finger_turns(figure, job, sways=None, frame=0):
-    """The turn of each finger bone against the hand, for hands as closed as the job says."""
+def finger_turns(figure, grips, sways=None, frame=0):
+    """The turn of each finger bone against the hand. `grips` has how closed each hand is."""
     turns = {}
     for side in SIDES:
         _, along, thumb, palm = figure.fingers[side]
-        closed = job[side + "_grip"]
+        closed = grips[side]
         # A hand may rest with its fingers spread or bent in any way. It is a loose one from a
         # fifth of a fist on.
         loose = min(1, 5 * closed)
@@ -1225,9 +1235,13 @@ def make_clip(job):
     poses = key(figure, base, job)
     scene = bpy.context.scene
     scene.render.fps, scene.frame_start, scene.frame_end = FPS, 0, len(poses) - 1
-    sways = finger_sways(figure, poses, job)
+    grips = {side: grip(job, side, len(poses)) for side in SIDES}
+    sways = finger_sways(figure, poses, job, grips)
     loosen_wrists(figure, poses, job, sways)
-    fingers = [finger_turns(figure, job, sways, frame) for frame in range(len(poses))]
+    fingers = [
+        finger_turns(figure, {side: grips[side][frame] for side in SIDES}, sways, frame)
+        for frame in range(len(poses))
+    ]
     save(figure, poses, fingers, job["name"])
     report = {"cut": cut, **measure(figure, poses, job, turn @ drift)}
     save_places(figure, poses, folder / "places.csv")

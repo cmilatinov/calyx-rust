@@ -261,6 +261,14 @@ fn mistakes_stop_before_any_take_is_made() {
             format!("{SAYS} left_holds = \"leg_joint_R_3\""),
             "a part of the body",
         ),
+        (key(3, "left_grip = -0.1"), "from 0 to 1"),
+        (
+            key(
+                3,
+                "left_grip = 0.1\n[[motion.key]]\nframe = 3\nleft_grip = 0.2",
+            ),
+            "two keys at frame 3 set left_grip",
+        ),
         (key(31, "hips = [0, 1, 0]"), "the last one is 30"),
         (key(3, "tail = [0, 1, 0]"), "a key cannot set tail"),
         (key(3, "right_elbow = [0, 0, 0]"), "points nowhere"),
