@@ -142,6 +142,8 @@ class Figure:
         self.right = 1 if self.rest["right_thigh"].x > self.rest["left_thigh"].x else -1
         self.fingers = {side: self.fingers_of(side) for side in SIDES}
         self.held = {side: job[side + "_holds"] for side in SIDES}
+        # The two ends of what each hand holds, at rest. The first is on the side of the thumb.
+        self.ends = {}
         self.stick = {side: self.stick_of(side) for side in SIDES}
         self.leg = sum(
             (self.rest[s + "_shin"] - self.rest[s + "_thigh"]).length
@@ -252,7 +254,11 @@ class Figure:
             raise SystemExit(f"error: {side}_holds is {name}, but nothing of the mesh follows it")
         _, _, ways = np.linalg.svd(points - points.mean(0), full_matrices=False)
         way = unit(ways[0])
-        return way if way.dot(thumb) >= 0 else -way
+        way = way if way.dot(thumb) >= 0 else -way
+        middle = Vector(points.mean(0))
+        along = (points - np.array(middle)) @ np.array(way)
+        self.ends[side] = [middle + way * float(far) for far in (along.max(), along.min())]
+        return way
 
     def follows(self):
         """What a hand holds without being its parent, with the side of that hand."""
@@ -1010,10 +1016,17 @@ def save_places(figure, poses, path):
     roles = ["left_hand", "right_hand", "left_foot", "right_foot"]
     with open(path, "w", newline="", encoding="utf-8") as file:
         table = csv.writer(file)
-        head = [f"{role}_{axis}" for role in ("hips", *roles) for axis in ("right", "up", "ahead")]
+        held = [f"{side}_{end}" for side in figure.ends for end in ("held_top", "held_end")]
+        named = ("hips", *roles, *held)
+        head = [f"{role}_{axis}" for role in named for axis in ("right", "up", "ahead")]
         table.writerow(["frame", *head])
         for frame, pose in enumerate(poses):
             places = [pose.hips, *(pose.place[role] for role in roles)]
+            for side, ends in figure.ends.items():
+                hand = side + "_hand"
+                for end in ends:
+                    away = pose.turn[hand] @ (end - figure.rest[hand])
+                    places.append(pose.place[hand] + away)
             numbers = [round(n, 3) for place in places for n in figure.shown(place)]
             table.writerow([frame, *numbers])
 

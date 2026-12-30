@@ -634,7 +634,7 @@ In `assets/calyx_gen/<asset>/`, with the seed in the name of each take:
 | `<name>_1_side.png`, `<name>_1_front.png` | At most 32 numbered frames, from the right side and the front left. The right limbs are orange, the left ones blue |
 | `<name>_1_left_hand.png`, `<name>_1_right_hand.png` | The same frames of each hand from close by, first from its outer side and then from the front |
 | `<name>_1.mp4` | Both views, twice at full speed and once at a third of it |
-| `<name>_1_places.csv` | Where hips, hands and feet are in every frame, in the numbers of a key |
+| `<name>_1_places.csv` | Where hips, hands, feet and the two ends of what a hand holds are in every frame, in the numbers of a key. `held_top` is the end on the side of the thumb |
 | `motion-record.json` | Where the takes came from, and their measurements |
 
 `motion` prints which way the hips look at the start, in the middle and at the end, and

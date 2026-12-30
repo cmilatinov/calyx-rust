@@ -4,6 +4,7 @@ the club goes where the hand does, points where the key says, and does not lift 
 usage: blender --background --python-exit-code 1 --python held.py -- the/folder/of/clip.py figure.glb
 """
 
+import csv
 import os
 import sys
 import tempfile
@@ -16,7 +17,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from clip import Figure, key, save, standing, unit
+from clip import Figure, key, save, save_places, standing, unit
 
 LIMBS = {"upper_arm": "arm_joint_{}_1", "forearm": "arm_joint_{}_2", "hand": "arm_joint_{}_3"}
 LIMBS |= {"thigh": "leg_joint_{}_1", "shin": "leg_joint_{}_2", "foot": "leg_joint_{}_3"}
@@ -96,4 +97,13 @@ assert way.dot(unit(figure.way(AIM))) > 0.9999, f"the club points to {way}"
 hand = poses[3].place["right_hand"]
 held = Vector(high) - way * 0.5
 assert (hand - held).length < 1e-3, f"the club is held at {held}, the hand is at {hand}"
+
+with tempfile.TemporaryDirectory() as work:
+    path = os.path.join(work, "places.csv")
+    save_places(figure, poses, path)
+    with open(path, newline="", encoding="utf-8") as file:
+        row = list(csv.DictReader(file))[3]
+for name, end in (("top", high), ("end", low)):
+    told = [float(row[f"right_held_{name}_{axis}"]) for axis in ("right", "up", "ahead")]
+    assert np.abs(np.array(told) - figure.shown(end)).max() < 0.002, f"{told} for the {name}"
 print("the club follows")
