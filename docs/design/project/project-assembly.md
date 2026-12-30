@@ -184,7 +184,9 @@ the DLL sees the DLL's copy, not the editor's. The ones that matter:
 - **Legion's entity counter** (`NEXT_ENTITY`): the DLL's starts over and would
   hand out entities the editor already did, so a `Scene` keeps a pointer to
   the allocator of the engine build that created it and spawns every object,
-  from either side, with it.
+  from either side, with it. It is one shared allocator and not a new one for each
+  object, because every allocator begins a block of 16 entities, and Legion
+  never frees the 384 bytes it keeps for a block.
 - **The `log` logger**: `TypeRegistry::register_crate` installs the logger
   the editor recorded in the registry's `PluginHandoff` when
   `plugin::register_plugin` began the load, so DLL log records reach the

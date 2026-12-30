@@ -9,6 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex};
 use uuid::Uuid;
 
 use crate as calyx_engine;
@@ -205,8 +206,16 @@ impl SceneId {
 /// of this function in the build that creates the scene, so the objects any
 /// code spawns into the scene, the assembly's included, take their entities
 /// from that one counter.
+///
+/// All of them come from one [`Allocate`], because each one starts a block of
+/// 16 entities of its own. A world keeps where its entities are by such
+/// blocks, 384 bytes each, and never lets go of one, not even once all of its
+/// entities are removed.
 fn allocate_entity() -> Entity {
-    Allocate::new()
+    static ENTITIES: LazyLock<Mutex<Allocate>> = LazyLock::new(Default::default);
+    ENTITIES
+        .lock()
+        .unwrap()
         .next()
         .expect("Legion's entity allocator never runs out")
 }

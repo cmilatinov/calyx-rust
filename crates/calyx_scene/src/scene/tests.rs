@@ -16,6 +16,7 @@ use legion::Entity;
 use nalgebra_glm::{self as glm, Vec3};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
+use std::collections::HashSet;
 use uuid::Uuid;
 
 #[component(uuid = "7bd0b53d-5b08-4e96-bb8b-fb3b82bf96c9", hooks(Start))]
@@ -223,6 +224,28 @@ fn objects_take_entities_from_the_scenes_allocator() {
         RECORDED.with_borrow(Clone::clone),
         vec![parent.entity, child.entity]
     );
+}
+
+/// The number of `entity`, which only its debug output shows.
+fn number(entity: Entity) -> u64 {
+    let shown = format!("{entity:?}");
+    let digits: String = shown.chars().filter(char::is_ascii_digit).collect();
+    digits.parse().expect("an entity shows its number")
+}
+
+/// A world keeps 384 bytes for each block of 16 entities it ever held, so an
+/// object that takes a block for itself leaves all of that behind when it is
+/// deleted.
+#[test]
+fn objects_share_the_blocks_their_entities_come_in() {
+    let mut scene = test_scene();
+
+    let objects: Vec<GameObject> = (0..320).map(|_| scene.create(None, None)).collect();
+
+    let blocks: HashSet<u64> = objects.iter().map(|go| number(go.entity) / 16).collect();
+    // 20 or 21 are enough. The tests that run beside this one take entities
+    // from the same blocks.
+    assert!(blocks.len() < 160, "{} blocks", blocks.len());
 }
 
 #[test]
