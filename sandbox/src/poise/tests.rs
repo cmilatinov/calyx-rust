@@ -680,7 +680,8 @@ fn a_hidden_tank_has_no_hit_number_and_no_tether() {
             .expect("the scene draws a HUD");
         scene.delete(tether);
         let number = frame.paint_commands.iter().any(|command| match command {
-            PaintCommand::Text(text) => text.text.contains("37"),
+            // Whole, since the frame rate beside it can have a 37 in it too.
+            PaintCommand::Text(text) => text.text == "37",
             _ => false,
         });
         (number, frame.paint_commands.len())
