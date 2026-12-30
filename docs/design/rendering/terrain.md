@@ -56,4 +56,4 @@ from two RGBA masks laid once over the terrain by its UVs. Its uniform,
   [track marks](../sandbox/gameplay.md#track-marks) do.
 
 The knockout scene's ground is one such terrain, written by
-`sandbox_authoring/examples/knockout.rs`.
+`sandbox/examples/knockout/main.rs`.

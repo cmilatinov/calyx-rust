@@ -1,7 +1,7 @@
 # Arena kit
 
 The models the knockout map is built from. The map's builder is
-`sandbox_authoring/examples/knockout.rs`. Its `solids` gives each placed prop its
+`sandbox/examples/knockout/main.rs`. Its `solids` gives each placed prop its
 collider, since the prefabs have none.
 
 A model that no map uses is deleted with its source. Git history has the

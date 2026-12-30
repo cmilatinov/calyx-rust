@@ -1,4 +1,4 @@
-//! PROTOTYPE (#610): what `knockout.rs` builds its scene with: the player
+//! PROTOTYPE (#610): what `main.rs` builds its scene with: the player
 //! prefab, and an [`Author`] of scenes.
 
 use std::collections::BTreeMap;
@@ -391,7 +391,7 @@ impl Author {
     /// Writes the player prefab, and returns the assets folder and the
     /// registries to load scenes with.
     fn prepare() -> (PathBuf, calyx_engine::registries::Registries) {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sandbox");
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let assets = root.join("assets");
 
         // The player prefab.

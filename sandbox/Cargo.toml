@@ -23,7 +23,14 @@ nalgebra.workspace = true
 nalgebra-glm.workspace = true
 toml.workspace = true
 
+# The `knockout` example writes the knockout scene. It is an example rather than
+# a binary because it needs the engine's `test-support` headless registries. As
+# a dependency of a binary that feature would join every `cargo build
+# --workspace`, giving the editor another engine build than the project
+# assemblies it loads (see crates/calyx_editor/tests/project_assembly_features.rs).
 [dev-dependencies]
+calyx_authoring = { path = "../crates/calyx_authoring" }
 egui.workspace = true
+image.workspace = true
 serde_json.workspace = true
 calyx_engine = { path = "../crates/calyx_engine", features = ["test-support"] }

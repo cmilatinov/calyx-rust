@@ -420,7 +420,7 @@ works only on tanks carrying its components.
 same pieces as the arena's. Its scene starts in the match, without the menu and
 the lobby.
 
-- `cargo run -p sandbox_authoring --example knockout` writes the domination
+- `cargo run -p sandbox --example knockout` writes the domination
   match, `assets/game/scenes/knockout.cxscene`, and the tank prefab. The map is
   its own: four islands of about one size, each with a theme. The west team's is
   a farm, the east team's a depot, the north one a barnyard and the middle one a
