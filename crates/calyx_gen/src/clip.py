@@ -141,6 +141,8 @@ class Figure:
         self.rest = {role: self.joint(name) for role, name in self.bone.items()}
         self.right = 1 if self.rest["right_thigh"].x > self.rest["left_thigh"].x else -1
         self.fingers = {side: self.fingers_of(side) for side in SIDES}
+        self.held = {side: job[side + "_holds"] for side in SIDES}
+        self.stick = {side: self.stick_of(side) for side in SIDES}
         self.leg = sum(
             (self.rest[s + "_shin"] - self.rest[s + "_thigh"]).length
             + (self.rest[s + "_foot"] - self.rest[s + "_shin"]).length
@@ -162,6 +164,11 @@ class Figure:
             ahead = (spot["left_thigh"] - spot["right_thigh"]).cross(UP)
         # The clip may begin crouched, so the pictures need the height at rest.
         low, high = self.height()
+        # They stand on their feet, although a weapon may hang lower.
+        feet = [name for role, name in self.bone.items() if role.endswith(("_foot", "_toe"))]
+        soles = self.points_of(feet)
+        if len(soles):
+            low = float(soles[:, 2].min())
         self.high = high - low
         middle = (spot["left_thigh"] + spot["right_thigh"]) / 2
         turn = Quaternion(UP, -math.atan2(ahead.x, -ahead.y)).to_matrix().to_4x4()
@@ -172,6 +179,21 @@ class Figure:
                 obj.parent = self.holder
         self.holder.matrix_world = turn @ Matrix.Translation((-middle.x, -middle.y, -low))
         bpy.context.view_layer.update()
+
+    def points_of(self, names):
+        """The corners at rest that follow the bones `names` more than any other."""
+        found = [np.empty((0, 3))]
+        for obj in self.meshes:
+            points = np.empty(len(obj.data.vertices) * 3, np.float32)
+            obj.data.vertices.foreach_get("co", points)
+            ours = np.full(len(obj.data.vertices), obj.parent_bone in names)
+            groups = {group.index for group in obj.vertex_groups if group.name in names}
+            for vertex in obj.data.vertices if groups else ():
+                most = max(vertex.groups, key=lambda group: group.weight, default=None)
+                ours[vertex.index] |= most is not None and most.group in groups
+            world = np.array(obj.matrix_world)
+            found.append(points.reshape(-1, 3)[ours] @ world[:3, :3].T + world[:3, 3])
+        return np.concatenate(found)
 
     def height(self):
         """How low and how high its meshes reach as they are now."""
@@ -217,6 +239,29 @@ class Figure:
         # Not every character has its palms down at rest, but no hand is the other one.
         palm = along.cross(thumb) * (1 if wrist.x > 0 else -1)
         return found, along, thumb, palm
+
+    def stick_of(self, side):
+        """The way that a hand's `aim` turns: along what it holds, else along a stick in its fist.
+        It points out of the fist on the side of the thumb."""
+        thumb, name = self.fingers[side][2], self.held[side]
+        if not name:
+            return thumb
+        bones = self.rig.data.bones
+        points = self.points_of([name, *(bone.name for bone in bones[name].children_recursive)])
+        if len(points) < 2:
+            raise SystemExit(f"error: {side}_holds is {name}, but nothing of the mesh follows it")
+        _, _, ways = np.linalg.svd(points - points.mean(0), full_matrices=False)
+        way = unit(ways[0])
+        return way if way.dot(thumb) >= 0 else -way
+
+    def follows(self):
+        """What a hand holds without being its parent, with the side of that hand."""
+        found = {}
+        for side, name in self.held.items():
+            above = self.rig.data.bones[name].parent_recursive if name else []
+            if name and self.bone[side + "_hand"] not in [bone.name for bone in above]:
+                found[name] = side
+        return found
 
     def along(self, start, end):
         return unit(self.rest[end] - self.rest[start])
@@ -604,7 +649,7 @@ class Pose:
     def aim(self, side, way, counts):
         """Turns the hand until what it holds points along `way`."""
         hand, lower = side + "_hand", side + "_forearm"
-        held = self.turn[hand] @ self.figure.fingers[side][2]
+        held = self.turn[hand] @ self.figure.stick[side]
         by = Quaternion().slerp(held.rotation_difference(unit(way)), counts)
         self.turn[hand] = by @ self.turn[hand]
         # The forearm twists with it.
@@ -845,7 +890,8 @@ def save(figure, poses, fingers, name):
     order = [b for b in rig.data.bones if b.parent is None]
     for bone in order:
         order.extend(bone.children)
-    moved = [bone.name for bone in order if bone.name in roles or bone.name in fingers[0]]
+    follows = figure.follows()
+    moved = [b.name for b in order if b.name in {*roles, *fingers[0], *follows}]
     for pose in rig.pose.bones:
         pose.rotation_mode = "QUATERNION"
     for frame, now in enumerate(poses):
@@ -861,6 +907,9 @@ def save(figure, poses, fingers, name):
             elif bone.name in fingers[frame]:
                 hand, bent = fingers[frame][bone.name]
                 turn = now.turn[hand] @ bent
+            elif bone.name in follows:
+                hand = follows[bone.name] + "_hand"
+                turn = now.turn[hand]
             matrix = held.copy()
             if turn is not None:
                 own = spin.inverted() @ turn @ spin @ rest.to_quaternion()
@@ -868,6 +917,9 @@ def save(figure, poses, fingers, name):
                 matrix.translation = held.translation
                 if roles.get(bone.name) == "hips":
                     matrix.translation = into @ now.place["hips"]
+                elif bone.name in follows:
+                    away = figure.joint(bone.name) - figure.rest[hand]
+                    matrix.translation = into @ (now.place[hand] + turn @ away)
             whole[bone.name] = matrix
             if bone.name in moved:
                 pose = rig.pose.bones[bone.name]
@@ -876,7 +928,7 @@ def save(figure, poses, fingers, name):
                 turned.make_compatible(pose.rotation_quaternion)
                 pose.rotation_quaternion = turned
                 pose.keyframe_insert("rotation_quaternion", frame=frame)
-                if roles.get(bone.name) == "hips":
+                if roles.get(bone.name) == "hips" or bone.name in follows:
                     pose.location = basis.translation
                     pose.keyframe_insert("location", frame=frame)
     return action

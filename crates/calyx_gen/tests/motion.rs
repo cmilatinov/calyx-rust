@@ -253,6 +253,14 @@ fn mistakes_stop_before_any_take_is_made() {
         ),
         (format!("{SAYS} right_grip = 2.0"), "from 0 to 1"),
         (format!("{SAYS} jump = true"), "unknown field `jump`"),
+        (
+            format!("{SAYS} left_holds = \"sword\""),
+            "none of its bones",
+        ),
+        (
+            format!("{SAYS} left_holds = \"leg_joint_R_3\""),
+            "a part of the body",
+        ),
         (key(31, "hips = [0, 1, 0]"), "the last one is 30"),
         (key(3, "tail = [0, 1, 0]"), "a key cannot set tail"),
         (key(3, "right_elbow = [0, 0, 0]"), "points nowhere"),
@@ -420,7 +428,20 @@ fn a_foot_that_does_not_go_back_with_the_floor_slides() {
 
 #[test]
 #[ignore = "needs Blender"]
+fn a_club_follows_the_hand_that_holds_it() {
+    let said = in_blender("held.py", &[FIGURE]);
+    assert!(said.contains("the club follows"), "{said}");
+}
+
+#[test]
+#[ignore = "needs Blender"]
 fn spread_fingers_close_to_a_fist() {
+    let said = in_blender("hands.py", &[]);
+    assert!(said.contains("the hands close"), "{said}");
+}
+
+/// What a script in `tests/support` says about `clip.py`.
+fn in_blender(script: &str, more: &[&str]) -> String {
     let crate_folder = Path::new(env!("CARGO_MANIFEST_DIR"));
     let output = std::process::Command::new(
         Blender::find(None, &tools::default_folder())
@@ -428,11 +449,11 @@ fn spread_fingers_close_to_a_fist() {
             .path(),
     )
     .args(["--background", "--python-exit-code", "1", "--python"])
-    .arg(crate_folder.join("tests/support/hands.py"))
+    .arg(crate_folder.join("tests/support").join(script))
     .arg("--")
     .arg(crate_folder.join("src"))
+    .args(more)
     .output()
     .unwrap();
-    let said = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
-    assert!(said.contains("the hands close"), "{said}");
+    (String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr)).into()
 }

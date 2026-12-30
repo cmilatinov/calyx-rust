@@ -149,6 +149,15 @@ impl Bones {
             limbs: found,
         })
     }
+
+    /// Whether the bone called `name` is one of them.
+    pub(crate) fn has(&self, name: &str) -> bool {
+        let line = self.spine.iter().chain(&self.neck);
+        let mut all = line
+            .chain(self.limbs.values())
+            .chain([&self.hips, &self.head]);
+        all.any(|bone| bone == name)
+    }
 }
 
 fn take(found: &mut BTreeMap<String, String>, part: &str) -> String {

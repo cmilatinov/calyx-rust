@@ -89,6 +89,9 @@ pub struct ClipSettings {
     pub left_grip: f64,
     #[serde(default = "relaxed")]
     pub right_grip: f64,
+    /// The bone of what the hand holds. It follows the hand, and the hand aims it.
+    pub left_holds: Option<String>,
+    pub right_holds: Option<String>,
     /// The bones whose names say too little, by their part.
     #[serde(default)]
     pub bones: BTreeMap<String, String>,
@@ -221,6 +224,30 @@ impl ClipSettings {
         Ok(())
     }
 
+    /// Whether what the hands hold has a bone of its own.
+    fn check_held(&self, glb: &Glb, bones: &Bones) -> Result<(), String> {
+        let joints = glb.joints();
+        let held = [
+            ("left_holds", &self.left_holds),
+            ("right_holds", &self.right_holds),
+        ];
+        for (setting, name) in held {
+            let Some(name) = name else { continue };
+            if !joints.iter().any(|joint| joint.name == *name) {
+                return Err(format!("{setting} is {name}, which is none of its bones"));
+            }
+            if bones.has(name) {
+                return Err(format!("{setting} is {name}, which is a part of the body"));
+            }
+        }
+        if self.left_holds.is_some() && self.left_holds == self.right_holds {
+            return Err(
+                "only one hand can lead what both hold, so leave the other out".to_string(),
+            );
+        }
+        Ok(())
+    }
+
     fn request(&self, seed: u32) -> Option<MotionRequest> {
         let trimmed = |act: &Act| Act {
             says: act.says.trim().to_string(),
@@ -254,6 +281,8 @@ pub struct ClipJob {
     pub in_place: bool,
     pub left_grip: f64,
     pub right_grip: f64,
+    pub left_holds: Option<String>,
+    pub right_holds: Option<String>,
     pub keys: Vec<Key>,
 }
 
@@ -412,9 +441,9 @@ fn wanted(project: &Project, path: &Path) -> Result<Wanted, String> {
     let character = std::path::absolute(&character).unwrap_or(character);
     let in_character = |err: String| in_file(format!("{}: {err}", character.display()));
     let file = std::fs::read(&character).map_err(|err| in_character(err.to_string()))?;
-    let bones = Glb::read(&file)
-        .and_then(|glb| Bones::find(&glb, &settings.bones))
-        .map_err(in_character)?;
+    let glb = Glb::read(&file).map_err(in_character)?;
+    let bones = Bones::find(&glb, &settings.bones).map_err(in_character)?;
+    settings.check_held(&glb, &bones).map_err(in_character)?;
     Ok(Wanted {
         name,
         description: asset.description,
@@ -461,6 +490,8 @@ fn one(animator: &Animator, clip: &Wanted, out: &mut dyn Write) -> Result<(), St
             in_place: settings.in_place,
             left_grip: settings.left_grip,
             right_grip: settings.right_grip,
+            left_holds: settings.left_holds.clone(),
+            right_holds: settings.right_holds.clone(),
             keys: settings.keys.clone(),
         };
         let _ = writeln!(
