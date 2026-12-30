@@ -128,13 +128,17 @@ impl Catalog {
             .ok_or_else(|| format!("the catalog has no {name} for Colab"))
     }
 
-    /// The tool called `name`, once it is installed in `root`.
-    pub fn installed(&self, root: &Path, name: &str) -> Result<&Tool, String> {
-        let tool = self
-            .tools
+    /// The tool called `name`, whether it is installed or not.
+    pub fn tool(&self, name: &str) -> Result<&Tool, String> {
+        self.tools
             .iter()
             .find(|tool| tool.name == name)
-            .ok_or_else(|| format!("the catalog has no {name}"))?;
+            .ok_or_else(|| format!("the catalog has no {name}"))
+    }
+
+    /// The tool called `name`, once it is installed in `root`.
+    pub fn installed(&self, root: &Path, name: &str) -> Result<&Tool, String> {
+        let tool = self.tool(name)?;
         let intact = tool
             .files
             .iter()

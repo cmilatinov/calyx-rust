@@ -18,7 +18,6 @@ use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
 use crate::mesh::{MeshTool, Picture, PropJob, Report, PROP, REVIEW, TEXTURES};
 use crate::project::{AssetFile, ModelSettings, Project};
-use crate::queue::Kind;
 use crate::stage::{Stage, Stages};
 use crate::vibe::{Style, Vibe};
 
@@ -116,31 +115,27 @@ pub(crate) struct Approved {
     pub concept: Value,
 }
 
-/// The chosen concept images of `assets`.
+/// The chosen concept image of the asset file at `path`, of a person or a prop.
 pub(crate) fn approved(
     project: &Project,
-    kind: Kind,
-    assets: &[PathBuf],
-) -> Result<Vec<Approved>, String> {
-    let approved = |path: &PathBuf| {
-        let (name, asset) = project.asset::<AssetFile>(path)?;
-        let (seed, height) = match kind {
-            Kind::Prop => (asset.model_settings(path)?.seed, None),
-            Kind::Person => {
-                let body = asset.body_settings(path)?;
-                (body.seed, Some(body.height))
-            }
-        };
-        let concept = concept_of(project, path, &asset)?;
-        Ok(Approved {
-            name,
-            seed,
-            height,
-            concept: serde_json::to_value(&concept).expect("records serialize"),
-            image: concept.image,
-        })
+    path: &Path,
+    is_person: bool,
+) -> Result<Approved, String> {
+    let (name, asset) = project.asset::<AssetFile>(path)?;
+    let (seed, height) = if is_person {
+        let body = asset.body_settings(path)?;
+        (body.seed, Some(body.height))
+    } else {
+        (asset.model_settings(path)?.seed, None)
     };
-    assets.iter().map(approved).collect()
+    let concept = concept_of(project, path, &asset)?;
+    Ok(Approved {
+        name,
+        seed,
+        height,
+        concept: serde_json::to_value(&concept).expect("records serialize"),
+        image: concept.image,
+    })
 }
 
 /// The stage that keeps the object `info` describes, made of `image`.

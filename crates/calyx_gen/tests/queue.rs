@@ -4,17 +4,30 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use calyx_gen::audio::{Clip, RATE};
 use calyx_gen::catalog::Catalog;
 use calyx_gen::colab::{Job, Machine, Units};
+use calyx_gen::colab_sound;
+use calyx_gen::concept::{concept, Studio};
+use calyx_gen::gpu::GpuLock;
+use calyx_gen::image::{Flux2Klein, ToolInfo};
 use calyx_gen::project::Project;
 use calyx_gen::queue::{Kind, Queue, Worker};
+use calyx_gen::recording::Booth;
+use calyx_gen::sfx::sfx;
+use calyx_gen::sound_tool::{SoundRequest, SoundTool};
 use calyx_gen::stage::Stages;
+use calyx_gen::texture::texture;
+use image::{GrayImage, Luma, Rgb, RgbImage};
 use serde_json::{json, Value};
 
 #[allow(dead_code)]
 #[path = "support/meshes.rs"]
 mod meshes;
 use meshes::contents;
+#[path = "support/painted.rs"]
+mod painted;
+use painted::Game;
 
 /// What happens to one item.
 #[derive(Clone, Copy)]
@@ -29,8 +42,9 @@ enum Fate {
     Killed,
 }
 
-/// Writes the approved image as the object, and [`skinned`] as a person with a skeleton. It uses 50 units in a second, and an item
-/// takes at least 20 ms.
+/// Writes the approved image as the object, [`skinned`] as a person with a skeleton,
+/// [`maps`] for a texture and [`tone`] for a sound. It uses 50 units in a second, and an
+/// item takes at least 20 ms.
 struct FakeColab {
     running: Cell<bool>,
     /// How often it has no GPU free before it gives one.
@@ -112,12 +126,24 @@ impl Machine for FakeColab {
 
     fn run(&self, job: &Job) -> Result<(), String> {
         assert!(self.running.get(), "a job needs a running machine");
-        let [(image, _)] = job.inputs.as_slice() else {
+        if job.outputs.is_empty() {
             self.log("set up");
             return Ok(());
-        };
-        let image = std::fs::read_to_string(image).unwrap();
-        self.log(image.clone());
+        }
+        let input = job
+            .inputs
+            .first()
+            .map(|(file, _)| std::fs::read(file).unwrap());
+        let seed = job.script.split_once("\\\"seed\\\":").map(|(_, rest)| {
+            let digits = rest.split(|c: char| !c.is_ascii_digit()).next();
+            digits.unwrap().parse::<u32>().unwrap()
+        });
+        let is_texture = job.outputs.len() == 5;
+        self.log(match &input {
+            None => format!("sound {}", seed.unwrap()),
+            Some(_) if is_texture => "texture".to_string(),
+            Some(text) => String::from_utf8(text.clone()).unwrap(),
+        });
         std::thread::sleep(Duration::from_millis(20));
         let fate = match self.fates.borrow_mut().as_mut_slice() {
             [] => Fate::Made,
@@ -128,12 +154,14 @@ impl Machine for FakeColab {
         }
         match fate {
             Fate::Made => {
-                // The object comes with its outline.
-                let made = match job.outputs.as_slice() {
-                    [_] => skinned(),
-                    _ => image.into_bytes(),
-                };
-                std::fs::write(&job.outputs[0].1, made).unwrap();
+                match (input, job.outputs.as_slice()) {
+                    (None, [(_, file)]) => tone(seed.unwrap()).write(file).unwrap(),
+                    (Some(_), [(_, file)]) => std::fs::write(file, skinned()).unwrap(),
+                    // The object comes with its outline.
+                    (Some(image), [(_, file), _]) => std::fs::write(file, image).unwrap(),
+                    (Some(picture), files) => maps(&picture, files),
+                    (None, _) => panic!("a sound is one file"),
+                }
                 self.made.set(self.made.get() + 1);
                 (self.then.borrow_mut())(self.made.get());
                 Ok(())
@@ -164,6 +192,38 @@ impl Machine for FakeColab {
         assert!(self.running.replace(false), "only a running one is stopped");
         self.log("stop");
         Ok(())
+    }
+}
+
+/// Seven beeps, or silence for the seed 5.
+fn tone(seed: u32) -> Clip {
+    let gain = if seed == 5 { 0.0 } else { 0.02 * seed as f32 };
+    let samples = (0..8 * RATE).map(|at| match at % RATE {
+        within if at > RATE && within < RATE / 4 => gain * (at as f32 * 0.06).sin(),
+        _ => 0.0,
+    });
+    Clip::new(vec![samples.collect()])
+}
+
+/// The picture at half its size, which is quicker, and which rises to the right and faces up the image, with a
+/// roughness of 100 and an occlusion of 200.
+fn maps(picture: &[u8], files: &[(String, PathBuf)]) {
+    let picture = image::load_from_memory(picture).unwrap().to_rgb8();
+    let size = picture.width() / 2;
+    let grey = |value: u8| GrayImage::from_pixel(size, size, Luma([value]));
+    for (_, file) in files {
+        let saved = match file.file_stem().unwrap().to_str().unwrap() {
+            "color" => RgbImage::from_fn(size, size, |x, y| picture[(x * 2, y * 2)]).save(file),
+            "height" => {
+                let rising = |x, _| Luma([(x * 100) as u16]);
+                image::ImageBuffer::from_fn(size, size, rising).save(file)
+            }
+            "normal" => RgbImage::from_pixel(size, size, Rgb([128, 200, 231])).save(file),
+            "roughness" => grey(100).save(file),
+            "occlusion" => grey(200).save(file),
+            other => panic!("no map is called {other}"),
+        };
+        saved.unwrap();
     }
 }
 
@@ -567,7 +627,7 @@ fn people_from_the_developers_images_are_made_with_their_own_model() {
     setup.run(&colab);
     // Each kind needs models of its own, and a person gets a skeleton after the body.
     let done = [
-        "start", "set up", "lamp", "set up", "farmer", "farmer", "stop",
+        "start", "set up", "lamp", "set up", "set up", "farmer", "farmer", "stop",
     ];
     assert_eq!(colab.asked(), done);
     let folder = setup.output("farmer");
@@ -601,4 +661,208 @@ fn people_from_the_developers_images_are_made_with_their_own_model() {
 
     let error = setup.add(&[farmer]).unwrap_err();
     assert!(error.contains("[model]"), "{error}");
+}
+
+/// A project whose textures are stored as those of the PC's own image tool.
+fn textured(name: &str) -> (Setup, Game) {
+    let mut game = Game::new(&format!("queue {name}"));
+    game.tool = Flux2Klein::pinned(&Catalog::built_in()).unwrap();
+    let root = game.root.clone();
+    (Setup { root }, game)
+}
+
+fn planks(x: u32, _: u32) -> [u8; 3] {
+    if x % 128 < 8 {
+        [60, 40, 30]
+    } else {
+        [150, 110, 80]
+    }
+}
+
+#[test]
+fn an_approved_texture_gets_larger_maps_and_keeps_its_picture_and_material() {
+    let (setup, game) = textured("texture");
+    let text = "description = \"planks\"\nmaterial = \"metal\"\nseed = 4\n";
+    let asset = game.asset("planks.toml", text);
+    let add = || setup.add_as(Kind::Texture, std::slice::from_ref(&asset));
+    assert!(add().unwrap_err().contains("run `calyx_gen texture`"));
+    game.run(texture, std::slice::from_ref(&asset), &planks)
+        .unwrap();
+    // Another picture than the approved one is not sent.
+    game.asset("planks.toml", &text.replace('4', "5"));
+    assert!(add().unwrap_err().contains("run `calyx_gen texture`"));
+    game.asset("planks.toml", text);
+
+    let folder = game.output("planks");
+    let read = |file: &str| std::fs::read(folder.join(file)).unwrap();
+    let kept = ["planks.cxmat", "planks.meta", "color.meta"];
+    let before = kept.map(read);
+    let small = image::open(folder.join("color.png")).unwrap().to_rgb8();
+    add().unwrap();
+    let colab = FakeColab::new(&[]);
+    setup.run(&colab);
+    assert_eq!(colab.asked(), ["start", "set up", "texture", "stop"]);
+
+    assert_eq!(kept.map(read), before);
+    let open = |name: &str| image::open(folder.join(name)).unwrap();
+    let color = open("color.png").to_rgb8();
+    assert_eq!(color.dimensions(), (512, 512));
+    for at in [1, 30, 350] {
+        let (new, old) = (color[(at, 4)], small[(at * 2, 8)]);
+        let same = new.0.iter().zip(old.0).all(|(a, b)| a.abs_diff(b) < 12);
+        assert!(same, "{new:?} {old:?}");
+    }
+    assert_eq!(open("height.png").to_luma16()[(300, 0)][0], 30_000);
+    // Green stays up the image, and the material sets the metalness.
+    assert!(open("normal.png").to_rgb8()[(5, 5)][1] > 190);
+    assert_eq!(open("orm.png").to_rgb8()[(5, 5)], Rgb([200, 100, 255]));
+    assert_eq!(open("tiled.png").width(), 1536);
+    let record = painted::record(&folder);
+    assert_eq!(record["model"], "Comfy Tatami");
+    assert_eq!(record["picture_tool"]["model"], "FLUX.2 klein 4B");
+    assert_eq!(record["images"][0]["seed"], 4);
+    assert!(record["units"].as_f64().unwrap() > 0.0);
+
+    // Another relief needs neither a new approval nor the machine.
+    game.asset("planks.toml", &format!("{text}relief = 0.0"));
+    add().unwrap();
+    setup.run(&colab);
+    assert!(colab.asked().is_empty());
+    let flat = open("normal.png").to_rgb8()[(5, 5)];
+    assert_eq!(flat, Rgb([128, 128, 255]));
+}
+
+/// `concept` without a reference of its own.
+fn sheets_of(
+    studio: &Studio,
+    assets: &[PathBuf],
+    out: &mut dyn std::io::Write,
+) -> Result<(), String> {
+    concept(studio, assets, None, out)
+}
+
+#[test]
+fn a_texture_from_colab_follows_the_vibe() {
+    let (setup, game) = textured("vibe");
+    let vibe = include_str!("support/vibe.toml");
+    let sheets = game.asset("vibe.toml", vibe);
+    let grey = |_, _| [128; 3];
+    game.run(sheets_of, &[sheets], &grey).unwrap();
+    game.asset("vibe.toml", &format!("{vibe}sheet = 1"));
+    let asset = game.asset(
+        "planks.toml",
+        "description = \"planks\"\nmaterial = \"wood\"",
+    );
+    game.run(texture, std::slice::from_ref(&asset), &planks)
+        .unwrap();
+    setup.add_as(Kind::Texture, &[asset]).unwrap();
+    setup.run(&FakeColab::new(&[]));
+    let folder = game.output("planks");
+    // 100 of 255 is smoother than the vibe allows, which begins at 0.4.
+    let roughness = image::open(folder.join("orm.png")).unwrap().to_rgb8()[(5, 5)][1];
+    assert!(roughness > 100, "{roughness}");
+    assert!(
+        painted::record(&folder)["correction"]["color_moved"]
+            .as_f64()
+            .unwrap()
+            > 0.0
+    );
+}
+
+/// Fails, since the takes from Colab have to be used.
+struct NoTool(ToolInfo);
+
+impl SoundTool for NoTool {
+    fn info(&self) -> &ToolInfo {
+        &self.0
+    }
+
+    fn needs_mib(&self) -> u64 {
+        0
+    }
+
+    fn longest_seconds(&self) -> f32 {
+        30.0
+    }
+
+    fn generate(&self, _: &SoundRequest, _: &Path, _: &GpuLock) -> Result<(), String> {
+        Err("this PC made a sound".to_string())
+    }
+}
+
+#[test]
+fn a_sound_comes_in_takes_to_choose_from() {
+    let game = Game::new("queue takes");
+    let setup = Setup {
+        root: game.root.clone(),
+    };
+    let text = "description = \"a beep\"\nseconds = 8\nseed = 5\ntakes = 3\nvariations = 2\n";
+    let asset = game.asset("beep.toml", text);
+    // The description is enough, without any image.
+    setup
+        .add_as(Kind::Sfx, std::slice::from_ref(&asset))
+        .unwrap();
+    // The run is ended after the second take.
+    let colab = FakeColab::new(&[Fate::Made, Fate::Made, Fate::Killed]);
+    let run = std::panic::AssertUnwindSafe(|| setup.run(&colab));
+    assert!(std::panic::catch_unwind(run).is_err());
+    let takes = ["start", "set up", "sound 5", "sound 6", "sound 7"];
+    assert_eq!(colab.asked(), takes);
+    let said = setup.run(&colab);
+    assert_eq!(
+        colab.asked(),
+        ["stop", "start", "set up", "sound 7", "stop"]
+    );
+    assert!(said.contains("listen.html"), "{said}");
+
+    let folder = game.output("beep");
+    let loudness = |file: &str| Clip::read(&folder.join(file)).unwrap().loudest_moment();
+    for file in [
+        "take-2-1.wav",
+        "take-2-2.wav",
+        "take-3-1.wav",
+        "sound-2.wav",
+    ] {
+        assert!((loudness(file) + 20.0).abs() < 0.1, "{file}");
+    }
+    // The first one is silent, so the second is in the game.
+    let chosen = |take: usize| painted::record(&folder)["takes"][take - 1]["chosen"] == true;
+    assert!(!chosen(1) && chosen(2) && !chosen(3));
+    let page = std::fs::read_to_string(game.output("listen.html")).unwrap();
+    for text in [
+        "<h3>Take 1 (seed 5)</h3>\n<p>the generated sound is silent",
+        "<h3>Take 2 (seed 6), the one in the game</h3>",
+        "src=\"beep/take-3-2.wav\"",
+        "src=\"beep/sound-1.wav\"",
+    ] {
+        assert!(page.contains(text), "{text} is not in {page}");
+    }
+
+    // The number in the asset file chooses another one, without a machine.
+    let sfx = |text: &str| {
+        let asset = game.asset("beep.toml", text);
+        let booth = Booth {
+            project: &game.project(),
+            tool: &NoTool(game.tool.clone()) as _,
+            gpu: &game.gpu(),
+            stages: &Stages::new(&game.root.join("tools")),
+        };
+        let colab = colab_sound::info(&Catalog::built_in()).unwrap();
+        sfx(&booth, &colab, &[asset], &mut Vec::new())
+    };
+    let text = text.replace("variations = 2", "variations = 1");
+    sfx(&format!("{text}take = 3")).unwrap();
+    assert!(!chosen(2) && chosen(3));
+    let read = |file: &str| std::fs::read(folder.join(file)).unwrap();
+    assert_eq!(read("sound-1.wav"), read("take-3-1.wav"));
+    assert!(!folder.join("sound-2.wav").exists() && !folder.join("take-2-2.wav").exists());
+    let err = sfx(&format!("{text}take = 1")).unwrap_err();
+    assert!(
+        err.contains("take 1: the generated sound is silent"),
+        "{err}"
+    );
+    let err = sfx(&format!("{text}take = 4")).unwrap_err();
+    assert!(err.contains("there is no take 4"), "{err}");
+    // A failed choice leaves the sounds as they were.
+    assert!(folder.join("sound-1.wav").is_file());
 }

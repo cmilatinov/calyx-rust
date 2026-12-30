@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use calyx_gen::audio::{Clip, RATE};
+use calyx_gen::catalog::Catalog;
+use calyx_gen::colab_sound;
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{Part, ToolInfo};
 use calyx_gen::music::music;
@@ -200,7 +202,8 @@ impl Setup {
     }
 
     fn sfx(&self, tool: &Whistler, asset: &Path) -> Result<String, String> {
-        self.with::<dyn SoundTool>(tool, |booth, out| sfx(booth, &[asset.into()], out))
+        let colab = colab_sound::info(&Catalog::built_in()).unwrap();
+        self.with::<dyn SoundTool>(tool, |booth, out| sfx(booth, &colab, &[asset.into()], out))
     }
 
     fn music(&self, tool: &Pianist, asset: &Path) -> Result<String, String> {

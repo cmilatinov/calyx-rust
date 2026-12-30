@@ -28,6 +28,8 @@ pub mod clip;
 pub mod colab;
 pub mod colab_object;
 pub mod colab_skeleton;
+pub mod colab_sound;
+pub mod colab_texture;
 pub mod concept;
 pub mod correct;
 pub mod doctor;

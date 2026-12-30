@@ -19,6 +19,7 @@ use calyx_gen::character::character;
 use calyx_gen::clip::{motion, Animator};
 use calyx_gen::colab::Colab;
 use calyx_gen::colab_object;
+use calyx_gen::colab_sound;
 use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
 use calyx_gen::editor::CalyxCtl;
@@ -242,8 +243,8 @@ enum Action {
 
 #[derive(Subcommand)]
 enum QueueAction {
-    /// Adds assets whose concept image the developer approved, also while `run`
-    /// works.
+    /// Adds assets whose image, or whose description of a sound, the developer
+    /// approved, also while `run` works.
     Add {
         #[command(subcommand)]
         kind: AddAction,
@@ -275,6 +276,24 @@ enum AddAction {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Textures that `texture` made, enlarged to 2048 x 2048 with better maps.
+    Texture {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files of finished textures.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
+    /// Sound effects, each in as many takes as its asset file says.
+    Sfx {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files as `sfx` takes them.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
 }
 
 /// The GPUs that fit every kind of item, the fastest first.
@@ -287,6 +306,8 @@ fn queue_action(command: QueueAction, queue: &Queue) -> Result<(), String> {
             let (kind, project, assets) = match kind {
                 AddAction::Prop { project, assets } => (Kind::Prop, project, assets),
                 AddAction::Person { project, assets } => (Kind::Person, project, assets),
+                AddAction::Texture { project, assets } => (Kind::Texture, project, assets),
+                AddAction::Sfx { project, assets } => (Kind::Sfx, project, assets),
             };
             queue.add(kind, &Project::open(&project)?, &assets, &mut out)
         }
@@ -336,7 +357,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };
-            sfx(&booth, &assets, &mut out)
+            sfx(&booth, &colab_sound::info(&catalog)?, &assets, &mut out)
         }
         Action::Music { project, assets } => {
             let booth = Booth {
@@ -358,7 +379,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 mesh: &Blender::find(blender, &cli.tools)?,
                 gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
-                colab: &colab_object::info(&catalog, Kind::Prop)?,
+                colab: &colab_object::info(&catalog, &colab_object::PROP)?,
             };
             model(&shop, &assets, &mut out)
         }
@@ -380,7 +401,7 @@ fn run(cli: Cli) -> Result<(), String> {
                         mesh: &blender,
                         gpu: &Gpu::of_this_pc(),
                         stages: &Stages::new(&cli.tools),
-                        colab: &colab_object::info(&catalog, Kind::Prop)?,
+                        colab: &colab_object::info(&catalog, &colab_object::PROP)?,
                     };
                     model::rough(&shop, &asset, &mut out)?
                 }

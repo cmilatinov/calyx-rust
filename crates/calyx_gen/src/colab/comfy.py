@@ -1,33 +1,6 @@
-# Runs ComfyUI on the rented machine. `calyx_gen` puts the settings of the job
-# in front of this as `JOB`.
-import hashlib
-import os
-import shutil
-import subprocess
-import time
-import urllib.error
-import urllib.request
-import zipfile
-from concurrent.futures import ThreadPoolExecutor
-
+# Runs ComfyUI on the rented machine.
 COMFY = "/content/ComfyUI"
-SERVER = "http://127.0.0.1:8188"
 LOG = "/content/comfy.log"
-
-
-def download(file):
-    """Downloads a file to its path in /content, unless it is there."""
-    path = "/content/" + file["path"]
-    if os.path.exists(path):
-        return
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    subprocess.run(["curl", "-sSfL", "--retry", "5", "-o", path + ".part", file["url"]], check=True)
-    with open(path + ".part", "rb") as part:
-        found = hashlib.file_digest(part, "sha256").hexdigest()
-    if found != file["sha256"]:
-        raise RuntimeError(f"{file['url']} has the hash {found}")
-    os.rename(path + ".part", path)
-    print("downloaded", file["path"], flush=True)
 
 
 def set_up():
@@ -56,12 +29,12 @@ def set_up():
     start_server()
 
 
-def start_server():
+def start_server(*options):
     # One that runs does not know models that were added later.
     subprocess.run(["pkill", "-f", "main.py --listen 127.0.0.1"])
     time.sleep(2)
     subprocess.Popen(
-        ["python3", "main.py", "--listen", "127.0.0.1", "--port", "8188"],
+        ["python3", "main.py", "--listen", "127.0.0.1", "--port", "8188", *options],
         cwd=COMFY,
         stdout=open(LOG, "w"),
         stderr=subprocess.STDOUT,

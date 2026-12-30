@@ -83,7 +83,9 @@ pub fn music(
             description: &asset.description,
             tool: booth.tool.info(),
             request: &request,
+            units: None,
             sounds: Vec::new(),
+            takes: Vec::new(),
         };
         let clips = vec![(MUSIC.to_string(), clip.clip)];
         write(booth.project, record, true, clips, out)?;
