@@ -262,6 +262,7 @@ fn mistakes_stop_before_any_take_is_made() {
             "a part of the body",
         ),
         (key(3, "left_grip = -0.1"), "from 0 to 1"),
+        (key(3, "free = [\"left_grip\"]"), "cannot free left_grip"),
         (
             key(
                 3,

@@ -182,9 +182,9 @@ class Figure:
         self.holder.matrix_world = turn @ Matrix.Translation((-middle.x, -middle.y, -low))
         bpy.context.view_layer.update()
 
-    def points_of(self, names):
-        """The corners at rest that follow the bones `names` more than any other."""
-        found = [np.empty((0, 3))]
+    def parts_of(self, names):
+        """Of each mesh its corners at rest, and which of them follow the bones `names` more
+        than any other."""
         for obj in self.meshes:
             points = np.empty(len(obj.data.vertices) * 3, np.float32)
             obj.data.vertices.foreach_get("co", points)
@@ -194,8 +194,34 @@ class Figure:
                 most = max(vertex.groups, key=lambda group: group.weight, default=None)
                 ours[vertex.index] |= most is not None and most.group in groups
             world = np.array(obj.matrix_world)
-            found.append(points.reshape(-1, 3)[ours] @ world[:3, :3].T + world[:3, 3])
-        return np.concatenate(found)
+            yield obj.data, points.reshape(-1, 3) @ world[:3, :3].T + world[:3, 3], ours
+
+    def points_of(self, names):
+        """The corners at rest that follow the bones `names` more than any other."""
+        found = [points[ours] for _, points, ours in self.parts_of(names)]
+        return np.concatenate([np.empty((0, 3)), *found])
+
+    def longest_way(self, names):
+        """The way in which the surface that follows the bones `names` reaches farthest. Every
+        part counts by its area, since a small guard can have more corners than a long blade."""
+        found = [np.empty((0, 3, 3))]
+        for mesh, points, ours in self.parts_of(names):
+            mesh.calc_loop_triangles()
+            corners = np.empty(len(mesh.loop_triangles) * 3, np.int32)
+            mesh.loop_triangles.foreach_get("vertices", corners)
+            corners = corners.reshape(-1, 3)
+            found.append(points[corners[ours[corners].all(1)]])
+        found = np.concatenate(found)
+        a, b, c = found.transpose(1, 0, 2)
+        areas = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+        if areas.sum() < 1e-12:
+            return None
+        middles = found.mean(1)
+        found = found - np.average(middles, axis=0, weights=areas)
+        whole = found.sum(1)
+        spread = np.einsum("f,fki,fkj->ij", areas, found, found)
+        spread += np.einsum("f,fi,fj->ij", areas, whole, whole)
+        return unit(np.linalg.eigh(spread)[1][:, -1])
 
     def height(self):
         """How low and how high its meshes reach as they are now."""
@@ -249,23 +275,24 @@ class Figure:
         if not name:
             return thumb
         bones = self.rig.data.bones
-        points = self.points_of([name, *(bone.name for bone in bones[name].children_recursive)])
-        if len(points) < 2:
+        names = [name, *(bone.name for bone in bones[name].children_recursive)]
+        way = self.longest_way(names)
+        if way is None:
             raise SystemExit(f"error: {side}_holds is {name}, but nothing of the mesh follows it")
-        _, _, ways = np.linalg.svd(points - points.mean(0), full_matrices=False)
-        way = unit(ways[0])
         way = way if way.dot(thumb) >= 0 else -way
+        points = self.points_of(names)
         middle = Vector(points.mean(0))
-        along = (points - np.array(middle)) @ np.array(way)
+        along = (points - points.mean(0)) @ np.array(way)
         self.ends[side] = [middle + way * float(far) for far in (along.max(), along.min())]
         return way
 
     def follows(self):
-        """What a hand holds without being its parent, with the side of that hand."""
+        """What a hand holds without being its parent, with the side of that hand. It may hang on
+        a finger, which bends."""
         found = {}
         for side, name in self.held.items():
-            above = self.rig.data.bones[name].parent_recursive if name else []
-            if name and self.bone[side + "_hand"] not in [bone.name for bone in above]:
+            above = self.rig.data.bones[name].parent if name else None
+            if name and (above is None or above.name != self.bone[side + "_hand"]):
                 found[name] = side
         return found
 
@@ -920,12 +947,12 @@ def save(figure, poses, fingers, name):
             turn = None
             if bone.name in roles:
                 turn = now.turn[roles[bone.name]]
-            elif bone.name in fingers[frame]:
-                hand, bent = fingers[frame][bone.name]
-                turn = now.turn[hand] @ bent
             elif bone.name in follows:
                 hand = follows[bone.name] + "_hand"
                 turn = now.turn[hand]
+            elif bone.name in fingers[frame]:
+                hand, bent = fingers[frame][bone.name]
+                turn = now.turn[hand] @ bent
             matrix = held.copy()
             if turn is not None:
                 own = spin.inverted() @ turn @ spin @ rest.to_quaternion()

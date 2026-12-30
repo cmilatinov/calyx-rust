@@ -654,7 +654,7 @@ meters, from the spot on the floor below the hips at the start of the clip.
 | `hips` | How far they move away from where the take has them |
 | `hips_turn`, `chest_turn`, `head_turn`, `left_foot_turn`, `right_foot_turn` | How far they lean ahead, turn to the right and tilt to the right, in degrees, on top of the take |
 | `left_elbow`, `right_elbow`, `left_knee`, `right_knee` | The direction the joint points, for a hand or foot with a key |
-| `left_grip`, `right_grip` | One number: how closed the hand is from here on, instead of the clip's grip |
+| `left_grip`, `right_grip` | One number: how closed the hand is from here on, instead of the clip's grip. `free` does not take it |
 | `left_hand_aim`, `right_hand_aim` | The direction of what the hand holds, or of a stick in an empty fist, on the side of the thumb |
 
 Between two keys a part moves on a smooth curve that never goes beyond them, so a foot

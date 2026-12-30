@@ -212,10 +212,15 @@ impl ClipSettings {
                     return Err(format!("two keys at frame {} set {part}", key.frame));
                 }
             }
+            if let Some(part) = key.free.iter().find(|part| part.ends_with("_grip")) {
+                return Err(format!(
+                    "a key cannot free {part}. Set it to the grip of the clip instead"
+                ));
+            }
             for part in key.set.keys().chain(&key.free) {
                 if !PARTS.contains(&part.as_str()) {
                     return Err(format!(
-                        "a key cannot set {part}. It can set {}",
+                        "a key cannot set {part}. It can set {}, left_grip, right_grip",
                         PARTS.join(", ")
                     ));
                 }
