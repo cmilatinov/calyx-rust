@@ -264,6 +264,10 @@ fn mistakes_stop_before_any_take_is_made() {
         (key(3, "left_grip = -0.1"), "from 0 to 1"),
         (key(3, "free = [\"left_grip\"]"), "cannot free left_grip"),
         (
+            key(3, "left_grip = 0.9").replace("cut", "loop = true\ncut"),
+            "left_grip is 0.3 at the start of the loop and 0.9 at its end",
+        ),
+        (
             key(
                 3,
                 "left_grip = 0.1\n[[motion.key]]\nframe = 3\nleft_grip = 0.2",
