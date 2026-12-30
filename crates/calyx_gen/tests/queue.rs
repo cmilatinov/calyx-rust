@@ -11,6 +11,11 @@ use calyx_gen::queue::{Kind, Queue, Worker};
 use calyx_gen::stage::Stages;
 use serde_json::{json, Value};
 
+#[allow(dead_code)]
+#[path = "support/meshes.rs"]
+mod meshes;
+use meshes::contents;
+
 /// What happens to one item.
 #[derive(Clone, Copy)]
 enum Fate {
@@ -24,7 +29,7 @@ enum Fate {
     Killed,
 }
 
-/// Writes the approved image as the object. It uses 50 units in a second, and an item
+/// Writes the approved image as the object, and [`skinned`] as a person with a skeleton. It uses 50 units in a second, and an item
 /// takes at least 20 ms.
 struct FakeColab {
     running: Cell<bool>,
@@ -123,7 +128,12 @@ impl Machine for FakeColab {
         }
         match fate {
             Fate::Made => {
-                std::fs::write(&job.outputs[0].1, image).unwrap();
+                // The object comes with its outline.
+                let made = match job.outputs.as_slice() {
+                    [_] => skinned(),
+                    _ => image.into_bytes(),
+                };
+                std::fs::write(&job.outputs[0].1, made).unwrap();
                 self.made.set(self.made.get() + 1);
                 (self.then.borrow_mut())(self.made.get());
                 Ok(())
@@ -155,6 +165,54 @@ impl Machine for FakeColab {
         self.log("stop");
         Ok(())
     }
+}
+
+/// A person half a meter tall beside the origin, with hips 0.3 m above the soles and a chest
+/// above them.
+fn skinned() -> Vec<u8> {
+    let points = [[0.9_f32, -0.2, 0.4], [1.1, 0.3, 0.4], [1.0, 0.0, 0.6]];
+    // The hips are at (1, 0.1, 0.5) and the chest 0.1 m higher, without a turn.
+    let bind = |up: f32| {
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [-1.0, -up, -0.5, 1.0],
+        ]
+    };
+    let numbers = points.into_iter().flatten();
+    let numbers = numbers.chain([bind(0.1), bind(0.2)].into_iter().flatten().flatten());
+    let bin: Vec<u8> = numbers.flat_map(f32::to_le_bytes).collect();
+    let json = json!({
+        "nodes": [
+            { "name": "hips", "translation": [1, 0.1, 0.5], "children": [1] },
+            { "name": "chest", "translation": [0, 0.1, 0] },
+            { "name": "person", "mesh": 0, "skin": 0 },
+            { "name": "Armature", "children": [0, 2] },
+        ],
+        "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0 } }] }],
+        "skins": [{ "joints": [0, 1], "inverseBindMatrices": 1 }],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" },
+            { "bufferView": 1, "componentType": 5126, "count": 2, "type": "MAT4" },
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteLength": 36 },
+            { "buffer": 0, "byteOffset": 36, "byteLength": 128 },
+        ],
+        "buffers": [{ "byteLength": bin.len() }],
+    });
+    let mut json = json.to_string().into_bytes();
+    json.resize(json.len().next_multiple_of(4), b' ');
+    let mut file = b"glTF".to_vec();
+    let length = 28 + json.len() + bin.len();
+    file.extend([2, length as u32].map(u32::to_le_bytes).concat());
+    for (kind, data) in [(b"JSON", json), (b"BIN\0", bin)] {
+        file.extend((data.len() as u32).to_le_bytes());
+        file.extend(kind);
+        file.extend(data);
+    }
+    file
 }
 
 /// A project and a tools folder of its own for each test.
@@ -512,7 +570,29 @@ fn people_from_the_developers_images_are_made_with_their_own_model() {
         "start", "set up", "lamp", "set up", "farmer", "farmer", "stop",
     ];
     assert_eq!(colab.asked(), done);
-    assert_eq!(setup.object("farmer").as_deref(), Some("farmer"));
+    let folder = setup.output("farmer");
+    // 1.8 m tall as the asset file says, on the floor, with the hips above the origin.
+    let farmer_file = std::fs::read(folder.join("farmer_colab.glb")).unwrap();
+    let (gltf, bin) = contents(&farmer_file);
+    let near = |found: &[f64], wanted: &[f64]| {
+        let same = found.iter().zip(wanted).all(|(a, b)| (a - b).abs() < 1e-5);
+        assert!(
+            same && found.len() == wanted.len(),
+            "{found:?}, not {wanted:?}"
+        );
+    };
+    let list = |value: &Value| serde_json::from_value::<Vec<f64>>(value.clone()).unwrap();
+    near(&list(&gltf["accessors"][0]["min"]), &[-0.36, 0.0, -0.36]);
+    near(&list(&gltf["accessors"][0]["max"]), &[0.36, 1.8, 0.36]);
+    near(&list(&gltf["nodes"][0]["translation"]), &[0.0, 1.08, 0.0]);
+    near(&list(&gltf["nodes"][1]["translation"]), &[0.0, 0.36, 0.0]);
+    // Each binding still takes the place of its bone to zero.
+    let floats: Vec<f64> = bin[36..164]
+        .chunks(4)
+        .map(|bytes| f64::from(f32::from_le_bytes(bytes.try_into().unwrap())))
+        .collect();
+    near(&floats[12..16], &[0.0, -1.08, 0.0, 1.0]);
+    near(&floats[28..32], &[0.0, -1.44, 0.0, 1.0]);
     let record = std::fs::read(setup.output("farmer").join("colab-record.json")).unwrap();
     let record: serde_json::Value = serde_json::from_slice(&record).unwrap();
     assert_eq!(record["model"], "SDForcer");

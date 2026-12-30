@@ -47,8 +47,7 @@ Their skeleton has 22 bones: hips, spine, neck, head, and four for each arm and 
 fingers have none. Take a pair of hands with finger bones that the developer approved for
 another person.
 
-1. Scale the person to the `height` of their asset file, with the soles on the floor and the
-   hips above the origin. Name the bones by the shape of the tree, not by their numbers.
+1. Name the bones by the shape of the tree, not by their numbers.
 2. Cut the old hand off about 2 cm above the wrist and the new one just past its cuff.
    Cut the skin only: a sleeve beside the cut stays whole.
 3. Turn the new hand to the forearm and scale it until its wrist is as wide as the arm. A

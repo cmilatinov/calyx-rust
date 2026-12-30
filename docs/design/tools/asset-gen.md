@@ -255,7 +255,8 @@ a crop of a surface, since the model copies whole objects.
 
 ### Your own image
 
-A prop can start from your own drawing, photo or render. Save it as a PNG or JPEG
+A prop or a [person](#people-from-a-concept-image) can start from your own drawing, photo or
+render. Save it as a PNG or JPEG
 file beside the asset file and name it there:
 
 ```toml
@@ -275,7 +276,7 @@ The vibe's words do not change the image, so it needs no style sheet. The vibe
 still [corrects](#corrections) the textures of the finished prop. Run `concept`
 again after you change the file. `model` asks for it.
 
-A good image:
+A good image of a prop:
 
 - shows one whole object, sharp, with nothing in front of it and no edge cut off
 - shows it from the front and slightly above, turned a little, so that its front,
@@ -433,13 +434,15 @@ cargo run --release -p calyx_gen -- queue add person --project sandbox sandbox/a
 
 - **The concept image** shows the whole person from the front, with the arms away from the
   body and the fingers spread, because the 3D generator joins what touches. Choose one with
-  five fingers on each hand. With `image`, it is [your own](#your-own-image).
+  five fingers on each hand. With `image`, it is [your own](#your-own-image), which has to
+  show the person in the same way: straight from the front, not turned as a prop is.
 - **The queue** makes the body with SDForcer and then the skeleton with SkinTokens, on the
-  same machine. `<name>_colab.glb` has 22 bones, at most four of them for each point, and
-  no bones in the fingers. It is not scaled to `height` yet, and it has no normal map, since
-  that one showed the wrong surface where hair or a collar lies close over skin.
+  same machine. The person in `<name>_colab.glb` is as tall as `height` says, stands on the
+  origin and looks along +Z. They have 22 bones, at most four of them for each point, and
+  none in the fingers. There is no normal map, since it showed the wrong surface where hair
+  or a collar lies close over skin.
 - **The hands** need work by hand. The `/model` skill says in `rig.md` how to put approved
-  hands with finger bones on, and scales the person at the same time.
+  hands with finger bones on.
 - **Moving.** Then `motion` makes a clip in which they stand and one in which they walk, and
   [`character`](#a-finished-character) and `import` make the prefab.
 

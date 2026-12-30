@@ -21,6 +21,7 @@ use crate::colab::{Job, Machine};
 use crate::colab_object;
 use crate::colab_skeleton;
 use crate::concept::copy_unchanged;
+use crate::glb::Glb;
 use crate::gpu::take_turn;
 use crate::hash;
 use crate::image::Reference;
@@ -68,6 +69,9 @@ struct Item {
     /// The approved image, without its place.
     image_sha256: String,
     seed: u32,
+    /// How tall a person is, in meters.
+    #[serde(default)]
+    height: Option<f64>,
     /// Where the image came from, for the record.
     concept: Value,
     state: State,
@@ -154,6 +158,7 @@ impl Queue<'_> {
                 asset: prop.name,
                 image_sha256: prop.image.sha256,
                 seed: prop.seed,
+                height: prop.height,
                 concept: prop.concept,
                 state: State::Waiting,
             };
@@ -434,8 +439,15 @@ impl Queue<'_> {
             concept: &item.concept,
         };
         let record = serde_json::to_string_pretty(&record).expect("records serialize");
-        std::fs::copy(object, &file)
-            .and_then(|_| std::fs::write(folder.join("colab-record.json"), record))
+        let mut made = std::fs::read(object)
+            .map_err(|err| format!("cannot read {}: {err}", object.display()))?;
+        if let Some(height) = item.height {
+            let mut person = Glb::read(&made)?;
+            person.stand(height)?;
+            made = person.write();
+        }
+        std::fs::write(&file, made)
+            .and_then(|()| std::fs::write(folder.join("colab-record.json"), record))
             .map_err(|err| format!("cannot write {}: {err}", file.display()))?;
         Ok(file)
     }

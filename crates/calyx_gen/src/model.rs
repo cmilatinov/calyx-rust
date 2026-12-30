@@ -110,6 +110,8 @@ pub(crate) struct Approved {
     pub name: String,
     pub image: Reference,
     pub seed: u32,
+    /// How tall a person is, in meters.
+    pub height: Option<f64>,
     /// The image as a record describes it.
     pub concept: Value,
 }
@@ -122,14 +124,18 @@ pub(crate) fn approved(
 ) -> Result<Vec<Approved>, String> {
     let approved = |path: &PathBuf| {
         let (name, asset) = project.asset::<AssetFile>(path)?;
-        let seed = match kind {
-            Kind::Prop => asset.model_settings(path)?.seed,
-            Kind::Person => asset.body_settings(path)?.seed,
+        let (seed, height) = match kind {
+            Kind::Prop => (asset.model_settings(path)?.seed, None),
+            Kind::Person => {
+                let body = asset.body_settings(path)?;
+                (body.seed, Some(body.height))
+            }
         };
         let concept = concept_of(project, path, &asset)?;
         Ok(Approved {
             name,
             seed,
+            height,
             concept: serde_json::to_value(&concept).expect("records serialize"),
             image: concept.image,
         })
