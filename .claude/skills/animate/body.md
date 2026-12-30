@@ -33,8 +33,15 @@
 | A weapon arm looks frozen | The game or the keys hold it while the body moves | Let it follow the chest, and key it only for the strike |
 | Nothing seems to happen | The camera looks along the movement | Judge a movement ahead from the side, and a sideways one from the front |
 
+## Hands
+
+- A hand that opens or closes during the clip needs `left_grip` or `right_grip` in its keys.
+  Close it two or three frames after the arm sets out.
+
 ## A weapon in both hands
 
+- Name its bone in `right_holds` or `left_holds`, so that it follows that hand and
+  `*_hand_aim` points the weapon itself.
 - Key both hands at the same frames, about a hand's width apart along the grip, so that
   neither leaves it.
 - A weapon lies aslant in the fist, about 24 degrees from square to the forearm. Held
