@@ -104,3 +104,30 @@ fn a_lost_device_opens_again_after_a_while() {
     assert_eq!(game.go_on(LOOK_TIME / 2.0), 1);
     assert_eq!(game.playing(), Some("headset"));
 }
+
+#[test]
+fn the_default_device_opens_again_after_it_went_silent() {
+    let mut game = Game::new();
+    let mut opened = 0;
+    let mut hear = |was_heard: bool, seconds: f32| {
+        for _ in 0..(seconds / 0.05) as usize {
+            game.choice.revive(was_heard, 0.05);
+            opened += game.go_on(0.05);
+        }
+        opened
+    };
+    assert_eq!(hear(true, 10.0), 0);
+    assert_eq!(hear(false, STALL_TIME / 2.0), 0);
+    assert_eq!(hear(true, 1.0), 0);
+    assert_eq!(hear(false, STALL_TIME * 1.5), 1);
+    assert_eq!(hear(true, 10.0), 1);
+    // It goes on trying while there is no device.
+    assert!(hear(false, 3.0 * LOOK_TIME) > 2);
+}
+
+#[test]
+fn a_long_frame_is_no_silence() {
+    let mut game = Game::new();
+    game.choice.revive(false, 20.0);
+    assert_eq!(game.go_on(0.0), 0);
+}

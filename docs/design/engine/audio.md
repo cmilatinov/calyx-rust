@@ -162,7 +162,10 @@ the audio thread would go on with objects whose code is in the old assembly.
 ## Devices
 
 - The player and the editor open the system's default audio device. Kira moves
-  to another when that one goes away.
+  to another when that one goes away or another becomes the default.
+- Kira gives up for good when there is no default device for a moment, as while a headset
+  connects. When the device takes no sound for a second, the engine opens the default one
+  anew, and tries again every few seconds until sound goes out.
 - `AudioManager::device` chooses another by its id. `AudioManager::devices` lists what
   there is, once the game asked with `look_for_devices`. A game saves the id and not the
   name, which two devices can share.

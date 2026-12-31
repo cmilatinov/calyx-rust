@@ -24,6 +24,9 @@ use crate::scene::{Scene, SceneId};
 /// How often it looks whether the chosen device went away or is back, in seconds.
 const LOOK_TIME: f32 = 3.0;
 
+/// How long nothing may sound before it opens the default device anew, in seconds.
+const STALL_TIME: f32 = 1.0;
+
 /// What waits in a frame instead of sounding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AudioHold {
@@ -68,6 +71,8 @@ struct DeviceChoice {
     playing: Option<String>,
     /// The seconds until it looks again.
     wait: f32,
+    /// The seconds since the system last took sound from the mixer.
+    stalled: f32,
     opening: Option<JoinHandle<Opened>>,
     listing: Option<JoinHandle<Option<Vec<AudioDevice>>>>,
     open: fn(Option<String>) -> Result<Mixer, Error>,
@@ -83,6 +88,7 @@ impl DeviceChoice {
             device: None,
             playing: None,
             wait: 0.0,
+            stalled: 0.0,
             opening: None,
             listing: None,
             open: |device| Mixer::open(DeviceKind::System(device)),
@@ -140,6 +146,25 @@ impl DeviceChoice {
             }
         }
         mixer
+    }
+
+    /// Opens the default device anew once the system takes no more sound. Kira follows
+    /// the default device by itself, but gives up for good when there is none for a
+    /// moment, as while a headset connects. `was_heard` is whether sound went out since
+    /// the last frame.
+    fn revive(&mut self, was_heard: bool, seconds: f32) {
+        // A long frame is no silence.
+        self.stalled += seconds.min(0.1);
+        if was_heard {
+            self.stalled = 0.0;
+        }
+        if self.stalled > STALL_TIME && self.opening.is_none() {
+            log::info!("The audio device went silent, so the default one opens again");
+            // It gets time to start before the next try.
+            self.stalled = STALL_TIME - LOOK_TIME;
+            self.playing = None;
+            self.start_opening(None);
+        }
     }
 
     fn start_opening(&mut self, device: Option<String>) {
@@ -311,6 +336,7 @@ impl AudioOutput {
         self.started.clear();
         if let Some(choice) = &mut self.choice {
             let was_lost = self.mixer.device().was_lost();
+            choice.revive(self.mixer.device().was_heard(), seconds);
             if let Some(mixer) = choice.follow(audio, was_lost, seconds) {
                 self.change_mixer(mixer, audio);
             }
