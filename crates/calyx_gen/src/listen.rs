@@ -7,7 +7,7 @@ use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::Deserialize;
 
 use crate::audio::{Clip, RATE};
-use crate::recording::Measured;
+use crate::recording::{Measured, Take};
 
 /// How much the page plays before and after the seam of a loop.
 const AROUND_SEAM: usize = 3 * RATE;
@@ -20,6 +20,8 @@ struct Record {
     description: String,
     request: Request,
     sounds: Vec<Measured>,
+    #[serde(default)]
+    takes: Vec<Take>,
 }
 
 #[derive(Deserialize)]
@@ -42,12 +44,18 @@ pub fn write_page(folder: &Path) -> Result<PathBuf, String> {
             escape(&record.description),
             record.request.seed,
         );
-        for sound in &record.sounds {
-            // Somebody may have deleted the sound and not its record.
-            if !folder.join(&record.asset).join(&sound.file).is_file() {
-                continue;
+        page += &rows(folder, &record.asset, &record.sounds)?;
+        for take in &record.takes {
+            let chosen = if take.chosen {
+                ", the one in the game"
+            } else {
+                ""
+            };
+            page += &format!("<h3>Take {} (seed {}){chosen}</h3>\n", take.take, take.seed);
+            if let Some(problem) = &take.problem {
+                page += &format!("<p>{}</p>\n", escape(problem));
             }
-            page += &row(folder, &record.asset, sound)?;
+            page += &rows(folder, &record.asset, &take.sounds)?;
         }
     }
     let path = folder.join("listen.html");
@@ -65,6 +73,15 @@ fn find_records(folder: &Path, records: &mut Vec<Record>) -> std::io::Result<()>
         }
     }
     Ok(())
+}
+
+fn rows(folder: &Path, asset: &str, sounds: &[Measured]) -> Result<String, String> {
+    sounds
+        .iter()
+        // Somebody may have deleted the sound and not its record.
+        .filter(|sound| folder.join(asset).join(&sound.file).is_file())
+        .map(|sound| row(folder, asset, sound))
+        .collect()
 }
 
 fn row(folder: &Path, asset: &str, sound: &Measured) -> Result<String, String> {
@@ -110,6 +127,7 @@ const HEAD: &str = r#"<!DOCTYPE html>
 <style>
   body { font: 16px system-ui, sans-serif; max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
   h2 { margin: 2rem 0 0; }
+  h3 { margin: 1rem 0 0; font-size: 16px; }
   div { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: .5rem 0; }
   b { width: 20rem; overflow-wrap: anywhere; }
   span { color: #666; font-size: 14px; }

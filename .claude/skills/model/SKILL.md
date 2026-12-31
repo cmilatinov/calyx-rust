@@ -13,7 +13,7 @@ grilles, invented backs, fused fingers. So take the measurements from its rough
 shape, and make the surface yourself. The developer judges pictures. Find what they
 would find before they do.
 
-Read "Props", "Making props and people on Google Colab" and "Modelled by hand" in `docs/design/tools/asset-gen.md` first. Run
+Read "Props", "Making approved assets on Google Colab" and "Modelled by hand" in `docs/design/tools/asset-gen.md` first. Run
 everything from the root of the calyx-rust checkout. The project is the first word if
 that is a folder with a `project.toml`, else the current folder.
 

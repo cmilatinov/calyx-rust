@@ -18,8 +18,8 @@ ctl info                                                        # calyx_ctl
 `-0.5`, since `calyx_ctl` refuses `-.5`. `give` and `ctl component set`
 reset every field that you leave out, so send all that differ from the default.
 
-Start what takes minutes in the background and wait for its end: a sound takes
-5 minutes, a prop 2 to 7, a person 5 to 8, and the first build longer.
+Start what takes minutes in the background and wait for its end: a prop takes 2 to 7
+minutes, a person 5 to 8, and the first build longer.
 
 ## Folders
 

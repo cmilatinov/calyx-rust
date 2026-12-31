@@ -25,12 +25,13 @@ for the GPU and the editor.
 
 ## Stops
 
-Ask the developer only at these four. Anywhere else, choose and go on.
+Ask the developer only at these five. Anywhere else, choose and go on.
 
 1. **Downloads**, when a tool is missing.
 2. **The style sheet.**
-3. **The finished room.**
-4. **Three failed critic rounds.**
+3. **The descriptions of the sounds**, since making them uses Colab units.
+4. **The finished room.**
+5. **Three failed critic rounds.**
 
 ## What was asked
 
@@ -68,13 +69,20 @@ task. Leave the how to its own instructions.
      wires, and doors, whose leaf comes with the walls;
    - 3 or 4 surfaces, one more for the leaf of a door, and a sky when there is a
      window or an open door;
-   - ambience, 2 or 3 sounds that come from a prop, and one piece of music;
+   - ambience, 2 or 3 sounds that come from a prop, and one piece of music, each with
+     the description to make it from. A sound's names one source, how it sounds, how
+     near it is and the place: "Small kerosene heater burning steadily, soft low hum,
+     close-up". A loop's says that it is constant and even. The music's names the
+     instruments, and says that it is quiet and steady from start to end;
    - which prop or window each light comes from.
+
+   Show the descriptions of the sounds and the music, and ask for a yes (stop 3).
+   Go on with step 5 meanwhile.
 5. **Assets.** Start `vibe-concept` for the props and `vibe-texture` for
    surfaces, sky and walls. Show the concepts to the [critic](#the-critic) once
    and have the worst ones drawn again, since a drawing takes 30 s and a prop
-   minutes. Then start `vibe-model`, and `vibe-sound` last: the GPU lock keeps
-   no order, and sounds take the longest. A plan with a person in it goes to
+   minutes. Then start `vibe-model`. Start `vibe-sound` as soon as the descriptions
+   are approved, since it works on Colab and not on this PC's GPU. A plan with a person in it goes to
    `vibe-animation`, after the props.
 6. **Do they match?** `vibe-model` ends with photos of all props and surfaces.
    Give them to the critic. Add every asset that is not under PROBLEMS to
@@ -85,7 +93,7 @@ task. Leave the how to its own instructions.
    lays the camera's path. When it is done, `vibe-lighting` adds lights and
    post-processing, and photographs the camera's flight in Play.
 8. **Is it good?** Give the flight's images to the critic.
-9. **Show it** (stop 3): the images of the flight, the page with the sounds, how
+9. **Show it** (stop 4): the images of the flight, the page with the takes of each sound, how
    to play it (open the scene in the editor and press Play), what the critic
    said, what still looks bad, and what was left out. Ask what to change.
 
@@ -105,7 +113,7 @@ too, since a problem you see counts as well.
 
 When it fails something, give each problem to the agent whose work it is, let
 only that be made again, and take new images. The photo and the room have three
-rounds each. After the third FAIL, stop (stop 4): show the images, name what is
+rounds each. After the third FAIL, stop (stop 5): show the images, name what is
 still wrong and why it did not get better, and offer to accept it, to drop the
 part, or to try one other thing that you name.
 
@@ -127,8 +135,8 @@ Update `room.md` too when the change adds or removes something.
 | the shape is right but broken or melted | `[model] seed`, and after two seeds a script, as in the `/model` skill | `vibe-model` |
 | the wall repeats, or is too busy | the surface's `seed` or a plainer description | `vibe-texture`, which also makes the pieces again |
 | too loud, too quiet, too close | the volume or distances of the audio source | `vibe-set-dresser` |
-| that sound is wrong or annoying | its description or `seed` | `vibe-sound` |
-| the music does not fit | its description, `bpm` or `key` | `vibe-sound` |
+| that sound is wrong or annoying | another `take`, else its description or `seed` | `vibe-sound` |
+| the music does not fit | another `take`, else its description, `bpm` or `key` | `vibe-sound` |
 | too clean, too broken, wrong colors everywhere | `wear` or `palette`, only if light and grading cannot do it | new style sheets, which `calyx_gen` asks for, with the same `looks`. They pick again (stop 2), then all concepts, props and surfaces. Say first how long it takes |
 | it should look like something else | `looks` | new style sheets, from step 3 |
 

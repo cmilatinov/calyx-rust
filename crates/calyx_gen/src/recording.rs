@@ -26,12 +26,17 @@ const PEAK_DB: f32 = -1.0;
 /// What `sfx` and `music` work with.
 pub struct Booth<'a, Tool: ?Sized> {
     pub project: &'a Project,
-    pub tool: &'a Tool,
+    /// The tool of this PC, or why it cannot be used. Takes from Colab do not need it.
+    pub tool: Result<&'a Tool, String>,
     pub gpu: &'a Gpu,
     pub stages: &'a Stages,
 }
 
 impl<Tool: ?Sized> Booth<'_, Tool> {
+    pub(crate) fn tool(&self) -> Result<&Tool, String> {
+        self.tool.clone()
+    }
+
     /// The folder of `stage`, whose files `make` writes on the GPU unless an
     /// earlier run did.
     pub fn made(
@@ -64,7 +69,26 @@ pub struct Record<'a, Request> {
     #[serde(flatten)]
     pub tool: &'a ToolInfo,
     pub request: &'a Request,
+    /// The Colab units it used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub units: Option<f64>,
     pub sounds: Vec<Measured>,
+    /// All takes to choose from, when Colab made several.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub takes: Vec<Take>,
+}
+
+/// One of several sounds made from the same words.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Take {
+    /// What to write in the asset file to choose it.
+    pub take: u32,
+    pub seed: u64,
+    /// Whether its sounds are the ones of the asset.
+    pub chosen: bool,
+    pub sounds: Vec<Measured>,
+    /// Why it cannot be used.
+    pub problem: Option<String>,
 }
 
 /// A finished sound, as measured.
@@ -80,14 +104,32 @@ pub struct Measured {
 }
 
 /// Brings the `clips` of one asset to the same loudness, writes each to its
-/// file with the `record`, and brings the listening page up to date.
+/// file with the `record`, and brings the listening page up to date. Returns the
+/// page.
 pub fn write<Request: Serialize>(
     project: &Project,
     mut record: Record<Request>,
     looped: bool,
     clips: Vec<(String, Clip)>,
     out: &mut dyn Write,
-) -> Result<(), String> {
+) -> Result<PathBuf, String> {
+    let folder = project.output(record.asset)?;
+    record.sounds = write_clips(&folder, record.asset, looped, clips, out)?;
+    write_record(&folder, &record)?;
+    let page = listen::write_page(&project.output("")?)?;
+    let _ = writeln!(out, "Listen to {} in {}", record.asset, page.display());
+    Ok(page)
+}
+
+/// Brings the `clips` of `asset` to the same loudness and writes each to its file in
+/// `folder`.
+pub(crate) fn write_clips(
+    folder: &Path,
+    asset: &str,
+    looped: bool,
+    clips: Vec<(String, Clip)>,
+    out: &mut dyn Write,
+) -> Result<Vec<Measured>, String> {
     let loudness = |clip: &Clip| match looped {
         true => clip.loudness(),
         false => clip.loudest_moment(),
@@ -96,7 +138,6 @@ pub fn write<Request: Serialize>(
     let reached = clips.iter().fold(LOUDNESS_LUFS, |reached, (_, clip)| {
         reached.min(loudness(clip) + PEAK_DB - decibels(clip.peak()))
     });
-    let asset = record.asset;
     if reached < LOUDNESS_LUFS - 0.1 {
         let _ = writeln!(
             out,
@@ -104,11 +145,11 @@ pub fn write<Request: Serialize>(
             LOUDNESS_LUFS - reached
         );
     }
-    let folder = project.output(asset)?;
+    let mut sounds = Vec::new();
     for (file, mut clip) in clips {
         clip.amplify(factor(reached - loudness(&clip)));
         clip.write(&folder.join(&file))?;
-        record.sounds.push(Measured {
+        sounds.push(Measured {
             file,
             length_seconds: clip.seconds(),
             loudness_lufs: loudness(&clip),
@@ -116,8 +157,5 @@ pub fn write<Request: Serialize>(
             seam: looped.then(|| clip.seam()),
         });
     }
-    write_record(&folder, &record)?;
-    let page = listen::write_page(&project.output("")?)?;
-    let _ = writeln!(out, "Listen to {asset} in {}", page.display());
-    Ok(())
+    Ok(sounds)
 }

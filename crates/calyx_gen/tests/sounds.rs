@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use calyx_gen::audio::{Clip, RATE};
+use calyx_gen::catalog::Catalog;
 use calyx_gen::gpu::{Gpu, GpuLock, GpuProbe};
 use calyx_gen::image::{Part, ToolInfo};
 use calyx_gen::music::music;
@@ -15,6 +16,7 @@ use calyx_gen::recording::Booth;
 use calyx_gen::sfx::sfx;
 use calyx_gen::sound_tool::{SoundRequest, SoundTool};
 use calyx_gen::stage::Stages;
+use calyx_gen::{colab_music, colab_sound};
 use serde_json::Value;
 
 fn info() -> ToolInfo {
@@ -187,7 +189,7 @@ impl Setup {
         let mut out = Vec::new();
         let booth = Booth {
             project: &Project::open(&self.root.join("game"))?,
-            tool,
+            tool: Ok(tool),
             gpu: &Gpu {
                 probe: Box::new(Free),
                 lock_file: self.root.join("gpu.lock"),
@@ -200,11 +202,15 @@ impl Setup {
     }
 
     fn sfx(&self, tool: &Whistler, asset: &Path) -> Result<String, String> {
-        self.with::<dyn SoundTool>(tool, |booth, out| sfx(booth, &[asset.into()], out))
+        let colab = colab_sound::info(&Catalog::built_in()).unwrap();
+        self.with::<dyn SoundTool>(tool, |booth, out| sfx(booth, &colab, &[asset.into()], out))
     }
 
     fn music(&self, tool: &Pianist, asset: &Path) -> Result<String, String> {
-        self.with::<dyn MusicTool>(tool, |booth, out| music(booth, &[asset.into()], out))
+        let colab = colab_music::info(&Catalog::built_in()).unwrap();
+        self.with::<dyn MusicTool>(tool, |booth, out| {
+            music(booth, &colab, &[asset.into()], out)
+        })
     }
 }
 

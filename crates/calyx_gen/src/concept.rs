@@ -13,13 +13,13 @@ use crate::gpu::Gpu;
 use crate::hash;
 use crate::image::{ImageRequest, ImageTool, Reference, ToolInfo, Wrap};
 use crate::project::{AssetFile, Project};
-use crate::stage::Stages;
+use crate::stage::{Stage, Stages};
 use crate::vibe::{self, Style, Vibe};
 
 /// Width and height of a concept image.
 const SIZE: u32 = 1024;
 
-const IMAGE: &str = "image.png";
+pub(crate) const IMAGE: &str = "image.png";
 
 /// Without these words the model takes little from the reference image.
 const FROM_REFERENCE: &str = ", in the same art style as the reference image";
@@ -199,9 +199,7 @@ pub fn image(
     out: &mut dyn Write,
 ) -> Result<PathBuf, String> {
     let info = studio.tool.info();
-    let stage = studio
-        .stages
-        .stage(stage, &(request, &info.arguments, info.versions()));
+    let stage = image_stage(studio.stages, info, stage, request);
     if let Some(folder) = stage.finished() {
         let _ = writeln!(out, "made before");
         return Ok(folder.join(IMAGE));
@@ -225,6 +223,17 @@ pub fn image(
         })?,
     };
     Ok(folder.join(IMAGE))
+}
+
+/// The stage called `name` that keeps the image `info` makes for `request`, as
+/// [`IMAGE`].
+pub(crate) fn image_stage(
+    stages: &Stages,
+    info: &ToolInfo,
+    name: &str,
+    request: &ImageRequest,
+) -> Stage {
+    stages.stage(name, &(request, &info.arguments, info.versions()))
 }
 
 /// Copies `reference` into `folder`, unless its file changed since the run

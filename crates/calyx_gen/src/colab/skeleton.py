@@ -19,23 +19,6 @@ runpy.run_path("demo.py", run_name="__main__")
 """
 
 
-def outside(command, **options):
-    """Runs a command that must not see the packages of this notebook."""
-    hidden = ("UV_SYSTEM_PYTHON", "PYTHONPATH", "MPLBACKEND")
-    environment = {key: value for key, value in os.environ.items() if key not in hidden}
-    process = subprocess.Popen(
-        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
-        env=environment, **options,
-    )
-    said = []
-    for line in process.stdout:
-        said.append(line)
-        # Colab takes a script that prints nothing for a stuck one.
-        print(line.rstrip()[-200:], flush=True)
-    if process.wait() != 0:
-        raise RuntimeError(f"{command[0]} failed\n" + "".join(said[-30:]))
-
-
 def set_up_skeleton():
     with ThreadPoolExecutor(8) as workers:
         list(workers.map(download, JOB["skeleton_files"]))
@@ -63,10 +46,7 @@ def set_up_skeleton():
 
 
 def skeleton():
-    # ComfyUI keeps its models on the GPU.
-    body = json.dumps({"unload_models": True, "free_memory": True}).encode()
-    header = {"Content-Type": "application/json"}
-    urllib.request.urlopen(urllib.request.Request(SERVER + "/free", body, header), timeout=60)
+    free_gpu()
     if os.path.exists(JOB["skinned"]):
         os.remove(JOB["skinned"])
     outside(

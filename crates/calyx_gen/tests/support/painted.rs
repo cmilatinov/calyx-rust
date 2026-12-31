@@ -58,7 +58,9 @@ impl GpuProbe for FreeGpu {
 
 /// A project and a tools folder of its own.
 pub struct Game {
-    root: PathBuf,
+    pub root: PathBuf,
+    /// What the image tool says about itself.
+    pub tool: ToolInfo,
 }
 
 impl Game {
@@ -67,7 +69,13 @@ impl Game {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("game/asset_sources")).unwrap();
         std::fs::write(root.join("game/project.toml"), "").unwrap();
-        Self { root }
+        let tool = ToolInfo {
+            model: "painter".into(),
+            license: "MIT".into(),
+            arguments: Vec::new(),
+            parts: Vec::new(),
+        };
+        Self { root, tool }
     }
 
     pub fn sources(&self) -> PathBuf {
@@ -106,12 +114,7 @@ impl Game {
         paint: &dyn Fn(u32, u32) -> [u8; 3],
     ) -> Result<Vec<ImageRequest>, String> {
         let painter = Painter {
-            info: ToolInfo {
-                model: "painter".into(),
-                license: "MIT".into(),
-                arguments: Vec::new(),
-                parts: Vec::new(),
-            },
+            info: self.tool.clone(),
             paint,
             requests: RefCell::default(),
         };

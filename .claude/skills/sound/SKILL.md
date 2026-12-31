@@ -1,6 +1,6 @@
 ---
 name: sound
-description: Makes a game's sounds with ElevenLabs, from prompts that the developer runs there to cut, levelled files that the game plays in time. Use for steps, swings, hits, deaths, ambience and loops, for a prompt for such a sound, or when one sounds wrong. Sounds that `calyx_gen sfx` makes on this PC belong to /vibe.
+description: Makes a game's sounds on Google Colab or with ElevenLabs, from the prompt to cut, levelled files that the game plays in time. Use for steps, swings, hits, deaths, ambience and loops, for a prompt for such a sound, or when one sounds wrong. The sounds of a room from /vibe belong to that skill.
 argument-hint: "[project folder] <the sounds, or what is wrong with one>"
 ---
 
@@ -8,8 +8,16 @@ argument-hint: "[project folder] <the sounds, or what is wrong with one>"
 
 `$ARGUMENTS`
 
-You write the prompts, the developer generates and chooses, and you cut the files and put
+You write the prompts, the developer chooses what they hear, and you cut the files and put
 them into the game. You cannot hear. Report what you measured, and leave "good" to them.
+
+There are two generators. Use Colab unless the developer asks for the other one.
+
+| | Google Colab | ElevenLabs |
+| --- | --- | --- |
+| Who generates | You, with `calyx_gen queue` | The developer, on the web page |
+| Cutting and loudness | Done by `calyx_gen` | [Step 4](#4-cut) |
+| Good for | Several takes of many sounds at once | A sound that Colab gets wrong twice |
 
 ## 1. Agree on the list
 
@@ -59,9 +67,36 @@ sound: silence between hits, a start at once, or for a loop the most boring one.
 reject a sound, write their words into `sounds.md` and change the prompt at the cause they
 name.
 
-Done when the developer has a prompt and a length for each sound on the list.
+Done when the developer has a prompt and a length for each sound on the list. For Colab,
+they also have to say yes to the prompts, since that is the sign-off.
 
-## 3. Take the files
+## 3. Generate on Colab
+
+Write one asset file for each sound, as "Takes from the queue" in
+`docs/design/tools/asset-gen.md` shows, with at least four `takes`. Then:
+
+```sh
+gen="cargo run --release -p calyx_gen --"
+$gen queue add sfx --project <project> <asset files>
+$gen queue run
+```
+
+- `queue run` may wait an hour for a free GPU, so run it in the background, with all sounds
+  in one run. Tell the developer the units it prints. Its machine is `calyx-gen-queue`.
+  Leave every other Colab session alone.
+- Say what is heard, and not which weapon makes it: "railgun shot" came out as an explosion
+  every time. A sound in stages, such as a charge and its shot, comes out better as one asset for each,
+  which you layer.
+- Open `<project>/assets/calyx_gen/listen.html` for the developer and ask for a take of each
+  sound. Write its number into `take` and run `$gen sfx` on the asset file.
+
+The chosen files are `sound-<n>.wav`. They are cut and levelled, so go on with
+[step 5](#5-into-the-game). When no take is right, write down what they said, change the
+prompt at that cause and add the asset again. After a second miss, offer ElevenLabs.
+
+Done when the developer chose a take of each sound.
+
+## 3b. Take the files from ElevenLabs
 
 The developer says when they have downloaded them. Take the newest files in their Downloads
 folder whose names match the prompts, and copy them out: the originals stay. Tell them
