@@ -28,7 +28,8 @@ Read `.claude/skills/vibe/tools.md` first, then the sections "Textures",
 3. Write `shell.toml` with these surfaces and run `pieces`.
 4. When you are told that the pictures are approved, send them to Colab, which makes
    better maps and a real sun: `queue add texture`, `queue add sky`, then `queue run` in
-   the background. Changed colors in `tiled.png` or a sun elsewhere are worth a line in your
+   the background. Run `pieces` again when it has finished, since the pieces have copies of
+   the maps. Changed colors in `tiled.png` or a sun elsewhere are worth a line in your
    report. Without Colab, the versions from this PC stay.
 
 Report the path of each `tiled.png` and the panorama, the folder of the pieces,
