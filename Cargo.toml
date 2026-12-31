@@ -123,6 +123,7 @@ rapier3d = { version = "0.25.1", features = ["serde-serialize", "debug-render", 
 ufbx = "0.11"
 gilrs = "0.11.2"
 glam = "0.33"
+rtrb = "0.4.1"
 kira = { version = "0.12.6", default-features = false, features = ["cpal", "flac", "mp3", "ogg", "pcm", "vorbis", "wav"] }
 # Kira plays through it. With PulseAudio, which PipeWire serves too, it knows the devices
 # that the desktop shows, and with ALSA alone those of the kernel.

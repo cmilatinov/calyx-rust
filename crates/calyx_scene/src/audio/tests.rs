@@ -859,3 +859,161 @@ fn another_preview_ends_the_first_and_none_ends_it() {
     assert_eq!(game.frame(), 0.0);
     assert_eq!(game.output.previewed(), None);
 }
+
+/// Samples per second of the live sounds of the tests.
+const RATE: u32 = 16_000;
+
+fn seconds(count: f32, level: f32) -> Vec<f32> {
+    vec![level; (count * RATE as f32) as usize]
+}
+
+#[test]
+fn a_live_sound_plays_what_it_is_fed_after_its_delay_and_is_silent_without() {
+    let mut game = Game::new();
+    let live = game.audio.play_live(LiveSound::new(RATE).delay(0.1));
+    game.audio.feed(live, seconds(0.2, 0.5));
+    game.frame();
+    assert_eq!(game.frame(), 0.0, "it waits");
+    for _ in 0..4 {
+        assert_near(game.frame(), 0.5);
+    }
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+    assert!(game.audio.is_playing(live));
+
+    // It waits again, also for less than its delay.
+    game.audio.feed(live, seconds(0.05, 0.3));
+    game.frames(2);
+    assert_near(game.frame(), 0.3);
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn samples_that_come_in_uneven_pieces_have_no_gap() {
+    let mut game = Game::new();
+    let live = game.audio.play_live(LiveSound::new(RATE).delay(0.1));
+    game.audio.feed(live, seconds(0.05, 0.5));
+    game.frames(2);
+    for pieces in [2, 0, 2, 1, 0, 2, 1, 1] {
+        for _ in 0..pieces {
+            game.audio.feed(live, seconds(0.05, 0.5));
+        }
+        assert_near(game.frame(), 0.5);
+    }
+}
+
+#[test]
+fn a_live_sound_that_is_far_behind_leaves_out_the_oldest() {
+    let mut game = Game::new();
+    let live = game.audio.play_live(LiveSound::new(RATE).delay(0.1));
+    game.audio.feed(live, seconds(0.1, 0.2));
+    game.frames(3);
+    game.audio.feed(live, seconds(0.4, 0.2));
+    game.audio.feed(live, seconds(0.1, 0.6));
+    assert_near(game.frame(), 0.6);
+    assert_near(game.frame(), 0.6);
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn a_live_sound_moves_changes_its_volume_and_stops() {
+    let mut game = Game::new();
+    game.camera_at(0.0, 0.0, 0.0);
+    let at = |x| nalgebra_glm::vec3(x, 0.0, 0.0);
+    let sound = LiveSound::new(RATE).delay(0.05).at(at(0.0), 10.0, 20.0);
+    let live = game.audio.play_live(sound);
+    let hear = |game: &mut Game| {
+        for _ in 0..4 {
+            game.audio.feed(live, seconds(FRAME, 0.5));
+            game.frame();
+        }
+        game.output.loudness_of_each_ear()
+    };
+    let [left, right] = hear(&mut game);
+    assert_near(left, 0.5);
+    assert_near(right, 0.5);
+    game.audio.set_position(live, at(10.0));
+    let [left, right] = hear(&mut game);
+    assert!(left < right - 0.1, "{left} {right}");
+    game.audio.set_volume(live, 0.5);
+    let [_, quieter] = hear(&mut game);
+    assert_near(quieter, right / 2.0);
+    game.audio.set_position(live, at(25.0));
+    assert!(hear(&mut game).iter().all(|ear| *ear < 0.001));
+    game.audio.set_position(live, at(0.0));
+    hear(&mut game);
+    game.audio.stop(live);
+    assert!(!game.audio.is_playing(live));
+    assert_eq!(hear(&mut game), [0.0; 2]);
+}
+
+#[test]
+fn a_live_sound_goes_on_with_another_mixer_and_ends_with_its_scene() {
+    let mut game = Game::new();
+    let live = game.audio.play_live(LiveSound::new(RATE).delay(0.0));
+    game.audio.feed(live, seconds(1.0, 0.5));
+    game.frame();
+    let mixer = Mixer::open(DeviceKind::Silent).unwrap();
+    game.output.change_mixer(mixer, &mut game.audio);
+    assert_eq!(game.frame(), 0.0);
+    game.audio.feed(live, seconds(0.1, 0.5));
+    assert_near(game.frame(), 0.5);
+    game.scene = Some(new_scene(&game.registries));
+    game.frame();
+    assert!(!game.audio.is_playing(live));
+    game.audio.feed(live, seconds(0.1, 0.5));
+    game.frame();
+    assert_eq!(game.frame(), 0.0);
+}
+
+#[test]
+fn a_gap_in_a_live_sound_does_not_click() {
+    let mut game = Game::new();
+    let live = game.audio.play_live(LiveSound::new(RATE).delay(0.0));
+    game.audio.feed(live, seconds(1.5 * FRAME, 0.5));
+    let mut played = Vec::new();
+    for _ in 0..3 {
+        game.frame();
+        played.extend(game.output.samples().iter().step_by(2).copied());
+    }
+    assert!(played.iter().any(|it| *it > 0.49));
+    let jump = played.windows(2).map(|two| (two[1] - two[0]).abs());
+    assert!(jump.fold(0.0, f32::max) < 0.05);
+}
+
+#[test]
+fn a_mix_listener_hears_all_that_plays_until_the_device_changes() {
+    let mut game = Game::new();
+    assert!(game.audio.take_mix().is_none());
+    game.audio.listen_to_mix();
+    game.audio.play(game.tone().looped());
+    game.frame();
+    let mut mix = game.audio.take_mix().unwrap();
+    assert!(game.audio.take_mix().is_none());
+    mix.read();
+    game.audio.volumes.master = 0.5;
+    game.frame();
+    let played = game.output.samples().iter().step_by(2).copied();
+    let expected = MixPart {
+        samples: played.collect(),
+        sample_rate: SILENT_SAMPLE_RATE,
+        has_gap: false,
+    };
+    assert_eq!(mix.read(), expected);
+    assert!(mix.read().samples.is_empty());
+
+    // Whoever does not read loses some, and is told once.
+    game.frames(60);
+    assert!(mix.read().has_gap);
+    assert!(!mix.read().has_gap && !mix.is_over());
+
+    let mixer = Mixer::open(DeviceKind::Silent).unwrap();
+    game.output.change_mixer(mixer, &mut game.audio);
+    game.frame();
+    assert!(mix.is_over());
+    game.audio.listen_to_mix();
+    game.frame();
+    assert!(!game.audio.take_mix().unwrap().is_over());
+}

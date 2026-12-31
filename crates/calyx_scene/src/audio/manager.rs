@@ -13,6 +13,8 @@ use crate::utils::TypeUuid;
 
 use super::device::AudioDevice;
 use super::hearing::Place;
+use super::live::LiveSound;
+use super::mix::MixListener;
 
 /// The volume group of a [`Sound`]; see [`Volumes`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TypeUuid, Reflect)]
@@ -175,6 +177,8 @@ pub struct AudioManager {
     pub device: Option<String>,
     pub(super) devices: Vec<AudioDevice>,
     pub(super) looks_for_devices: bool,
+    pub(super) wants_mix: bool,
+    pub(super) mix: Option<MixListener>,
     next_id: u64,
     pub(super) requests: Vec<Request>,
     /// The audio sources to play, or to stop.
@@ -186,8 +190,11 @@ pub struct AudioManager {
 #[derive(Debug)]
 pub(super) enum Request {
     Play(SoundId, Sound),
+    PlayLive(SoundId, LiveSound),
+    Feed(SoundId, Vec<f32>),
     SetVolume(SoundId, f32),
     SetPitch(SoundId, f32),
+    SetPosition(SoundId, Vec3),
     Stop(SoundId),
     PlayMusic(AssetId, Duration),
     StopMusic(Duration),
@@ -196,10 +203,31 @@ pub(super) enum Request {
 impl AudioManager {
     /// Starts `sound`. It ends with the scene that plays, if not before.
     pub fn play(&mut self, sound: Sound) -> SoundId {
+        let id = self.begin();
+        self.requests.push(Request::Play(id, sound));
+        id
+    }
+
+    /// Starts `sound`, which plays what the game [feeds](Self::feed) it. It is silent
+    /// without samples, and ends when it is stopped or with the scene that plays.
+    pub fn play_live(&mut self, sound: LiveSound) -> SoundId {
+        let id = self.begin();
+        self.requests.push(Request::PlayLive(id, sound));
+        id
+    }
+
+    /// Appends `samples` to a [live](Self::play_live) sound, if it is still playing. Those
+    /// that would come far too late are left out.
+    pub fn feed(&mut self, sound: SoundId, samples: Vec<f32>) {
+        if self.is_playing(sound) {
+            self.requests.push(Request::Feed(sound, samples));
+        }
+    }
+
+    fn begin(&mut self) -> SoundId {
         let id = SoundId(self.next_id);
         self.next_id += 1;
         self.playing.insert(id);
-        self.requests.push(Request::Play(id, sound));
         id
     }
 
@@ -214,9 +242,14 @@ impl AudioManager {
         self.requests.push(Request::SetVolume(sound, volume));
     }
 
-    /// Changes the pitch of `sound`, if it is still playing.
+    /// Changes the pitch of `sound`, if it is still playing. A live sound keeps its own.
     pub fn set_pitch(&mut self, sound: SoundId, pitch: f32) {
         self.requests.push(Request::SetPitch(sound, pitch));
+    }
+
+    /// Moves `sound`, if it is still playing and plays from a position.
+    pub fn set_position(&mut self, sound: SoundId, position: Vec3) {
+        self.requests.push(Request::SetPosition(sound, position));
     }
 
     /// Ends `sound`, if it is still playing.
@@ -266,6 +299,17 @@ impl AudioManager {
     /// does this every few seconds while it lets the player choose one.
     pub fn look_for_devices(&mut self) {
         self.looks_for_devices = true;
+    }
+
+    /// Asks for a [`MixListener`], which hears all that the game plays from the next frame
+    /// on. The last one gets nothing more.
+    pub fn listen_to_mix(&mut self) {
+        self.wants_mix = true;
+    }
+
+    /// The listener, once after each time that the game [asked](Self::listen_to_mix) for one.
+    pub fn take_mix(&mut self) -> Option<MixListener> {
+        self.mix.take()
     }
 
     /// The clip that plays as music, or that will once it has loaded.

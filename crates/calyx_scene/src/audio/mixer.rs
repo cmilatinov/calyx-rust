@@ -4,7 +4,8 @@ use kira::{AudioManagerSettings, Capacities, Tween};
 
 use super::device::{Device, DeviceKind};
 use super::group::{Group, SoundTrack};
-use super::manager::Volumes;
+use super::manager::{SoundGroup, Volumes};
+use super::mix::{TapBuilder, TapHandle};
 use super::playback::decibels;
 
 /// The mixer of one device, with its tracks. Another device needs another mixer.
@@ -17,6 +18,8 @@ pub(super) struct Mixer {
     pub music_group: Group,
     /// The game's music, which goes on when the scene changes.
     pub music_track: SoundTrack,
+    /// Hears all of it.
+    pub tap: TapHandle,
     /// The volumes the tracks have.
     volumes: Volumes,
     pub preview_track: TrackHandle,
@@ -24,9 +27,11 @@ pub(super) struct Mixer {
 
 impl Mixer {
     pub fn open(kind: DeviceKind) -> Result<Self, Error> {
+        let mut main_track_builder = MainTrackBuilder::default();
+        let tap = main_track_builder.add_effect(TapBuilder);
         let mut manager = kira::AudioManager::new(AudioManagerSettings {
             capacities: Capacities::default(),
-            main_track_builder: MainTrackBuilder::default(),
+            main_track_builder,
             internal_buffer_size: 128,
             backend_settings: kind,
         })?;
@@ -46,6 +51,7 @@ impl Mixer {
             music_track: music_group.add_track(),
             music_group,
             manager,
+            tap,
             volumes: Volumes {
                 master: 1.0,
                 music: 1.0,
@@ -57,6 +63,14 @@ impl Mixer {
 
     pub fn device(&mut self) -> &mut Device {
         self.manager.backend_mut()
+    }
+
+    pub fn group(&mut self, group: SoundGroup) -> &mut Group {
+        match group {
+            SoundGroup::Effects => &mut self.effects,
+            SoundGroup::Music => &mut self.music_group,
+            SoundGroup::Ui => &mut self.ui,
+        }
     }
 
     pub fn groups(&mut self) -> [&mut Group; 3] {
