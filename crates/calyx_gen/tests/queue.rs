@@ -772,8 +772,10 @@ fn an_approved_sky_gets_the_light_of_its_sun_and_keeps_its_picture() {
     game.run(sky, std::slice::from_ref(&asset), &glowing)
         .unwrap();
     // Another picture than the approved one is not sent.
-    game.asset("clear.toml", &text.replace('4', "5"));
-    assert!(add().unwrap_err().contains("run `calyx_gen sky`"));
+    for changed in [text.replace('4', "5"), format!("{text}horizon = 0.5\n")] {
+        game.asset("clear.toml", &changed);
+        assert!(add().unwrap_err().contains("run `calyx_gen sky`"));
+    }
     game.asset("clear.toml", text);
 
     let folder = game.output("clear");

@@ -206,6 +206,11 @@ pub(crate) fn approved(
         .finished()
         .ok_or_else(|| again("was not made on this PC"))?;
     let picture = folder.join(concept::IMAGE);
+    // The record does not have the horizon, which changes the picture too.
+    let shown = open(&project.made(&name).join(PANORAMA))?.to_rgb8();
+    if leveled(&open(&picture)?.to_rgb8(), &asset) != shown {
+        return Err(again("is not what the asset file describes"));
+    }
     Ok(Approved {
         picture: Reference {
             sha256: hash::of_file(&picture)?,

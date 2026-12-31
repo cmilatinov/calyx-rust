@@ -2,7 +2,7 @@
 
 `calyx_gen` makes concept images, props, people, animation clips, textures and skies from
 words, with models that run on the developer's own PC. A
-[queue](#making-approved-assets-on-google-colab) makes props, people, textures, sound
+[queue](#making-approved-assets-on-google-colab) makes props, people, textures, skies, sound
 effects and music with larger models on Google Colab. It works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
@@ -862,8 +862,8 @@ Colab, and running `sky` again brings it back.
 - **Brightness.** The middle tones are as bright as in the version from the PC. Nothing
   exceeds 50, the most that Calyx counts when it lights a scene with a sky.
 - **Directional light.** It is found in the new light in the same way.
-- **Approved picture.** It has to be in the stored stages of this PC. When the description
-  or the `seed` changed since, `queue add sky` refuses it.
+- **Approved picture.** It has to be in the stored stages of this PC. When the description,
+  the `seed` or the `horizon` changed since, `queue add sky` refuses it.
 - **Time.** A sky takes about 21 minutes on a T4 and 9 on an L4, and the first one on a
   machine 6 more for the setup. That is about 1 unit on a T4.
 - **Memory.** The model needs about 40 GB of the machine's memory, so ComfyUI is stopped
