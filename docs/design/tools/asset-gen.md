@@ -378,6 +378,9 @@ cargo run --release -p calyx_gen -- queue run
 cargo run --release -p calyx_gen -- queue status
 ```
 
+- **PC or Colab.** Every kind of asset can also be made on the PC alone. Prefer Colab for
+  props, textures, skies, sound effects and music, which the developer compared and found
+  better there. For people, both ways are fine.
 - **Once per PC**, run `uv tool install google-colab-cli==0.8.1` and then
   `colab usage`, which asks you to sign in to Google. The queue needs a paid Colab
   plan or units.
