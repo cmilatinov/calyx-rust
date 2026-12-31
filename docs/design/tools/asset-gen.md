@@ -859,8 +859,10 @@ Colab, and running `sky` again brings it back.
 
 - **Sun.** It becomes a small disc that is far brighter than its glow. The PC gives the whole
   white patch one brightness of 6.
-- **Brightness.** The middle tones are as bright as in the version from the PC. Nothing
-  exceeds 50, the most that Calyx counts when it lights a scene with a sky.
+- **Colors.** Calyx shows the sky as `panorama.png`, as with the version from the PC. Only
+  the white parts of the picture get the restored light, made as bright as the picture where
+  the two meet. Nothing exceeds 50, the most that Calyx counts when it lights a scene with
+  a sky.
 - **Directional light.** It is found in the new light in the same way.
 - **Approved picture.** It has to be in the stored stages of this PC. When the description,
   the `seed` or the `horizon` changed since, `queue add sky` refuses it.

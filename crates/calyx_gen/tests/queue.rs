@@ -793,13 +793,10 @@ fn an_approved_sky_gets_the_light_of_its_sun_and_keeps_its_picture() {
     assert!(!folder.join("layout.png").exists());
     assert_eq!(std::fs::read(folder.join("panorama.png")).unwrap(), picture);
     let made = radiance();
-    // Most of the picture is blue sky, which is as bright as before.
-    let brightness = |pixel: &Rgb<f32>| 0.2126 * pixel[0] + 0.7152 * pixel[1] + 0.0722 * pixel[2];
-    let (new, old) = (
-        brightness(&made[(100, 400)]),
-        brightness(&on_pc[(100, 400)]),
-    );
-    assert!((new / old - 1.0).abs() < 0.02, "{new} {old}");
+    // Calyx shows the blue sky and the ground as before.
+    for at in [(100, 400), (100, 800)] {
+        assert_eq!(made[at], on_pc[at]);
+    }
     // The horizon moved from row 600 to 512, and the sun with it.
     let sun = made[(1500, 256)];
     assert!(sun[0] > 5.0 * on_pc[(1500, 256)][0], "{sun:?}");

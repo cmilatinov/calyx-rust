@@ -245,34 +245,45 @@ pub(crate) fn finish(
     if light.dimensions() != image.dimensions() {
         return Err("the light from Colab has another size than the picture".to_string());
     }
-    write_output(project, name, origin, restored(image, light)?, out)?;
+    write_output(project, name, origin, restored(image, &light), out)?;
     Ok(project.output(name)?.join(PANORAMA))
 }
 
-/// The sky that looks like `image` and has the `light` that a model restored in it.
-fn restored(image: RgbImage, mut light: Rgb32FImage) -> Result<Sky, String> {
-    // Both agree in what is neither dark nor white, so that shows how much 1 is. The ground
+/// The sky that looks like `image`, with the `light` that a model restored in its white
+/// parts. A picture shows everything else as it is.
+fn restored(image: RgbImage, light: &Rgb32FImage) -> Sky {
+    /// Where a color begins to count as white, and where it is.
+    const WHITE: [f32; 2] = [235.0, 253.0];
+    let darkest = |shown: &Rgb<u8>| f32::from(shown.0.into_iter().min().unwrap_or(0));
+    let mut radiance = radiance(&image);
+    // What is nearly white has a brightness in both, which shows how much 1 is. The ground
     // below the middle does not count.
     let above = (image.width() * image.height() / 2) as usize;
     let mut shares: Vec<f32> = image
         .pixels()
-        .zip(light.pixels())
+        .zip(radiance.pixels().zip(light.pixels()))
         .take(above)
-        .filter(|(shown, _)| shown.0.iter().all(|value| (20..=230).contains(value)))
-        .map(|(shown, light)| {
-            brightness(before_tone_mapping(shown.0.map(from_srgb))) / brightness(light.0)
-        })
+        .filter(|(shown, _)| (WHITE[0]..=WHITE[1]).contains(&darkest(shown)))
+        .map(|(_, (own, light))| brightness(own.0) / brightness(light.0))
         .filter(|share| share.is_finite())
         .collect();
-    if shares.is_empty() {
-        return Err("the light from Colab does not fit the picture".to_string());
+    // Without such a color, the picture lost no light.
+    if !shares.is_empty() {
+        let middle = shares.len() / 2;
+        let share = *shares.select_nth_unstable_by(middle, f32::total_cmp).1;
+        for ((shown, own), light) in image
+            .pixels()
+            .zip(radiance.pixels_mut())
+            .zip(light.pixels())
+        {
+            let white = ((darkest(shown) - WHITE[0]) / (WHITE[1] - WHITE[0])).clamp(0.0, 1.0);
+            let white = white * white * (3.0 - 2.0 * white);
+            for (own, light) in own.0.iter_mut().zip(light.0) {
+                *own = (*own * (1.0 - white) + light * share * white).clamp(0.0, MOST_LIGHT);
+            }
+        }
     }
-    let middle = shares.len() / 2;
-    let share = *shares.select_nth_unstable_by(middle, f32::total_cmp).1;
-    for value in light.iter_mut() {
-        *value = (*value * share).clamp(0.0, MOST_LIGHT);
-    }
-    Ok(with_sun(image, light))
+    with_sun(image, radiance)
 }
 
 fn prompt(description: &str) -> String {
@@ -308,11 +319,16 @@ fn write_layout(path: &Path) -> Result<Reference, String> {
 /// The sky that `source`, a panorama from the model, shows.
 pub fn expand(source: &RgbImage, asset: &SkyFile) -> Sky {
     let image = leveled(source, asset);
-    let radiance = Rgb32FImage::from_fn(image.width(), image.height(), |x, y| {
+    let radiance = radiance(&image);
+    with_sun(image, radiance)
+}
+
+/// The radiance that Calyx shows as `image`.
+fn radiance(image: &RgbImage) -> Rgb32FImage {
+    Rgb32FImage::from_fn(image.width(), image.height(), |x, y| {
         let shown = image.get_pixel(x, y).0.map(from_srgb);
         Rgb(before_tone_mapping(shown))
-    });
-    with_sun(image, radiance)
+    })
 }
 
 /// `source` with its horizon in the middle and calm poles.
