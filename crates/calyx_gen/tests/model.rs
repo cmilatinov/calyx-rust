@@ -235,10 +235,21 @@ impl Setup {
         mesh: &dyn MeshTool,
         asset: &Path,
     ) -> Result<String, String> {
+        self.model_with(tool, Err("Pixal3D is not installed".into()), mesh, asset)
+    }
+
+    fn model_with(
+        &self,
+        tool: &dyn ImageTo3d,
+        pixal3d: Result<&dyn ImageTo3d, String>,
+        mesh: &dyn MeshTool,
+        asset: &Path,
+    ) -> Result<String, String> {
         let mut out = Vec::new();
         let shop = Workshop {
             project: &Project::open(&self.root.join("game"))?,
             tool,
+            pixal3d,
             mesh,
             gpu: &self.gpu(),
             stages: &Stages::new(&self.root.join("tools")),
@@ -299,6 +310,35 @@ fn a_broken_prop_is_made_again_with_the_next_seed() {
     assert!(err.contains("props/lamp"), "{err}");
     assert_eq!(setup.text("lamp_mesh.glb"), "11");
     assert!(tool.made().is_empty(), "generated objects are kept");
+}
+
+#[test]
+fn a_file_can_ask_for_another_generator() {
+    let setup = Setup::new("generator");
+    let settings = "size = 0.4\ngenerator = \"pixal3d\"";
+    let lamp = setup.lamp(settings);
+    let (usual, mut pixal3d) = (FakeSculptor::new(), FakeSculptor::new());
+    pixal3d.info.model = "pixels".into();
+    pixal3d.info.parts[0].sha256 = vec!["hash of its weights".into()];
+    let mesher = setup.mesher(0);
+
+    let err = setup.model(&usual, &mesher, &lamp).unwrap_err();
+    assert!(err.contains("Pixal3D is not installed"), "{err}");
+
+    setup
+        .model_with(&usual, Ok(&pixal3d), &mesher, &lamp)
+        .unwrap();
+    assert_eq!((usual.made(), pixal3d.made()), (vec![], vec![1]));
+    assert_eq!(setup.json("model-record.json")["model"], "pixels");
+
+    // The queue has only TRELLIS.2, and would rent a machine for nothing.
+    let tools = setup.root.join("tools");
+    let (catalog, stages) = (Catalog::built_in(), Stages::new(&tools));
+    let project = Project::open(&setup.root.join("game")).unwrap();
+    let err = Queue::new(&tools, &catalog, &stages)
+        .add(Kind::Prop, &project, &[lamp], &mut Vec::new())
+        .unwrap_err();
+    assert!(err.contains("props/lamp"), "{err}");
 }
 
 /// Writes `object` for every item of the queue.
@@ -417,6 +457,7 @@ fn a_supplied_image_counts_until_its_file_changes() {
         let shop = Workshop {
             project: &game.project(),
             tool: &tool,
+            pixal3d: Err("not asked for".into()),
             mesh: &mesher,
             gpu: &game.gpu(),
             stages: &Stages::new(&game.sources().join("tools")),
@@ -688,6 +729,7 @@ fn a_prop_from_blender_follows_the_vibe() {
     let shop = Workshop {
         project: &game.project(),
         tool: &Carpenter::new(table_boxes()),
+        pixal3d: Err("not asked for".into()),
         mesh: &Blender::find(None, &tools::default_folder()).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
@@ -785,6 +827,35 @@ fn narrow_gaps_do_not_tear_a_prop() {
         )
         .unwrap();
     assert!(!said.contains("rejected"), "{said}");
+}
+
+/// Run with `cargo test -p calyx_gen --test model -- --ignored`.
+#[test]
+#[ignore = "needs an installed Blender"]
+fn a_tilt_leans_the_object_back() {
+    let setup = Setup::new("tilt");
+    let table = setup.lamp("size = 1.6\ntriangles = 400\ntexture = 256\nseed = 2\ntilt = 90");
+    let blender = Blender::find(None, &tools::default_folder()).unwrap();
+    setup
+        .model(&Carpenter::new(table_boxes()), &blender, &table)
+        .unwrap();
+    // It lies on its back, so what was its height is its depth, and the box that stood on
+    // it is behind it.
+    let report = &setup.json("model-record.json")["report"];
+    let report: Report = serde_json::from_value(report.clone()).unwrap();
+    for (found, wanted) in report.size.into_iter().zip([1.6, 0.96, 1.52]) {
+        assert!((found - wanted).abs() < 0.03, "{:?}", report.size);
+    }
+    let glb = std::fs::read(setup.output().join("lamp_mesh.glb")).unwrap();
+    let (gltf, bin) = contents(&glb);
+    let meshes = triangles(&gltf, bin);
+    let furthest = meshes
+        .values()
+        .flatten()
+        .flatten()
+        .min_by(|a, b| a.at[2].total_cmp(&b.at[2]))
+        .unwrap();
+    assert!(furthest.at[0] < -0.4, "{:?}", furthest.at);
 }
 
 /// Runs `source` in Blender with an empty folder, and checks that it ends by saying `end`.

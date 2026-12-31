@@ -11,7 +11,7 @@ use std::path::Path;
 use calyx_authoring::tools;
 use calyx_gen::build::{build, BuildJob, Builder, Built};
 use calyx_gen::import::import;
-use calyx_gen::measure::{measure, MeasureJob, Measured, Surveyor};
+use calyx_gen::measure::{measure, MeasureJob, Measured, Subject, Surveyor};
 use calyx_gen::mesh::{Blender, PROP, REVIEW};
 use meshes::{assert_unmirrored, contents, triangles};
 use painted::Game;
@@ -52,6 +52,13 @@ impl Builder for FakeBuilder {
         std::fs::write(job.folder.join(REVIEW), "views").unwrap();
         self.jobs.borrow_mut().push(job.clone());
         Ok(self.built.clone())
+    }
+}
+
+fn upright(object: &Path) -> Subject {
+    Subject {
+        object: object.to_path_buf(),
+        tilt: 0.0,
     }
 }
 
@@ -103,7 +110,15 @@ fn a_script_gets_the_object_that_was_measured() {
     let object = game.asset("generated.glb", "object");
     let mut out = Vec::new();
     let project = game.project();
-    measure(&project, &FakeSurveyor, &lamp, &object, 90.0, &mut out).unwrap();
+    measure(
+        &project,
+        &FakeSurveyor,
+        &lamp,
+        &upright(&object),
+        90.0,
+        &mut out,
+    )
+    .unwrap();
     let out = String::from_utf8(out).unwrap();
     assert!(
         out.contains("0.50 m wide, 1.00 m high, 0.25 m deep"),
@@ -133,7 +148,7 @@ fn the_pictures_are_beside_the_developers_own_image() {
             &project,
             &FakeSurveyor,
             &lamp,
-            &object,
+            &upright(&object),
             90.0,
             &mut Vec::new(),
         )
@@ -252,7 +267,15 @@ fn blender_builds_measures_and_repairs() {
     }
 
     let mut out = Vec::new();
-    measure(&game.project(), &blender, &lamp, &mesh, 0.0, &mut out).unwrap();
+    measure(
+        &game.project(),
+        &blender,
+        &lamp,
+        &upright(&mesh),
+        0.0,
+        &mut out,
+    )
+    .unwrap();
     for picture in ["front", "back", "left", "right", "top", "cut_side"] {
         let picture = output.join(format!("measure/{picture}.png"));
         assert!(picture.is_file(), "{}", picture.display());

@@ -22,6 +22,8 @@ pub struct PropJob {
     pub name: String,
     /// The longest side, in meters.
     pub size: f64,
+    /// Degrees to lean the object back.
+    pub tilt: f64,
     /// The most triangles of the detailed level. Each further one has half.
     pub triangles: u32,
     /// Width and height of each texture. When there is none, it follows from

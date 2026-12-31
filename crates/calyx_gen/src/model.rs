@@ -16,8 +16,9 @@ use crate::gpu::Gpu;
 use crate::hash;
 use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
+use crate::measure::Subject;
 use crate::mesh::{MeshTool, Picture, PropJob, Report, PROP, REVIEW, TEXTURES};
-use crate::project::{AssetFile, ModelSettings, Project};
+use crate::project::{AssetFile, Generator, ModelSettings, Project};
 use crate::queue::Kind;
 use crate::stage::{Stage, Stages};
 use crate::vibe::{Style, Vibe};
@@ -31,11 +32,22 @@ pub(crate) const GENERATED: &str = "generated.glb";
 pub struct Workshop<'a> {
     pub project: &'a Project,
     pub tool: &'a dyn ImageTo3d,
+    /// What makes the objects of the files that ask for Pixal3D, or why it cannot.
+    pub pixal3d: Result<&'a dyn ImageTo3d, String>,
     pub mesh: &'a dyn MeshTool,
     pub gpu: &'a Gpu,
     pub stages: &'a Stages,
     /// The generator of the queue, whose objects are used before `tool` makes one.
     pub colab: &'a ToolInfo,
+}
+
+impl Workshop<'_> {
+    fn tool_for(&self, generator: Generator) -> Result<&dyn ImageTo3d, String> {
+        match generator {
+            Generator::Trellis2 => Ok(self.tool),
+            Generator::Pixal3d => self.pixal3d.clone(),
+        }
+    }
 }
 
 /// A prop's `model-record.json`: where it came from and what it is.
@@ -125,7 +137,16 @@ pub(crate) fn approved(
     let approved = |path: &PathBuf| {
         let (name, asset) = project.asset::<AssetFile>(path)?;
         let (seed, height) = match kind {
-            Kind::Prop => (asset.model_settings(path)?.seed, None),
+            Kind::Prop => {
+                let settings = asset.model_settings(path)?;
+                if settings.generator != Generator::Trellis2 {
+                    return Err(format!(
+                        "{name}: the queue makes props with TRELLIS.2, but [model] asks for \
+                         another generator"
+                    ));
+                }
+                (settings.seed, None)
+            }
             Kind::Person => {
                 let body = asset.body_settings(path)?;
                 (body.seed, Some(body.height))
@@ -165,6 +186,7 @@ pub fn model(shop: &Workshop, assets: &[PathBuf], out: &mut dyn Write) -> Result
             let (name, asset) = shop.project.asset::<AssetFile>(path)?;
             let settings = asset.model_settings(path)?.clone();
             let concept = concept_of(shop.project, path, &asset)?;
+            shop.tool_for(settings.generator)?;
             Ok((name, settings, concept))
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -248,11 +270,12 @@ fn prop(
     let output = shop.project.output(name)?;
     let files = Files::new(&output, name);
     let mut rejected = Vec::new();
-    let from_colab = object_from_colab(shop, &concept.image, settings.seed);
+    let generator = shop.tool_for(settings.generator)?;
+    let from_colab = object_from_colab(shop, &concept.image, settings);
     // The developer chose the better generator, so a local object never replaces it.
     let (tool, seeds) = match from_colab {
         Some(_) => (shop.colab, 1),
-        None => (shop.tool.info(), SEEDS),
+        None => (generator.info(), SEEDS),
     };
     for seed in (settings.seed..).take(seeds as usize) {
         let _ = write!(out, "{name}, seed {seed}: ");
@@ -261,7 +284,7 @@ fn prop(
                 let _ = writeln!(out, "made on Colab");
                 object.clone()
             }
-            None => generated(shop, &concept.image, seed, out)?,
+            None => generated(shop, generator, &concept.image, seed, out)?,
         };
         let work = Work::new()?;
         let job = PropJob {
@@ -269,6 +292,7 @@ fn prop(
             folder: work.0.clone(),
             name: files.leaf.clone(),
             size: settings.size,
+            tilt: settings.tilt,
             triangles: settings.triangles,
             texture: settings.texture,
             texture_density: vibe.map(|vibe| vibe.texture_density),
@@ -378,47 +402,63 @@ fn corrected(
 
 /// The 3D object of the asset file at `path` as the tool made it, before any
 /// work on its mesh.
-pub fn rough(shop: &Workshop, path: &Path, out: &mut dyn Write) -> Result<PathBuf, String> {
+pub fn rough(shop: &Workshop, path: &Path, out: &mut dyn Write) -> Result<Subject, String> {
     let (name, asset) = shop.project.asset::<AssetFile>(path)?;
-    let seed = asset.model_settings(path)?.seed;
+    let settings = asset.model_settings(path)?;
     let concept = concept_of(shop.project, path, &asset)?;
-    let _ = write!(out, "{name}, seed {seed}: ");
-    if let Some(object) = object_from_colab(shop, &concept.image, seed) {
-        let _ = writeln!(out, "made on Colab");
-        return Ok(object);
-    }
-    generated(shop, &concept.image, seed, out)
+    let generator = shop.tool_for(settings.generator)?;
+    let _ = write!(out, "{name}, seed {}: ", settings.seed);
+    let object = match object_from_colab(shop, &concept.image, settings) {
+        Some(object) => {
+            let _ = writeln!(out, "made on Colab");
+            object
+        }
+        None => generated(shop, generator, &concept.image, settings.seed, out)?,
+    };
+    Ok(Subject {
+        object,
+        tilt: settings.tilt,
+    })
 }
 
-/// The object that the queue made of `image` on Colab, if it did.
-fn object_from_colab(shop: &Workshop, image: &Reference, seed: u32) -> Option<PathBuf> {
-    let stage = object_stage(shop.stages, shop.colab, image, seed);
+/// The object that the queue made of `image` on Colab, if it did and `settings` do not
+/// ask for another generator.
+fn object_from_colab(
+    shop: &Workshop,
+    image: &Reference,
+    settings: &ModelSettings,
+) -> Option<PathBuf> {
+    if settings.generator != Generator::Trellis2 {
+        return None;
+    }
+    let stage = object_stage(shop.stages, shop.colab, image, settings.seed);
     stage.finished().map(|folder| folder.join(GENERATED))
 }
 
-/// The 3D object the tool makes of `image`, made now unless an earlier run
+/// The 3D object that `tool` makes of `image`, made now unless an earlier run
 /// made it.
 fn generated(
     shop: &Workshop,
+    tool: &dyn ImageTo3d,
     image: &Reference,
     seed: u32,
     out: &mut dyn Write,
 ) -> Result<PathBuf, String> {
-    let info = shop.tool.info();
+    let info = tool.info();
     let stage = object_stage(shop.stages, info, image, seed);
     if let Some(folder) = stage.finished() {
         let _ = writeln!(out, "generated before");
         return Ok(folder.join(GENERATED));
     }
     let _ = writeln!(out, "generating it with {}", info.model);
-    let lock = shop.gpu.reserve(shop.tool.needs_mib(), out)?;
+    let lock = shop.gpu.reserve(tool.needs_mib(), out)?;
     // Another process may have made it while this one waited.
     let folder = match stage.finished() {
         Some(folder) => folder,
         None => stage.run(|folder| {
             let object = folder.join(GENERATED);
             let image = copy_unchanged(image, folder)?;
-            shop.tool.generate(&image, seed, &object, &lock)?;
+            tool.generate(&image, seed, &object, &lock)?;
             if !object.is_file() {
                 return Err(format!("{} wrote no object", info.model));
             }

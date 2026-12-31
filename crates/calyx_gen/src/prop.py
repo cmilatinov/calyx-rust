@@ -307,7 +307,7 @@ def make_prop(job):
     scene.cycles.device = "CPU"
     folder, name, size = Path(job["folder"]), job["name"], job["size"]
 
-    high = import_generated(job["generated"], size)
+    high = import_generated(job["generated"], size, job["tilt"])
     if high is None:
         return None
     picture_match = job["picture"] and paint_like(high, job["picture"], folder)

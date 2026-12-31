@@ -1,4 +1,5 @@
-//! Reading the bones of a GLB file, replacing its images and giving a person their height.
+//! Reading the bones of a GLB file, replacing its images, standing it up and giving a person
+//! their height.
 
 use std::collections::BTreeSet;
 
@@ -166,6 +167,17 @@ impl Glb {
         }
         self.json["buffers"][0]["byteLength"] = bin.len().into();
         self.bin = bin;
+        Ok(())
+    }
+
+    /// Stands up an object of one node that lies on its back.
+    pub fn stand_up(&mut self) -> Result<(), String> {
+        let node = &mut self.json["nodes"][0];
+        if node["mesh"].is_null() || !node["rotation"].is_null() || !node["matrix"].is_null() {
+            return Err("its first node is not a mesh that nothing turned".to_string());
+        }
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        node["rotation"] = vec![half, 0.0, 0.0, half].into();
         Ok(())
     }
 

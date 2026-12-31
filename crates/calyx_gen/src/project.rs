@@ -82,6 +82,20 @@ pub struct ModelSettings {
     /// The seed of the 3D generator. A broken prop is made again with the next.
     #[serde(default = "one")]
     pub seed: u32,
+    #[serde(default)]
+    pub generator: Generator,
+    /// Degrees to lean the generated object back.
+    #[serde(default)]
+    pub tilt: f64,
+}
+
+/// What makes the 3D object.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Generator {
+    #[default]
+    Trellis2,
+    Pixal3d,
 }
 
 /// The collider of a prop's prefab.
@@ -138,6 +152,9 @@ impl ModelSettings {
         let good = |size: u32| size.is_power_of_two() && (64..=4096).contains(&size);
         if !self.texture.is_none_or(good) {
             return Err("texture has to be 64, 128, 256, 512, 1024, 2048 or 4096");
+        }
+        if !(-90.0..=90.0).contains(&self.tilt) {
+            return Err("tilt has to be from -90 to 90 degrees");
         }
         // Fewer cannot follow a shape.
         if self.triangles.checked_shr(self.lods.get() - 1).unwrap_or(0) < 50 {

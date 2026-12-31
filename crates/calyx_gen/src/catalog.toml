@@ -138,6 +138,47 @@ sha256 = "0dd4ffd4b46a248f5b7d49c35275d68461fbf73f57ddb4c1fa8afb4f7bb45a0d"
 url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/dinov3.gguf"
 
 [[tool]]
+name = "Pixal3D"
+version = "revision 51de7d17"
+license = "MIT"
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_shape_flow_1024.gguf"
+bytes = 2775572064
+sha256 = "346ff60a28cc265cb38a6a9b8078ad214334ebe9848003028afe1c0b36468ede"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_shape_flow_1024.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_shape_flow_512.gguf"
+bytes = 2775572064
+sha256 = "a4a99ba71e6065fa67b72fa903fbe7a7c1049eb6aee3c85df435d8795b846185"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_shape_flow_512.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_ss_flow.gguf"
+bytes = 2681588992
+sha256 = "113e00d1548d512e625eb76437cafd7fa2d79101efb4438fdb8b174ec21e559c"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_ss_flow.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_tex_flow_1024.gguf"
+bytes = 2775670368
+sha256 = "f5e844e7627f93b0b1408cb498605cfccbe64a64cfb47f05d5a6d3dbbbb4f168"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_tex_flow_1024.gguf"
+
+# A part of Pixal3D that sharpens what it sees in the picture.
+[[tool]]
+name = "NAF"
+version = "revision 51de7d17"
+license = "Apache-2.0"
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_naf.gguf"
+bytes = 1334656
+sha256 = "f316aad461679060726df016e31f12a386c69785fc7d7da22278485f63541aa2"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_naf.gguf"
+
+[[tool]]
 name = "openmoss"
 version = "v0.3.0, with ggml-cuda.dll from llama.cpp b9881"
 license = "Apache-2.0 and MIT, with CUDA 13 files under the NVIDIA CUDA Toolkit EULA (not open source)"

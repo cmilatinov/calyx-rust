@@ -24,9 +24,9 @@ use calyx_gen::doctor::doctor;
 use calyx_gen::editor::CalyxCtl;
 use calyx_gen::gpu::{self, Gpu};
 use calyx_gen::image::Flux2Klein;
-use calyx_gen::image_to_3d::Trellis2;
+use calyx_gen::image_to_3d::TrellisCli;
 use calyx_gen::import::import;
-use calyx_gen::measure::measure;
+use calyx_gen::measure::{measure, Subject};
 use calyx_gen::mesh::Blender;
 use calyx_gen::model::{self, model, Workshop};
 use calyx_gen::motion::{Kimodo, Recorder};
@@ -352,9 +352,14 @@ fn run(cli: Cli) -> Result<(), String> {
             blender,
             assets,
         } => {
+            let pixal3d = TrellisCli::pixal3d(&catalog, &cli.tools);
             let shop = Workshop {
                 project: &Project::open(&project)?,
-                tool: &Trellis2::installed(&catalog, &cli.tools)?,
+                tool: &TrellisCli::trellis2(&catalog, &cli.tools)?,
+                pixal3d: pixal3d
+                    .as_ref()
+                    .map(|tool| tool as _)
+                    .map_err(String::clone),
                 mesh: &Blender::find(blender, &cli.tools)?,
                 gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
@@ -371,12 +376,17 @@ fn run(cli: Cli) -> Result<(), String> {
         } => {
             let project = Project::open(&project)?;
             let blender = Blender::find(blender, &cli.tools)?;
-            let object = match object {
-                Some(object) => object,
+            let subject = match object {
+                Some(object) => Subject { object, tilt: 0.0 },
                 None => {
+                    let pixal3d = TrellisCli::pixal3d(&catalog, &cli.tools);
                     let shop = Workshop {
                         project: &project,
-                        tool: &Trellis2::installed(&catalog, &cli.tools)?,
+                        tool: &TrellisCli::trellis2(&catalog, &cli.tools)?,
+                        pixal3d: pixal3d
+                            .as_ref()
+                            .map(|tool| tool as _)
+                            .map_err(String::clone),
                         mesh: &blender,
                         gpu: &Gpu::of_this_pc(),
                         stages: &Stages::new(&cli.tools),
@@ -385,7 +395,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     model::rough(&shop, &asset, &mut out)?
                 }
             };
-            measure(&project, &blender, &asset, &object, turn, &mut out)
+            measure(&project, &blender, &asset, &subject, turn, &mut out)
         }
         Action::Build {
             project,

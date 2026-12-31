@@ -46,9 +46,9 @@ def triangles(mesh):
     return index.reshape(-1, 3)
 
 
-def import_generated(path, size):
-    """The generated object as one mesh, `size` meters along its longest side
-    and standing on the origin."""
+def import_generated(path, size, tilt):
+    """The generated object as one mesh, leaned back by `tilt` degrees, `size` meters
+    along its longest side and standing on the origin."""
     bpy.ops.import_scene.gltf(filepath=path)
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not meshes:
@@ -61,6 +61,7 @@ def import_generated(path, size):
     bpy.ops.object.transform_apply()
     if not high.data.polygons:
         return None
+    high.data.transform(Matrix.Rotation(math.radians(-tilt), 4, "X"))
     place([high.data], size)
     return high
 

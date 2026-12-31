@@ -72,7 +72,7 @@ def measure(job):
     """Writes `rough.glb` and the pictures, and returns the object's size."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     folder, size = Path(job["folder"]), job["size"]
-    obj = import_generated(job["object"], size)
+    obj = import_generated(job["object"], size, job["tilt"])
     if obj is None:
         return None
     obj.data.transform(Matrix.Rotation(math.radians(job["turn"]), 4, "Z"))

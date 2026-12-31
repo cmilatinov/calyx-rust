@@ -96,6 +96,8 @@ lods = 3            # levels of detail, 1 when left out
 collider = "box"    # or "hull", the convex hull, when left out
 concept = 2         # which concept image to use, 1 when left out
 seed = 1            # of the 3D generator, 1 when left out
+generator = "pixal3d"  # else TRELLIS.2
+tilt = 8            # degrees to lean the object back, 0 when left out
 ```
 
 The output goes to `assets/calyx_gen/props/lantern/`. `calyx_gen` writes a
@@ -286,6 +288,8 @@ A good image of a prop:
   pixels
 - has no thin wires, glass or small letters, which [become thick, opaque or
   garbled](#how-the-mesh-is-made)
+- has no pure black on the object. The 3D generator puts it on black, and made holes of a
+  black face and lost hands beside a black sleeve. Dark grey, such as `#2c2c2c`, works
 
 Any size and shape works. The 3D generator removes the background, also a busy
 one, but it may keep something that touches the object. Then cut the object out
@@ -303,9 +307,9 @@ cargo run --release -p calyx_gen -- import --project sandbox sandbox/asset_sourc
 `model` needs a `[model]` table and the concept image, and refuses an image made
 from another description, seed or [vibe](#one-style) than there is now, so run
 `concept` again after a change to the vibe's words or palette. An image
-[of your own](#your-own-image) is refused only after its file changed. TRELLIS.2 in
-trellis.cpp makes a dense object from the image, and `prop.py` turns that into
-the prop in Blender, on the CPU. It writes three files to the asset's folder:
+[of your own](#your-own-image) is refused only after its file changed. TRELLIS.2, or
+[Pixal3D](#pixal3d), makes a dense object from the image in trellis.cpp, and `prop.py`
+turns that into the prop in Blender, on the CPU. It writes three files to the asset's folder:
 
 - `<name>_mesh.glb`, with color, normal, and roughness and metalness textures as
   PNG. The prop stands on its origin, and each level of detail has half the
@@ -354,6 +358,28 @@ It then tore the rest of a filing cabinet to reach the budget.
 
 TRELLIS.2 garbles thin or small letters. A word of two or four thick letters
 that fills the front has a better chance.
+
+### Pixal3D
+
+`generator = "pixal3d"` makes the object with Pixal3D, which was trained from TRELLIS.2 to
+follow the picture point by point. Use it when the outline matters, as for a character
+drawn from the front. Both were given the picture of a wizard with two seeds each, and what
+they made was compared with the model that the picture was drawn after:
+
+| | TRELLIS.2 | Pixal3D |
+| --- | --- | --- |
+| Surface within 1% of the height from the model | 62% and 58% | 74% and 69% |
+| Time on a Radeon RX 9070 XT | 1 minute | 3 to 5 minutes |
+| GPU memory | 1.9 GB | 8.4 GB |
+
+- **It needs a GPU with more than 8 GB**, and does not start on a smaller one.
+- **It builds what the camera sees.** An object that was drawn from 8 degrees above leans 8
+  degrees forward. `tilt = 8` leans it back. TRELLIS.2 stands it up by itself.
+- **It takes a picture for one with hardly any perspective**, as concept images are. Told
+  otherwise, it distorted them. A photo from close by has more, and was not tried.
+- **The queue** has only TRELLIS.2, so it refuses an asset that asks for Pixal3D. `model`
+  does not use an object from Colab for one either.
+- **Its files** lie with those of TRELLIS.2, whose decoders it uses.
 
 ### Rejected props
 
@@ -1003,10 +1029,10 @@ finishing of sounds, in a few seconds.
   started generator holds it too, so killing `calyx_gen` does not let a second
   job start beside it.
 - A job then waits until enough GPU memory is free, and names the programs
-  using the GPU. The limits are the `NEEDS_MIB` constants beside each tool,
-  measured on an RTX 2070. A 3D object waits for 3300 MiB and takes 2 to 5
-  minutes. How much it uses depends on the object: 1851 MiB for a lantern and
-  2951 MiB for a barrel.
+  using the GPU. The limits are beside each tool in the code, measured on an RTX 2070.
+  A 3D object waits for 3300 MiB and takes 2 to 5 minutes. How much it uses depends on
+  the object: 1851 MiB for a lantern and 2951 MiB for a barrel. One from
+  [Pixal3D](#pixal3d) waits for 8800 MiB.
 - Kimodo runs on the processor. Its lock, `calyx_gen-motion.lock`, is another one, so
   people can be made while a GPU job runs or waits.
 - Blender does not use the GPU, and the lock is free while it works. Only the pictures of
