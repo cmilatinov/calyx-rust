@@ -1,6 +1,6 @@
 ---
 name: sound
-description: Makes a game's sounds on Google Colab or with ElevenLabs, from the prompt to cut, levelled files that the game plays in time. Use for steps, swings, hits, deaths, ambience and loops, for a prompt for such a sound, or when one sounds wrong. Sounds that `calyx_gen sfx` makes on this PC belong to /vibe.
+description: Makes a game's sounds on Google Colab or with ElevenLabs, from the prompt to cut, levelled files that the game plays in time. Use for steps, swings, hits, deaths, ambience and loops, for a prompt for such a sound, or when one sounds wrong. The sounds of a room from /vibe belong to that skill.
 argument-hint: "[project folder] <the sounds, or what is wrong with one>"
 ---
 

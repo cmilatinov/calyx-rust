@@ -116,6 +116,9 @@ def make_maps(enlarged, outputs):
 
 # The enlarger's decoder gives an empty picture in the number format that ComfyUI chooses.
 start_server("--bf16-vae")
-enlarge(JOB["picture"], JOB["outputs"]["color"])
-start_server()
+try:
+    enlarge(JOB["picture"], JOB["outputs"]["color"])
+finally:
+    # The next item on this machine needs the usual format, also after an error.
+    start_server()
 make_maps(JOB["outputs"]["color"], JOB["outputs"])

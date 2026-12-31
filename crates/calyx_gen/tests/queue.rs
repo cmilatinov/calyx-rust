@@ -842,6 +842,13 @@ fn a_sound_comes_in_takes_to_choose_from() {
         assert!(page.contains(text), "{text} is not in {page}");
     }
 
+    // A choice that does not exist shows before a machine is rented.
+    game.asset("beep.toml", &format!("{text}take = 4"));
+    let err = setup
+        .add_as(Kind::Sfx, std::slice::from_ref(&asset))
+        .unwrap_err();
+    assert!(err.contains("there is no take 4"), "{err}");
+
     // The number in the asset file chooses another one, without a machine.
     let sfx = |text: &str| {
         let asset = game.asset("beep.toml", text);
@@ -865,10 +872,24 @@ fn a_sound_comes_in_takes_to_choose_from() {
         err.contains("take 1: the generated sound is silent"),
         "{err}"
     );
-    let err = sfx(&format!("{text}take = 4")).unwrap_err();
-    assert!(err.contains("there is no take 4"), "{err}");
-    // A failed choice leaves the sounds as they were.
+    // The game keeps its sound, and the page has the takes to choose another from.
     assert!(folder.join("sound-1.wav").is_file());
+    let page = std::fs::read_to_string(game.output("listen.html")).unwrap();
+    assert!(page.contains("src=\"beep/take-3-1.wav\"") && !page.contains("in the game"));
+
+    // So do the takes of other words, although the chosen one is silent.
+    game.asset(
+        "beep.toml",
+        &format!("{}take = 1", text.replace("a beep", "a honk")),
+    );
+    setup.add_as(Kind::Sfx, &[asset]).unwrap();
+    let said = setup.run(&FakeColab::new(&[]));
+    assert!(
+        said.contains("failed") && said.contains("take 1: "),
+        "{said}"
+    );
+    let page = std::fs::read_to_string(game.output("listen.html")).unwrap();
+    assert!(page.contains("a honk") && page.contains("src=\"beep/take-2-1.wav\""));
 }
 
 #[test]

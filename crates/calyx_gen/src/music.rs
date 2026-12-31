@@ -16,7 +16,7 @@ use crate::project::{description, Project};
 use crate::recording::{write, Booth, Record};
 use crate::sfx::{first_seed, four};
 use crate::stage::{Stage, Stages};
-use crate::takes::{remove_earlier, Made, Takes};
+use crate::takes::{check_choice, remove_earlier, Made, Takes, TAKE_FILE};
 
 const PLAN: &str = "plan.json";
 pub(crate) const MUSIC: &str = "music.wav";
@@ -53,6 +53,7 @@ pub struct MusicFile {
 impl MusicFile {
     /// What to ask a tool for, for the take with `number`.
     pub(crate) fn request(&self, number: u32) -> Result<MusicRequest, String> {
+        check_choice(self.take, self.takes)?;
         if !(10.0..=300.0).contains(&self.seconds) {
             return Err("seconds has to be from 10 to 300".to_string());
         }
@@ -120,7 +121,7 @@ pub fn music(
             takes: Vec::new(),
         };
         let clips = vec![(MUSIC.to_string(), clip.clip)];
-        remove_earlier(&booth.project.output(name)?)?;
+        remove_earlier(&booth.project.output(name)?, TAKE_FILE)?;
         write(booth.project, record, true, clips, out)?;
     }
     Ok(())

@@ -196,7 +196,8 @@ objects, always with the same seed:
   it was outside.
 - **Texture density.** A prop's textures get the power of two pixels that comes
   nearest, from 128 to 2048. A texture set has 1024 pixels, so its record says
-  how many `meters` one repeat should be. A cell of `pieces` holds the nearest
+  how many `meters` one repeat should be. [One from the queue](#larger-textures-from-the-queue)
+  has 2048 and keeps those `meters`, so it has twice the density. A cell of `pieces` holds the nearest
   whole number of repeats.
 
 `model-record.json` and a texture's `record.json` hold what was changed.
@@ -1003,7 +1004,8 @@ numbers.
 - **Choosing.** Write the number into `take` and run `sfx`. It uses the takes from Colab for
   the same description, seed and length, and makes none on the PC.
 - **More takes.** Raise `takes` and add the asset again. Only the new ones are made.
-- **A take that cannot be used**, such as a silent one, is on the page with the reason.
+- **A take that cannot be used**, such as a silent one, is on the page with the reason. When
+  it is the chosen one, the item fails and the game keeps the sound it had.
 
 `queue add music` does the same with ACE-Step 1.5 XL SFT for an asset file of
 [`music`](#music). The chosen take is `music.wav`, and `music` uses the takes from Colab. This

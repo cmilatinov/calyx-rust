@@ -15,7 +15,7 @@ use crate::project::{description, Project};
 use crate::recording::{write, Booth, Record};
 use crate::sound_tool::{SoundRequest, SoundTool};
 use crate::stage::{Stage, Stages};
-use crate::takes::{named, remove_earlier, Made, Takes, SOUND_FILE};
+use crate::takes::{check_choice, named, remove_earlier, Made, Takes, SOUND_FILE, TAKE_FILE};
 
 pub(crate) const SOUND: &str = "sound.wav";
 
@@ -62,6 +62,7 @@ impl SoundFile {
     /// What to ask a tool for that makes up to `longest` seconds, for the take with
     /// `number`.
     pub(crate) fn request(&self, number: u32, longest: f32) -> Result<SoundRequest, String> {
+        check_choice(self.take, self.takes)?;
         Ok(SoundRequest {
             prompt: one_line(&self.description),
             seed: u64::from(self.seed) + u64::from(number) - 1,
@@ -138,7 +139,9 @@ pub fn sfx(
             takes: Vec::new(),
         };
         let clips = named(SOUND_FILE, clips);
-        remove_earlier(&booth.project.output(name)?)?;
+        let folder = booth.project.output(name)?;
+        remove_earlier(&folder, SOUND_FILE)?;
+        remove_earlier(&folder, TAKE_FILE)?;
         write(booth.project, record, asset.looped, clips, out)?;
     }
     Ok(())
