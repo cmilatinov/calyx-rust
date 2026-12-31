@@ -106,6 +106,10 @@ pub fn sfx(
     assets: &[PathBuf],
     out: &mut dyn Write,
 ) -> Result<(), String> {
+    let longest = match &booth.tool {
+        Ok(tool) => tool.longest_seconds(),
+        Err(_) => LONGEST_SECONDS,
+    };
     // A mistake in any file shows before the first sound takes its time.
     let assets = assets
         .iter()
@@ -113,7 +117,7 @@ pub fn sfx(
             let (name, asset) = booth.project.asset::<SoundFile>(path)?;
             let number = asset.take.unwrap_or(NonZeroU32::MIN).get();
             let request = asset
-                .request(number, booth.tool.longest_seconds())
+                .request(number, longest)
                 .map_err(|err| format!("{}: {err}", path.display()))?;
             Ok((name, asset, request))
         })
@@ -125,14 +129,15 @@ pub fn sfx(
             write_takes(booth.project, name, asset, colab, None, stored, out)?;
             continue;
         }
+        let tool = booth.tool()?;
         let _ = write!(out, "{name}: ");
-        let clips = generated(booth, request, out)
+        let clips = generated(booth, tool, request, out)
             .and_then(|clip| finished(asset, clip))
             .map_err(|err| format!("{name}: {err}"))?;
         let record = Record {
             asset: name,
             description: &asset.description,
-            tool: booth.tool.info(),
+            tool: tool.info(),
             request,
             units: None,
             sounds: Vec::new(),
@@ -200,12 +205,13 @@ pub(crate) fn write_takes(
 /// The sound of `request` as the tool makes it.
 fn generated(
     booth: &Booth<dyn SoundTool>,
+    tool: &dyn SoundTool,
     request: &SoundRequest,
     out: &mut dyn Write,
 ) -> Result<Clip, String> {
-    let stage = sound_stage(booth.stages, booth.tool.info(), request);
-    let folder = booth.made(&stage, booth.tool.needs_mib(), out, |folder, lock| {
-        booth.tool.generate(request, &folder.join(SOUND), lock)
+    let stage = sound_stage(booth.stages, tool.info(), request);
+    let folder = booth.made(&stage, tool.needs_mib(), out, |folder, lock| {
+        tool.generate(request, &folder.join(SOUND), lock)
     })?;
     Clip::read(&folder.join(SOUND))
 }

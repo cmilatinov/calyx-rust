@@ -7,17 +7,16 @@ use std::time::Duration;
 use calyx_gen::audio::{Clip, RATE};
 use calyx_gen::catalog::Catalog;
 use calyx_gen::colab::{Job, Machine, Units};
-use calyx_gen::colab_sound;
 use calyx_gen::concept::{concept, Studio};
-use calyx_gen::gpu::GpuLock;
-use calyx_gen::image::{Flux2Klein, ToolInfo};
+use calyx_gen::image::Flux2Klein;
+use calyx_gen::music::music;
 use calyx_gen::project::Project;
 use calyx_gen::queue::{Kind, Queue, Worker};
 use calyx_gen::recording::Booth;
 use calyx_gen::sfx::sfx;
-use calyx_gen::sound_tool::{SoundRequest, SoundTool};
 use calyx_gen::stage::Stages;
 use calyx_gen::texture::texture;
+use calyx_gen::{colab_music, colab_sound};
 use image::{GrayImage, Luma, Rgb, RgbImage};
 use serde_json::{json, Value};
 
@@ -773,27 +772,6 @@ fn a_texture_from_colab_follows_the_vibe() {
     );
 }
 
-/// Fails, since the takes from Colab have to be used.
-struct NoTool(ToolInfo);
-
-impl SoundTool for NoTool {
-    fn info(&self) -> &ToolInfo {
-        &self.0
-    }
-
-    fn needs_mib(&self) -> u64 {
-        0
-    }
-
-    fn longest_seconds(&self) -> f32 {
-        30.0
-    }
-
-    fn generate(&self, _: &SoundRequest, _: &Path, _: &GpuLock) -> Result<(), String> {
-        Err("this PC made a sound".to_string())
-    }
-}
-
 #[test]
 fn a_sound_comes_in_takes_to_choose_from() {
     let game = Game::new("queue takes");
@@ -854,7 +832,7 @@ fn a_sound_comes_in_takes_to_choose_from() {
         let asset = game.asset("beep.toml", text);
         let booth = Booth {
             project: &game.project(),
-            tool: &NoTool(game.tool.clone()) as _,
+            tool: Err("MOSS is not installed".to_string()),
             gpu: &game.gpu(),
             stages: &Stages::new(&game.root.join("tools")),
         };
@@ -872,6 +850,9 @@ fn a_sound_comes_in_takes_to_choose_from() {
         err.contains("take 1: the generated sound is silent"),
         "{err}"
     );
+    // Only words that have no takes need the model of this PC.
+    let err = sfx(&text.replace("a beep", "a bell")).unwrap_err();
+    assert_eq!(err, "MOSS is not installed");
     // The game keeps its sound, and the page has the takes to choose another from.
     assert!(folder.join("sound-1.wav").is_file());
     let page = std::fs::read_to_string(game.output("listen.html")).unwrap();
@@ -923,4 +904,19 @@ fn music_comes_in_takes_that_play_without_an_end() {
     assert_eq!(record["model"], "ACE-Step 1.5 XL SFT");
     assert_eq!(record["request"]["key"], "D minor");
     assert_eq!(record["takes"][1]["chosen"], true);
+
+    // Choosing the other one does not need the model of this PC.
+    let asset = game.asset(
+        "theme.toml",
+        &format!("{text}bpm = 60\nkey = \"D minor\"\ntake = 1"),
+    );
+    let booth = Booth {
+        project: &game.project(),
+        tool: Err("ACE-Step is not installed".to_string()),
+        gpu: &game.gpu(),
+        stages: &Stages::new(&game.root.join("tools")),
+    };
+    let colab = colab_music::info(&Catalog::built_in()).unwrap();
+    music(&booth, &colab, &[asset], &mut Vec::new()).unwrap();
+    assert_eq!(read("music.wav"), read("take-1-1.wav"));
 }

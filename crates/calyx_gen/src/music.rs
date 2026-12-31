@@ -103,7 +103,8 @@ pub fn music(
             write_takes(booth.project, name, asset, colab, None, stored, out)?;
             continue;
         }
-        let clip = track(booth, name, request, out)?;
+        let tool = booth.tool()?;
+        let clip = track(booth, tool, name, request, out)?;
         let clip = finished(asset, &clip).map_err(|err| format!("{name}: {err}"))?;
         let _ = writeln!(
             out,
@@ -114,7 +115,7 @@ pub fn music(
         let record = Record {
             asset: name,
             description: &asset.description,
-            tool: booth.tool.info(),
+            tool: tool.info(),
             request,
             units: None,
             sounds: Vec::new(),
@@ -194,18 +195,19 @@ pub(crate) fn write_takes(
 /// The whole track of `request`, from its stored plan.
 fn track(
     booth: &Booth<dyn MusicTool>,
+    tool: &dyn MusicTool,
     name: &str,
     request: &MusicRequest,
     out: &mut dyn Write,
 ) -> Result<Clip, String> {
-    let info = booth.tool.info();
-    let needs_mib = booth.tool.needs_mib();
+    let info = tool.info();
+    let needs_mib = tool.needs_mib();
     let plan = booth
         .stages
         .stage("music-plan", &(request, &info.arguments, info.versions()));
     let _ = write!(out, "{name}, plan: ");
     let plan = booth.made(&plan, needs_mib, out, |folder, lock| {
-        booth.tool.plan(request, &folder.join(PLAN), lock)
+        tool.plan(request, &folder.join(PLAN), lock)
     })?;
     let plan = plan.join(PLAN);
     // The plan holds everything the request asks for.
@@ -215,7 +217,7 @@ fn track(
     );
     let _ = write!(out, "{name}, sound: ");
     let folder = booth.made(&sound, needs_mib, out, |folder, lock| {
-        booth.tool.play(&plan, &folder.join(MUSIC), lock)
+        tool.play(&plan, &folder.join(MUSIC), lock)
     })?;
     Clip::read(&folder.join(MUSIC))
 }

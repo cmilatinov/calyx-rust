@@ -26,12 +26,17 @@ const PEAK_DB: f32 = -1.0;
 /// What `sfx` and `music` work with.
 pub struct Booth<'a, Tool: ?Sized> {
     pub project: &'a Project,
-    pub tool: &'a Tool,
+    /// The tool of this PC, or why it cannot be used. Takes from Colab do not need it.
+    pub tool: Result<&'a Tool, String>,
     pub gpu: &'a Gpu,
     pub stages: &'a Stages,
 }
 
 impl<Tool: ?Sized> Booth<'_, Tool> {
+    pub(crate) fn tool(&self) -> Result<&Tool, String> {
+        self.tool.clone()
+    }
+
     /// The folder of `stage`, whose files `make` writes on the GPU unless an
     /// earlier run did.
     pub fn made(

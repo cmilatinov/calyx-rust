@@ -363,18 +363,20 @@ fn run(cli: Cli) -> Result<(), String> {
             with_studio(&project, &mut |studio| sky(studio, &assets, &mut out))
         }
         Action::Sfx { project, assets } => {
+            let tool = MossSoundEffect::installed(&catalog, &cli.tools);
             let booth = Booth {
                 project: &Project::open(&project)?,
-                tool: &MossSoundEffect::installed(&catalog, &cli.tools)? as _,
+                tool: tool.as_ref().map(|tool| tool as _).map_err(String::clone),
                 gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };
             sfx(&booth, &colab_sound::info(&catalog)?, &assets, &mut out)
         }
         Action::Music { project, assets } => {
+            let tool = AceStep::installed(&catalog, &cli.tools);
             let booth = Booth {
                 project: &Project::open(&project)?,
-                tool: &AceStep::installed(&catalog, &cli.tools)? as _,
+                tool: tool.as_ref().map(|tool| tool as _).map_err(String::clone),
                 gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
             };

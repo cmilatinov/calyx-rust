@@ -189,7 +189,7 @@ impl Setup {
         let mut out = Vec::new();
         let booth = Booth {
             project: &Project::open(&self.root.join("game"))?,
-            tool,
+            tool: Ok(tool),
             gpu: &Gpu {
                 probe: Box::new(Free),
                 lock_file: self.root.join("gpu.lock"),
