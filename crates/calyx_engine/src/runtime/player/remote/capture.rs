@@ -65,7 +65,14 @@ impl PlayerCapture {
         // may be the first view of the scene.
         wait_for_skies(game.scenes.current_scene(), &game.registries);
         // A capture is of the game itself, whatever a developer switched off in the window.
-        if !render_game(renderer, game, size, false, &RenderSwitches::default()) {
+        if !render_game(
+            renderer,
+            game,
+            size,
+            size.0 as f32 / size.1 as f32,
+            false,
+            &RenderSwitches::default(),
+        ) {
             return Err(no_camera_error());
         }
         let scene = game.scenes.current_scene();
