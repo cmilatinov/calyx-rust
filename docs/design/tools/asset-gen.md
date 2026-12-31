@@ -399,7 +399,9 @@ cargo run --release -p calyx_gen -- queue status
 What goes wrong:
 
 - **No GPU.** Colab gives one account one machine with a GPU at a time. While another
-  session has it, or none is free, `queue run` asks again every 20 seconds.
+  session has it, or none is free, `queue run` asks again every 20 seconds. It asks for an
+  A100, a G4, an L4, an H100 and then a T4. The T4 is usually free but slow: a take of a
+  sound needs 8 minutes there and half a minute on an L4.
 - **A failed item** is listed with its reason, and the next one starts.
 - **A lost machine.** Its item runs once more on a new one. The units that the run prints at
   its end are those of the last machine.
@@ -414,7 +416,7 @@ same time, its units are in the reported ones too, and `queue run` says so.
 
 The scripts for the machine are in `src/colab/`. The models are in `catalog.toml` as
 `[[colab]]`, and `doctor` lists them without downloading them. The machine installs them
-in about three minutes for a prop and seven for a texture, and checks their hashes.
+in about three minutes for a prop and five for a texture, and checks their hashes.
 
 ### People from a concept image
 
@@ -792,7 +794,9 @@ old ones, so materials and scenes keep working.
   description, the `seed` or the vibe changed since, `queue add texture` refuses it.
 - **Seams.** The enlarger sees 128 pixels of the opposite edges around the picture, and the
   other model runs with its edges joined. The steps across the edges of a cobblestone path
-  were 0.5 to 1.3 times those between other pixels, in all maps.
+  were 0.3 to 1.3 times those between neighbouring pixels, in all maps. Those between the
+  left and right edge of planks were up to 2.5 times as large, a quarter of the largest
+  step inside the picture, and no line shows.
 - **What the asset file still sets.** `material` sets the metalness and how much baked light
   is evened out. `relief` multiplies the slopes of the normals. Its sign does not matter,
   because the model sees which parts are raised. The vibe corrects the color and roughness.

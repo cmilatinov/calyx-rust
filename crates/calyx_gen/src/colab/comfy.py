@@ -12,6 +12,7 @@ def set_up():
             root = archive.namelist()[0].split("/")[0]
             archive.extractall("/content/unpacked")
         shutil.move("/content/unpacked/" + root, COMFY)
+        solve_on_processor()
     with ThreadPoolExecutor(8) as workers:
         pip = workers.submit(
             subprocess.run,
@@ -27,6 +28,18 @@ def set_up():
             if not os.path.exists(place):
                 os.symlink("/content/" + file["path"], place)
     start_server()
+
+
+def solve_on_processor():
+    """Lets ComfyUI unwrap a mesh on a T4, whose driver cannot solve many equations at once."""
+    path = COMFY + "/comfy_extras/mesh3d/uv_unwrap/parameterize.py"
+    with open(path) as file:
+        code = file.read()
+    on_gpu = "torch.linalg.solve(AtA, Atb).cpu().numpy()"
+    if on_gpu not in code:
+        raise RuntimeError("ComfyUI solves the equations of a mesh in another way now")
+    with open(path, "w") as file:
+        file.write(code.replace(on_gpu, "torch.linalg.solve(AtA.cpu(), Atb.cpu()).numpy()"))
 
 
 def start_server(*options):

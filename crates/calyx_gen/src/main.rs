@@ -306,8 +306,9 @@ enum AddAction {
     },
 }
 
-/// The GPUs that fit every kind of item. The H100 uses the most units.
-const COLAB_GPUS: &[&str] = &["A100", "G4", "L4", "H100"];
+/// The GPUs that fit every kind of item, in the order they are asked for. The T4 is the
+/// slowest, and the one that Colab has when the others are taken.
+const COLAB_GPUS: &[&str] = &["A100", "G4", "L4", "H100", "T4"];
 
 fn queue_action(command: QueueAction, queue: &Queue) -> Result<(), String> {
     let mut out = std::io::stdout();
