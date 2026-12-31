@@ -44,7 +44,8 @@ manifest through `calyx_project::package`.
   milliseconds. While the user drags the window's edge, the game renders at the
   last such size and shows stretched over the window, with the proportions of
   the window. This saves making new render targets on every frame
-  of the drag.
+  of the drag. A vignette and particles that face a direction are stretched
+  until the size settles.
 - The last line of its log is `The player closed` when it closed normally. A log
   that ends with neither that nor an error is from a player that was killed or
   crashed outside Rust code. Windows' event log then names the module, under
