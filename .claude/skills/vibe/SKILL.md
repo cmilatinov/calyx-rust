@@ -29,7 +29,8 @@ Ask the developer only at these five. Anywhere else, choose and go on.
 
 1. **Downloads**, when a tool is missing.
 2. **The style sheet.**
-3. **The descriptions of the sounds**, since making them uses Colab units.
+3. **What goes to Colab**, since that uses units: the descriptions of the sounds, the
+   concepts of the props, and the pictures of the surfaces and the sky.
 4. **The finished room.**
 5. **Three failed critic rounds.**
 
@@ -81,9 +82,12 @@ task. Leave the how to its own instructions.
 5. **Assets.** Start `vibe-concept` for the props and `vibe-texture` for
    surfaces, sky and walls. Show the concepts to the [critic](#the-critic) once
    and have the worst ones drawn again, since a drawing takes 30 s and a prop
-   minutes. Then start `vibe-model`. Start `vibe-sound` as soon as the descriptions
-   are approved, since it works on Colab and not on this PC's GPU. A plan with a person in it goes to
-   `vibe-animation`, after the props.
+   minutes. Show the developer the concepts, `tiled.png` of each surface and the
+   panorama. After a yes (stop 3), start `vibe-model` and tell `vibe-texture` to send
+   its pictures to Colab. A second `queue run` waits for the first one.
+   Start `vibe-sound` as soon as the descriptions are approved, since it works on Colab
+   and not on this PC's GPU. A plan with a person in it goes to `vibe-animation`, after
+   the props.
 6. **Do they match?** `vibe-model` ends with photos of all props and surfaces.
    Give them to the critic. Add every asset that is not under PROBLEMS to
    `approved` in `vibe.toml`, and have only the others made again. The next

@@ -286,6 +286,15 @@ enum AddAction {
         #[arg(required = true)]
         assets: Vec<PathBuf>,
     },
+    /// Skies that `sky` made, with the real brightness of their sun.
+    Sky {
+        /// The game's folder, which has a `project.toml`.
+        #[arg(long)]
+        project: PathBuf,
+        /// Asset files of finished skies.
+        #[arg(required = true)]
+        assets: Vec<PathBuf>,
+    },
     /// Sound effects, each in as many takes as its asset file says.
     Sfx {
         /// The game's folder, which has a `project.toml`.
@@ -318,6 +327,7 @@ fn queue_action(command: QueueAction, queue: &Queue) -> Result<(), String> {
                 AddAction::Prop { project, assets } => (Kind::Prop, project, assets),
                 AddAction::Person { project, assets } => (Kind::Person, project, assets),
                 AddAction::Texture { project, assets } => (Kind::Texture, project, assets),
+                AddAction::Sky { project, assets } => (Kind::Sky, project, assets),
                 AddAction::Sfx { project, assets } => (Kind::Sfx, project, assets),
                 AddAction::Music { project, assets } => (Kind::Music, project, assets),
             };

@@ -2,7 +2,7 @@
 
 `calyx_gen` makes concept images, props, people, animation clips, textures and skies from
 words, with models that run on the developer's own PC. A
-[queue](#making-approved-assets-on-google-colab) makes props, people, textures, sound
+[queue](#making-approved-assets-on-google-colab) makes props, people, textures, skies, sound
 effects and music with larger models on Google Colab. It works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
@@ -368,9 +368,9 @@ empty object, a flat one, and an open edge or too many triangles at any level.
 
 A queue makes approved props with the full TRELLIS.2, and [people](#people-from-a-concept-image)
 with a model made from it. It also gives [textures](#larger-textures-from-the-queue) better
-maps and makes [several takes of a sound or track](#takes-from-the-queue). Most of that
-needs more GPU memory than an 8 GB card has, and the PC's own GPU stays free. Skies are made
-on the PC only.
+maps and [skies](#brighter-suns-from-the-queue) a real sun, and makes
+[several takes of a sound or track](#takes-from-the-queue). Most of that needs more GPU
+memory than an 8 GB card has, and the PC's own GPU stays free.
 
 ```sh
 cargo run --release -p calyx_gen -- queue add prop --project sandbox sandbox/asset_sources/props/lantern.toml
@@ -378,6 +378,9 @@ cargo run --release -p calyx_gen -- queue run
 cargo run --release -p calyx_gen -- queue status
 ```
 
+- **PC or Colab.** Every kind of asset can also be made on the PC alone. Prefer Colab for
+  props, textures, skies, sound effects and music, which the developer compared and found
+  better there. For people, both ways are fine.
 - **Once per PC**, run `uv tool install google-colab-cli==0.8.1` and then
   `colab usage`, which asks you to sign in to Google. The queue needs a paid Colab
   plan or units.
@@ -844,6 +847,32 @@ horizon = 0.58  # found when left out
   over any sun, which put the light 34 degrees off in one painted test. A sun
   within 20 degrees of the zenith blurs with the pole. So compare the direction
   with the panorama.
+
+### Brighter suns from the queue
+
+```sh
+cargo run --release -p calyx_gen -- queue add sky --project sandbox sandbox/asset_sources/skies/arctic.toml
+```
+
+`sky` makes the panorama, and the developer approves `panorama.png`. The
+[queue](#making-approved-assets-on-google-colab) then restores the light that the picture
+lost where it is white, with UniHDR on top of Qwen-Image-Edit 2511. The new `sky.exr` and
+`record.json` take the place of the old ones. The version from the PC stays usable without
+Colab, and running `sky` again brings it back.
+
+- **Sun.** It becomes a small disc that is far brighter than its glow. The PC gives the whole
+  white patch one brightness of 6.
+- **Colors.** Calyx shows the sky as `panorama.png`, as with the version from the PC. Only
+  the white parts of the picture get the restored light, made as bright as the picture where
+  the two meet. Nothing exceeds 50, the most that Calyx counts when it lights a scene with
+  a sky.
+- **Directional light.** It is found in the new light in the same way.
+- **Approved picture.** It has to be in the stored stages of this PC. When the description,
+  the `seed` or the `horizon` changed since, `queue add sky` refuses it.
+- **Time.** A sky takes about 21 minutes on a T4 and 9 on an L4, and the first one on a
+  machine 6 more for the setup. That is about 1 unit on a T4.
+- **Memory.** The model needs about 40 GB of the machine's memory, so ComfyUI is stopped
+  during a sky and started again after it.
 
 ## Modular pieces
 

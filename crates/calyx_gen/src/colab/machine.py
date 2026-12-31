@@ -41,8 +41,9 @@ def outside(command, **options):
         said.append(line)
         # Colab takes a script that prints nothing for a stuck one.
         print(line.rstrip()[-200:], flush=True)
-    if process.wait() != 0:
-        raise RuntimeError(f"{command[0]} failed\n" + "".join(said[-30:]))
+    # A program that Linux ended, for example since the memory was full, says nothing itself.
+    if (code := process.wait()) != 0:
+        raise RuntimeError(f"{command[0]} failed\n" + "".join(said[-30:]) + f"exit code {code}")
 
 
 def free_gpu():

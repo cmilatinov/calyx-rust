@@ -29,6 +29,7 @@ pub mod colab;
 pub mod colab_music;
 pub mod colab_object;
 pub mod colab_skeleton;
+pub mod colab_sky;
 pub mod colab_sound;
 pub mod colab_texture;
 pub mod concept;

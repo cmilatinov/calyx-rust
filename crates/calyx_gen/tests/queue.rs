@@ -14,10 +14,11 @@ use calyx_gen::project::Project;
 use calyx_gen::queue::{Kind, Queue, Worker};
 use calyx_gen::recording::Booth;
 use calyx_gen::sfx::sfx;
+use calyx_gen::sky::sky;
 use calyx_gen::stage::Stages;
 use calyx_gen::texture::texture;
 use calyx_gen::{colab_music, colab_sound};
-use image::{GrayImage, Luma, Rgb, RgbImage};
+use image::{GrayImage, Luma, Rgb, Rgb32FImage, RgbImage};
 use serde_json::{json, Value};
 
 #[allow(dead_code)]
@@ -138,9 +139,11 @@ impl Machine for FakeColab {
             digits.unwrap().parse::<u32>().unwrap()
         });
         let is_texture = job.outputs.len() == 5;
+        let is_sky = job.outputs[0].1.ends_with("light.exr");
         self.log(match &input {
             None => format!("sound {}", seed.unwrap()),
             Some(_) if is_texture => "texture".to_string(),
+            Some(_) if is_sky => format!("sky {}", seed.unwrap()),
             Some(text) => String::from_utf8(text.clone()).unwrap(),
         });
         std::thread::sleep(Duration::from_millis(20));
@@ -159,6 +162,7 @@ impl Machine for FakeColab {
                         Clip::new(vec![hum.collect()]).write(file).unwrap()
                     }
                     (None, [(_, file)]) => tone(seed.unwrap()).write(file).unwrap(),
+                    (Some(picture), [(_, file)]) if is_sky => light(&picture, file),
                     (Some(_), [(_, file)]) => std::fs::write(file, skinned()).unwrap(),
                     // The object comes with its outline.
                     (Some(image), [(_, file), _]) => std::fs::write(file, image).unwrap(),
@@ -228,6 +232,18 @@ fn maps(picture: &[u8], files: &[(String, PathBuf)]) {
         };
         saved.unwrap();
     }
+}
+
+/// The light of a picture whose white is 1 and whose sun is 400 times as bright.
+fn light(picture: &[u8], file: &Path) {
+    let picture = image::load_from_memory(picture).unwrap().to_rgb8();
+    let light = Rgb32FImage::from_fn(picture.width(), picture.height(), |x, y| {
+        Rgb(match picture[(x, y)].0 {
+            [255, 255, 255] => [400.0; 3],
+            shown => shown.map(|value| (f32::from(value) / 255.0).powi(2)),
+        })
+    });
+    light.save(file).unwrap();
 }
 
 /// A person half a meter tall beside the origin, with hips 0.3 m above the soles and a chest
@@ -733,6 +749,72 @@ fn an_approved_texture_gets_larger_maps_and_keeps_its_picture_and_material() {
     assert!(colab.asked().is_empty());
     let flat = open("normal.png").to_rgb8()[(5, 5)];
     assert_eq!(flat, Rgb([128, 128, 255]));
+}
+
+/// A blue sky with a wide white glow around its sun, over dark ground.
+fn glowing(x: u32, y: u32) -> [u8; 3] {
+    let from_sun = (x as f32 - 1500.0).hypot(y as f32 - 300.0);
+    match (y, from_sun) {
+        (600.., _) => [60, 50, 40],
+        (_, ..25.0) => [255; 3],
+        (_, ..60.0) => [250, 200, 120],
+        _ => [70, 120, 190],
+    }
+}
+
+#[test]
+fn an_approved_sky_gets_the_light_of_its_sun_and_keeps_its_picture() {
+    let (setup, game) = textured("sky");
+    let text = "description = \"clear sky\"\nseed = 4\n";
+    let asset = game.asset("clear.toml", text);
+    let add = || setup.add_as(Kind::Sky, std::slice::from_ref(&asset));
+    assert!(add().unwrap_err().contains("run `calyx_gen sky`"));
+    game.run(sky, std::slice::from_ref(&asset), &glowing)
+        .unwrap();
+    // Another picture than the approved one is not sent.
+    for changed in [text.replace('4', "5"), format!("{text}horizon = 0.5\n")] {
+        game.asset("clear.toml", &changed);
+        assert!(add().unwrap_err().contains("run `calyx_gen sky`"));
+    }
+    game.asset("clear.toml", text);
+
+    let folder = game.output("clear");
+    let radiance = || image::open(folder.join("sky.exr")).unwrap().to_rgb32f();
+    let picture = std::fs::read(folder.join("panorama.png")).unwrap();
+    let (on_pc, sun_on_pc) = (
+        radiance(),
+        painted::record(&folder)["directional_light"].clone(),
+    );
+    add().unwrap();
+    let colab = FakeColab::new(&[]);
+    setup.run(&colab);
+    assert_eq!(colab.asked(), ["start", "set up", "sky 4", "stop"]);
+
+    assert!(!folder.join("layout.png").exists());
+    assert_eq!(std::fs::read(folder.join("panorama.png")).unwrap(), picture);
+    let made = radiance();
+    // Calyx shows the blue sky and the ground as before.
+    for at in [(100, 400), (100, 800)] {
+        assert_eq!(made[at], on_pc[at]);
+    }
+    // The horizon moved from row 600 to 512, and the sun with it.
+    let sun = made[(1500, 256)];
+    assert!(sun[0] > 5.0 * on_pc[(1500, 256)][0], "{sun:?}");
+    // Calyx counts no more than this.
+    assert!(sun[0] <= 50.0, "{sun:?}");
+    let record = painted::record(&folder);
+    assert_eq!(record["model"], "UniHDR");
+    assert_eq!(record["picture_tool"]["model"], "FLUX.2 klein 4B");
+    assert_eq!(record["images"][0]["seed"], 4);
+    assert!(record["units"].as_f64().unwrap() > 0.0);
+    let light = &record["directional_light"];
+    for axis in 0..3 {
+        let of = |light: &Value| light["towards"][axis].as_f64().unwrap();
+        assert!(
+            (of(light) - of(&sun_on_pc)).abs() < 0.02,
+            "{light} {sun_on_pc}"
+        );
+    }
 }
 
 /// `concept` without a reference of its own.

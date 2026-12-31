@@ -11,7 +11,9 @@ argument-hint: "[project folder] <the sounds, or what is wrong with one>"
 You write the prompts, the developer chooses what they hear, and you cut the files and put
 them into the game. You cannot hear. Report what you measured, and leave "good" to them.
 
-There are two generators. Use Colab unless the developer asks for the other one.
+There are two generators. Use Colab unless the developer asks for the other one. `$gen sfx`
+and `$gen music` also work on the PC alone. The developer found those sounds worse, so use
+that only without Colab.
 
 | | Google Colab | ElevenLabs |
 | --- | --- | --- |
