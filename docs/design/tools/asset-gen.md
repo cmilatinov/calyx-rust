@@ -1002,7 +1002,8 @@ numbers.
 - **Files.** `take-<take>-<n>.wav` has every take, and `sound-<n>.wav` the chosen one, which
   the game plays. All are finished [as other sounds are](#how-sounds-are-finished).
 - **Choosing.** Write the number into `take` and run `sfx`. It uses the takes from Colab for
-  the same description, seed and length, and makes none on the PC.
+  the same description, seed and length, and makes none on the PC, whose own model does not
+  have to be installed.
 - **More takes.** Raise `takes` and add the asset again. Only the new ones are made.
 - **A take that cannot be used**, such as a silent one, is on the page with the reason. When
   it is the chosen one, the item fails and the game keeps the sound it had.
