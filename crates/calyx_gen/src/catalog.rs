@@ -33,6 +33,9 @@ pub struct Tool {
     pub name: String,
     pub version: String,
     pub license: String,
+    /// What it is for, when most people can do without it. `doctor` installs it only
+    /// when it is asked for everything.
+    pub only_for: Option<String>,
     #[serde(rename = "file")]
     pub files: Vec<RemoteFile>,
     /// The folder its files, which are then zips or `.tar.gz` files, are unpacked
@@ -142,8 +145,13 @@ impl Catalog {
         if intact && tool.is_unpacked(root) && tool.is_built(root) {
             Ok(tool)
         } else {
+            let all = if tool.only_for.is_some() {
+                " --all"
+            } else {
+                ""
+            };
             Err(format!(
-                "{name} is not installed in {}; run `calyx_gen doctor`",
+                "{name} is not installed in {}; run `calyx_gen doctor{all}`",
                 root.display()
             ))
         }

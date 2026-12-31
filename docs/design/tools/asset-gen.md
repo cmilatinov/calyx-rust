@@ -31,6 +31,9 @@ then shows what is missing or damaged, and downloads it only when the answer is
 `yes`. A download with another hash is deleted and refused. The zips stay in
 `downloads/`, because `doctor` compares the unpacked files' sizes with them.
 
+A tool with `only_for` in the catalog is needed by few assets. `doctor` lists it, and
+installs it only with `--all`. Now that is [Pixal3D](#pixal3d), with 11 GB.
+
 The other commands compare only sizes before they start, which takes no time.
 Run `doctor` after a catalog entry changes. Otherwise old weights of the same
 size would make something that is stored and recorded under the new hash.
@@ -372,7 +375,8 @@ they made was compared with the model that the picture was drawn after:
 | Time on a Radeon RX 9070 XT | 1 minute | 3 to 5 minutes |
 | GPU memory | 1.9 GB | 8.4 GB |
 
-- **It needs a GPU with more than 8 GB**, and does not start on a smaller one.
+- **Install it with `calyx_gen doctor --all`.** It is 11 GB, which most people do not need.
+- **It needs a GPU with more than 8 GB**, and fails at once on a smaller one.
 - **It builds what the camera sees.** An object that was drawn from 8 degrees above leans 8
   degrees forward. `tilt = 8` leans it back. TRELLIS.2 stands it up by itself.
 - **It takes a picture for one with hardly any perspective**, as concept images are. Told
@@ -1029,10 +1033,11 @@ finishing of sounds, in a few seconds.
   started generator holds it too, so killing `calyx_gen` does not let a second
   job start beside it.
 - A job then waits until enough GPU memory is free, and names the programs
-  using the GPU. The limits are beside each tool in the code, measured on an RTX 2070.
+  using the GPU. It fails at once when the GPU never has so much. The limits are beside
+  each tool in the code, measured on an RTX 2070.
   A 3D object waits for 3300 MiB and takes 2 to 5 minutes. How much it uses depends on
   the object: 1851 MiB for a lantern and 2951 MiB for a barrel. One from
-  [Pixal3D](#pixal3d) waits for 8800 MiB.
+  [Pixal3D](#pixal3d) waits for 8800 MiB, measured on an RX 9070 XT.
 - Kimodo runs on the processor. Its lock, `calyx_gen-motion.lock`, is another one, so
   people can be made while a GPU job runs or waits.
 - Blender does not use the GPU, and the lock is free while it works. Only the pictures of

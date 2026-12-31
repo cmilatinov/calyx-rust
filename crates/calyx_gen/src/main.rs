@@ -60,7 +60,11 @@ struct Cli {
 enum Action {
     /// Lists every tool and model, and installs the missing ones once you
     /// approve the downloads.
-    Doctor,
+    Doctor {
+        /// Installs also what only some assets need.
+        #[arg(long)]
+        all: bool,
+    },
     /// Makes concept images: one whole object on a plain background. For the
     /// project's `vibe.toml` it makes four style sheets to choose from.
     Concept {
@@ -315,7 +319,10 @@ fn run(cli: Cli) -> Result<(), String> {
         })
     };
     match cli.command {
-        Action::Doctor => doctor(&catalog, &cli.tools, &mut std::io::stdin().lock(), &mut out),
+        Action::Doctor { all } => {
+            let mut input = std::io::stdin().lock();
+            doctor(&catalog, &cli.tools, all, &mut input, &mut out)
+        }
         Action::Concept {
             project,
             reference,

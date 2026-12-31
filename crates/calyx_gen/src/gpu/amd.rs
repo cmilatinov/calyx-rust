@@ -49,6 +49,10 @@ impl GpuProbe for AmdGpu {
         Ok(total.saturating_sub(used) / MIB)
     }
 
+    fn total_mib(&self) -> Result<u64, String> {
+        Ok(self.total_mib)
+    }
+
     fn programs(&self) -> Result<Vec<String>, String> {
         // Its folder is a link to one named after its address, like `0000:03:00.0`.
         let failed = |err| format!("cannot read {}: {err}", self.device.display());

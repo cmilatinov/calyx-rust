@@ -14,6 +14,9 @@ mod amd;
 pub trait GpuProbe {
     fn free_mib(&self) -> Result<u64, String>;
 
+    /// How much GPU memory there is, free or not.
+    fn total_mib(&self) -> Result<u64, String>;
+
     /// The names of the programs using the GPU. Windows does not report how
     /// much memory each one uses.
     fn programs(&self) -> Result<Vec<String>, String>;
@@ -46,8 +49,15 @@ impl Gpu {
     }
 
     /// Waits until no other `calyx_gen` runs a GPU job, and then until
-    /// `needs_mib` of GPU memory is free. Says on `out` what it waits for.
+    /// `needs_mib` of GPU memory is free. Says on `out` what it waits for. Fails at once
+    /// on a GPU that never has so much.
     pub fn reserve(&self, needs_mib: u64, out: &mut dyn Write) -> Result<GpuLock, String> {
+        let total = self.probe.total_mib()?;
+        if total < needs_mib {
+            return Err(format!(
+                "this needs {needs_mib} MiB of GPU memory, and the GPU has {total} MiB"
+            ));
+        }
         let lock = take_turn(&self.lock_file, self.poll, out)?;
         let mut waited = false;
         loop {
@@ -186,6 +196,10 @@ struct NvidiaSmi;
 impl GpuProbe for NvidiaSmi {
     fn free_mib(&self) -> Result<u64, String> {
         first_mib("--query-gpu=memory.free")
+    }
+
+    fn total_mib(&self) -> Result<u64, String> {
+        first_mib("--query-gpu=memory.total")
     }
 
     fn programs(&self) -> Result<Vec<String>, String> {

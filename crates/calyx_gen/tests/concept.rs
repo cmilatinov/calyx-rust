@@ -78,6 +78,10 @@ impl GpuProbe for FakeProbe {
         Ok(self.free.get())
     }
 
+    fn total_mib(&self) -> Result<u64, String> {
+        Ok(8192)
+    }
+
     fn programs(&self) -> Result<Vec<String>, String> {
         self.free.set(self.more);
         Ok(vec!["brave.exe".into(), "Discord.exe".into()])
@@ -235,6 +239,9 @@ fn a_reference_that_changes_during_the_run_is_refused() {
         fn free_mib(&self) -> Result<u64, String> {
             std::fs::write(&self.0, "after").unwrap();
             Ok(8000)
+        }
+        fn total_mib(&self) -> Result<u64, String> {
+            Ok(8192)
         }
         fn programs(&self) -> Result<Vec<String>, String> {
             Ok(Vec::new())

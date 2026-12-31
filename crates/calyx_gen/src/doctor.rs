@@ -11,12 +11,14 @@ use crate::hash;
 
 /// Lists every tool of `catalog` and its state in `root`. Downloads the
 /// missing and damaged files only when the next line of `input` is `yes`,
-/// and refuses a download whose hash differs from the recorded one.
+/// and refuses a download whose hash differs from the recorded one. What only
+/// some assets need is installed with `all`, and listed without it.
 ///
-/// Fails when a tool is not installed at the end.
+/// Fails when another tool is not installed at the end.
 pub fn doctor(
     catalog: &Catalog,
     root: &Path,
+    all: bool,
     input: &mut dyn BufRead,
     out: &mut dyn Write,
 ) -> Result<(), String> {
@@ -25,17 +27,19 @@ pub fn doctor(
     // Two tools may take files from the same download.
     let mut downloads: BTreeMap<&str, &RemoteFile> = BTreeMap::new();
     let mut sizes: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut wanted = Vec::new();
+    let mut left_out = Vec::new();
     for tool in &catalog.tools {
         let mut damaged = false;
         let mut missing = false;
+        let mut to_download = Vec::new();
         for file in &tool.files {
-            sizes.insert(&file.path, file.bytes);
             match file.state(root, Check::Hash)? {
                 FileState::Intact => continue,
                 FileState::Missing => missing = true,
                 FileState::Damaged => damaged = true,
             }
-            downloads.insert(&file.path, file);
+            to_download.push(file);
         }
         let state = if damaged {
             "DAMAGED"
@@ -56,6 +60,24 @@ pub fn doctor(
             size(tool.download_bytes()),
             size(tool.disk_bytes()),
         ))?;
+        if let Some(only_for) = &tool.only_for {
+            say(format!("  needed for: only {only_for}"))?;
+            if state != "installed" && !all {
+                left_out.push(tool.name.as_str());
+                continue;
+            }
+        }
+        wanted.push(tool);
+        sizes.extend(
+            tool.files
+                .iter()
+                .map(|file| (file.path.as_str(), file.bytes)),
+        );
+        downloads.extend(
+            to_download
+                .into_iter()
+                .map(|file| (file.path.as_str(), file)),
+        );
     }
     for tool in &catalog.on_colab {
         say(format!(
@@ -64,7 +86,7 @@ pub fn doctor(
         ))?;
     }
     let downloaded: u64 = sizes.values().sum();
-    let unpacked: u64 = catalog.tools.iter().map(|tool| tool.unpacked_bytes).sum();
+    let unpacked: u64 = wanted.iter().map(|tool| tool.unpacked_bytes).sum();
     say(format!(
         "\nTogether: {} of downloads, {} of disk space",
         size(downloaded),
@@ -92,7 +114,7 @@ pub fn doctor(
             download(file, root)?;
         }
     }
-    for tool in &catalog.tools {
+    for tool in wanted {
         if !tool.is_unpacked(root) {
             say(format!("Unpacking {}", tool.name))?;
             tool.unpack(root)?;
@@ -102,7 +124,13 @@ pub fn doctor(
             tool.build(root)?;
         }
     }
-    say("\nEverything is installed.".to_string())
+    if left_out.is_empty() {
+        return say("\nEverything is installed.".to_string());
+    }
+    say(format!(
+        "\nEverything is installed but {}. `calyx_gen doctor --all` installs that too.",
+        left_out.join(" and ")
+    ))
 }
 
 /// Downloads `file` beside its place and moves it there only when its hash

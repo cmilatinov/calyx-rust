@@ -170,6 +170,10 @@ impl GpuProbe for FreeGpu {
         Ok(8000)
     }
 
+    fn total_mib(&self) -> Result<u64, String> {
+        Ok(8192)
+    }
+
     fn programs(&self) -> Result<Vec<String>, String> {
         Ok(Vec::new())
     }

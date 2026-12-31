@@ -39,6 +39,36 @@ fn the_lock_lasts_until_the_program_sharing_it_ends() {
 }
 
 #[test]
+fn a_job_that_never_fits_the_gpu_fails_instead_of_waiting() {
+    struct Small;
+    impl GpuProbe for Small {
+        fn free_mib(&self) -> Result<u64, String> {
+            Ok(8000)
+        }
+        fn total_mib(&self) -> Result<u64, String> {
+            Ok(8192)
+        }
+        fn programs(&self) -> Result<Vec<String>, String> {
+            panic!("it waits");
+        }
+    }
+    let gpu = Gpu {
+        probe: Box::new(Small),
+        lock_file: lock_path("small"),
+        poll: Duration::from_millis(1),
+    };
+    let mut out = Vec::new();
+    let err = gpu.reserve(8800, &mut out).err().unwrap();
+    assert!(
+        err.contains("8800 MiB") && err.contains("8192 MiB"),
+        "{err}"
+    );
+    assert!(out.is_empty() && !gpu.lock_file.exists());
+    assert!(gpu.reserve(8000, &mut out).is_ok());
+    let _ = std::fs::remove_file(&gpu.lock_file);
+}
+
+#[test]
 fn programs_are_named_once_without_their_folders() {
     let paths = "[Insufficient Permissions]\r\n\
                  C:\\Program Files\\BraveSoftware\\brave.exe\r\n\

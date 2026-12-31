@@ -141,6 +141,7 @@ url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98
 name = "Pixal3D"
 version = "revision 51de7d17"
 license = "MIT"
+only_for = '`generator = "pixal3d"`'
 
 [[tool.file]]
 path = "models/trellis2-q8/pixal3d_shape_flow_1024.gguf"
@@ -171,6 +172,7 @@ url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40
 name = "NAF"
 version = "revision 51de7d17"
 license = "Apache-2.0"
+only_for = '`generator = "pixal3d"`'
 
 [[tool.file]]
 path = "models/trellis2-q8/pixal3d_naf.gguf"

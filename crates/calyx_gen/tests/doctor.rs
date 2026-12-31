@@ -95,8 +95,18 @@ fn catalog(address: &str) -> Catalog {
 
 /// Runs `doctor`, answering `answer`, and returns its result and what it said.
 fn run(catalog: &Catalog, root: &Path, answer: &str) -> (Result<(), String>, String) {
+    run_for(catalog, root, false, answer)
+}
+
+/// The same, and installs what only some assets need too if `all`.
+fn run_for(
+    catalog: &Catalog,
+    root: &Path,
+    all: bool,
+    answer: &str,
+) -> (Result<(), String>, String) {
     let mut out = Vec::new();
-    let result = doctor(catalog, root, &mut answer.as_bytes(), &mut out);
+    let result = doctor(catalog, root, all, &mut answer.as_bytes(), &mut out);
     (result, String::from_utf8(out).unwrap())
 }
 
@@ -158,6 +168,31 @@ fn approved_downloads_are_installed_once() {
     let (result, said) = run(&catalog, &root, "");
     result.unwrap();
     assert_eq!(said.matches("state:      installed").count(), 2, "{said}");
+}
+
+#[test]
+fn what_few_need_is_installed_only_with_everything() {
+    let root = tools_folder("few need it");
+    let address = serve(MODEL, tool_zip());
+    let mut catalog = catalog(&address);
+    catalog.tools[1].only_for = Some("some props".to_string());
+    let (result, said) = run(&catalog, &root, "yes\n");
+    result.unwrap();
+    assert!(said.contains("needed for: only some props"), "{said}");
+    assert!(!said.contains(&format!("{address}/model")), "{said}");
+    assert!(said.contains("Everything is installed but weights"));
+    let err = catalog.installed(&root, "weights").err().unwrap();
+    assert!(err.contains("`calyx_gen doctor --all`"), "{err}");
+
+    let (result, said) = run_for(&catalog, &root, true, "yes\n");
+    result.unwrap();
+    assert!(said.contains("Everything is installed."), "{said}");
+    assert!(catalog.installed(&root, "weights").is_ok());
+
+    // Once it is there, it needs no word.
+    let (result, said) = run(&catalog, &root, "");
+    result.unwrap();
+    assert!(said.contains("Everything is installed."), "{said}");
 }
 
 #[test]
