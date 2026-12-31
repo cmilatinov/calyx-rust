@@ -73,7 +73,8 @@ Both reticle materials have `outline_style = 0`.
 
 `assets/game/materials/` has the materials that no model of the kit uses:
 `creek_bank` on the island's banks, `pickup_yellow` and `pickup_blue` on the gun
-pads, `ember` on rounds, `metal_caps` on the pads' posts, and `hazard_yellow`,
+pads, `pickup_yellow` on the Turbo pickup too, `ember` on rounds, `metal_caps` on
+the posts of both, and `hazard_yellow`,
 `hazard_black` and `metal` on the abilities' gadgets.
 
 ## Ground
