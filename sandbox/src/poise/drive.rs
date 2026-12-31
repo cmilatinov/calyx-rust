@@ -2,6 +2,7 @@
 //! the way its keys point on the screen instead of along its hull, and the
 //! hull swings round after it. It also has more than one dodge to spend.
 
+use super::powerups;
 use crate::hull::{level_rotation, rotation_yaw, settle_hull, sweep_hull, turn_hull};
 use crate::tank::ComponentTankController;
 use crate::vision::flatten_xz;
@@ -141,7 +142,8 @@ pub(crate) fn drive(
     dt: f32,
     controller: &mut ComponentTankController,
 ) -> Option<Transform> {
-    let drive = quick(scene, tank)?;
+    let mut drive = quick(scene, tank)?;
+    drive.speed *= powerups::speed_share(scene, tank);
     let initial = scene.world_transform(tank);
     let mut pose = initial;
     pose.rotation = level_rotation(&pose.rotation);

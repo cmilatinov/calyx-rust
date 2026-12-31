@@ -9,7 +9,7 @@ use super::abilities::ComponentTankAbilities;
 use super::domination::{nav_grid, zones, ComponentCaptureZone};
 use super::drive;
 use super::guns::{muzzle, ComponentGunRound, ComponentTankGuns, Gun};
-use super::pickups::ComponentGunPickup;
+use super::pickups::{ComponentPickup, Gives};
 use super::{
     are_enemies, body_velocity, ground_height, has_ground, hull_center, in_knockout_zone,
     line_clear, seen_enemies_of, team_of, wall_distance, ComponentDummyDriver, ComponentKnockout,
@@ -119,9 +119,13 @@ fn pickup_near(scene: &Scene, tank: GameObject, position: Vec3, reach: f32) -> O
         return None;
     }
     scene
-        .objects_with::<ComponentGunPickup>()
+        .objects_with::<ComponentPickup>()
         .filter_map(|pickup| {
-            let wait = scene.read_component::<ComponentGunPickup, _, _>(pickup, |p| p.wait)?;
+            let wait = scene
+                .read_component::<ComponentPickup, _, _>(pickup, |p| {
+                    (p.gives == Gives::Gun).then_some(p.wait)
+                })
+                .flatten()?;
             let at = scene.world_transform(pickup).position;
             let distance = (at - position).xz().magnitude();
             (wait <= 0.0 && distance <= reach).then_some((at, distance))
