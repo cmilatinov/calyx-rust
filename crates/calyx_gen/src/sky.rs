@@ -5,14 +5,17 @@ use std::f32::consts::{PI, TAU};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use image::{GrayImage, ImageError, Luma, Rgb, Rgb32FImage, RgbImage};
+use image::{DynamicImage, GrayImage, ImageError, Luma, Rgb, Rgb32FImage, RgbImage};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::concept::{self, Studio};
 use crate::hash;
 use crate::image::{ImageRequest, Reference, ToolInfo, Wrap};
 use crate::plane::{from_srgb, to_srgb};
-use crate::project::description;
+use crate::project::{description, Project};
+use crate::stage::Stages;
+use crate::texture::Origin;
 
 /// The panorama's size. One of 2816 x 1408 took 105 s and all 8 GB of an
 /// RTX 2070, and this one takes 70 s and 5.4 GB.
@@ -37,8 +40,21 @@ const SUN_RADIANCE: f32 = 4.0;
 /// generated overcast skies stay below 0.2, and the suns are larger than 2.
 const SMALLEST_SUN: f32 = 0.3;
 
+/// The most that Calyx counts of a sky's radiance when it lights a scene with it, in
+/// `environment/irradiance.wgsl`.
+const MOST_LIGHT: f32 = 50.0;
+
+/// The stage that keeps the pictures.
+const STAGE: &str = "sky";
+
+/// The panorama as it is seen.
+const PANORAMA: &str = "panorama.png";
+
+/// The light that [`colab_sky`](crate::colab_sky) restored. White in the picture is 1.
+pub(crate) const LIGHT: &str = "light.exr";
+
 /// One asset file for a sky.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SkyFile {
     /// The sky and the land under it in plain words, such as "clear arctic
@@ -84,6 +100,10 @@ struct Record<'a> {
     asset: &'a str,
     #[serde(flatten)]
     tool: &'a ToolInfo,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    picture_tool: Option<&'a ToolInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    units: Option<f64>,
     directional_light: Option<Sun>,
     images: [ImageRecord<'a>; 1],
 }
@@ -92,7 +112,7 @@ struct Record<'a> {
 struct ImageRecord<'a> {
     file: &'a str,
     #[serde(flatten)]
-    request: &'a ImageRequest,
+    request: &'a Value,
 }
 
 /// Makes the panorama of every asset file in `assets`, as `panorama.png` and
@@ -100,41 +120,154 @@ struct ImageRecord<'a> {
 pub fn sky(studio: &Studio, assets: &[PathBuf], out: &mut dyn Write) -> Result<(), String> {
     let mut skies = Vec::new();
     for path in assets {
-        let (name, asset) = studio.project.asset::<SkyFile>(path)?;
-        if asset.horizon.is_some_and(|at| !(0.1..=0.9).contains(&at)) {
-            return Err(format!(
-                "{}: the horizon has to be from 0.1 to 0.9",
-                path.display()
-            ));
-        }
-        skies.push((name, asset));
+        skies.push(read(studio.project, path)?);
     }
     for (name, asset) in &skies {
         let folder = studio.project.output(name)?;
         let layout = folder.join("layout.png");
-        let request = ImageRequest {
-            prompt: prompt(&asset.description),
-            seed: asset.seed.into(),
-            width: WIDTH,
-            height: HEIGHT,
-            wrap: Wrap::LeftRight,
-            reference: Some(write_layout(&layout)?),
-        };
+        let request = request(asset, &layout)?;
         let _ = write!(out, "{name}: ");
-        let path = concept::image(studio, "sky", &request, out);
+        let path = concept::image(studio, STAGE, &request, out);
         let _ = std::fs::remove_file(&layout);
         let path = path?;
-        let source = image::open(&path)
-            .map_err(|err| format!("cannot read {}: {err}", path.display()))?
-            .to_rgb8();
-        let made = expand(&source, asset);
-        if made.sun.is_none() {
-            let _ = writeln!(out, "{name}: no sun found, so it gets no directional light");
-        }
-        write_output(studio, &folder, name, &request, made)
-            .map_err(|err| format!("cannot write the sky {name}: {err}"))?;
+        let made = expand(&open(&path)?.to_rgb8(), asset);
+        let origin = Origin {
+            tool: studio.tool.info(),
+            picture_tool: None,
+            units: None,
+            request: &serde_json::to_value(&request).expect("requests serialize"),
+        };
+        write_output(studio.project, name, &origin, made, out)?;
     }
     Ok(())
+}
+
+/// The name and content of the asset file at `path`.
+fn read(project: &Project, path: &Path) -> Result<(String, SkyFile), String> {
+    let (name, asset) = project.asset::<SkyFile>(path)?;
+    if asset.horizon.is_some_and(|at| !(0.1..=0.9).contains(&at)) {
+        return Err(format!(
+            "{}: the horizon has to be from 0.1 to 0.9",
+            path.display()
+        ));
+    }
+    Ok((name, asset))
+}
+
+/// What the picture of `asset` is made from. The layout it needs goes to `layout`.
+fn request(asset: &SkyFile, layout: &Path) -> Result<ImageRequest, String> {
+    Ok(ImageRequest {
+        prompt: prompt(&asset.description),
+        seed: asset.seed.into(),
+        width: WIDTH,
+        height: HEIGHT,
+        wrap: Wrap::LeftRight,
+        reference: Some(write_layout(layout)?),
+    })
+}
+
+fn open(path: &Path) -> Result<DynamicImage, String> {
+    image::open(path).map_err(|err| format!("cannot read {}: {err}", path.display()))
+}
+
+/// A sky that the developer approved, for the queue.
+pub(crate) struct Approved {
+    pub name: String,
+    pub asset: SkyFile,
+    /// The picture as the model made it, before its horizon was moved.
+    pub picture: Reference,
+    /// What it was made from, as a record has it.
+    pub request: Value,
+}
+
+/// The sky of the asset file at `path` as `sky` made it with `tool`, unless the asset file
+/// changed since.
+pub(crate) fn approved(
+    project: &Project,
+    stages: &Stages,
+    tool: &ToolInfo,
+    path: &Path,
+) -> Result<Approved, String> {
+    let (name, asset) = read(project, path)?;
+    let again = |what: &str| format!("{name}: its sky {what}; run `calyx_gen sky`");
+    let record: Value = std::fs::read(project.made(&name).join("record.json"))
+        .ok()
+        .and_then(|text| serde_json::from_slice(&text).ok())
+        .ok_or_else(|| again("does not exist"))?;
+    let layout = project.made(&name).join("layout.png");
+    let request = request(&asset, &layout);
+    let _ = std::fs::remove_file(&layout);
+    let request = request?;
+    let made = &record["images"][0];
+    if made["prompt"] != request.prompt.as_str() || made["seed"] != request.seed {
+        return Err(again("is not what the asset file describes"));
+    }
+    let folder = concept::image_stage(stages, tool, STAGE, &request)
+        .finished()
+        .ok_or_else(|| again("was not made on this PC"))?;
+    let picture = folder.join(concept::IMAGE);
+    Ok(Approved {
+        picture: Reference {
+            sha256: hash::of_file(&picture)?,
+            path: picture,
+        },
+        request: serde_json::to_value(&request).expect("requests serialize"),
+        name,
+        asset,
+    })
+}
+
+/// Writes `picture` as the developer saw it, with its horizon in the middle, to `level`.
+pub(crate) fn write_level(picture: &Path, asset: &SkyFile, level: &Path) -> Result<(), String> {
+    leveled(&open(picture)?.to_rgb8(), asset)
+        .save(level)
+        .map_err(|err| format!("cannot write {}: {err}", level.display()))
+}
+
+/// Writes the sky of `picture` with the [`LIGHT`] in `folder`, in place of the one from this
+/// PC. Returns the image to look at.
+pub(crate) fn finish(
+    project: &Project,
+    name: &str,
+    picture: &Path,
+    asset: &SkyFile,
+    origin: &Origin,
+    folder: &Path,
+    out: &mut dyn Write,
+) -> Result<PathBuf, String> {
+    let image = leveled(&open(picture)?.to_rgb8(), asset);
+    let light = open(&folder.join(LIGHT))?.to_rgb32f();
+    if light.dimensions() != image.dimensions() {
+        return Err("the light from Colab has another size than the picture".to_string());
+    }
+    write_output(project, name, origin, restored(image, light)?, out)?;
+    Ok(project.output(name)?.join(PANORAMA))
+}
+
+/// The sky that looks like `image` and has the `light` that a model restored in it.
+fn restored(image: RgbImage, mut light: Rgb32FImage) -> Result<Sky, String> {
+    // Both agree in what is neither dark nor white, so that shows how much 1 is. The ground
+    // below the middle does not count.
+    let above = (image.width() * image.height() / 2) as usize;
+    let mut shares: Vec<f32> = image
+        .pixels()
+        .zip(light.pixels())
+        .take(above)
+        .filter(|(shown, _)| shown.0.iter().all(|value| (20..=230).contains(value)))
+        .map(|(shown, light)| {
+            brightness(before_tone_mapping(shown.0.map(from_srgb))) / brightness(light.0)
+        })
+        .filter(|share| share.is_finite())
+        .collect();
+    if shares.is_empty() {
+        return Err("the light from Colab does not fit the picture".to_string());
+    }
+    let middle = shares.len() / 2;
+    let share = *shares.select_nth_unstable_by(middle, f32::total_cmp).1;
+    for value in light.iter_mut() {
+        *value = (*value * share).clamp(0.0, MOST_LIGHT);
+    }
+    Ok(with_sun(image, light))
 }
 
 fn prompt(description: &str) -> String {
@@ -169,14 +302,21 @@ fn write_layout(path: &Path) -> Result<Reference, String> {
 
 /// The sky that `source`, a panorama from the model, shows.
 pub fn expand(source: &RgbImage, asset: &SkyFile) -> Sky {
-    let image = smooth_poles(&level(
-        source,
-        asset.horizon.unwrap_or_else(|| find_horizon(source)),
-    ));
+    let image = leveled(source, asset);
     let radiance = Rgb32FImage::from_fn(image.width(), image.height(), |x, y| {
         let shown = image.get_pixel(x, y).0.map(from_srgb);
         Rgb(before_tone_mapping(shown))
     });
+    with_sun(image, radiance)
+}
+
+/// `source` with its horizon in the middle and calm poles.
+fn leveled(source: &RgbImage, asset: &SkyFile) -> RgbImage {
+    let horizon = asset.horizon.unwrap_or_else(|| find_horizon(source));
+    smooth_poles(&level(source, horizon))
+}
+
+fn with_sun(image: RgbImage, radiance: Rgb32FImage) -> Sky {
     let sun =
         find_sun(&radiance).map(|(towards, radius)| sunlight(&image, &radiance, towards, radius));
     Sky {
@@ -472,24 +612,31 @@ fn brightness(light: [f32; 3]) -> f32 {
     0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2]
 }
 
+/// Writes `sky` to the folder of the asset called `name`.
 fn write_output(
-    studio: &Studio,
-    folder: &Path,
+    project: &Project,
     name: &str,
-    request: &ImageRequest,
+    origin: &Origin,
     sky: Sky,
+    out: &mut dyn Write,
 ) -> Result<(), String> {
-    let text = |err: ImageError| err.to_string();
-    sky.image.save(folder.join("panorama.png")).map_err(text)?;
-    sky.radiance.save(folder.join("sky.exr")).map_err(text)?;
+    if sky.sun.is_none() {
+        let _ = writeln!(out, "{name}: no sun found, so it gets no directional light");
+    }
+    let folder = project.output(name)?;
+    let failed = |err: ImageError| format!("cannot write the sky {name}: {err}");
+    sky.image.save(folder.join(PANORAMA)).map_err(failed)?;
+    sky.radiance.save(folder.join("sky.exr")).map_err(failed)?;
     let record = Record {
         asset: name,
-        tool: studio.tool.info(),
+        tool: origin.tool,
+        picture_tool: origin.picture_tool,
+        units: origin.units,
         directional_light: sky.sun,
         images: [ImageRecord {
-            file: "panorama.png",
-            request,
+            file: PANORAMA,
+            request: origin.request,
         }],
     };
-    concept::write_record(folder, &record)
+    concept::write_record(&folder, &record)
 }

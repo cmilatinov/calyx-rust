@@ -126,7 +126,7 @@ pub struct Maps {
     pub correction: Option<Correction>,
 }
 
-/// What made a texture, for its record.
+/// What made a texture or a sky, for its record.
 pub(crate) struct Origin<'a> {
     pub tool: &'a ToolInfo,
     /// What made the picture, when `tool` made only the maps.

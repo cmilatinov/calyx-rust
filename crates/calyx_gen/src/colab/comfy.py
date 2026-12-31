@@ -42,10 +42,14 @@ def solve_on_processor():
         file.write(code.replace(on_gpu, "torch.linalg.solve(AtA.cpu(), Atb.cpu()).numpy()"))
 
 
-def start_server(*options):
-    # One that runs does not know models that were added later.
+def stop_server():
     subprocess.run(["pkill", "-f", "main.py --listen 127.0.0.1"])
     time.sleep(2)
+
+
+def start_server(*options):
+    # One that runs does not know models that were added later.
+    stop_server()
     subprocess.Popen(
         ["python3", "main.py", "--listen", "127.0.0.1", "--port", "8188", *options],
         cwd=COMFY,

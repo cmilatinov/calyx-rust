@@ -28,9 +28,10 @@ use crate::model::{self, object_stage};
 use crate::music::{self, MusicFile};
 use crate::project::Project;
 use crate::sfx::{self, SoundFile};
+use crate::sky::{self, SkyFile};
 use crate::stage::{Stage, Stages};
-use crate::texture::{self, TextureFile};
-use crate::{colab_music, colab_skeleton, colab_sound, colab_texture};
+use crate::texture::{self, Origin, TextureFile};
+use crate::{colab_music, colab_skeleton, colab_sky, colab_sound, colab_texture};
 
 const ITEM: &str = "item.json";
 const IMAGE: &str = "image.png";
@@ -62,6 +63,7 @@ pub enum Kind {
     Prop,
     Person,
     Texture,
+    Sky,
     Sfx,
     Music,
 }
@@ -83,6 +85,7 @@ enum Order {
     Prop(Figure),
     Person(Figure),
     Texture(Surface),
+    Sky(Panorama),
     Sfx { sound: SoundFile },
     Music { track: MusicFile },
 }
@@ -110,12 +113,23 @@ struct Surface {
     picture_tool: ToolInfo,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+struct Panorama {
+    /// The approved picture, without its place.
+    image_sha256: String,
+    sky: SkyFile,
+    /// What the picture was made from and with, for the record.
+    request: Value,
+    picture_tool: ToolInfo,
+}
+
 impl Order {
     fn kind(&self) -> Kind {
         match self {
             Self::Prop(_) => Kind::Prop,
             Self::Person(_) => Kind::Person,
             Self::Texture(_) => Kind::Texture,
+            Self::Sky(_) => Kind::Sky,
             Self::Sfx { .. } => Kind::Sfx,
             Self::Music { .. } => Kind::Music,
         }
@@ -273,6 +287,19 @@ impl Queue<'_> {
             });
         }
         let picture_tool = Flux2Klein::pinned(self.catalog)?;
+        if kind == Kind::Sky {
+            let approved = sky::approved(project, self.stages, &picture_tool, path)?;
+            return Ok(New {
+                asset: approved.name,
+                order: Order::Sky(Panorama {
+                    image_sha256: approved.picture.sha256.clone(),
+                    sky: approved.asset,
+                    request: approved.request,
+                    picture_tool,
+                }),
+                image: Some(approved.picture),
+            });
+        }
         let approved = texture::approved(project, self.stages, &picture_tool, path)?;
         Ok(New {
             asset: approved.name,
@@ -446,7 +473,7 @@ impl Queue<'_> {
                 let maps = self.on_machine(bench, &stage, out, |folder| {
                     Ok(colab_texture::job(&picture.path, folder))
                 })?;
-                let origin = texture::Origin {
+                let origin = Origin {
                     tool: &tool,
                     picture_tool: Some(&surface.picture_tool),
                     units: bench.units,
@@ -454,6 +481,35 @@ impl Queue<'_> {
                 };
                 let project = Project::open(&item.project)?;
                 texture::finish(&project, &item.asset, &surface.texture, &origin, &maps)
+            }
+            Order::Sky(panorama) => {
+                let picture = image(&panorama.image_sha256);
+                let tool = colab_sky::info(self.catalog)?;
+                let sky = &panorama.sky;
+                let decides = (&picture, sky, tool.versions());
+                let stage = self.stages.stage("sky-light", &decides);
+                let made = self.on_machine(bench, &stage, out, |folder| {
+                    let level = folder.join("panorama.png");
+                    sky::write_level(&picture.path, sky, &level)?;
+                    let light = folder.join(sky::LIGHT);
+                    Ok(colab_sky::job(&level, &sky.description, sky.seed, &light))
+                })?;
+                let origin = Origin {
+                    tool: &tool,
+                    picture_tool: Some(&panorama.picture_tool),
+                    units: bench.units,
+                    request: &panorama.request,
+                };
+                let project = Project::open(&item.project)?;
+                sky::finish(
+                    &project,
+                    &item.asset,
+                    &picture.path,
+                    sky,
+                    &origin,
+                    &made,
+                    out,
+                )
             }
             Order::Sfx { sound } => {
                 let tool = colab_sound::info(self.catalog)?;
@@ -613,6 +669,7 @@ impl Queue<'_> {
                 colab_skeleton::setup(self.catalog)?,
             ],
             Kind::Texture => vec![colab_texture::setup(self.catalog)?],
+            Kind::Sky => vec![colab_sky::setup(self.catalog)?],
             Kind::Sfx => vec![colab_sound::setup(self.catalog)?],
             Kind::Music => vec![colab_music::setup(self.catalog)?],
         })

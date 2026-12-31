@@ -368,9 +368,9 @@ empty object, a flat one, and an open edge or too many triangles at any level.
 
 A queue makes approved props with the full TRELLIS.2, and [people](#people-from-a-concept-image)
 with a model made from it. It also gives [textures](#larger-textures-from-the-queue) better
-maps and makes [several takes of a sound or track](#takes-from-the-queue). Most of that
-needs more GPU memory than an 8 GB card has, and the PC's own GPU stays free. Skies are made
-on the PC only.
+maps and [skies](#brighter-suns-from-the-queue) a real sun, and makes
+[several takes of a sound or track](#takes-from-the-queue). Most of that needs more GPU
+memory than an 8 GB card has, and the PC's own GPU stays free.
 
 ```sh
 cargo run --release -p calyx_gen -- queue add prop --project sandbox sandbox/asset_sources/props/lantern.toml
@@ -844,6 +844,30 @@ horizon = 0.58  # found when left out
   over any sun, which put the light 34 degrees off in one painted test. A sun
   within 20 degrees of the zenith blurs with the pole. So compare the direction
   with the panorama.
+
+### Brighter suns from the queue
+
+```sh
+cargo run --release -p calyx_gen -- queue add sky --project sandbox sandbox/asset_sources/skies/arctic.toml
+```
+
+`sky` makes the panorama, and the developer approves `panorama.png`. The
+[queue](#making-approved-assets-on-google-colab) then restores the light that the picture
+lost where it is white, with UniHDR on top of Qwen-Image-Edit 2511. The new `sky.exr` and
+`record.json` take the place of the old ones. The version from the PC stays usable without
+Colab, and running `sky` again brings it back.
+
+- **Sun.** It becomes a small disc that is far brighter than its glow. The PC gives the whole
+  white patch one brightness of 6.
+- **Brightness.** The middle tones are as bright as in the version from the PC. Nothing
+  exceeds 50, the most that Calyx counts when it lights a scene with a sky.
+- **Directional light.** It is found in the new light in the same way.
+- **Approved picture.** It has to be in the stored stages of this PC. When the description
+  or the `seed` changed since, `queue add sky` refuses it.
+- **Time.** A sky takes about 21 minutes on a T4 and 9 on an L4, and the first one on a
+  machine 6 more for the setup. That is about 1 unit on a T4.
+- **Memory.** The model needs about 40 GB of the machine's memory, so ComfyUI is stopped
+  during a sky and started again after it.
 
 ## Modular pieces
 
