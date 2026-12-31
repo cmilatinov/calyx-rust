@@ -62,6 +62,7 @@ env_filter.workspace = true
 ufbx.workspace = true
 gilrs.workspace = true
 kira.workspace = true
+rtrb.workspace = true
 symphonia.workspace = true
 gltf.workspace = true
 urlencoding.workspace = true
