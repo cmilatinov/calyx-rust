@@ -159,6 +159,7 @@ fn render(game: &PlayerGame, renderer: &mut SceneRenderer) -> image::RgbaImage {
         renderer,
         game,
         (96, 96),
+        1.0,
         false,
         &Default::default()
     ));

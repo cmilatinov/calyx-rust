@@ -40,6 +40,16 @@ manifest through `calyx_project::package`.
 - Game code reaches the player through `runtime::HostCommand`; the player
   closes its window on `Quit`, and on `Fullscreen` the window fills the screen
   or is a window again.
+- It renders at the window's size once that has stayed the same for 150
+  milliseconds. While the user drags the window's edge, the game renders at the
+  last such size and shows stretched over the window, with the proportions of
+  the window. This saves making new render targets on every frame
+  of the drag. A vignette and particles that face a direction are stretched
+  until the size settles.
+- The last line of its log is `The player closed` when it closed normally. A log
+  that ends with neither that nor an error is from a player that was killed or
+  crashed outside Rust code. Windows' event log then names the module, under
+  `Application Error`.
 - Its window opens before the game loads, and a scene's assets load before
   its first frame; see [Loading a scene](#loading-a-scene).
 - F3 shows where its frames go; see [Profiler view](#profiler-view).

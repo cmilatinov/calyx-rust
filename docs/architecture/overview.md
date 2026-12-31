@@ -344,7 +344,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   window share: `CALYX_HEADLESS`, the GPU, the view size and the time step.
   Under `player/`, `startup.rs` loads the game off the window's thread,
   `scene_assets.rs` loads a scene's assets before its first frame, `game.rs`
-  runs one frame of the game and its HUD, `player/headless.rs` runs those
+  runs one frame of the game and its HUD, `settled_size.rs` picks the
+  window size that the game renders at, `player/headless.rs` runs those
   frames without a window, `overlay.rs` draws the profile over the game and takes
   the pointer there, `switches.rs` holds the render scale, shadow and effect switches
   in that view, `profile_log.rs` writes the profiles that `CALYX_PROFILE` asks for,
