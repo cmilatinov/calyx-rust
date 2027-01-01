@@ -1,21 +1,39 @@
-//! PROTOTYPE (#610): the rail gun and the rocket launcher lying mid-map. A
-//! tank takes one by driving over it, and another appears a while later.
+//! PROTOTYPE (#610): the rail gun, the rocket launcher and the powerups lying
+//! mid-map. A tank takes one by driving over it, and another appears a while
+//! later.
 
 use super::guns::{ComponentTankGuns, Gun};
+use super::powerups::{ComponentTankPowerups, Powerup};
 use super::ComponentKnockout;
 use calyx_engine::component::{
     component, ComponentEventContext, ComponentID, ComponentUpdate, HookTarget,
 };
 use calyx_engine::input::Input;
+use calyx_engine::reflect::Reflect;
 use calyx_engine::resource::Resources;
 use calyx_engine::scene::{GameObject, Scene};
+use calyx_engine::utils::TypeUuid;
+use serde::{Deserialize, Serialize};
 
-/// PROTOTYPE (#610). Gives a gun to the tank that drives over it.
+/// What a pickup gives.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, TypeUuid, Serialize, Deserialize, Reflect)]
+#[uuid = "7a0e3c52-9d4b-4f18-b6a7-c15e80d2f94b"]
+pub enum Gives {
+    /// Its `gun`, with its `shots`.
+    #[default]
+    Gun,
+    /// Its `powerup`.
+    Powerup,
+}
+
+/// PROTOTYPE (#610). Gives a gun or a powerup to the tank that drives over it.
 #[component(uuid = "a41f7a3a-0a0a-4d61-9b0c-6b3f0d2c7e55", hooks(Update))]
 #[derive(Clone, Copy)]
-#[reflect_attr(name = "Gun Pickup (prototype)")]
+#[reflect_attr(name = "Pickup (prototype)")]
 #[serde(default)]
-pub struct ComponentGunPickup {
+pub struct ComponentPickup {
+    pub gives: Gives,
+    pub powerup: Powerup,
     pub gun: Gun,
     /// Shots the gun comes with.
     pub shots: u32,
@@ -31,9 +49,11 @@ pub struct ComponentGunPickup {
     pub(crate) wait: f32,
 }
 
-impl Default for ComponentGunPickup {
+impl Default for ComponentPickup {
     fn default() -> Self {
         Self {
+            gives: Gives::Gun,
+            powerup: Powerup::Turbo,
             gun: Gun::RailGun,
             shots: 4,
             respawn_time: 14.0,
@@ -43,11 +63,40 @@ impl Default for ComponentGunPickup {
     }
 }
 
-impl ComponentGunPickup {
-    /// Counts the wait down by `dt`, and says whether the gun is there.
+impl ComponentPickup {
+    /// Counts the wait down by `dt`, and says whether it is there.
     pub(crate) fn tick(&mut self, dt: f32) -> bool {
         self.wait = (self.wait - dt.max(0.0)).max(0.0);
         self.wait <= 0.0
+    }
+
+    /// Whether `tank` has a use for it: a powerup always, a gun unless it has
+    /// all of its shots.
+    fn suits(&self, scene: &Scene, tank: GameObject) -> bool {
+        match self.gives {
+            Gives::Gun => scene
+                .read_component::<ComponentTankGuns, _, _>(tank, |guns| {
+                    guns.load(self.gun).total.unwrap_or(0) < self.shots
+                })
+                .unwrap_or(false),
+            Gives::Powerup => scene.has::<ComponentTankPowerups>(tank),
+        }
+    }
+
+    /// Gives it to `tank`.
+    fn give(&self, scene: &mut Scene, tank: GameObject) {
+        match self.gives {
+            Gives::Gun => {
+                let _ = scene.write_component::<ComponentTankGuns, _>(tank, |guns| {
+                    guns.grant(self.gun, self.shots);
+                });
+            }
+            Gives::Powerup => {
+                let _ = scene.write_component::<ComponentTankPowerups, _>(tank, |powerups| {
+                    powerups.grant(self.powerup);
+                });
+            }
+        }
     }
 }
 
@@ -63,14 +112,14 @@ fn show(scene: &mut Scene, pickup: GameObject, visible: bool) {
 
 /// Puts every pickup back.
 pub(crate) fn reset(scene: &mut Scene) {
-    let pickups: Vec<_> = scene.objects_with::<ComponentGunPickup>().collect();
+    let pickups: Vec<_> = scene.objects_with::<ComponentPickup>().collect();
     for pickup in pickups {
-        let _ = scene.write_component::<ComponentGunPickup, _>(pickup, |pickup| pickup.wait = 0.0);
+        let _ = scene.write_component::<ComponentPickup, _>(pickup, |pickup| pickup.wait = 0.0);
         show(scene, pickup, true);
     }
 }
 
-impl ComponentUpdate for ComponentGunPickup {
+impl ComponentUpdate for ComponentPickup {
     fn update(
         this: HookTarget<Self>,
         ComponentEventContext {
@@ -88,7 +137,7 @@ impl ComponentUpdate for ComponentGunPickup {
             return;
         }
         let position = scene.world_transform(game_object).position;
-        let taker = scene.objects_with::<ComponentTankGuns>().find(|&tank| {
+        let taker = scene.objects_with::<ComponentKnockout>().find(|&tank| {
             let offset = scene.world_transform(tank).position - position;
             offset.xz().magnitude() <= pickup.radius
                 && scene
@@ -96,18 +145,12 @@ impl ComponentUpdate for ComponentGunPickup {
                         knockout.state().is_upright()
                     })
                     .unwrap_or(false)
-                && scene
-                    .read_component::<ComponentTankGuns, _, _>(tank, |guns| {
-                        guns.load(pickup.gun).total.unwrap_or(0) < pickup.shots
-                    })
-                    .unwrap_or(false)
+                && pickup.suits(scene, tank)
         });
         let Some(taker) = taker else {
             return;
         };
-        let _ = scene.write_component::<ComponentTankGuns, _>(taker, |guns| {
-            guns.grant(pickup.gun, pickup.shots);
-        });
+        pickup.give(scene, taker);
         let _ = this.write(scene, |pickup| pickup.wait = pickup.respawn_time);
         show(scene, game_object, false);
         crate::combat_vfx::spawn_impact(scene, position + nalgebra_glm::Vec3::y(), true);
@@ -116,11 +159,11 @@ impl ComponentUpdate for ComponentGunPickup {
 
 #[cfg(test)]
 mod tests {
-    use super::ComponentGunPickup;
+    use super::ComponentPickup;
 
     #[test]
     fn a_taken_pickup_comes_back_after_its_time() {
-        let mut pickup = ComponentGunPickup::default();
+        let mut pickup = ComponentPickup::default();
         assert!(pickup.tick(0.1), "there from the start");
         pickup.wait = pickup.respawn_time;
         assert!(!pickup.tick(pickup.respawn_time - 1.0));

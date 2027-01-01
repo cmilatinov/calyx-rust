@@ -19,6 +19,7 @@ use sandbox::poise::drive::ComponentQuickDrive;
 use sandbox::poise::gadgets::ComponentTankGadgets;
 use sandbox::poise::guns::ComponentTankGuns;
 use sandbox::poise::hud::ComponentPoiseHud;
+use sandbox::poise::powerups::ComponentTankPowerups;
 use sandbox::poise::{tank_collider, ComponentDummyDriver, ComponentKnockout, TANK_COLLIDERS};
 use sandbox::projectile::ComponentProjectileTarget;
 use sandbox::tank::ComponentTankController;
@@ -136,6 +137,10 @@ fn player_prefab(assets: &Path) -> Value {
         (
             ComponentTankGuns::type_uuid(),
             json!(ComponentTankGuns::default()),
+        ),
+        (
+            ComponentTankPowerups::type_uuid(),
+            json!(ComponentTankPowerups::default()),
         ),
         (
             ComponentPoiseHud::type_uuid(),

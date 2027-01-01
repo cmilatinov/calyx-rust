@@ -39,7 +39,8 @@ use sandbox::drive_surface::ComponentDriveSurface;
 use sandbox::poise::breakable::ComponentBreakable;
 use sandbox::poise::domination::{ComponentCaptureZone, ComponentDomination};
 use sandbox::poise::guns::Gun;
-use sandbox::poise::pickups::ComponentGunPickup;
+use sandbox::poise::pickups::{ComponentPickup, Gives};
+use sandbox::poise::powerups::Powerup;
 use sandbox::poise::{ComponentDummyDriver, ComponentKnockout};
 use sandbox::tank_camera::ComponentTankCamera;
 use sandbox::vision::fog_of_war::ComponentFogOfWar;
@@ -108,6 +109,8 @@ const PICKUPS: [(&str, Gun, u32, f32, f32); 2] = [
     ("Rail Gun", Gun::RailGun, 6, 90.0, 58.0),
     ("Rocket Launcher", Gun::RocketLauncher, 3, 270.0, 22.0),
 ];
+/// Where Turbo lies, as far from one team as from the other.
+const TURBO: (f32, f32) = (90.0, 21.0);
 /// The bridges, each square to the water: over the ring, and over the arms.
 const BRIDGES: [(&str, f32, f32); 6] = [
     ("North", 90.0, 35.0),
@@ -1278,7 +1281,7 @@ fn main() {
     }
     for (name, gun, shots, angle, radius) in PICKUPS {
         let pickup = author.object(&format!("{name} Pickup"), None, world(spot(angle, radius)));
-        let mut component = ComponentGunPickup::default();
+        let mut component = ComponentPickup::default();
         component.gun = gun;
         component.shots = shots;
         author.scene.add_component(pickup, component);
@@ -1299,6 +1302,20 @@ fn main() {
         ] {
             author.slab(pickup, &format!("{name} {part}"), center, size, paint);
         }
+    }
+    let pickup = author.object("Turbo Pickup", None, world(spot(TURBO.0, TURBO.1)));
+    let mut component = ComponentPickup::default();
+    component.gives = Gives::Powerup;
+    component.powerup = Powerup::Turbo;
+    author.scene.add_component(pickup, component);
+    let green = asset_id(&assets, "game/materials/pickup_yellow");
+    let steel = asset_id(&assets, "game/materials/metal_caps");
+    for (part, center, size, paint) in [
+        ("Stand", vec3(0.0, 0.2, 0.0), vec3(1.2, 0.4, 1.2), steel),
+        ("Canister", vec3(0.0, 0.9, 0.0), vec3(0.7, 0.8, 0.7), green),
+        ("Cap", vec3(0.0, 1.4, 0.0), vec3(0.4, 0.2, 0.4), steel),
+    ] {
+        author.slab(pickup, &format!("Turbo {part}"), center, size, paint);
     }
     let game = author.object("Domination", None, Vec3::zeros());
     author

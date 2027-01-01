@@ -18,6 +18,8 @@
 //!   0%, invulnerable for a moment.
 //! - [`ComponentTankGuns`](guns::ComponentTankGuns) replaces its cannon with
 //!   four guns, two of them from [`pickups`].
+//! - [`ComponentTankPowerups`](powerups::ComponentTankPowerups) holds the
+//!   powerups it took from [`pickups`].
 //! - [`ComponentTankAbilities`](abilities::ComponentTankAbilities) gives it
 //!   the spring boot, the hook, a dodge that is a recovery boost in the air,
 //!   an anchor, bumper mines and the gravity [`well`].
@@ -48,6 +50,7 @@ pub mod loadout;
 pub mod logic;
 pub(crate) mod nav;
 pub mod pickups;
+pub mod powerups;
 pub mod tally;
 pub mod well;
 
@@ -1381,8 +1384,9 @@ fn knock_out(scene: &mut Scene, tank: GameObject, knockout: &mut ComponentKnocko
     set_body_type(scene, tank, RigidBodyType::KinematicPositionBased, knockout);
     show_model(scene, tank, false);
     tally::record_knockout(scene, tank);
-    // A picked-up gun goes with it.
+    // Picked-up guns and powerups go with it.
     let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
+    powerups::clear(scene, tank);
     let splash = vec3(position.x, position.y.max(knockout.kill_height), position.z);
     for offset in [Vec3::zeros(), vec3(0.6, 0.4, 0.0), vec3(-0.5, 0.2, 0.5)] {
         crate::combat_vfx::spawn_impact(scene, splash + offset, true);
@@ -1603,6 +1607,7 @@ pub(crate) fn respawn_now(scene: &mut Scene, tank: GameObject) {
 /// Puts `tank` back at its start as new.
 fn reset_tank(scene: &mut Scene, tank: GameObject) {
     let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
+    powerups::clear(scene, tank);
     let Some(knockout) = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
         // Keep the tuning and the spawn; drop every runtime state.
         *knockout = reset_runtime(knockout.clone());

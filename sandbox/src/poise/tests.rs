@@ -757,7 +757,7 @@ fn the_arena_match_joins_every_island_and_water_kills_from_anywhere() {
         .collect();
     assert_eq!(zones.len(), 4);
     let pickups = scene
-        .objects_with::<pickups::ComponentGunPickup>()
+        .objects_with::<pickups::ComponentPickup>()
         .map(|pickup| scene.world_transform(pickup).position);
     let places: Vec<_> = zones.iter().copied().chain(pickups).collect();
     for &tank in &tanks {
@@ -928,14 +928,14 @@ fn a_gun_is_picked_up_by_driving_over_it_and_comes_back_later() {
     let stand = scene.create(None, None);
     scene.add_component(
         stand,
-        pickups::ComponentGunPickup {
+        pickups::ComponentPickup {
             respawn_time: 1.0,
             ..Default::default()
         },
     );
     let wait = |scene: &Scene| {
         scene
-            .read_component::<pickups::ComponentGunPickup, _, _>(stand, |pickup| pickup.wait)
+            .read_component::<pickups::ComponentPickup, _, _>(stand, |pickup| pickup.wait)
             .unwrap()
     };
     let shots = |scene: &Scene| {
@@ -959,6 +959,69 @@ fn a_gun_is_picked_up_by_driving_over_it_and_comes_back_later() {
     reset_round(runner.scene_mut());
     assert_eq!(wait(runner.scene()), 0.0);
     assert_eq!(shots(runner.scene()), Some(0));
+}
+
+#[test]
+fn turbo_speeds_a_tank_up_until_it_runs_out_is_knocked_out_or_reset() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let taker = tank(&mut scene, "Taker", vec3(1.0, 0.0, 0.0));
+    scene.add_component(taker, powerups::ComponentTankPowerups::default());
+    let mut quick = drive::ComponentQuickDrive::default();
+    quick.speed = 9.0;
+    scene.add_component(taker, quick);
+    let stand = scene.create(None, None);
+    scene.add_component(
+        stand,
+        pickups::ComponentPickup {
+            gives: pickups::Gives::Powerup,
+            powerup: powerups::Powerup::Turbo,
+            respawn_time: 30.0,
+            ..Default::default()
+        },
+    );
+    let left = |scene: &Scene| {
+        scene
+            .read_component::<powerups::ComponentTankPowerups, _, _>(taker, |p| p.turbo_left)
+            .unwrap()
+    };
+    let grant = |scene: &mut Scene| {
+        let _ = scene.write_component::<powerups::ComponentTankPowerups, _>(taker, |p| {
+            p.grant(powerups::Powerup::Turbo);
+        });
+    };
+    let mut controller = crate::tank::ComponentTankController::default();
+    let mut top_speed = |scene: &mut Scene| {
+        drive::stop(scene, taker);
+        for _ in 0..30 {
+            drive::drive(scene, taker, Vec3::z(), 1.0 / 60.0, &mut controller).unwrap();
+        }
+        drive::velocity(scene, taker).magnitude()
+    };
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step_many(2);
+    assert!(left(runner.scene()) > 7.5, "taken");
+    // A bot's 9 m/s grow by the same share as the player's 11.
+    let fast = top_speed(runner.scene_mut());
+    assert!((fast - 9.0 * 15.0 / 11.0).abs() < 1e-3, "{fast}");
+    runner.step_many(8 * 60);
+    assert_eq!(left(runner.scene()), 0.0);
+    assert!((top_speed(runner.scene_mut()) - 9.0).abs() < 1e-3);
+
+    // A knockout ends it, and so does the reset, which brings the pickup back.
+    grant(runner.scene_mut());
+    let mut knockout = runner
+        .scene()
+        .read_component::<ComponentKnockout, _, _>(taker, Clone::clone)
+        .unwrap();
+    knock_out(runner.scene_mut(), taker, &mut knockout);
+    assert_eq!(left(runner.scene()), 0.0);
+    grant(runner.scene_mut());
+    reset_round(runner.scene_mut());
+    assert_eq!(left(runner.scene()), 0.0);
+    let wait = runner
+        .scene()
+        .read_component::<pickups::ComponentPickup, _, _>(stand, |pickup| pickup.wait);
+    assert_eq!(wait, Some(0.0));
 }
 
 #[test]

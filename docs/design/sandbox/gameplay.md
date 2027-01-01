@@ -471,8 +471,13 @@ the lobby.
   stops at the dodger and is sent back once.
 - A tumbling or hooked tank that runs into cover goes through `slam`: percent by
   impact speed, counted once per contact, and a bounce.
-- The rail gun and the rocket launcher come from `ComponentGunPickup`s, with
+- The rail gun and the rocket launcher come from `ComponentPickup`s, with
   limited shots that a knockout or the reset takes away.
+- A `ComponentPickup` gives a gun or a powerup
+  (`poise/powerups.rs`, #197). Turbo raises a tank's top speed by a share, the
+  bots' too. Its values are on the tank's Tank Powerups component. Taking it
+  again restarts its time, and a knockout or the reset ends it. Only the
+  player's own HUD shows the time left.
 - A tank has three ability slots, on its Tank Abilities component. The player
   starts with the hook, the boot and the block, and changes them while testing
   (`poise/loadout.rs`).

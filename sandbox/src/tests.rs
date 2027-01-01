@@ -72,7 +72,10 @@ fn plugin_main_exports_only_sandbox_reflection_types() {
         .type_registration::<crate::poise::guns::ComponentGunRound>()
         .is_some());
     assert!(registry
-        .type_registration::<crate::poise::pickups::ComponentGunPickup>()
+        .type_registration::<crate::poise::pickups::ComponentPickup>()
+        .is_some());
+    assert!(registry
+        .type_registration::<crate::poise::powerups::ComponentTankPowerups>()
         .is_some());
     assert!(registry
         .type_registration::<crate::poise::well::ComponentGravityWell>()

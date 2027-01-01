@@ -12,7 +12,8 @@ use super::gadgets::{
 use super::guns::{muzzle, ComponentTankGuns, Gun};
 use super::loadout::Ability;
 use super::logic::Stance;
-use super::pickups::ComponentGunPickup;
+use super::pickups::{ComponentPickup, Gives};
+use super::powerups::{ComponentTankPowerups, Powerup};
 use super::tally::{self, Cause, Mark, MarkKind};
 use super::well::ComponentGravityWell;
 use super::{hull_center, team_of, wall_distance, ComponentFlash, ComponentKnockout, FlashKind};
@@ -61,6 +62,8 @@ const SHIELD_RADIUS: f32 = 2.4;
 /// The colours of what acts on a tank: what holds it, what ties it.
 const HELD: UiColor = UiColor::rgba(138, 82, 0, 255);
 const TIED: UiColor = UiColor::rgba(106, 63, 181, 255);
+/// Turbo's colour.
+const TURBO: UiColor = UiColor::rgba(24, 122, 72, 255);
 /// The meter's colours, from calm to danger, and the percent each starts at.
 const METER_COLORS: [(f32, UiColor); 4] = [
     (0.0, INK),
@@ -142,7 +145,8 @@ impl ComponentPoiseHud {
             .align_items(AlignItems::Center)
             .child(pieces::score_bar(blue, clock(game.time), red, u))
             .child(zones);
-        let own = statuses(scene, player);
+        let mut own = statuses(scene, player);
+        own.extend(powerup_statuses(scene, player));
         let controls = column()
             .gap(10.0 * u)
             .align_items(AlignItems::Center)
@@ -383,6 +387,28 @@ fn ability_icon(ability: Ability) -> &'static str {
         Ability::Tether => "tether",
         Ability::Sticky => "sticky",
     }
+}
+
+/// A powerup's icon and colour.
+fn powerup_look(powerup: Powerup) -> (&'static str, UiColor) {
+    match powerup {
+        Powerup::Turbo => ("turbo", TURBO),
+    }
+}
+
+/// The powerups `tank` has now, each with how much of its time is left.
+fn powerup_statuses(scene: &Scene, tank: GameObject) -> Vec<Status> {
+    scene
+        .read_component::<ComponentTankPowerups, _, _>(tank, |powerups| {
+            powerups
+                .active()
+                .map(|(powerup, left)| {
+                    let (icon, color) = powerup_look(powerup);
+                    Status { icon, color, left }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// What acts on `tank` now, each with how much of it is left.
@@ -1067,10 +1093,11 @@ fn paint_zones(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32) 
     }
 }
 
-/// Each gun lying about by its icon, or how far it is back in its ring.
+/// Each gun and powerup lying about by its icon, or how far it is back in its
+/// ring.
 fn paint_pickups(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32) {
-    for object in scene.objects_with::<ComponentGunPickup>() {
-        let Some(pickup) = scene.read_component::<ComponentGunPickup, _, _>(object, |p| *p) else {
+    for object in scene.objects_with::<ComponentPickup>() {
+        let Some(pickup) = scene.read_component::<ComponentPickup, _, _>(object, |p| *p) else {
             continue;
         };
         let center = scene.world_transform(object).position + Vec3::y() * 0.1;
@@ -1084,7 +1111,11 @@ fn paint_pickups(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32
         if let Some((x, y)) = projection.point(center + Vec3::y() * 2.2) {
             let (w, h) = (44.0 * u, 36.0 * u);
             p.card(x - w * 0.5, y - h, w, h, 8.0 * u);
-            p.icon(gun_icon(pickup.gun), x, y - h * 0.5, 26.0 * u, INK);
+            let (icon, color) = match pickup.gives {
+                Gives::Gun => (gun_icon(pickup.gun), INK),
+                Gives::Powerup => powerup_look(pickup.powerup),
+            };
+            p.icon(icon, x, y - h * 0.5, 26.0 * u, color);
         }
     }
 }
