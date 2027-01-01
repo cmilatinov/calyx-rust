@@ -51,6 +51,7 @@ fn crashing_game() {
 fn a_packages_log_says_how_it_crashed_and_is_kept() {
     let log = log_of_a_package("crashing_game", "project.toml", |_| {});
     assert!(log.contains("The game crashed at game.exe+0x"), "{log}");
+    assert!(log.contains("The crash's stack: game.exe+0x"), "{log}");
     let end = "The game did not close normally: code 0xC0000005, access violation";
     assert!(log.contains(end), "{log}");
 }
@@ -67,6 +68,9 @@ fn a_packages_log_holds_a_startup_error_and_a_panic() {
         log.contains("packaged_player::game"),
         "its backtrace: {log}"
     );
+    if cfg!(windows) {
+        assert!(log.contains("The panic's stack: game.exe+0x"), "{log}");
+    }
 }
 
 #[test]

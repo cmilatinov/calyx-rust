@@ -37,7 +37,7 @@ manifest through `calyx_project::package`.
 - An error that stops it, a failed GPU device included, and every panic are
   written to the log as well as to stderr. A packaged game that opens a window
   also shows the error in a message box, but not a panic. A panic is logged with its
-  backtrace.
+  backtrace, which has names only on a PC with the `.pdb` file of that build.
 - Game code reaches the player through `runtime::HostCommand`; the player
   closes its window on `Quit`, and on `Fullscreen` the window fills the screen
   or is a window again.
@@ -52,7 +52,8 @@ manifest through `calyx_project::package`.
   crashed outside Rust code.
 - On Windows the log of a packaged game also says how it ended when that was not
   normal: the exit code, and for a crash outside Rust code the module and the
-  offset in it. A copy goes to `%LOCALAPPDATA%\<executable>\crashes`, since a new
+  offset in it. The stack of a crash or a panic is listed in the same way, to look up in
+  the `.pdb` file of that build, which a package does not contain. A copy goes to `%LOCALAPPDATA%\<executable>\crashes`, since a new
   package removes the `logs/` of the last one. The game starts its executable a
   second time for this, and that process waits for the game to end. It misses the
   end when both processes are killed together.

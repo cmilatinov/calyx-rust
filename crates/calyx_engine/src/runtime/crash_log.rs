@@ -36,22 +36,23 @@ mod windows_process {
     use std::process::{Command, Stdio};
     use std::sync::OnceLock;
 
-    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::Foundation::{CloseHandle, DuplicateHandle, HANDLE};
     use windows_sys::Win32::System::Diagnostics::Debug::{
-        SetUnhandledExceptionFilter, EXCEPTION_POINTERS,
+        RtlCaptureStackBackTrace, SetUnhandledExceptionFilter, EXCEPTION_POINTERS,
     };
     use windows_sys::Win32::System::LibraryLoader::{
         GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
         GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
     };
     use windows_sys::Win32::System::Threading::{
-        GetExitCodeProcess, OpenProcess, WaitForSingleObject, CREATE_NO_WINDOW, INFINITE,
+        GetCurrentProcess, GetExitCodeProcess, WaitForSingleObject, CREATE_NO_WINDOW, INFINITE,
         PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
     };
 
     use crate::logging::LogEntry;
 
-    /// Set for the process that waits: the game's log, and its process ID.
+    /// Set for the process that waits: the game's log, and a handle of the game
+    /// that it inherits.
     const WATCHED_LOG: &str = "CALYX_WATCHED_LOG";
     const WATCHED_PROCESS: &str = "CALYX_WATCHED_PROCESS";
 
@@ -63,11 +64,13 @@ mod windows_process {
     pub(super) fn start(log: &Path) {
         // The process that waits runs in another directory.
         let log = std::path::absolute(log).unwrap_or_else(|_| log.to_owned());
+        // With a handle and not the process ID, a game that ends at once is not missed.
+        let game = inheritable_handle();
         let watcher = std::env::current_exe().and_then(|executable| {
             Command::new(executable)
                 .args(std::env::args_os().skip(1))
                 .env(WATCHED_LOG, &log)
-                .env(WATCHED_PROCESS, std::process::id().to_string())
+                .env(WATCHED_PROCESS, game.to_string())
                 // Windows does not replace a folder that a process works in.
                 .current_dir(std::env::temp_dir())
                 .stdin(Stdio::null())
@@ -76,21 +79,59 @@ mod windows_process {
                 .creation_flags(CREATE_NO_WINDOW)
                 .spawn()
         });
+        // SAFETY: this handle is open and not used again. The process that waits has its own.
+        unsafe { CloseHandle(game) };
         if let Err(error) = watcher {
             log::warn!("The log will not say when the game crashes: {error}");
         }
         if LOG.set(log).is_ok() {
             // SAFETY: the filter is a function, so it outlives the process.
             unsafe { SetUnhandledExceptionFilter(Some(log_exception)) };
+            log_stack_of_panics();
         }
+    }
+
+    /// A handle of this process that a process it starts inherits.
+    fn inheritable_handle() -> HANDLE {
+        let access = PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION;
+        let mut handle = 0;
+        // SAFETY: `handle` outlives the call that writes it. It stays zero when
+        // that fails.
+        unsafe {
+            let this = GetCurrentProcess();
+            DuplicateHandle(this, this, this, &mut handle, access, 1, 0);
+        }
+        handle
+    }
+
+    /// The backtrace that is logged with a panic has names only beside the
+    /// executable's `.pdb` file, which a package does not have. With the places
+    /// they can be looked up later.
+    fn log_stack_of_panics() {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            previous(info);
+            log::error!("The panic's stack: {}", stack());
+        }));
+    }
+
+    /// The places that called this, the last one first.
+    fn stack() -> String {
+        let mut frames = [std::ptr::null_mut(); 62];
+        // SAFETY: the buffer outlives the call and has as many places as it says.
+        let count =
+            unsafe { RtlCaptureStackBackTrace(1, 62, frames.as_mut_ptr(), std::ptr::null_mut()) };
+        let places = frames[..count as usize].iter();
+        let places: Vec<_> = places.map(|frame| place(*frame as usize)).collect();
+        places.join(" ")
     }
 
     pub(super) fn watch_if_asked() -> bool {
         let Some(log) = std::env::var_os(WATCHED_LOG) else {
             return false;
         };
-        let process = std::env::var(WATCHED_PROCESS).ok();
-        let code = process.and_then(|id| exit_code(id.parse().ok()?));
+        let game = std::env::var(WATCHED_PROCESS).ok();
+        let code = game.and_then(|handle| exit_code(handle.parse().ok()?));
         if let Some(code) = code.filter(|code| *code != 0) {
             // Nobody is left to tell when this fails.
             let _ = save(Path::new(&log), code);
@@ -98,20 +139,15 @@ mod windows_process {
         true
     }
 
-    /// Waits until the process `id` ends.
-    fn exit_code(id: u32) -> Option<u32> {
-        // SAFETY: the handle is checked and closed once, and `code` outlives
-        // the call that writes it.
+    /// Waits until the process `game` ends, and closes the handle.
+    fn exit_code(game: HANDLE) -> Option<u32> {
+        // SAFETY: the handle is closed once, and the calls fail when it is none.
+        // `code` outlives the call that writes it.
         unsafe {
-            let access = PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION;
-            let process = OpenProcess(access, 0, id);
-            if process == 0 {
-                return None;
-            }
-            WaitForSingleObject(process, INFINITE);
+            WaitForSingleObject(game, INFINITE);
             let mut code = 0;
-            let is_known = GetExitCodeProcess(process, &mut code) != 0;
-            CloseHandle(process);
+            let is_known = GetExitCodeProcess(game, &mut code) != 0;
+            CloseHandle(game);
             is_known.then_some(code)
         }
     }
@@ -166,16 +202,21 @@ mod windows_process {
         let record = unsafe { &*(*exception).ExceptionRecord };
         let address = record.ExceptionAddress as usize;
         if let Some(log) = LOG.get() {
-            let place = module_at(address).unwrap_or_else(|| format!("{address:#X}"));
+            let place = place(address);
             let code = describe(record.ExceptionCode as u32);
             // The crashed thread may hold the logger's lock, so this writes
             // to the file itself.
             let _ = append(log, &format!("The game crashed at {place}: {code}"));
+            let _ = append(log, &format!("The crash's stack: {}", stack()));
         }
         EXCEPTION_CONTINUE_SEARCH
     }
 
-    /// The module that `address` is in, and how far into it.
+    /// The module that `address` is in and how far into it, or only the address.
+    fn place(address: usize) -> String {
+        module_at(address).unwrap_or_else(|| format!("{address:#X}"))
+    }
+
     fn module_at(address: usize) -> Option<String> {
         let mut module = 0;
         let mut path = [0u16; 1024];
