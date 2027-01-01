@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "b70941ba-5f50-56a2-a8d9-2eb0d994846c",
+    "name": "game/prefabs/props/powerup_heavy_hits",
+    "display_name": "powerup_heavy_hits",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

@@ -1,0 +1,22 @@
+{
+  "main": {
+    "id": "1510b9f5-b5cf-9458-51c9-832fa6fc3482",
+    "name": "game/models/props/powerup_turbo",
+    "display_name": "powerup_turbo",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "acfa49af-4fc0-e077-ba6d-108b91aa71e1",
+      "name": "powerup_turbo_bolt",
+      "display_name": "powerup_turbo_bolt",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "b72712c0-f918-8a03-f32a-941b2c3b0a3c",
+      "name": "bolt",
+      "display_name": "bolt",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

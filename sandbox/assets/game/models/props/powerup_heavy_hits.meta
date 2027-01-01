@@ -1,0 +1,46 @@
+{
+  "main": {
+    "id": "34c3aef5-aa1d-621d-8962-1e67fd72dd37",
+    "name": "game/models/props/powerup_heavy_hits",
+    "display_name": "powerup_heavy_hits",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "f7a210ec-69c2-206f-18f4-336ffe3ee444",
+      "name": "powerup_heavy_hits_band",
+      "display_name": "powerup_heavy_hits_band",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "9d6b9ac4-b2be-9ab5-67ef-9dffa3265dac",
+      "name": "powerup_heavy_hits_handle",
+      "display_name": "powerup_heavy_hits_handle",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "a2f2020e-bc15-8691-4b2f-46c9e8a51dec",
+      "name": "powerup_heavy_hits_head",
+      "display_name": "powerup_heavy_hits_head",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "fd701a16-4d81-092c-f03c-8890f06d5e17",
+      "name": "band",
+      "display_name": "band",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "5b7bc90a-33ee-4d38-d859-ade2dc35cc46",
+      "name": "handle",
+      "display_name": "handle",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "ea61da5e-e2e9-3c4d-c06b-0b0de05afa9d",
+      "name": "head",
+      "display_name": "head",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}
