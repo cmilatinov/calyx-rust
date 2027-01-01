@@ -1054,6 +1054,17 @@ fn heavy_hits_throws_enemies_harder_but_not_the_tank_itself() {
     );
     assert_eq!(heavy.0, plain.0, "the same damage");
     assert_eq!(deal(&mut scene, true, round_hit()), own_plain);
+    // Nor are teammates thrown harder, as by a sticky bomb passed to one.
+    let mate = tank(&mut scene, "Mate", vec3(0.0, 0.0, 9.0));
+    for tank in [shooter, mate] {
+        let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| knockout.team = 1);
+    }
+    let bomb = Hit {
+        attack: Some(attack),
+        ..round_hit()
+    };
+    let _ = strike(&mut scene, mate, bomb);
+    assert_eq!(meter(&scene, mate), plain);
     // A thrown tank that runs into another flew faster for it already.
     let passed_on = Hit {
         passed_on: true,
