@@ -24003,7 +24003,7 @@
         "engine_idle_volume": 0.5,
         "engine_moving": "00000000-0000-0000-0000-000000000000",
         "engine_moving_volume": 0.5,
-        "powerup_taken": "00000000-0000-0000-0000-000000000000",
+        "powerup_taken": "694e8574-1078-4709-87f2-8358ade1d5ef",
         "powerup_volume": 1.0,
         "rail_charge": "379e08c1-360f-46fd-81b6-e4c23247ee7b",
         "rail_shot": "a35d8c57-a62e-41c4-ad20-47b206d5e864",

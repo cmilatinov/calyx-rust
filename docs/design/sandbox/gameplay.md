@@ -148,7 +148,8 @@ middle of the tank. Practice targets and sentries stand higher and need none.
 
 `combat_sounds.rs`. The arena's Game State object has a `ComponentCombatSounds`
 with the clips and how loud each is. A scene without one is silent, and so is a clip that is
-not set. The knockout match's Domination object has one with only the rail gun's sounds.
+not set. The knockout match's Domination object has one with only the sounds of the rail gun and
+of taking a powerup.
 
 - `spawn_shot` and `spawn_impact` note the shot or hit they show, and
   `record_kill` notes the end of its victim. The component plays what was noted

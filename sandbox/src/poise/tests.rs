@@ -1597,6 +1597,36 @@ fn the_knockout_arena_has_fog_brush_and_cover_that_blocks_sight() {
     assert!(volumes > 0 && blocking > 0 && low > 0);
 }
 
+#[test]
+fn taking_a_powerup_is_heard_once_in_the_knockout_match() {
+    use crate::combat_sounds::ComponentCombatSounds;
+    use calyx_engine::assets::AssetAccess;
+    let copy = calyx_engine::test_support::TestAssets::game();
+    let game = game_scene(&copy);
+    let registries = copy.registries();
+    let (_, sounds) = game.query::<ComponentCombatSounds>().next().unwrap();
+    let taken = sounds.powerup_taken.id();
+    assert!(sounds.powerup_taken.get_ref(&registries).is_some());
+
+    let mut scene = registries.scene();
+    let speaker = scene.create(None, None);
+    scene.add_component(speaker, sounds.clone());
+    let taker = tank(&mut scene, "Taker", Vec3::zeros());
+    scene.add_component(taker, powerups::ComponentTankPowerups::default());
+    let spot = scene.create(None, None);
+    let mut pickup = pickups::ComponentPickup::default();
+    pickup.gives = pickups::Gives::Powerup;
+    scene.add_component(spot, pickup);
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    let mut heard = 0;
+    for _ in 0..60 {
+        runner.step();
+        let started = runner.started_sounds().iter();
+        heard += started.filter(|sound| sound.clip == taken).count();
+    }
+    assert_eq!(heard, 1);
+}
+
 /// The knockout match's rail gun is heard as it charges and as it shoots, and its other
 /// guns, which have no sounds yet, are silent.
 #[test]

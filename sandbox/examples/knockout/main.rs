@@ -1363,6 +1363,7 @@ fn main() {
     sounds.rail_charge = sound("rail_gun_charge");
     sounds.rail_shot = sound("rail_gun_shot");
     sounds.rail_volume = 0.55;
+    sounds.powerup_taken = sound("powerup_taken");
     author.scene.add_component(game, sounds);
 
     // The player and two bots against three bots.
