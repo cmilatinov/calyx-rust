@@ -108,7 +108,12 @@ pub(crate) fn clear_heading(wanted: Vec3, clear: impl Fn(Vec3) -> bool) -> Vec3 
 
 /// The nearest powerup the bot has a use for, or gun to pick up if it has
 /// none, when it is close enough to be worth the way.
-fn pickup_near(scene: &Scene, tank: GameObject, position: Vec3, reach: f32) -> Option<Vec3> {
+pub(super) fn pickup_near(
+    scene: &Scene,
+    tank: GameObject,
+    position: Vec3,
+    reach: f32,
+) -> Option<Vec3> {
     let armed = scene
         .read_component::<ComponentTankGuns, _, _>(tank, |guns| {
             Gun::ALL

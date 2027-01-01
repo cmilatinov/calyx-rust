@@ -53,7 +53,7 @@ pub struct ComponentPickup {
     /// Whether the match's first random powerup is drawn.
     #[serde(skip)]
     #[reflect_skip]
-    drawn: bool,
+    pub(crate) drawn: bool,
 }
 
 /// PROTOTYPE (#610). Goes under a pickup, which shows it only for its

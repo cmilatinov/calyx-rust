@@ -19,7 +19,7 @@ have 1, the terrain's, so a prop keeps its outline in front of a wall.
 | --- | --- |
 | `calyx_gen`, then repainted | `barn`, `barrier_hazard`, `chicken_coop`, `drain_pipe`, `feed_trough`, `fence`, `fuel_tank`, `hand_cart`, `hay_cart`, `lamp`, `lighthouse`, `market_stall`, `orchard_tree`, `sandbag_stack`, `shipping_container`, `silo`, `tool_shed`, `tree`, `tree_large`, `water_tower`, `well`, `windmill`, `woodpile` |
 | `calyx_gen`, then repainted. `tractor.py` builds a better one that the arena does not use yet | `tractor` |
-| Blender scripts | `bridge`, `chimney`, `crate_framed`, `crate_large`, `depot_crane`, `depot_shed`, `farmhouse`, `greenhouse`, `hay_bale`, `hedgerow`, `rock_large`, `rock_medium`, `wall_long`, `wall_short`, and the windmill's sails |
+| Blender scripts | `bridge`, `chimney`, `crate_framed`, `crate_large`, `depot_crane`, `depot_shed`, `farmhouse`, `greenhouse`, `hay_bale`, `hedgerow`, `powerup_heavy_hits`, `powerup_pad`, `powerup_rapid_fire`, `powerup_repair`, `powerup_turbo`, `rock_large`, `rock_medium`, `wall_long`, `wall_short`, and the windmill's sails |
 
 `calyx_gen` makes a model from its file in `arena/` or `destructibles/`, in the
 look of `vibe.toml`. `built/regen.py` gives it the map's colours and its size. The
@@ -73,8 +73,7 @@ Both reticle materials have `outline_style = 0`.
 
 `assets/game/materials/` has the materials that no model of the kit uses:
 `creek_bank` on the island's banks, `pickup_yellow` and `pickup_blue` on the gun
-pads, `pickup_yellow` on the Turbo pickup too, `ember` on rounds, `metal_caps` on
-the posts of both, and `hazard_yellow`,
+pads, `ember` on rounds, `metal_caps` on the posts of both, and `hazard_yellow`,
 `hazard_black` and `metal` on the abilities' gadgets.
 
 ## Ground

@@ -487,6 +487,17 @@ the lobby.
 - The timed powerups run side by side. Taking one again restarts its time, and
   a knockout or the reset ends them all. Only the player's own HUD shows the
   time left.
+- A tank with a timed powerup has sparks, a light and a ring in the powerup's
+  colour (`Powerup::glow`). The sparks and the light are children of the tank,
+  and the HUD draws the ring only round a tank that shows, so fog and brush
+  hide them with it.
+- A pickup with `random_powerup` draws its powerup when the match starts or
+  resets, and draws the next one as soon as a tank takes it, so the HUD can show
+  it during the wait. Children with a `ComponentPowerupModel` show only for
+  their powerup. The seed is the game's time, so a game without a window always
+  draws the same.
+- Bots go for a powerup as they do for a gun, within `pickup_reach`, and leave
+  Repair at 0%.
 - A tank has three ability slots, on its Tank Abilities component. The player
   starts with the hook, the boot and the block, and changes them while testing
   (`poise/loadout.rs`).

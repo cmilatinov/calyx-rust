@@ -234,6 +234,7 @@ fn paint_world(
     paint_gadgets(p, scene, projection, u);
     paint_swap(p, scene, projection, player, u);
     for &tank in &tanks {
+        paint_auras(p, scene, projection, tank, u);
         paint_charge(p, scene, projection, tank);
         paint_shield(p, scene, projection, tank);
     }
@@ -1131,6 +1132,24 @@ fn paint_pickups(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32
                 p.middle(x + side, y - h * 0.5, seconds, 20.0 * u, INK);
             }
         }
+    }
+}
+
+/// A ring round `tank` for each powerup it has, in the powerup's colour. How
+/// long each lasts is for the tank's own player alone.
+fn paint_auras(p: &mut Painter, scene: &Scene, projection: &Projection, tank: GameObject, u: f32) {
+    let active: Vec<_> = scene
+        .read_component::<ComponentTankPowerups, _, _>(tank, |powerups| {
+            powerups.active().map(|(powerup, _)| powerup).collect()
+        })
+        .unwrap_or_default();
+    let center = scene.world_transform(tank).position + Vec3::y() * 0.1;
+    for (i, powerup) in active.into_iter().enumerate() {
+        let [red, green, blue, _] = powerup.glow().to_array();
+        let radius = 2.1 + 0.32 * i as f32;
+        ring(p, projection, center, radius, 1.0, INK, 10.0 * u);
+        let color = UiColor::rgba(red, green, blue, 255);
+        ring(p, projection, center, radius, 1.0, color, 6.0 * u);
     }
 }
 

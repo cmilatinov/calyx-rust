@@ -114,7 +114,7 @@ const PICKUPS: [(&str, Gun, u32, f32, f32); 2] = [
 /// Where the powerups lie, each about as far to drive for one team as for the
 /// other.
 const POWERUPS: [(&str, f32, f32); 2] = [
-    ("Powerup North", 90.0, 21.0),
+    ("Powerup North", 105.0, 21.0),
     ("Powerup South", 270.0, 53.0),
 ];
 /// The bridges, each square to the water: over the ring, and over the arms.

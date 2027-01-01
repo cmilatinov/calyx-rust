@@ -769,6 +769,41 @@ fn the_arena_match_joins_every_island_and_water_kills_from_anywhere() {
             assert!(path.is_some(), "no way from {start:?} to {place:?}");
         }
     }
+    // The powerups are about as far to drive for one team as for the other.
+    let spots: Vec<_> = scene
+        .query::<pickups::ComponentPickup>()
+        .filter(|(_, pickup)| pickup.gives == pickups::Gives::Powerup)
+        .map(|(spot, pickup)| {
+            assert!(pickup.random_powerup);
+            assert_eq!(pickup.respawn_time, 20.0);
+            scene.world_transform(spot).position
+        })
+        .collect();
+    assert_eq!(spots.len(), 2);
+    for &spot in &spots {
+        let nearest = |team: u32| {
+            let way = |&tank: &GameObject| {
+                let start = scene.world_transform(tank).position;
+                let path = grid.path(start, spot).unwrap();
+                let mut from = start;
+                path.iter().fold(0.0, |length, &to| {
+                    let step = (to - from).xz().magnitude();
+                    from = to;
+                    length + step
+                })
+            };
+            tanks
+                .iter()
+                .filter(|&&tank| team_of(scene, tank) == Some(team))
+                .map(way)
+                .fold(f32::INFINITY, f32::min)
+        };
+        let (west, east) = (nearest(1), nearest(2));
+        assert!(
+            (west - east).abs() < 0.1 * west.min(east),
+            "{west} m and {east} m to {spot:?}"
+        );
+    }
     // Most of each zone can be stood on.
     for &zone in &zones {
         let open = (0..64)
@@ -1215,6 +1250,148 @@ fn two_powerups_work_at_the_same_time() {
     // The reset ends the rest.
     reset_round(runner.scene_mut());
     assert_eq!(shares(runner.scene()), (1.0, 1.0, 1.0));
+}
+
+#[test]
+fn a_powerup_spot_draws_another_after_each_and_shows_only_its_model() {
+    use powerups::Powerup;
+    let mut scene = calyx_engine::test_support::test_scene();
+    let taker = tank(&mut scene, "Taker", vec3(20.0, 0.0, 0.0));
+    scene.add_component(taker, powerups::ComponentTankPowerups::default());
+    let spot = scene.create(None, None);
+    scene.add_component(
+        spot,
+        pickups::ComponentPickup {
+            gives: pickups::Gives::Powerup,
+            random_powerup: true,
+            respawn_time: 20.0,
+            ..Default::default()
+        },
+    );
+    let models = Powerup::ALL.map(|powerup| {
+        let model = scene.create(None, Some(spot));
+        scene.add_component(model, pickups::ComponentPowerupModel { powerup });
+        model
+    });
+    let read = |scene: &Scene| {
+        let (powerup, wait) = scene
+            .read_component::<pickups::ComponentPickup, _, _>(spot, |p| (p.powerup, p.wait))
+            .unwrap();
+        let shown: Vec<_> = Powerup::ALL
+            .into_iter()
+            .zip(models)
+            .filter(|&(_, model)| scene.is_visible(model))
+            .map(|(powerup, _)| powerup)
+            .collect();
+        (powerup, wait, shown)
+    };
+    let place = |scene: &mut Scene, x: f32| {
+        scene.set_world_transform(taker, Transform::from_xyz(x, 0.0, 0.0).matrix());
+        // With a use for Repair too.
+        let _ = scene.write_component::<ComponentKnockout, _>(taker, |knockout| {
+            knockout.state.percent = 40.0;
+        });
+    };
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    let mut drawn = Vec::new();
+    for _ in 0..12 {
+        runner.step();
+        let (there, wait, shown) = read(runner.scene());
+        assert_eq!((wait, shown), (0.0, vec![there]));
+        drawn.push(there);
+        // It stays until it is taken, and then the next is known at once.
+        runner.step_many(30);
+        assert_eq!(read(runner.scene()).0, there);
+        place(runner.scene_mut(), 0.0);
+        runner.step();
+        place(runner.scene_mut(), 20.0);
+        let (next, wait, shown) = read(runner.scene());
+        assert_eq!((wait, shown.len()), (20.0, 0));
+        runner.step_many(19 * 60);
+        let (still, wait, shown) = read(runner.scene());
+        assert!(wait > 0.5 && shown.is_empty(), "{wait} {shown:?}");
+        assert_eq!(still, next);
+        runner.step_many(61);
+        assert_eq!(read(runner.scene()), (next, 0.0, vec![next]));
+    }
+    for powerup in Powerup::ALL {
+        assert!(drawn.contains(&powerup), "{powerup:?} in {drawn:?}");
+    }
+    // A reset puts one there at once, drawn anew.
+    place(runner.scene_mut(), 0.0);
+    runner.step();
+    place(runner.scene_mut(), 20.0);
+    reset_round(runner.scene_mut());
+    place(runner.scene_mut(), 20.0);
+    runner.step();
+    let (there, wait, shown) = read(runner.scene());
+    assert_eq!((wait, shown), (0.0, vec![there]));
+}
+
+#[test]
+fn a_bot_goes_for_a_powerup_it_has_a_use_for() {
+    use powerups::Powerup;
+    let mut scene = calyx_engine::test_support::test_scene();
+    let bot = tank(&mut scene, "Bot", Vec3::zeros());
+    scene.add_component(bot, powerups::ComponentTankPowerups::default());
+    let spot = scene.create(None, None);
+    let at = vec3(6.0, 0.0, 0.0);
+    scene.set_world_transform(spot, Transform::from_xyz(at.x, at.y, at.z).matrix());
+    scene.add_component(
+        spot,
+        pickups::ComponentPickup {
+            gives: pickups::Gives::Powerup,
+            ..Default::default()
+        },
+    );
+    let mut wants = |powerup: Powerup, percent: f32, reach: f32, wait: f32| {
+        let _ = scene.write_component::<pickups::ComponentPickup, _>(spot, |pickup| {
+            pickup.powerup = powerup;
+            pickup.wait = wait;
+        });
+        let _ = scene.write_component::<ComponentKnockout, _>(bot, |knockout| {
+            knockout.state.percent = percent;
+        });
+        bot::pickup_near(&scene, bot, Vec3::zeros(), reach) == Some(at)
+    };
+    for powerup in [Powerup::Turbo, Powerup::HeavyHits, Powerup::RapidFire] {
+        assert!(wants(powerup, 0.0, 10.0, 0.0), "{powerup:?}");
+    }
+    assert!(!wants(Powerup::Turbo, 0.0, 5.0, 0.0), "too far");
+    assert!(!wants(Powerup::Turbo, 0.0, 10.0, 3.0), "not there yet");
+    assert!(wants(Powerup::Repair, 30.0, 10.0, 0.0));
+    assert!(!wants(Powerup::Repair, 0.0, 10.0, 0.0), "no use for it");
+}
+
+#[test]
+fn a_tank_glows_while_it_has_a_powerup() {
+    use calyx_engine::component::{ComponentParticleSystem, ComponentPointLight};
+    use powerups::Powerup;
+    let mut scene = calyx_engine::test_support::test_scene();
+    let taker = tank(&mut scene, "Taker", Vec3::zeros());
+    scene.add_component(taker, powerups::ComponentTankPowerups::default());
+    let glows = |scene: &Scene| {
+        scene
+            .descendants(taker)
+            .filter(|&part| scene.has::<ComponentParticleSystem>(part))
+            .filter_map(|part| {
+                scene.read_component::<ComponentPointLight, _, _>(part, |light| light.color)
+            })
+            .collect::<Vec<_>>()
+    };
+    powerups::grant(&mut scene, taker, Powerup::HeavyHits);
+    powerups::grant(&mut scene, taker, Powerup::RapidFire);
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step();
+    let both = glows(runner.scene());
+    assert_eq!(both.len(), 2);
+    assert!(both.contains(&Powerup::HeavyHits.glow()) && both.contains(&Powerup::RapidFire.glow()));
+    // Rapid fire ends first.
+    runner.step_many(7 * 60);
+    assert_eq!(glows(runner.scene()), [Powerup::HeavyHits.glow()]);
+    powerups::clear(runner.scene_mut(), taker);
+    runner.step_many(2);
+    assert!(glows(runner.scene()).is_empty());
 }
 
 #[test]

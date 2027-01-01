@@ -180,7 +180,7 @@ fn show_auras(scene: &mut Scene, tank: GameObject) {
                 }),
                 Some(tank),
             );
-            scene.set_transform(aura, &Transform::from_xyz(0.0, 0.5, 0.0).matrix());
+            scene.set_transform(aura, &Transform::from_xyz(0.0, 1.2, 0.0).matrix());
             let (glow, light) = combat_vfx::aura(powerup.glow());
             scene.add_component(aura, glow);
             scene.add_component(aura, light);

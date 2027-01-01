@@ -137,9 +137,9 @@ pub(crate) fn aura(color: Color) -> (ComponentParticleSystem, ComponentPointLigh
     let mut sparks = burst(0, 0.8);
     sparks.emission = ParticleEmission {
         looping: true,
-        rate: ScalarValue::Constant(45.0),
+        rate: ScalarValue::Constant(70.0),
         burst_count: 0,
-        max_particles: 48,
+        max_particles: 64,
         duration: 1.0,
     };
     sparks.shape = ParticleSpawnShape::Sphere { radius: 1.5 };
@@ -147,7 +147,7 @@ pub(crate) fn aura(color: Color) -> (ComponentParticleSystem, ComponentPointLigh
         initial: vec3(0.0, 2.2, 0.0),
         randomness: vec3(0.5, 0.8, 0.5),
     };
-    sparks.size = ParticleSizeOverLifetime::linear(0.42, 0.08, 0.1);
+    sparks.size = ParticleSizeOverLifetime::linear(0.34, 0.06, 0.1);
     sparks.color = fading(color);
     sparks.rendering.texture = Default::default();
     sparks.rendering.blend_mode = ParticleBlendMode::Alpha;
