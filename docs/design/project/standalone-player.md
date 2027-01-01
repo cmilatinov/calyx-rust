@@ -5,7 +5,8 @@ A project runs outside the editor through
 owns the standalone window, GPU setup, frame loop, input, HUD and scene
 rendering.
 
-Code: `crates/calyx_engine/src/runtime/player.rs` and `console.rs` beside it;
+Code: `crates/calyx_engine/src/runtime/player.rs` with `console.rs` and
+`crash_log.rs` beside it;
 `crates/calyx_scene/src/steam.rs` holds the Steam connection;
 the project file is read through `calyx_project::Project` and the package
 manifest through `calyx_project::package`.
@@ -53,8 +54,10 @@ manifest through `calyx_project::package`.
 - On Windows the log of a packaged game also says how it ended when that was not
   normal: the exit code, and for a crash outside Rust code the module and the
   offset in it. The stack of a crash or a panic is listed in the same way, to look up in
-  the `.pdb` file of that build, which a package does not contain. A copy goes to `%LOCALAPPDATA%\<executable>\crashes`, since a new
-  package removes the `logs/` of the last one. The game starts its executable a
+  the `.pdb` file of that build, which a package does not contain. An abort or a damaged
+  heap leaves only the exit code, and Windows' event log names the module, under
+  `Application Error`. A copy goes to `%LOCALAPPDATA%\<executable>\crashes`, since a
+  new package removes the `logs/` of the last one. The game starts its executable a
   second time for this, and that process waits for the game to end. It misses the
   end when both processes are killed together.
 - Its window opens before the game loads, and a scene's assets load before
