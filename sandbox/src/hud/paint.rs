@@ -156,23 +156,19 @@ impl Painter {
         if steps == 0 {
             return;
         }
-        let (inner, outer) = (r - width * 0.5, r + width * 0.5);
-        let mut points = Vec::new();
-        let mut indices = Vec::new();
-        for i in 0..=steps {
+        let closed = share == 1.0;
+        // A closed line goes back to its start by itself.
+        let last = if closed { steps - 1 } else { steps };
+        let points = (0..=last).map(|i| {
             let angle = i as f32 / steps as f32 * share * std::f32::consts::TAU;
-            for radius in [inner, outer] {
-                points.push(self.point(x + angle.sin() * radius, y - angle.cos() * radius));
-            }
-            if i > 0 {
-                let at = i * 2;
-                indices.extend([at - 2, at - 1, at + 1, at - 2, at + 1, at]);
-            }
-        }
-        self.commands.push(PaintCommand::FillTriangleMesh {
+            self.point(x + angle.sin() * r, y - angle.cos() * r)
+        });
+        let points = points.collect();
+        self.commands.push(PaintCommand::Polyline {
             points,
-            indices,
+            closed,
             color,
+            width,
         });
     }
 

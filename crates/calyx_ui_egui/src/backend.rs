@@ -159,6 +159,19 @@ impl UiBackend for EguiUiBackend<'_> {
             .line_segment(ends, egui::Stroke::new(width, to_egui_color(color)));
     }
 
+    fn draw_polyline(&mut self, points: &[UiPoint], closed: bool, color: UiColor, width: f32) {
+        if points.len() < 2 {
+            return;
+        }
+        let points = self.transformed(points);
+        let stroke = egui::Stroke::new(width * self.transforms.scale(), to_egui_color(color));
+        self.active_painter().add(if closed {
+            egui::Shape::closed_line(points, stroke)
+        } else {
+            egui::Shape::line(points, stroke)
+        });
+    }
+
     fn end_frame(&mut self) {
         self.clip_stack.clear();
         self.transforms.0.clear();

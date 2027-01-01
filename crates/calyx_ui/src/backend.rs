@@ -31,6 +31,8 @@ pub trait UiBackend {
         radius: CornerRadius,
     );
     fn draw_line(&mut self, start: UiPoint, end: UiPoint, color: UiColor, width: f32);
+    /// Draw one antialiased line through all the points; ignore fewer than two.
+    fn draw_polyline(&mut self, points: &[UiPoint], closed: bool, color: UiColor, width: f32);
     fn end_frame(&mut self);
 }
 
@@ -82,6 +84,12 @@ pub enum BackendOp<T> {
     Line {
         start: UiPoint,
         end: UiPoint,
+        color: UiColor,
+        width: f32,
+    },
+    Polyline {
+        points: Vec<UiPoint>,
+        closed: bool,
         color: UiColor,
         width: f32,
     },
@@ -197,6 +205,17 @@ impl<T: Clone> UiBackend for RecordingBackend<T> {
         });
     }
 
+    fn draw_polyline(&mut self, points: &[UiPoint], closed: bool, color: UiColor, width: f32) {
+        if points.len() >= 2 {
+            self.ops.push(BackendOp::Polyline {
+                points: points.to_vec(),
+                closed,
+                color,
+                width,
+            });
+        }
+    }
+
     fn end_frame(&mut self) {
         self.ops.push(BackendOp::EndFrame);
     }
@@ -256,6 +275,12 @@ pub fn render_commands<B, F>(
                 color,
                 width,
             } => backend.draw_line(*start, *end, *color, *width),
+            PaintCommand::Polyline {
+                points,
+                closed,
+                color,
+                width,
+            } => backend.draw_polyline(points, *closed, *color, *width),
         }
     }
     backend.end_frame();
