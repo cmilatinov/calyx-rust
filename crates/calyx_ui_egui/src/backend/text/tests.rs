@@ -23,7 +23,7 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
             wrap: false,
             outline: TextOutline::none(),
         };
-        let galley = ctx.fonts(|fonts| layout(fonts, &label));
+        let galley = ctx.fonts(|fonts| layout(fonts, FontSet::Bundled, &label));
         assert!(galley.elided);
         assert!(galley.size().x <= 90.0);
         assert_eq!(galley.rows[0].glyphs.last().unwrap().chr, '…');
@@ -34,7 +34,7 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
         label.text = "-142!".into();
         label.font = UiFont::BoldItalic;
         label.outline = TextOutline::solid(UiColor::BLACK, 3.0);
-        let g = ctx.fonts(|fonts| layout(fonts, &label));
+        let g = ctx.fonts(|fonts| layout(fonts, FontSet::Bundled, &label));
         let atlas = ctx.fonts(|f| f.texture_atlas());
         let (image, _) = outlined_image(
             &g,
@@ -46,11 +46,11 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
         );
         assert!(image.pixels.iter().any(|p| p.a() > 0 && p.r() == 0));
         assert!(image.pixels.iter().any(|p| p.r() > 200));
-        paint_text(&painter, &label, &Transforms::default());
+        paint_text(&painter, FontSet::Bundled, &label, &Transforms::default());
         label.color.a = 127;
         label.outline.color.a = 127;
         label.scale = 1.2;
-        paint_text(&painter, &label, &Transforms::default());
+        paint_text(&painter, FontSet::Bundled, &label, &Transforms::default());
         assert_eq!(
             ctx.data_mut(|data| data
                 .get_temp_mut_or_default::<OutlineCache>(egui::Id::new("calyx-ui-outline-textures"))
@@ -60,9 +60,9 @@ fn real_faces_measure_elide_align_and_outline_without_duplicate_text_shapes() {
             "fade and pop reuse one glyph mask"
         );
         label.text = "   ".into();
-        paint_text(&painter, &label, &Transforms::default());
+        paint_text(&painter, FontSet::Bundled, &label, &Transforms::default());
         label.max_width = Some(0.0);
-        paint_text(&painter, &label, &Transforms::default());
+        paint_text(&painter, FontSet::Bundled, &label, &Transforms::default());
     });
     assert_eq!(
         output
@@ -91,7 +91,7 @@ fn an_outline_is_the_whole_texts_coverage_dilated_by_a_disc() {
         ),
     ];
     for pixels_per_point in [1.0, 1.5, 2.0] {
-        let fonts = with_hud_fonts(Default::default());
+        let fonts = with_hud_fonts(Default::default(), None);
         let fonts = egui::text::Fonts::new(pixels_per_point, 1024, fonts);
         for (text, font, wrap) in texts {
             for radius in [1, 2, 3, 5, 16] {
@@ -103,7 +103,7 @@ fn an_outline_is_the_whole_texts_coverage_dilated_by_a_disc() {
                     wrap,
                     ..label(font, 21.0, max_width)
                 };
-                let galley = layout(&fonts, &label);
+                let galley = layout(&fonts, FontSet::Bundled, &label);
                 assert_eq!(galley.rows.len() > 1, wrap, "{case}");
                 let atlas = fonts.texture_atlas();
                 let atlas = atlas.lock();
@@ -246,7 +246,7 @@ fn a_context_without_a_painter_measures_the_bundled_fonts_at_one_pixel_per_point
 
 #[test]
 fn every_font_draws_with_its_own_face() {
-    let fonts = MeasuringFonts::new(standalone_fonts());
+    let fonts = MeasuringFonts::new(standalone_fonts(), FontSet::Bundled);
     let faces = [
         UiFont::Regular,
         UiFont::Medium,
@@ -479,7 +479,7 @@ fn lines_align_to_the_side_the_anchor_is_on() {
 
 #[test]
 fn a_text_field_stays_on_one_line_when_its_value_has_a_line_break() {
-    let fonts = MeasuringFonts::new(standalone_fonts());
+    let fonts = MeasuringFonts::new(standalone_fonts(), FontSet::Bundled);
     let line = |text| fonts.line(UiFont::Bold, 20.0, text).unwrap();
     let (broken, plain) = (line("ab\ncd"), line("ab cd"));
     assert_eq!(broken.galley.rows.len(), 1);

@@ -1,5 +1,6 @@
 //! Real font layout and coverage-mask outlines for the egui adapter.
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use super::{to_egui_color, to_egui_rect, Transforms};
@@ -39,52 +40,80 @@ const FONT_FILES: [FontFile; 4] = [
     },
 ];
 
-/// The HUD's fonts by [`UiFont`], in the order it declares them.
-type HudFonts = [Arc<egui::FontData>; 4];
+/// Which fonts a UI measures and paints its text with.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FontSet {
+    /// The bundled fonts, for the engine's own screens.
+    #[default]
+    Bundled,
+    /// The fonts of [`set_hud_fonts`], or the bundled ones when there are none, for the HUD of a
+    /// project.
+    Project,
+}
 
-static BUNDLED_FONTS: LazyLock<HudFonts> =
-    LazyLock::new(|| FONT_FILES.map(|file| Arc::new(egui::FontData::from_static(file.bytes))));
+/// How the names of a project's fonts begin in egui.
+const PROJECT: &str = "calyx-project-hud-";
 
-/// The fonts a project brings, drawn instead of the bundled ones.
-static PROJECT_FONTS: RwLock<Option<HudFonts>> = RwLock::new(None);
+/// The fonts a project brings, by [`UiFont`] in the order it declares them.
+///
+/// Each call of [`set_hud_fonts`] names them anew, so nothing laid out or cached with the fonts
+/// before them is taken for theirs.
+struct ProjectFonts {
+    names: [String; 4],
+    families: [egui::FontFamily; 4],
+    data: [Arc<egui::FontData>; 4],
+}
 
-/// Draws every HUD from now on with these TrueType or OpenType files, by [`UiFont`] in the order
-/// it declares them, or with the bundled ones for `None`. The files are copied.
+static PROJECT_FONTS: RwLock<Option<Arc<ProjectFonts>>> = RwLock::new(None);
+
+/// Draws the HUD of the project from now on with these TrueType or OpenType files, by [`UiFont`]
+/// in the order it declares them, or with the bundled ones for `None`. The files are copied. Only
+/// a UI with [`FontSet::Project`] shows them.
 pub fn set_hud_fonts(files: Option<[&[u8]; 4]>) {
-    let fonts =
-        files.map(|files| files.map(|file| Arc::new(egui::FontData::from_owned(file.to_vec()))));
+    static SETS: AtomicU64 = AtomicU64::new(0);
+    let fonts = files.map(|files| {
+        let set = SETS.fetch_add(1, Ordering::Relaxed);
+        let names = [0, 1, 2, 3].map(|font| format!("{PROJECT}{set}-{font}"));
+        Arc::new(ProjectFonts {
+            families: names
+                .each_ref()
+                .map(|name| egui::FontFamily::Name(name.as_str().into())),
+            names,
+            data: files.map(|file| Arc::new(egui::FontData::from_owned(file.to_vec()))),
+        })
+    });
     *PROJECT_FONTS
         .write()
         .unwrap_or_else(PoisonError::into_inner) = fonts;
 }
 
-fn hud_fonts() -> HudFonts {
+fn project_fonts() -> Option<Arc<ProjectFonts>> {
     let fonts = PROJECT_FONTS.read().unwrap_or_else(PoisonError::into_inner);
-    fonts.as_ref().unwrap_or(&BUNDLED_FONTS).clone()
+    fonts.clone()
 }
 
-/// Adds the HUD's fonts to `ctx`, which must be in a pass. They are ready in the next one.
+/// Adds the bundled fonts and the project's to `ctx`, which must be in a pass. They are ready in
+/// the next one.
 pub fn install_fonts(ctx: &egui::Context) {
-    let hud_fonts = hud_fonts();
-    let missing = ctx.fonts(|fonts| {
+    let project = project_fonts();
+    let outdated = ctx.fonts(|fonts| {
         let fonts = fonts.lock();
         let definitions = fonts.fonts.definitions();
-        let mut files = FONT_FILES.iter().zip(&hud_fonts);
-        let is_installed = files.all(|(file, font)| {
-            let installed = definitions.font_data.get(file.name);
-            installed.is_some_and(|installed| Arc::ptr_eq(installed, font))
-        });
+        let mut names = definitions.font_data.keys();
+        let installed = names.find(|name| name.starts_with(PROJECT));
+        let is_current = installed == project.as_ref().map(|project| &project.names[0]);
+        let is_installed = is_current && definitions.font_data.contains_key(BOLD);
         (!is_installed).then(|| definitions.clone())
     });
-    if let Some(definitions) = missing {
-        ctx.set_fonts(with_hud_fonts(definitions));
+    if let Some(definitions) = outdated {
+        ctx.set_fonts(with_hud_fonts(definitions, project.as_deref()));
     }
 }
 
-/// The HUD's fonts and egui's own at one pixel per point, to measure text that no egui context
+/// The bundled fonts and egui's own at one pixel per point, to measure text that no egui context
 /// paints.
 pub(crate) fn standalone_fonts() -> egui::text::Fonts {
-    egui::text::Fonts::new(1.0, 1024, with_hud_fonts(Default::default()))
+    egui::text::Fonts::new(1.0, 1024, with_hud_fonts(Default::default(), None))
 }
 
 /// Egui fonts that measure text, and the families the HUD's fonts have in them. Finding a family
@@ -96,14 +125,14 @@ pub(crate) struct MeasuringFonts {
 }
 
 impl MeasuringFonts {
-    pub(crate) fn new(fonts: egui::text::Fonts) -> Self {
+    pub(crate) fn new(fonts: egui::text::Fonts, set: FontSet) -> Self {
         let families = [
             UiFont::Regular,
             UiFont::Medium,
             UiFont::Bold,
             UiFont::BoldItalic,
         ]
-        .map(|font| family_in(&fonts, font));
+        .map(|font| family_in(&fonts, set, font));
         Self { fonts, families }
     }
 
@@ -132,21 +161,38 @@ impl TextMeasurer for MeasuringFonts {
     }
 }
 
-/// Adds a family for each HUD font. A character the font lacks, such as an emoji, comes from
-/// egui's proportional fonts.
-fn with_hud_fonts(mut definitions: egui::FontDefinitions) -> egui::FontDefinitions {
+/// Adds a family for each bundled font and each of `project`, in place of the last project's. A
+/// character the font lacks, such as an emoji, comes from egui's proportional fonts.
+fn with_hud_fonts(
+    mut definitions: egui::FontDefinitions,
+    project: Option<&ProjectFonts>,
+) -> egui::FontDefinitions {
+    definitions
+        .font_data
+        .retain(|name, _| !name.starts_with(PROJECT));
+    definitions.families.retain(
+        |family, _| !matches!(family, egui::FontFamily::Name(name) if name.starts_with(PROJECT)),
+    );
     let fallback = definitions
         .families
         .get(&egui::FontFamily::Proportional)
         .cloned()
         .unwrap_or_default();
-    for (file, font) in FONT_FILES.iter().zip(hud_fonts()) {
-        definitions.font_data.insert(file.name.into(), font);
-        let mut family = vec![file.name.into()];
+    let mut add = |name: &str, data: Arc<egui::FontData>| {
+        definitions.font_data.insert(name.into(), data);
+        let mut family = vec![name.into()];
         family.extend(fallback.iter().cloned());
         definitions
             .families
-            .insert(egui::FontFamily::Name(file.name.into()), family);
+            .insert(egui::FontFamily::Name(name.into()), family);
+    };
+    for file in FONT_FILES {
+        add(file.name, Arc::new(egui::FontData::from_static(file.bytes)));
+    }
+    if let Some(project) = project {
+        for (name, data) in project.names.iter().zip(&project.data) {
+            add(name, data.clone());
+        }
     }
     definitions
 }
@@ -181,20 +227,28 @@ pub(crate) fn measure(
     UiSize::new(width, galley.size().y)
 }
 
-/// The family of `font` in `fonts`. Fonts given to an egui context become active in its next pass,
-/// so the first frame of a HUD is laid out and painted in egui's proportional font.
-fn family_in(fonts: &egui::text::Fonts, font: UiFont) -> egui::FontFamily {
+/// The family of `font` of `set` in `fonts`. Fonts given to an egui context become active in its
+/// next pass, so the first frame with a project's fonts is laid out and painted in the bundled
+/// ones, and the first frame of all in egui's proportional font.
+fn family_in(fonts: &egui::text::Fonts, set: FontSet, font: UiFont) -> egui::FontFamily {
     // Made once, as a new name allocates.
     static FAMILIES: LazyLock<[egui::FontFamily; 4]> = LazyLock::new(|| {
         [REGULAR, MEDIUM, BOLD, ITALIC].map(|name| egui::FontFamily::Name(name.into()))
     });
-    let family = &FAMILIES[font as usize];
+    let project = match set {
+        FontSet::Bundled => None,
+        FontSet::Project => project_fonts(),
+    };
+    let project = project.as_ref().map(|project| &project.families);
     let fonts = fonts.lock();
-    if fonts.fonts.definitions().families.contains_key(family) {
-        family.clone()
-    } else {
-        egui::FontFamily::Proportional
-    }
+    let installed = &fonts.fonts.definitions().families;
+    let family = project
+        .into_iter()
+        .chain([&*FAMILIES])
+        .map(|families| &families[font as usize])
+        .find(|family| installed.contains_key(family))
+        .cloned();
+    family.unwrap_or(egui::FontFamily::Proportional)
 }
 
 /// Lays `text` out from x = 0 to the right, wrapped at `wrap_width` when there is one.
@@ -219,11 +273,11 @@ fn lay_out_lines(
 
 /// Lays `text` out. Text wider than its `max_width` wraps, or is cut to one line with an
 /// ellipsis. The lines of an [`aligned`](is_aligned) galley lie around x = 0, where the anchor is.
-fn layout(fonts: &egui::text::Fonts, text: &PaintText) -> Arc<egui::Galley> {
+fn layout(fonts: &egui::text::Fonts, set: FontSet, text: &PaintText) -> Arc<egui::Galley> {
     let wrap_width = text.max_width.filter(|_| text.wrap);
     let galley = lay_out_lines(
         fonts,
-        egui::FontId::new(text.font_size, family_in(fonts, text.font)),
+        egui::FontId::new(text.font_size, family_in(fonts, set, text.font)),
         text.text.clone(),
         wrap_width,
     );
@@ -296,8 +350,13 @@ fn paint_galley(
     painter.galley(egui::Pos2::ZERO, galley, to_egui_color(color));
 }
 
-/// Paints `text` with `transforms` around it.
-pub(super) fn paint_text(painter: &egui::Painter, text: &PaintText, transforms: &Transforms) {
+/// Paints `text` in a font of `set`, with `transforms` around it.
+pub(super) fn paint_text(
+    painter: &egui::Painter,
+    set: FontSet,
+    text: &PaintText,
+    transforms: &Transforms,
+) {
     if !text.font_size.is_finite()
         || text.font_size <= 0.0
         || text.text.is_empty()
@@ -315,11 +374,12 @@ pub(super) fn paint_text(painter: &egui::Painter, text: &PaintText, transforms: 
         }
         let galley = painter.ctx().fonts(|fonts| {
             if text.scale == 1.0 {
-                layout(fonts, text)
+                layout(fonts, set, text)
             } else {
                 let font_size = text.font_size * text.scale;
                 layout(
                     fonts,
+                    set,
                     &PaintText {
                         font_size,
                         ..text.clone()
@@ -338,7 +398,7 @@ pub(super) fn paint_text(painter: &egui::Painter, text: &PaintText, transforms: 
         ..color
     };
     let (fill, edge) = (opaque(text.color), opaque(text.outline.color));
-    let galley = painter.ctx().fonts(|fonts| layout(fonts, text));
+    let galley = painter.ctx().fonts(|fonts| layout(fonts, set, text));
     if !galley.mesh_bounds.is_finite() || !galley.mesh_bounds.is_positive() {
         return;
     }
@@ -568,11 +628,12 @@ impl MeasuredLine for TextLine {
 /// selection, and the caret as a thin bar, with `transforms` around them.
 pub(super) fn paint_text_field(
     painter: &egui::Painter,
+    set: FontSet,
     field: &TextFieldText,
     transforms: &Transforms,
 ) {
     let line = painter.ctx().fonts(|fonts| {
-        let font = egui::FontId::new(field.font_size, family_in(fonts, field.font));
+        let font = egui::FontId::new(field.font_size, family_in(fonts, set, field.font));
         TextLine::new(fonts, font, &field.text)
     });
     let Some(line) = line else {

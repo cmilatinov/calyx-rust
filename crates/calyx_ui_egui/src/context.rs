@@ -4,11 +4,19 @@ use std::rc::Rc;
 use calyx_ui::{MeasuredLine, TextMeasurer, UiContext, UiFont, UiSize};
 
 use crate::backend::text::{standalone_fonts, MeasuringFonts};
+use crate::FontSet;
 
-/// A context that measures text with the fonts and pixel density of `ctx`,
-/// which must be in a pass.
+/// A context that measures text with the bundled fonts at the pixel density of
+/// `ctx`, which must be in a pass.
 pub fn ui_context_painted_by(ctx: &egui::Context) -> UiContext {
-    UiContext::new(Rc::new(MeasuringFonts::new(ctx.fonts(Clone::clone))))
+    ui_context_with_fonts(ctx, FontSet::Bundled)
+}
+
+/// [`ui_context_painted_by`] with the fonts of `set`, for a [`UiHost`](crate::UiHost) that paints
+/// with them too.
+pub fn ui_context_with_fonts(ctx: &egui::Context, set: FontSet) -> UiContext {
+    let fonts = ctx.fonts(Clone::clone);
+    UiContext::new(Rc::new(MeasuringFonts::new(fonts, set)))
 }
 
 /// A context that measures text for one pixel per point with the bundled fonts,
@@ -24,7 +32,7 @@ struct StandaloneFonts(OnceCell<MeasuringFonts>);
 impl StandaloneFonts {
     fn fonts(&self) -> &MeasuringFonts {
         self.0
-            .get_or_init(|| MeasuringFonts::new(standalone_fonts()))
+            .get_or_init(|| MeasuringFonts::new(standalone_fonts(), FontSet::Bundled))
     }
 }
 
