@@ -4,7 +4,7 @@ use calyx_ui::{valid_triangle_mesh, PaintText, TextFieldText, UiBackend, UiKey, 
 use egui::epaint::tessellator::path::rounded_rectangle;
 pub(super) mod text;
 
-pub use text::install_fonts;
+pub use text::{install_fonts, set_hud_fonts};
 
 /// egui-backed adapter for the initial runtime UI backend.
 pub struct EguiUiBackend<'a> {

@@ -1,6 +1,6 @@
 //! Real font layout and coverage-mask outlines for the egui adapter.
 use std::collections::VecDeque;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use super::{to_egui_color, to_egui_rect, Transforms};
 use calyx_ui::{Anchor, PaintText, TextFieldText};
@@ -39,12 +39,42 @@ const FONT_FILES: [FontFile; 4] = [
     },
 ];
 
+/// The HUD's fonts by [`UiFont`], in the order it declares them.
+type HudFonts = [Arc<egui::FontData>; 4];
+
+static BUNDLED_FONTS: LazyLock<HudFonts> =
+    LazyLock::new(|| FONT_FILES.map(|file| Arc::new(egui::FontData::from_static(file.bytes))));
+
+/// The fonts a project brings, drawn instead of the bundled ones.
+static PROJECT_FONTS: RwLock<Option<HudFonts>> = RwLock::new(None);
+
+/// Draws every HUD from now on with these TrueType or OpenType files, by [`UiFont`] in the order
+/// it declares them, or with the bundled ones for `None`. The files are copied.
+pub fn set_hud_fonts(files: Option<[&[u8]; 4]>) {
+    let fonts =
+        files.map(|files| files.map(|file| Arc::new(egui::FontData::from_owned(file.to_vec()))));
+    *PROJECT_FONTS
+        .write()
+        .unwrap_or_else(PoisonError::into_inner) = fonts;
+}
+
+fn hud_fonts() -> HudFonts {
+    let fonts = PROJECT_FONTS.read().unwrap_or_else(PoisonError::into_inner);
+    fonts.as_ref().unwrap_or(&BUNDLED_FONTS).clone()
+}
+
 /// Adds the HUD's fonts to `ctx`, which must be in a pass. They are ready in the next one.
 pub fn install_fonts(ctx: &egui::Context) {
+    let hud_fonts = hud_fonts();
     let missing = ctx.fonts(|fonts| {
         let fonts = fonts.lock();
         let definitions = fonts.fonts.definitions();
-        (!definitions.font_data.contains_key(BOLD)).then(|| definitions.clone())
+        let mut files = FONT_FILES.iter().zip(&hud_fonts);
+        let is_installed = files.all(|(file, font)| {
+            let installed = definitions.font_data.get(file.name);
+            installed.is_some_and(|installed| Arc::ptr_eq(installed, font))
+        });
+        (!is_installed).then(|| definitions.clone())
     });
     if let Some(definitions) = missing {
         ctx.set_fonts(with_hud_fonts(definitions));
@@ -110,11 +140,8 @@ fn with_hud_fonts(mut definitions: egui::FontDefinitions) -> egui::FontDefinitio
         .get(&egui::FontFamily::Proportional)
         .cloned()
         .unwrap_or_default();
-    for file in FONT_FILES {
-        definitions.font_data.insert(
-            file.name.into(),
-            Arc::new(egui::FontData::from_static(file.bytes)),
-        );
+    for (file, font) in FONT_FILES.iter().zip(hud_fonts()) {
+        definitions.font_data.insert(file.name.into(), font);
         let mut family = vec![file.name.into()];
         family.extend(fallback.iter().cloned());
         definitions
