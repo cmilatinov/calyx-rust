@@ -8,6 +8,7 @@ use crate::error::BoxedError;
 use crate::reflect::type_registry::TypeRegistry;
 use crate::render::RenderContext;
 use crate::scene::Scene;
+use crate::ui::{set_hud_fonts, HudFontRegistration};
 use std::ops::Deref;
 use std::sync::Arc;
 
@@ -88,7 +89,8 @@ impl Registries {
     /// registry of the types linked into this binary, continuing the current
     /// one's registration passes, lets `register` add to it (a project
     /// assembly's types, through [`crate::plugin::register_plugin`]), builds
-    /// the component registry from it and publishes both at once.
+    /// the component registry from it and publishes both at once. The HUD is drawn with the fonts
+    /// `register` adds, or with the bundled ones.
     ///
     /// Returns once no reader holds the pair it replaced, which is then
     /// dropped: a plugin's registrations are for the types of its assembly,
@@ -97,6 +99,7 @@ impl Registries {
     pub fn reload_types(&self, register: impl FnOnce(&mut TypeRegistry)) {
         let mut types = self.type_registries().types.next_pass();
         register(&mut types);
+        set_hud_fonts(types.hud_fonts());
         let previous = self.types.replace(TypeRegistries::new(types));
         drop_when_unused(previous);
     }

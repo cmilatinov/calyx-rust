@@ -4,20 +4,27 @@ use calyx_ui::{valid_triangle_mesh, PaintText, TextFieldText, UiBackend, UiKey, 
 use egui::epaint::tessellator::path::rounded_rectangle;
 pub(super) mod text;
 
-pub use text::install_fonts;
+pub use text::{install_fonts, set_hud_fonts, FontSet};
 
 /// egui-backed adapter for the initial runtime UI backend.
 pub struct EguiUiBackend<'a> {
     painter: &'a egui::Painter,
+    fonts: FontSet,
     clip_stack: Vec<egui::Rect>,
     transforms: Transforms,
 }
 
 impl<'a> EguiUiBackend<'a> {
+    /// A backend that paints text in the bundled fonts.
     pub fn new(painter: &'a egui::Painter) -> Self {
+        Self::with_fonts(painter, FontSet::Bundled)
+    }
+
+    pub fn with_fonts(painter: &'a egui::Painter, fonts: FontSet) -> Self {
         text::install_fonts(painter.ctx());
         Self {
             painter,
+            fonts,
             clip_stack: Vec::new(),
             transforms: Transforms::default(),
         }
@@ -28,11 +35,11 @@ impl UiBackend for EguiUiBackend<'_> {
     type TextureId = egui::TextureId;
 
     fn draw_text(&mut self, text: &PaintText) {
-        text::paint_text(&self.active_painter(), text, &self.transforms);
+        text::paint_text(&self.active_painter(), self.fonts, text, &self.transforms);
     }
 
     fn draw_text_field(&mut self, field: &TextFieldText) {
-        text::paint_text_field(&self.active_painter(), field, &self.transforms);
+        text::paint_text_field(&self.active_painter(), self.fonts, field, &self.transforms);
     }
 
     fn color_mesh(&mut self, points: &[UiPoint], colors: &[UiColor], indices: &[u32]) {

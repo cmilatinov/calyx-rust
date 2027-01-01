@@ -6,7 +6,7 @@ use calyx_ui::{
     UiRect, UiRuntime, UiSize,
 };
 
-use crate::backend::{egui_keyboard_events, is_undo_shortcut, EguiUiBackend};
+use crate::backend::{egui_keyboard_events, is_undo_shortcut, EguiUiBackend, FontSet};
 
 /// How many frames the step of the animations is the mean of.
 const EVEN_FRAMES: usize = 30;
@@ -33,6 +33,7 @@ pub enum UiImage {
 #[derive(Default)]
 pub struct UiHost {
     runtime: UiRuntime,
+    fonts: FontSet,
     images_loading: bool,
     /// The times between the last frames, in seconds, without the pauses.
     gaps: VecDeque<f32>,
@@ -40,6 +41,15 @@ pub struct UiHost {
 }
 
 impl UiHost {
+    /// A host that paints text in the fonts of `fonts`. Its owner builds the elements with the
+    /// context of [`ui_context_with_fonts`](crate::ui_context_with_fonts) for the same ones.
+    pub fn with_fonts(fonts: FontSet) -> Self {
+        Self {
+            fonts,
+            ..Default::default()
+        }
+    }
+
     /// Lays out `root` over `viewport` and gives it `input`.
     ///
     /// Its animations move on by [`UiHost::step`], and not by the input's own
@@ -180,7 +190,7 @@ impl UiHost {
                 Cow::Borrowed(*commands)
             };
             render_commands(
-                &mut EguiUiBackend::new(&painter.with_clip_rect(rect)),
+                &mut EguiUiBackend::with_fonts(&painter.with_clip_rect(rect), self.fonts),
                 viewport,
                 ctx.pixels_per_point(),
                 &commands,

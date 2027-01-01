@@ -1231,7 +1231,9 @@ text(&card.description)
 - `font` picks one of the bundled Barlow faces: Regular, Medium, Bold or Bold
   Italic. Without it, the text has the body style of the [theme](architecture.md#design-system). A character Barlow lacks,
   such as an emoji, comes from egui's own fonts. The faces' license and origin
-  are beside the font files.
+  are beside the font files. A project draws its HUD with fonts of its own by calling
+  `HudFontRegistration::register_hud_fonts` in its `plugin_main`. The editor's screens and the
+  player's overlay keep Barlow.
 - `text_anchor` says where in its element the text sits, and which side its
   lines align to. It shows when the element is larger than the text, or the
   text has more than one line.
