@@ -4,11 +4,15 @@
 //! or the reset ends them all.
 
 use super::ComponentKnockout;
-use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
+use crate::combat_vfx;
+use calyx_engine::component::{
+    component, ComponentEventContext, ComponentID, ComponentUpdate, HookTarget,
+};
 use calyx_engine::input::Input;
+use calyx_engine::math::{Color, Transform};
 use calyx_engine::reflect::Reflect;
 use calyx_engine::resource::Resources;
-use calyx_engine::scene::{GameObject, Scene};
+use calyx_engine::scene::{GameObject, GameObjectRef, Scene};
 use calyx_engine::utils::TypeUuid;
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +33,16 @@ pub enum Powerup {
 
 impl Powerup {
     pub const ALL: [Self; 4] = [Self::Turbo, Self::HeavyHits, Self::RapidFire, Self::Repair];
+
+    /// The colour it glows in, its model's own. None is like a team's.
+    pub(crate) fn glow(self) -> Color {
+        match self {
+            Self::Turbo => Color::from_rgb(53, 208, 122),
+            Self::HeavyHits => Color::from_rgb(240, 71, 159),
+            Self::RapidFire => Color::from_rgb(255, 194, 31),
+            Self::Repair => Color::from_rgb(47, 201, 214),
+        }
+    }
 }
 
 /// PROTOTYPE (#610). What powerups do to a tank, and those it has now.
@@ -64,6 +78,10 @@ pub struct ComponentTankPowerups {
     #[serde(skip)]
     #[reflect_skip]
     left: [f32; Powerup::ALL.len()],
+    /// What glows on the tank for each, in the same order.
+    #[serde(skip)]
+    #[reflect_skip]
+    auras: [Option<GameObjectRef>; Powerup::ALL.len()],
 }
 
 impl Default for ComponentTankPowerups {
@@ -78,6 +96,7 @@ impl Default for ComponentTankPowerups {
             rapid_time: 6.0,
             repair: 50.0,
             left: Default::default(),
+            auras: Default::default(),
         }
     }
 }
@@ -121,12 +140,56 @@ impl ComponentTankPowerups {
 impl ComponentUpdate for ComponentTankPowerups {
     fn update(
         this: HookTarget<Self>,
-        ComponentEventContext { scene, .. }: ComponentEventContext,
+        ComponentEventContext {
+            scene, game_object, ..
+        }: ComponentEventContext,
         resources: &mut Resources,
         _input: &Input,
     ) {
         let dt = resources.time.delta_time();
         let _ = this.write(scene, |powerups| powerups.tick(dt));
+        show_auras(scene, game_object);
+    }
+}
+
+/// Gives `tank` the glow of each powerup it has, and takes away the others'.
+/// They are children of the tank, so what hides the tank hides them.
+fn show_auras(scene: &mut Scene, tank: GameObject) {
+    for powerup in Powerup::ALL {
+        let Some((on, aura)) =
+            scene.read_component::<ComponentTankPowerups, _, _>(tank, |powerups| {
+                (
+                    powerups.left(powerup) > 0.0,
+                    powerups.auras[powerup as usize],
+                )
+            })
+        else {
+            return;
+        };
+        if on == aura.is_some() {
+            continue;
+        }
+        if let Some(aura) = aura.and_then(|aura| aura.game_object(scene)) {
+            scene.delete(aura);
+        }
+        let aura = on.then(|| {
+            let aura = scene.create(
+                Some(ComponentID {
+                    name: format!("{powerup:?} Aura"),
+                    ..Default::default()
+                }),
+                Some(tank),
+            );
+            scene.set_transform(aura, &Transform::from_xyz(0.0, 0.5, 0.0).matrix());
+            let (glow, light) = combat_vfx::aura(powerup.glow());
+            scene.add_component(aura, glow);
+            scene.add_component(aura, light);
+            crate::vision::refresh(scene, &[tank]);
+            GameObjectRef::new(scene.uuid(aura))
+        });
+        let _ = scene.write_component::<ComponentTankPowerups, _>(tank, |powerups| {
+            powerups.auras[powerup as usize] = aura;
+        });
     }
 }
 

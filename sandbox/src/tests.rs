@@ -75,6 +75,9 @@ fn plugin_main_exports_only_sandbox_reflection_types() {
         .type_registration::<crate::poise::pickups::ComponentPickup>()
         .is_some());
     assert!(registry
+        .type_registration::<crate::poise::pickups::ComponentPowerupModel>()
+        .is_some());
+    assert!(registry
         .type_registration::<crate::poise::powerups::ComponentTankPowerups>()
         .is_some());
     assert!(registry

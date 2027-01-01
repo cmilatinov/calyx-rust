@@ -1,0 +1,170 @@
+{
+  "data": {
+    "components": {
+      "8a12daef-9478-5459-a576-27cafc038c84": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "8a12daef-9478-5459-a576-27cafc038c84",
+          "name": "powerup_rapid_fire",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "7257547d-af86-5783-81c0-3e7622cd84d7": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "7257547d-af86-5783-81c0-3e7622cd84d7",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "39dfdcc4-3e69-5509-884c-df603581151f": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "39dfdcc4-3e69-5509-884c-df603581151f",
+          "name": "powerup_rapid_fire_base",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "a6d4c1df-c0f2-2cab-1079-43a39ceac2f3",
+          "material": "f12de1f6-e9e2-56c8-a94e-f8e59385926b",
+          "cast_shadows": true
+        }
+      },
+      "c7563ba1-27f1-5d53-874d-4079d827a218": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "c7563ba1-27f1-5d53-874d-4079d827a218",
+          "name": "powerup_rapid_fire_case",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "21607e78-f36a-e723-c1d5-65e53aacc67b",
+          "material": "96a4556a-6f56-59cd-ba5b-3320ce7b0afe",
+          "cast_shadows": true
+        }
+      },
+      "22ca00db-fc8d-5bf2-9b75-54a5d7529170": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "22ca00db-fc8d-5bf2-9b75-54a5d7529170",
+          "name": "powerup_rapid_fire_tip",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "d5eeae60-8ff1-1f2a-9cd4-93e37260252f",
+          "material": "3dcb34b8-cba6-58e8-ba53-71817da17dae",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "8a12daef-9478-5459-a576-27cafc038c84": [
+        "7257547d-af86-5783-81c0-3e7622cd84d7"
+      ],
+      "7257547d-af86-5783-81c0-3e7622cd84d7": [
+        "39dfdcc4-3e69-5509-884c-df603581151f",
+        "c7563ba1-27f1-5d53-874d-4079d827a218",
+        "22ca00db-fc8d-5bf2-9b75-54a5d7529170"
+      ]
+    },
+    "roots": [
+      "8a12daef-9478-5459-a576-27cafc038c84"
+    ]
+  },
+  "root": "8a12daef-9478-5459-a576-27cafc038c84"
+}

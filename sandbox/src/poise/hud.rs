@@ -1100,7 +1100,7 @@ fn paint_zones(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32) 
 }
 
 /// Each gun and powerup lying about by its icon, or how far it is back in its
-/// ring.
+/// ring. The next powerup shows beside the seconds until it is there.
 fn paint_pickups(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32) {
     for object in scene.objects_with::<ComponentPickup>() {
         let Some(pickup) = scene.read_component::<ComponentPickup, _, _>(object, |p| *p) else {
@@ -1111,17 +1111,23 @@ fn paint_pickups(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32
         let faint = PAPER.with_alpha(0.35);
         ring(p, projection, center, pickup.radius, 1.0, faint, 5.0 * u);
         ring(p, projection, center, pickup.radius, there, PAPER, 5.0 * u);
-        if pickup.wait > 0.0 {
+        let waits = pickup.wait > 0.0;
+        if waits && pickup.gives == Gives::Gun {
             continue;
         }
         if let Some((x, y)) = projection.point(center + Vec3::y() * 2.2) {
-            let (w, h) = (44.0 * u, 36.0 * u);
+            let (w, h) = (if waits { 78.0 } else { 44.0 } * u, 36.0 * u);
             p.card(x - w * 0.5, y - h, w, h, 8.0 * u);
             let (icon, color) = match pickup.gives {
                 Gives::Gun => (gun_icon(pickup.gun), INK),
                 Gives::Powerup => powerup_look(pickup.powerup),
             };
-            p.icon(icon, x, y - h * 0.5, 26.0 * u, color);
+            let side = if waits { 18.0 * u } else { 0.0 };
+            p.icon(icon, x - side, y - h * 0.5, 26.0 * u, color);
+            if waits {
+                let seconds = format!("{:.0}", pickup.wait.ceil());
+                p.middle(x + side, y - h * 0.5, seconds, 20.0 * u, INK);
+            }
         }
     }
 }

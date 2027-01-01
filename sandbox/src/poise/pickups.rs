@@ -2,7 +2,7 @@
 //! mid-map. A tank takes one by driving over it, and another appears a while
 //! later.
 
-use super::guns::{ComponentTankGuns, Gun};
+use super::guns::{scatter, ComponentTankGuns, Gun};
 use super::powerups::{self, Powerup};
 use super::ComponentKnockout;
 use calyx_engine::component::{
@@ -34,6 +34,9 @@ pub enum Gives {
 pub struct ComponentPickup {
     pub gives: Gives,
     pub powerup: Powerup,
+    /// Whether the powerup is another one at random when the match starts or
+    /// resets, and each time it is taken.
+    pub random_powerup: bool,
     pub gun: Gun,
     /// Shots the gun comes with.
     pub shots: u32,
@@ -47,6 +50,20 @@ pub struct ComponentPickup {
     #[serde(skip)]
     #[reflect_skip]
     pub(crate) wait: f32,
+    /// Whether the match's first random powerup is drawn.
+    #[serde(skip)]
+    #[reflect_skip]
+    drawn: bool,
+}
+
+/// PROTOTYPE (#610). Goes under a pickup, which shows it only for its
+/// powerup.
+#[component(uuid = "0c9d8b52-4f0e-4f6b-a7d3-62be1f5a9e07")]
+#[derive(Clone, Copy, Default)]
+#[reflect_attr(name = "Powerup Model (prototype)")]
+#[serde(default)]
+pub struct ComponentPowerupModel {
+    pub powerup: Powerup,
 }
 
 impl Default for ComponentPickup {
@@ -54,11 +71,13 @@ impl Default for ComponentPickup {
         Self {
             gives: Gives::Gun,
             powerup: Powerup::Turbo,
+            random_powerup: false,
             gun: Gun::RailGun,
             shots: 4,
             respawn_time: 14.0,
             radius: 1.9,
             wait: 0.0,
+            drawn: false,
         }
     }
 }
@@ -96,10 +115,26 @@ impl ComponentPickup {
     }
 }
 
-/// Shows or hides everything under `pickup`.
-fn show(scene: &mut Scene, pickup: GameObject, visible: bool) {
+/// One of the powerups, by chance. The time at which a match gets to it
+/// differs from one to the next, in a game that runs in real time.
+fn random_powerup(scene: &Scene, pickup: GameObject, time: f64) -> Powerup {
+    let time = time.to_bits();
+    let (_, place) = scene.uuid(pickup).as_u64_pair();
+    let seed = (time ^ place) ^ ((time ^ place) >> 32);
+    let chance = (scatter(seed as u32) + 1.0) * 0.5;
+    let count = Powerup::ALL.len();
+    Powerup::ALL[((chance * count as f32) as usize).min(count - 1)]
+}
+
+/// Shows everything under `pickup`, but of the powerups' models only its own,
+/// or hides it all.
+fn show(scene: &mut Scene, pickup: GameObject, there: bool) {
+    let powerup = scene.read_component::<ComponentPickup, _, _>(pickup, |pickup| pickup.powerup);
     let children: Vec<_> = scene.children(pickup).collect();
     for child in children {
+        let model =
+            scene.read_component::<ComponentPowerupModel, _, _>(child, |model| model.powerup);
+        let visible = there && (model.is_none() || model == powerup);
         if scene.is_visible(child) != visible {
             let _ = scene.write_component::<ComponentID, _>(child, |id| id.visible = visible);
         }
@@ -110,7 +145,10 @@ fn show(scene: &mut Scene, pickup: GameObject, visible: bool) {
 pub(crate) fn reset(scene: &mut Scene) {
     let pickups: Vec<_> = scene.objects_with::<ComponentPickup>().collect();
     for pickup in pickups {
-        let _ = scene.write_component::<ComponentPickup, _>(pickup, |pickup| pickup.wait = 0.0);
+        let _ = scene.write_component::<ComponentPickup, _>(pickup, |pickup| {
+            pickup.wait = 0.0;
+            pickup.drawn = false;
+        });
         show(scene, pickup, true);
     }
 }
@@ -125,7 +163,14 @@ impl ComponentUpdate for ComponentPickup {
         _input: &Input,
     ) {
         let dt = resources.time.delta_time();
-        let Some((ready, pickup)) = this.write(scene, |pickup| (pickup.tick(dt), *pickup)) else {
+        let next = random_powerup(scene, game_object, resources.time.time());
+        let Some((ready, pickup)) = this.write(scene, |pickup| {
+            if pickup.random_powerup && !pickup.drawn {
+                pickup.powerup = next;
+                pickup.drawn = true;
+            }
+            (pickup.tick(dt), *pickup)
+        }) else {
             return;
         };
         show(scene, game_object, ready);
@@ -147,9 +192,20 @@ impl ComponentUpdate for ComponentPickup {
             return;
         };
         pickup.give(scene, taker);
-        let _ = this.write(scene, |pickup| pickup.wait = pickup.respawn_time);
+        let _ = this.write(scene, |pickup| {
+            pickup.wait = pickup.respawn_time;
+            if pickup.random_powerup {
+                pickup.powerup = next;
+            }
+        });
         show(scene, game_object, false);
-        crate::combat_vfx::spawn_impact(scene, position + nalgebra_glm::Vec3::y(), true);
+        let above = position + nalgebra_glm::Vec3::y();
+        match pickup.gives {
+            Gives::Gun => crate::combat_vfx::spawn_impact(scene, above, true),
+            Gives::Powerup => {
+                crate::combat_vfx::spawn_powerup_burst(scene, above, pickup.powerup.glow())
+            }
+        };
     }
 }
 

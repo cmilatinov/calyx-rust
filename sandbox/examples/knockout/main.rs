@@ -14,6 +14,7 @@
 mod author;
 
 use std::collections::HashMap;
+use std::f32::consts::FRAC_PI_2;
 use std::fmt::Write;
 use std::sync::LazyLock;
 
@@ -39,9 +40,10 @@ use sandbox::drive_surface::ComponentDriveSurface;
 use sandbox::poise::breakable::ComponentBreakable;
 use sandbox::poise::domination::{ComponentCaptureZone, ComponentDomination};
 use sandbox::poise::guns::Gun;
-use sandbox::poise::pickups::{ComponentPickup, Gives};
+use sandbox::poise::pickups::{ComponentPickup, ComponentPowerupModel, Gives};
 use sandbox::poise::powerups::Powerup;
 use sandbox::poise::{ComponentDummyDriver, ComponentKnockout};
+use sandbox::spin::ComponentSpin;
 use sandbox::tank_camera::ComponentTankCamera;
 use sandbox::vision::fog_of_war::ComponentFogOfWar;
 
@@ -109,8 +111,12 @@ const PICKUPS: [(&str, Gun, u32, f32, f32); 2] = [
     ("Rail Gun", Gun::RailGun, 6, 90.0, 58.0),
     ("Rocket Launcher", Gun::RocketLauncher, 3, 270.0, 22.0),
 ];
-/// Where Turbo lies, as far from one team as from the other.
-const TURBO: (f32, f32) = (90.0, 21.0);
+/// Where the powerups lie, each about as far to drive for one team as for the
+/// other.
+const POWERUPS: [(&str, f32, f32); 2] = [
+    ("Powerup North", 90.0, 21.0),
+    ("Powerup South", 270.0, 53.0),
+];
 /// The bridges, each square to the water: over the ring, and over the arms.
 const BRIDGES: [(&str, f32, f32); 6] = [
     ("North", 90.0, 35.0),
@@ -1303,19 +1309,50 @@ fn main() {
             author.slab(pickup, &format!("{name} {part}"), center, size, paint);
         }
     }
-    let pickup = author.object("Turbo Pickup", None, world(spot(TURBO.0, TURBO.1)));
-    let mut component = ComponentPickup::default();
-    component.gives = Gives::Powerup;
-    component.powerup = Powerup::Turbo;
-    author.scene.add_component(pickup, component);
-    let green = asset_id(&assets, "game/materials/pickup_yellow");
-    let steel = asset_id(&assets, "game/materials/metal_caps");
-    for (part, center, size, paint) in [
-        ("Stand", vec3(0.0, 0.2, 0.0), vec3(1.2, 0.4, 1.2), steel),
-        ("Canister", vec3(0.0, 0.9, 0.0), vec3(0.7, 0.8, 0.7), green),
-        ("Cap", vec3(0.0, 1.4, 0.0), vec3(0.4, 0.2, 0.4), steel),
-    ] {
-        author.slab(pickup, &format!("Turbo {part}"), center, size, paint);
+    for (name, angle, radius) in POWERUPS {
+        let at = world(spot(angle, radius));
+        // The pad stays while the powerup is gone.
+        author.instance(
+            &format!("{PROPS}/powerup_pad"),
+            &format!("{name} Pad"),
+            None,
+            at,
+            0.0,
+        );
+        let pickup = author.object(name, None, at);
+        let mut component = ComponentPickup::default();
+        component.gives = Gives::Powerup;
+        component.random_powerup = true;
+        component.respawn_time = 20.0;
+        author.scene.add_component(pickup, component);
+        for (powerup, model) in Powerup::ALL.into_iter().zip([
+            "powerup_turbo",
+            "powerup_heavy_hits",
+            "powerup_rapid_fire",
+            "powerup_repair",
+        ]) {
+            // It spins round its own Z axis, so that axis stands up.
+            let spin = author.object(&format!("{powerup:?}"), Some(pickup), Vec3::zeros());
+            let lift = vec3(0.0, 0.9, 0.0);
+            let up = UnitQuaternion::from_euler_angles(-FRAC_PI_2, 0.0, 0.0);
+            let place = Transform::from_components(lift, up, Vec3::repeat(1.0));
+            author.scene.set_transform(spin, &place.matrix());
+            let mut marker = ComponentPowerupModel::default();
+            marker.powerup = powerup;
+            author.scene.add_component(spin, marker);
+            let mut turn = ComponentSpin::default();
+            turn.speed = 90.0;
+            author.scene.add_component(spin, turn);
+            let model = author.instance(
+                &format!("{PROPS}/{model}"),
+                model,
+                Some(spin),
+                Vec3::zeros(),
+                0.0,
+            );
+            let place = Transform::from_components(Vec3::zeros(), up.inverse(), Vec3::repeat(1.0));
+            author.scene.set_transform(model, &place.matrix());
+        }
     }
     let game = author.object("Domination", None, Vec3::zeros());
     author

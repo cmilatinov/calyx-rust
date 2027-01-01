@@ -34,6 +34,8 @@ const ENGINE_DISTANCES: (f32, f32) = (4.0, 35.0);
 pub(crate) enum CombatSound {
     Shot,
     RailShot,
+    /// A tank took a powerup.
+    PowerupTaken,
     /// A round hit a tank, a sentry or a practice target.
     TargetHit,
     CoverHit,
@@ -82,6 +84,7 @@ pub struct ComponentCombatSounds {
     /// As long as the rail gun charges, and starts with it.
     pub rail_charge: AssetRef<AudioClip>,
     pub rail_shot: AssetRef<AudioClip>,
+    pub powerup_taken: AssetRef<AudioClip>,
     /// Each volume is a factor of its clip's own amplitude.
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub cannon_volume: f32,
@@ -95,6 +98,8 @@ pub struct ComponentCombatSounds {
     pub engine_moving_volume: f32,
     #[reflect_attr(min = 0.0, speed = 0.01)]
     pub rail_volume: f32,
+    #[reflect_attr(min = 0.0, speed = 0.01)]
+    pub powerup_volume: f32,
     /// What happened since the last update.
     #[serde(skip)]
     #[reflect_skip]
@@ -133,12 +138,14 @@ impl Default for ComponentCombatSounds {
             engine_moving: Default::default(),
             rail_charge: Default::default(),
             rail_shot: Default::default(),
+            powerup_taken: Default::default(),
             cannon_volume: 1.0,
             reload_volume: 1.0,
             cover_hit_volume: 1.0,
             engine_idle_volume: 0.5,
             engine_moving_volume: 0.5,
             rail_volume: 1.0,
+            powerup_volume: 1.0,
             noted: Vec::new(),
             streaks: HashMap::new(),
             engines: HashMap::new(),
@@ -196,6 +203,11 @@ impl ComponentCombatSounds {
                 &self.rail_shot,
                 Sound::new(&self.rail_shot).volume(self.rail_volume),
                 SHOT_DISTANCES,
+            ),
+            CombatSound::PowerupTaken => (
+                &self.powerup_taken,
+                Sound::new(&self.powerup_taken).volume(self.powerup_volume),
+                HIT_DISTANCES,
             ),
             CombatSound::TargetHit => (
                 &self.target_hit,

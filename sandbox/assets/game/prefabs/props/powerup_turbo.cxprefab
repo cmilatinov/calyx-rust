@@ -1,0 +1,104 @@
+{
+  "data": {
+    "components": {
+      "18825cc8-b20d-56c3-9d4f-93d591810ded": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "18825cc8-b20d-56c3-9d4f-93d591810ded",
+          "name": "powerup_turbo",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "99aae442-7ae8-52af-80eb-198c1d48148d": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "99aae442-7ae8-52af-80eb-198c1d48148d",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "0cd5d3b2-fb24-528d-8304-b001bedad564": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "0cd5d3b2-fb24-528d-8304-b001bedad564",
+          "name": "powerup_turbo_bolt",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "acfa49af-4fc0-e077-ba6d-108b91aa71e1",
+          "material": "fa742dd2-a22b-5855-9980-688ab7c8ffdf",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "18825cc8-b20d-56c3-9d4f-93d591810ded": [
+        "99aae442-7ae8-52af-80eb-198c1d48148d"
+      ],
+      "99aae442-7ae8-52af-80eb-198c1d48148d": [
+        "0cd5d3b2-fb24-528d-8304-b001bedad564"
+      ]
+    },
+    "roots": [
+      "18825cc8-b20d-56c3-9d4f-93d591810ded"
+    ]
+  },
+  "root": "18825cc8-b20d-56c3-9d4f-93d591810ded"
+}
