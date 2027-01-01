@@ -733,8 +733,9 @@ The interfaces that hold between modules. Extend through them.
   it through `plugin::register_plugin` inside `Registries::reload_types`, so
   the type and component registries change together. `plugin_main` also
   registers the project's post-process passes
-  (`register_post_process_pass`), which reload with its types. The registry
-  keeps them in `project_registrations` without knowing their type.
+  (`register_post_process_pass`) and the fonts of its HUD
+  (`register_hud_fonts`), which reload with its types. The registry keeps them
+  in `project_registrations` without knowing their type.
 - **`SceneEdit`** (`calyx_editor/src/scene_edit.rs`): the editor's write
   transaction on the authoring scene. It captures the scene at its first
   write, commits everything written as one undo step, and records nothing
