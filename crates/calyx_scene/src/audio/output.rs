@@ -153,15 +153,16 @@ impl DeviceChoice {
     /// moment, as while a headset connects. `was_heard` is whether sound went out since
     /// the last frame.
     fn revive(&mut self, was_heard: bool, seconds: f32) {
+        if self.opening.is_some() {
+            return;
+        }
         // A long frame is no silence.
         self.stalled += seconds.min(0.1);
         if was_heard {
             self.stalled = 0.0;
         }
-        if self.stalled > STALL_TIME && self.opening.is_none() {
+        if self.stalled > STALL_TIME {
             log::info!("The audio device went silent, so the default one opens again");
-            // It gets time to start before the next try.
-            self.stalled = STALL_TIME - LOOK_TIME;
             self.playing = None;
             self.start_opening(None);
         }
@@ -170,6 +171,8 @@ impl DeviceChoice {
     fn start_opening(&mut self, device: Option<String>) {
         let open = self.open;
         self.wait = LOOK_TIME;
+        // What it opens gets that long to start playing.
+        self.stalled = STALL_TIME - LOOK_TIME;
         self.opening = Some(std::thread::spawn(move || (device.clone(), open(device))));
     }
 

@@ -126,6 +126,24 @@ fn the_default_device_opens_again_after_it_went_silent() {
 }
 
 #[test]
+fn a_device_that_opens_slowly_gets_time_to_play() {
+    let mut game = Game::new();
+    game.choice.open = |_| {
+        std::thread::sleep(Duration::from_millis(50));
+        Mixer::open(DeviceKind::Silent)
+    };
+    game.audio.device = Some("headset".into());
+    assert_eq!(game.follow(false, 0.0), 0);
+    for _ in 0..100 {
+        game.choice.revive(false, 0.1);
+    }
+    assert_eq!(game.go_on(0.0), 1);
+    game.choice.revive(false, 0.1);
+    assert!(game.choice.opening.is_none());
+    assert_eq!(game.playing(), Some("headset"));
+}
+
+#[test]
 fn a_long_frame_is_no_silence() {
     let mut game = Game::new();
     game.choice.revive(false, 20.0);
