@@ -149,31 +149,52 @@ impl Painter {
         self.fill(x - r, y - r, 2.0 * r, 2.0 * r, color, r);
     }
 
-    /// `share` of the way round a circle, clockwise from its top.
+    /// `share` of the way round a circle, clockwise from its top. Its edges
+    /// fade out over a point, since the backend does not smooth meshes.
     pub fn arc(&mut self, x: f32, y: f32, r: f32, share: f32, color: UiColor, width: f32) {
         let share = share.clamp(0.0, 1.0);
         let steps = (48.0 * share).ceil() as u32;
         if steps == 0 {
             return;
         }
-        let (inner, outer) = (r - width * 0.5, r + width * 0.5);
+        let clear = color.with_alpha(0.0);
+        let solid = (width * 0.5 - 0.5).max(0.0);
+        let faded = width * 0.5 + 0.5;
+        // From the inside out.
+        let across = [
+            (r - faded, clear),
+            (r - solid, color),
+            (r + solid, color),
+            (r + faded, clear),
+        ];
+        let sweep = share * std::f32::consts::TAU;
+        let mut stops: Vec<_> = (0..=steps)
+            .map(|i| (i as f32 / steps as f32 * sweep, true))
+            .collect();
+        if share < 1.0 {
+            // The two ends fade out as well.
+            let fade = 1.0 / r.max(1.0);
+            stops.insert(0, (-fade, false));
+            stops.push((sweep + fade, false));
+        }
         let mut points = Vec::new();
+        let mut colors = Vec::new();
         let mut indices = Vec::new();
-        for i in 0..=steps {
-            let angle = i as f32 / steps as f32 * share * std::f32::consts::TAU;
-            for radius in [inner, outer] {
-                points.push(self.point(x + angle.sin() * radius, y - angle.cos() * radius));
+        let row = across.len() as u32;
+        for (i, (angle, shown)) in (0u32..).zip(stops) {
+            for (radius, color) in across {
+                points.push((x + angle.sin() * radius, y - angle.cos() * radius));
+                colors.push(if shown { color } else { clear });
             }
             if i > 0 {
-                let at = i * 2;
-                indices.extend([at - 2, at - 1, at + 1, at - 2, at + 1, at]);
+                for band in 0..row - 1 {
+                    let at = i * row + band;
+                    let before = at - row;
+                    indices.extend([before, before + 1, at + 1, before, at + 1, at]);
+                }
             }
         }
-        self.commands.push(PaintCommand::FillTriangleMesh {
-            points,
-            indices,
-            color,
-        });
+        self.gradient(&points, &colors, &indices);
     }
 
     /// The icon `name` around `x`, `y`, `size` points large.
