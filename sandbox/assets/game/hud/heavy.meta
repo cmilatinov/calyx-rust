@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "be7a5152-02e8-41d3-9a8e-8b68f2ed6b9a",
+    "name": "game/hud/heavy",
+    "display_name": "heavy",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

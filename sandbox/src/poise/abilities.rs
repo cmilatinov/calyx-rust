@@ -1680,6 +1680,7 @@ impl ComponentUpdate for ComponentBumperMine {
                     hitstop: 0.06,
                     shake: 0.6,
                     attack: Some(attack),
+                    ..Default::default()
                 },
             );
         }

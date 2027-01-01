@@ -1,7 +1,9 @@
 //! PROTOTYPE (#610): powerups, taken by driving over a [`pickup`](super::pickups).
-//! Each lasts a while on the tank that took it. Taking the same one again
-//! restarts its time, and a knockout or the reset ends it.
+//! Repair works at once. The others last a while on the tank that took them,
+//! side by side. Taking the same one again restarts its time, and a knockout
+//! or the reset ends them all.
 
+use super::ComponentKnockout;
 use calyx_engine::component::{component, ComponentEventContext, ComponentUpdate, HookTarget};
 use calyx_engine::input::Input;
 use calyx_engine::reflect::Reflect;
@@ -17,6 +19,16 @@ pub enum Powerup {
     /// Drives faster.
     #[default]
     Turbo,
+    /// Knocks enemies back harder.
+    HeavyHits,
+    /// Shoots and reloads faster.
+    RapidFire,
+    /// Lowers the meter, at once.
+    Repair,
+}
+
+impl Powerup {
+    pub const ALL: [Self; 4] = [Self::Turbo, Self::HeavyHits, Self::RapidFire, Self::Repair];
 }
 
 /// PROTOTYPE (#610). What powerups do to a tank, and those it has now.
@@ -31,11 +43,27 @@ pub struct ComponentTankPowerups {
     /// Seconds Turbo lasts.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub turbo_time: f32,
+    /// How many times as hard a tank with Heavy hits knocks enemies back.
+    #[reflect_attr(min = 1.0, speed = 0.01)]
+    pub heavy_knockback: f32,
+    /// Seconds Heavy hits lasts.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub heavy_time: f32,
+    /// How many times as fast a tank with Rapid fire reloads and is ready for
+    /// its next shot.
+    #[reflect_attr(min = 1.0, speed = 0.01)]
+    pub rapid_rate: f32,
+    /// Seconds Rapid fire lasts.
+    #[reflect_attr(min = 0.0, speed = 0.1)]
+    pub rapid_time: f32,
+    /// Percent Repair takes off the meter.
+    #[reflect_attr(min = 0.0, speed = 0.5)]
+    pub repair: f32,
 
-    /// Seconds left of Turbo.
+    /// Seconds left of each powerup, in [`Powerup::ALL`]'s order.
     #[serde(skip)]
     #[reflect_skip]
-    pub(crate) turbo_left: f32,
+    left: [f32; Powerup::ALL.len()],
 }
 
 impl Default for ComponentTankPowerups {
@@ -44,34 +72,49 @@ impl Default for ComponentTankPowerups {
             // The player's 11 m/s become 15.
             turbo_speed: 15.0 / 11.0,
             turbo_time: 8.0,
-            turbo_left: 0.0,
+            heavy_knockback: 1.5,
+            heavy_time: 8.0,
+            rapid_rate: 2.0,
+            rapid_time: 6.0,
+            repair: 50.0,
+            left: Default::default(),
         }
     }
 }
 
 impl ComponentTankPowerups {
-    /// Starts `powerup`, or its time over again.
-    pub(crate) fn grant(&mut self, powerup: Powerup) {
+    /// Seconds `powerup` lasts; none for one that works at once.
+    fn time(&self, powerup: Powerup) -> f32 {
         match powerup {
-            Powerup::Turbo => self.turbo_left = self.turbo_time,
+            Powerup::Turbo => self.turbo_time,
+            Powerup::HeavyHits => self.heavy_time,
+            Powerup::RapidFire => self.rapid_time,
+            Powerup::Repair => 0.0,
         }
     }
 
-    /// Ends every powerup.
-    pub(crate) fn reset(&mut self) {
-        self.turbo_left = 0.0;
+    /// Seconds left of `powerup`.
+    pub(crate) fn left(&self, powerup: Powerup) -> f32 {
+        self.left[powerup as usize]
+    }
+
+    /// Starts `powerup`, or its time over again.
+    fn start(&mut self, powerup: Powerup) {
+        self.left[powerup as usize] = self.time(powerup);
     }
 
     fn tick(&mut self, dt: f32) {
-        self.turbo_left = (self.turbo_left - dt.max(0.0)).max(0.0);
+        for left in &mut self.left {
+            *left = (*left - dt.max(0.0)).max(0.0);
+        }
     }
 
     /// The powerups it has now, each with the share of its time left.
-    pub(crate) fn active(&self) -> impl Iterator<Item = (Powerup, f32)> {
-        let left = self.turbo_left / self.turbo_time.max(1e-3);
-        (self.turbo_left > 0.0)
-            .then_some((Powerup::Turbo, left))
+    pub(crate) fn active(&self) -> impl Iterator<Item = (Powerup, f32)> + '_ {
+        Powerup::ALL
             .into_iter()
+            .filter(|&powerup| self.left(powerup) > 0.0)
+            .map(|powerup| (powerup, self.left(powerup) / self.time(powerup).max(1e-3)))
     }
 }
 
@@ -87,19 +130,68 @@ impl ComponentUpdate for ComponentTankPowerups {
     }
 }
 
-/// How many times its own top speed `tank` drives at now.
-pub(crate) fn speed_share(scene: &Scene, tank: GameObject) -> f32 {
+/// What `value` is for `tank` while it has `powerup`, and 1 without it.
+fn boost(
+    scene: &Scene,
+    tank: GameObject,
+    powerup: Powerup,
+    value: impl Fn(&ComponentTankPowerups) -> f32,
+) -> f32 {
     scene
         .read_component::<ComponentTankPowerups, _, _>(tank, |powerups| {
-            (powerups.turbo_left > 0.0).then_some(powerups.turbo_speed)
+            (powerups.left(powerup) > 0.0).then(|| value(powerups))
         })
         .flatten()
         .unwrap_or(1.0)
 }
 
+/// How many times its own top speed `tank` drives at now.
+pub(crate) fn speed_share(scene: &Scene, tank: GameObject) -> f32 {
+    boost(scene, tank, Powerup::Turbo, |p| p.turbo_speed)
+}
+
+/// How many times as hard `tank` knocks its enemies back now.
+pub(crate) fn knockback_share(scene: &Scene, tank: GameObject) -> f32 {
+    boost(scene, tank, Powerup::HeavyHits, |p| p.heavy_knockback)
+}
+
+/// How many times as fast `tank`'s guns reload and get ready now.
+pub(crate) fn fire_rate(scene: &Scene, tank: GameObject) -> f32 {
+    boost(scene, tank, Powerup::RapidFire, |p| p.rapid_rate)
+}
+
+/// Whether `tank` has a use for `powerup`: always, but for Repair with its
+/// meter at 0%.
+pub(crate) fn suits(scene: &Scene, tank: GameObject, powerup: Powerup) -> bool {
+    scene.has::<ComponentTankPowerups>(tank)
+        && (powerup != Powerup::Repair
+            || scene
+                .read_component::<ComponentKnockout, _, _>(tank, |knockout| {
+                    knockout.state().percent > 0.0
+                })
+                .unwrap_or(false))
+}
+
+/// Gives `powerup` to `tank`.
+pub(crate) fn grant(scene: &mut Scene, tank: GameObject, powerup: Powerup) {
+    let Some(repair) = scene.write_component::<ComponentTankPowerups, _>(tank, |powerups| {
+        powerups.start(powerup);
+        powerups.repair
+    }) else {
+        return;
+    };
+    if powerup == Powerup::Repair {
+        let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
+            knockout.state.percent = (knockout.state.percent - repair.max(0.0)).max(0.0);
+        });
+    }
+}
+
 /// Ends every powerup `tank` has.
 pub(crate) fn clear(scene: &mut Scene, tank: GameObject) {
-    let _ = scene.write_component::<ComponentTankPowerups, _>(tank, ComponentTankPowerups::reset);
+    let _ = scene.write_component::<ComponentTankPowerups, _>(tank, |powerups| {
+        powerups.left = Default::default();
+    });
 }
 
 #[cfg(test)]
@@ -107,16 +199,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn turbo_runs_out_and_starts_over_when_taken_again() {
+    fn powerups_run_side_by_side_and_start_over_when_taken_again() {
         let mut powerups = ComponentTankPowerups::default();
-        assert_eq!(powerups.active().count(), 0);
-        powerups.grant(Powerup::Turbo);
-        powerups.tick(6.0);
-        assert_eq!(powerups.active().next(), Some((Powerup::Turbo, 0.25)));
-        // Its time starts over and does not add up.
-        powerups.grant(Powerup::Turbo);
-        assert_eq!(powerups.active().next(), Some((Powerup::Turbo, 1.0)));
-        powerups.tick(8.0);
-        assert_eq!(powerups.active().count(), 0);
+        let active = |powerups: &ComponentTankPowerups| powerups.active().collect::<Vec<_>>();
+        assert_eq!(active(&powerups), []);
+        powerups.start(Powerup::Turbo);
+        powerups.tick(2.0);
+        powerups.start(Powerup::RapidFire);
+        powerups.tick(3.0);
+        assert_eq!(
+            active(&powerups),
+            [(Powerup::Turbo, 0.375), (Powerup::RapidFire, 0.5)]
+        );
+        // Its time starts over and does not add up, and the other's goes on.
+        powerups.start(Powerup::Turbo);
+        assert_eq!(
+            active(&powerups),
+            [(Powerup::Turbo, 1.0), (Powerup::RapidFire, 0.5)]
+        );
+        powerups.tick(3.0);
+        assert_eq!(active(&powerups), [(Powerup::Turbo, 0.625)]);
+        // Repair is over as soon as it is taken.
+        powerups.start(Powerup::Repair);
+        assert_eq!(active(&powerups), [(Powerup::Turbo, 0.625)]);
     }
 }

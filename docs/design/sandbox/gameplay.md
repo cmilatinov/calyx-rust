@@ -473,11 +473,20 @@ the lobby.
   impact speed, counted once per contact, and a bounce.
 - The rail gun and the rocket launcher come from `ComponentPickup`s, with
   limited shots that a knockout or the reset takes away.
-- A `ComponentPickup` gives a gun or a powerup
-  (`poise/powerups.rs`, #197). Turbo raises a tank's top speed by a share, the
-  bots' too. Its values are on the tank's Tank Powerups component. Taking it
-  again restarts its time, and a knockout or the reset ends it. Only the
-  player's own HUD shows the time left.
+- A `ComponentPickup` gives a gun or a powerup (`poise/powerups.rs`, #197).
+  Their values are on the tank's Tank Powerups component:
+  - Turbo raises a tank's top speed by a share, the bots' too.
+  - Heavy hits multiplies the knockback on enemies, up to the cap. It leaves
+    the damage alone, and the tank's own blast on itself. `strike` applies it
+    to every hit but those with `passed_on`: a thrown tank that runs into
+    another flew faster for it already.
+  - Rapid fire runs the clocks of the reloads and the waits between shots
+    faster, but not the rail gun's charge.
+  - Repair lowers the meter at once. Nothing else but a knockout does. A tank
+    at 0% leaves it there.
+- The timed powerups run side by side. Taking one again restarts its time, and
+  a knockout or the reset ends them all. Only the player's own HUD shows the
+  time left.
 - A tank has three ability slots, on its Tank Abilities component. The player
   starts with the hook, the boot and the block, and changes them while testing
   (`poise/loadout.rs`).

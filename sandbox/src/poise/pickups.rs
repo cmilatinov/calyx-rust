@@ -3,7 +3,7 @@
 //! later.
 
 use super::guns::{ComponentTankGuns, Gun};
-use super::powerups::{ComponentTankPowerups, Powerup};
+use super::powerups::{self, Powerup};
 use super::ComponentKnockout;
 use calyx_engine::component::{
     component, ComponentEventContext, ComponentID, ComponentUpdate, HookTarget,
@@ -70,8 +70,8 @@ impl ComponentPickup {
         self.wait <= 0.0
     }
 
-    /// Whether `tank` has a use for it: a powerup always, a gun unless it has
-    /// all of its shots.
+    /// Whether `tank` has a use for it: a gun unless it has all of its shots,
+    /// Repair unless its meter is at 0%, and any other powerup always.
     fn suits(&self, scene: &Scene, tank: GameObject) -> bool {
         match self.gives {
             Gives::Gun => scene
@@ -79,7 +79,7 @@ impl ComponentPickup {
                     guns.load(self.gun).total.unwrap_or(0) < self.shots
                 })
                 .unwrap_or(false),
-            Gives::Powerup => scene.has::<ComponentTankPowerups>(tank),
+            Gives::Powerup => powerups::suits(scene, tank, self.powerup),
         }
     }
 
@@ -91,11 +91,7 @@ impl ComponentPickup {
                     guns.grant(self.gun, self.shots);
                 });
             }
-            Gives::Powerup => {
-                let _ = scene.write_component::<ComponentTankPowerups, _>(tank, |powerups| {
-                    powerups.grant(self.powerup);
-                });
-            }
+            Gives::Powerup => powerups::grant(scene, tank, self.powerup),
         }
     }
 }

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "4ea852d7-6368-4a53-a7b1-75755f436f4f",
+    "name": "game/hud/rapid",
+    "display_name": "rapid",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}
