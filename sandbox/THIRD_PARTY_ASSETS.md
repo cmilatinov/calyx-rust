@@ -55,9 +55,8 @@ source this file does not credit.
 ## Generated sound of taking a powerup
 
 - Source: made with MOSS-SoundEffect v2.0
-  (https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0), from the
-  words "One thick heavy metal coin flicked hard with a thumb, bright clean ringing ping with a
-  solid attack" and more on its length and recording, with seed 4.
+  (https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0) from
+  `asset_sources/sounds/powerup_taken.toml`.
 - File: `assets/game/sounds/powerup_taken.wav`
 - License and credit: the model is under the Apache License 2.0.
 
