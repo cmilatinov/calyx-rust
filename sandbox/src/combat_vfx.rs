@@ -128,15 +128,6 @@ pub(crate) fn spawn_round_visual(scene: &mut Scene, projectile: GameObject) {
     scene.add_component(projectile, signal_light(1.5, 3.0));
 }
 
-/// The light on a tank with a powerup that glows in `color`.
-pub(crate) fn powerup_light(color: Color) -> ComponentPointLight {
-    ComponentPointLight {
-        color,
-        intensity: 6.0,
-        radius: 4.5,
-    }
-}
-
 fn signal_light(intensity: f32, radius: f32) -> ComponentPointLight {
     ComponentPointLight {
         color: Color::from_rgb(255, 176, 0),

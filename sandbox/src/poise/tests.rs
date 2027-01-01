@@ -1364,33 +1364,27 @@ fn a_bot_goes_for_a_powerup_it_has_a_use_for() {
 }
 
 #[test]
-fn a_tank_glows_while_it_has_a_powerup() {
-    use calyx_engine::component::ComponentPointLight;
+fn a_tanks_powerups_show_over_it_but_not_their_time() {
     use powerups::Powerup;
     let mut scene = calyx_engine::test_support::test_scene();
     let taker = tank(&mut scene, "Taker", Vec3::zeros());
     scene.add_component(taker, powerups::ComponentTankPowerups::default());
-    let glows = |scene: &Scene| {
-        scene
-            .descendants(taker)
-            .filter_map(|part| {
-                scene.read_component::<ComponentPointLight, _, _>(part, |light| light.color)
-            })
+    let shown = |scene: &Scene| {
+        hud::statuses_of_another(scene, taker)
+            .into_iter()
+            .map(|status| (status.icon, status.left))
             .collect::<Vec<_>>()
     };
     powerups::grant(&mut scene, taker, Powerup::HeavyHits);
     powerups::grant(&mut scene, taker, Powerup::RapidFire);
     let mut runner = HeadlessSceneRunner::from_scene(scene);
-    runner.step();
-    let both = glows(runner.scene());
-    assert_eq!(both.len(), 2);
-    assert!(both.contains(&Powerup::HeavyHits.glow()) && both.contains(&Powerup::RapidFire.glow()));
+    runner.step_many(60);
+    assert_eq!(shown(runner.scene()), [("heavy", 1.0), ("rapid", 1.0)]);
     // Rapid fire ends first.
-    runner.step_many(7 * 60);
-    assert_eq!(glows(runner.scene()), [Powerup::HeavyHits.glow()]);
+    runner.step_many(6 * 60);
+    assert_eq!(shown(runner.scene()), [("heavy", 1.0)]);
     powerups::clear(runner.scene_mut(), taker);
-    runner.step_many(2);
-    assert!(glows(runner.scene()).is_empty());
+    assert!(shown(runner.scene()).is_empty());
 }
 
 #[test]

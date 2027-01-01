@@ -234,7 +234,6 @@ fn paint_world(
     paint_gadgets(p, scene, projection, u);
     paint_swap(p, scene, projection, player, u);
     for &tank in &tanks {
-        paint_auras(p, scene, projection, tank, u);
         paint_charge(p, scene, projection, tank);
         paint_shield(p, scene, projection, tank);
     }
@@ -416,6 +415,18 @@ fn powerup_statuses(scene: &Scene, tank: GameObject) -> Vec<Status> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// What the player sees over another `tank`: what acts on it and its powerups.
+/// How long those last is for the tank's own player alone.
+pub(super) fn statuses_of_another(scene: &Scene, tank: GameObject) -> Vec<Status> {
+    let powerups = powerup_statuses(scene, tank).into_iter();
+    let mut all = statuses(scene, tank);
+    all.extend(powerups.map(|status| Status {
+        left: 1.0,
+        ..status
+    }));
+    all
 }
 
 /// What acts on `tank` now, each with how much of it is left.
@@ -866,7 +877,7 @@ fn paint_tank(
             ammo(p, x, y + 4.0 * u, load.ammo, tuning.magazine, reload, u);
         });
     } else {
-        let all = statuses(scene, tank);
+        let all = statuses_of_another(scene, tank);
         let step = 42.0 * u;
         let first = x - step * (all.len().saturating_sub(1)) as f32 * 0.5;
         for (i, status) in all.into_iter().enumerate() {
@@ -1056,25 +1067,10 @@ fn ring(
     color: UiColor,
     width: f32,
 ) {
-    arc(p, projection, center, radius, 0.0..share, color, width);
-}
-
-/// The part of a [`ring`] between two shares of the way round.
-fn arc(
-    p: &mut Painter,
-    projection: &Projection,
-    center: Vec3,
-    radius: f32,
-    part: std::ops::Range<f32>,
-    color: UiColor,
-    width: f32,
-) {
-    let share = part.end - part.start;
     let steps = ((40.0 * share).ceil() as usize).max(1);
     let points: Vec<_> = (0..=steps)
         .map(|i| {
-            let way = part.start + i as f32 / steps as f32 * share;
-            let angle = way * std::f32::consts::TAU;
+            let angle = i as f32 / steps as f32 * share * std::f32::consts::TAU;
             projection.point(center + vec3(angle.sin(), 0.0, angle.cos()) * radius)
         })
         .collect();
@@ -1147,24 +1143,6 @@ fn paint_pickups(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32
                 p.middle(x + side, y - h * 0.5, seconds, 20.0 * u, INK);
             }
         }
-    }
-}
-
-/// A thin ring round `tank` while it has powerups, in equal parts of their
-/// colours. How long each lasts is for the tank's own player alone.
-fn paint_auras(p: &mut Painter, scene: &Scene, projection: &Projection, tank: GameObject, u: f32) {
-    let active: Vec<_> = scene
-        .read_component::<ComponentTankPowerups, _, _>(tank, |powerups| {
-            powerups.active().map(|(powerup, _)| powerup).collect()
-        })
-        .unwrap_or_default();
-    let center = scene.world_transform(tank).position + Vec3::y() * 0.1;
-    let share = 1.0 / active.len() as f32;
-    for (i, powerup) in active.into_iter().enumerate() {
-        let [red, green, blue, _] = powerup.glow().to_array();
-        let color = UiColor::rgba(red, green, blue, 255).with_alpha(0.85);
-        let part = i as f32 * share..(i + 1) as f32 * share;
-        arc(p, projection, center, 2.0, part, color, 3.5 * u);
     }
 }
 
