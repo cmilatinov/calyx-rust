@@ -141,7 +141,7 @@ pub(super) fn pickup_near(
         .map(|(at, _)| at)
 }
 
-/// Where the bot driving `tank` wants to be: a gun lying near it, the zone
+/// Where the bot driving `tank` wants to be: a gun or powerup near it, the zone
 /// nearest it that its team has to take or defend, the enemy it fights, or else
 /// the nearest zone, to guard it.
 fn goal(scene: &Scene, tank: GameObject, driver: &ComponentDummyDriver) -> Vec3 {

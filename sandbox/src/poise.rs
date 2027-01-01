@@ -408,7 +408,7 @@ pub struct ComponentDummyDriver {
     pub steer: f32,
     /// The gun a bot likes best of those it always has.
     pub gun: Gun,
-    /// How far a bot goes for a gun to pick up, in metres.
+    /// How far a bot goes for a gun or a powerup, in metres.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub pickup_reach: f32,
     /// How far a bot sees and shoots, in metres.
