@@ -18,7 +18,7 @@ import bpy
 import numpy as np
 from mathutils import Quaternion, Vector
 
-from clip import Figure, key, save, save_places, standing, unit
+from clip import Figure, key, loosen_wrists, save, save_places, standing, unit
 
 LIMBS = {"upper_arm": "arm_joint_{}_1", "forearm": "arm_joint_{}_2", "hand": "arm_joint_{}_3"}
 LIMBS |= {"thigh": "leg_joint_{}_1", "shin": "leg_joint_{}_2", "foot": "leg_joint_{}_3"}
@@ -115,6 +115,51 @@ def check(holder):
         assert np.abs(np.array(told) - figure.shown(end)).max() < 0.05, f"{told} for the {name}"
 
 
+def check_moved():
+    """A club that slides and leans in the fist still points where the key says, and the other hand
+    is on it."""
+    with tempfile.TemporaryDirectory() as work:
+        path = os.path.join(work, "armed.glb")
+        armed(path, "arm_joint_R_3")
+        hold = {"frame": 0, "free": [], "right_hand": [0.1, 0.9, 0.35], "right_hand_aim": AIM}
+        hold |= {"right_held": [0.3, 20, 10], "left_hand_on": [-0.25, 0.06, 0.02]}
+        held = {"left_holds": None, "right_holds": "club"}
+        figure = Figure({"character": path, "bones": BONES, "keys": [hold], **held})
+        poses = key(figure, standing(figure, 5), {"keys": [hold]})
+        # The left hand takes hold of it in the course of ten frames.
+        hangs = {name: value for name, value in hold.items() if name != "left_hand_on"}
+        takes = hold | {"frame": 10}
+        slow = key(figure, standing(figure, 11), {"keys": [hangs, takes]})
+    turned = [slow[0].turn["left_hand"].rotation_difference(p.turn["left_hand"]).angle for p in slow]
+    assert turned[10] > 0.3, f"the left hand turns by {turned[10]}, which is too little to judge"
+    assert 0 < turned[2] < 0.2 * turned[10], f"the left hand snaps onto the club: {turned}"
+    assert abs(turned[5] - turned[10] / 2) < 0.1 * turned[10], f"not half of the way: {turned}"
+
+    sways = {(side, "middle"): [0.5] * 5 for side in SIDES}
+    for aim in ({}, {"right_hand_aim": AIM}):
+        was = [dict(pose.turn) for pose in poses]
+        loosen_wrists(figure, poses, {"keys": [{"left_hand_on": [-0.25, 0.06, 0.02]} | aim]}, sways)
+        assert was == [pose.turn for pose in poses], "a hand on the club swings"
+    save(figure, poses, [{}] * 5, "strike")
+    bpy.context.scene.frame_set(3)
+    club = next(obj for obj in figure.meshes if obj.name.startswith("club"))
+    shown = club.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    points = np.array([shown.matrix_world @ v.co for v in shown.data.vertices])
+    way, pose = unit(figure.way(AIM)), poses[3]
+    top, end = (pose.held_at("right", spot) for spot in figure.ends["right"])
+    assert unit(top - end).dot(way) > 0.9999, "the club does not point along the key"
+    along = points @ np.array(way)
+    assert abs(along.max() - top.dot(way)) < 0.01 and abs(along.min() - end.dot(way)) < 0.01
+    fist = pose.place["right_hand"]
+    assert abs((top - fist).dot(way) - 0.8) < 0.03, f"it slid by {(top - fist).dot(way) - 0.5}"
+    _, fingers, _, palm = figure.fingers["left"]
+    turn = pose.turn["left_hand"]
+    spot = pose.place["left_hand"] + turn @ (fingers * 0.06 + palm * 0.02) - end
+    off = (spot - way * spot.dot(way)).length
+    assert off < 0.01, f"the left hand is {off} beside the club"
+
+
 for holder in ("torso_joint_1", "index"):
     check(holder)
+check_moved()
 print("the club follows")
