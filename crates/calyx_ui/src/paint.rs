@@ -86,6 +86,14 @@ pub enum PaintCommand {
         color: UiColor,
         width: f32,
     },
+    /// One smooth line through all the points, such as an arc. `closed` joins
+    /// its ends. Fewer than two points are ignored.
+    Polyline {
+        points: Vec<UiPoint>,
+        closed: bool,
+        color: UiColor,
+        width: f32,
+    },
 }
 
 impl PaintCommand {
@@ -147,6 +155,10 @@ impl PaintCommand {
                 move_point(end);
                 *width *= scale;
             }
+            Self::Polyline { points, width, .. } => {
+                move_points(points);
+                *width *= scale;
+            }
         }
     }
 
@@ -169,7 +181,8 @@ impl PaintCommand {
             Self::FillRect { color, .. }
             | Self::FillPolygon { color, .. }
             | Self::FillTriangleMesh { color, .. }
-            | Self::Line { color, .. } => fade(color),
+            | Self::Line { color, .. }
+            | Self::Polyline { color, .. } => fade(color),
             Self::StrokeRect { border, .. } => fade(&mut border.color),
             Self::Image { tint, .. } => fade(tint),
         }

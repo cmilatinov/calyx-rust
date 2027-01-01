@@ -853,3 +853,36 @@ fn text_and_buttons_paint_the_text_styles_of_their_element() {
         );
     }
 }
+
+#[test]
+fn a_polyline_keeps_its_points_and_needs_two() {
+    let points = vec![
+        UiPoint::new(0.0, 0.0),
+        UiPoint::new(10.0, 0.0),
+        UiPoint::new(10.0, 10.0),
+    ];
+    let line = |points: &[UiPoint]| PaintCommand::Polyline {
+        points: points.to_vec(),
+        closed: true,
+        color: UiColor::WHITE,
+        width: 3.0,
+    };
+    let mut backend = RecordingBackend::<String>::default();
+    render_commands(
+        &mut backend,
+        viewport(50.0, 20.0),
+        1.0,
+        &[line(&points), line(&points[..1])],
+        str::to_owned,
+    );
+    assert_eq!(backend.ops.len(), 3);
+    assert_eq!(
+        backend.ops[1],
+        BackendOp::Polyline {
+            points,
+            closed: true,
+            color: UiColor::WHITE,
+            width: 3.0,
+        }
+    );
+}
