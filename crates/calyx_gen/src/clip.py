@@ -721,19 +721,34 @@ class Pose:
         )
         spot = fist + way * far
         _, along, _, palm = figure.fingers[side]
-        was = self.place[hand].copy()
+        was, before = self.place[hand].copy(), dict(self.turn)
+
+        def wrist():
+            return spot - self.turn[hand] @ (along * reach + palm * out)
+
         # The hand turns as the arm reaches, which moves the wrist again.
-        for _ in range(4):
-            self.aim(side, way, counts)
-            wrist = spot - self.turn[hand] @ (along * reach + palm * out)
-            self.reach(side, "hand", was.lerp(wrist, counts), joint)
-        self.aim(side, way, counts)
+        for _ in range(5):
+            target = wrist()
+            self.turn = dict(before)
+            self.update()
+            self.reach(side, "hand", target, joint)
+            self.aim(side, way, 1)
+        target, turned = wrist(), self.turn[hand]
+        # Only now it goes a part of that way, since parts of each step add up to nearly all of it.
+        self.turn = dict(before)
+        self.update()
+        self.reach(side, "hand", was.lerp(target, counts), joint)
+        self.turn_hand(
+            side, before[hand].slerp(turned, counts) @ self.turn[hand].inverted()
+        )
 
     def aim(self, side, way, counts):
         """Turns the hand until what it holds points along `way`."""
-        hand, lower = side + "_hand", side + "_forearm"
         held = self.held_turn(side) @ self.figure.stick[side]
-        by = Quaternion().slerp(held.rotation_difference(unit(way)), counts)
+        self.turn_hand(side, Quaternion().slerp(held.rotation_difference(unit(way)), counts))
+
+    def turn_hand(self, side, by):
+        hand, lower = side + "_hand", side + "_forearm"
         self.turn[hand] = by @ self.turn[hand]
         # The forearm twists with it.
         axis = self.turn[lower] @ self.figure.along(lower, hand)
@@ -907,7 +922,10 @@ def finger_sways(figure, poses, job, grips):
 
 
 def loosen_wrists(figure, poses, job, sways):
-    """Lets loose hands swing with their fingers, unless a key aims a hand."""
+    """Lets loose hands swing with their fingers, unless a key aims a hand or both are on one
+    object."""
+    if any(side + "_hand_on" in key for key in job["keys"] for side in SIDES):
+        return
     for side in SIDES:
         hand = side + "_hand"
         if any(hand + "_aim" in key for key in job["keys"]):
