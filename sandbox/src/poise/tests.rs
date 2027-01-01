@@ -981,13 +981,13 @@ fn turbo_speeds_a_tank_up_until_it_runs_out_is_knocked_out_or_reset() {
     );
     let left = |scene: &Scene| {
         scene
-            .read_component::<powerups::ComponentTankPowerups, _, _>(taker, |p| p.turbo_left)
+            .read_component::<powerups::ComponentTankPowerups, _, _>(taker, |p| {
+                p.left(powerups::Powerup::Turbo)
+            })
             .unwrap()
     };
     let grant = |scene: &mut Scene| {
-        let _ = scene.write_component::<powerups::ComponentTankPowerups, _>(taker, |p| {
-            p.grant(powerups::Powerup::Turbo);
-        });
+        powerups::grant(scene, taker, powerups::Powerup::Turbo);
     };
     let mut controller = crate::tank::ComponentTankController::default();
     let mut top_speed = |scene: &mut Scene| {
@@ -1022,6 +1022,199 @@ fn turbo_speeds_a_tank_up_until_it_runs_out_is_knocked_out_or_reset() {
         .scene()
         .read_component::<pickups::ComponentPickup, _, _>(stand, |pickup| pickup.wait);
     assert_eq!(wait, Some(0.0));
+}
+
+#[test]
+fn heavy_hits_throws_enemies_harder_but_not_the_tank_itself() {
+    use powerups::Powerup;
+    use tally::{Attack, Cause};
+    let mut scene = calyx_engine::test_support::test_scene();
+    let shooter = tank(&mut scene, "Shooter", Vec3::zeros());
+    scene.add_component(shooter, powerups::ComponentTankPowerups::default());
+    let attack = Attack::new(&scene, shooter, Cause::Gun(Gun::Rifle));
+    let deal = |scene: &mut Scene, own: bool, hit: Hit| {
+        let target = if own {
+            shooter
+        } else {
+            tank(scene, "Target", vec3(0.0, 0.0, 5.0))
+        };
+        let attack = Some(attack);
+        let _ = strike(scene, target, Hit { attack, ..hit });
+        meter(scene, target)
+    };
+    let own_plain = deal(&mut scene, true, round_hit());
+    reset_tank(&mut scene, shooter);
+    let plain = deal(&mut scene, false, round_hit());
+
+    powerups::grant(&mut scene, shooter, Powerup::HeavyHits);
+    let heavy = deal(&mut scene, false, round_hit());
+    assert!(
+        (heavy.1 - plain.1 * 1.5).abs() < 1e-3,
+        "{heavy:?} {plain:?}"
+    );
+    assert_eq!(heavy.0, plain.0, "the same damage");
+    assert_eq!(deal(&mut scene, true, round_hit()), own_plain);
+    // Nor are teammates thrown harder, as by a sticky bomb passed to one.
+    let mate = tank(&mut scene, "Mate", vec3(0.0, 0.0, 9.0));
+    for tank in [shooter, mate] {
+        let _ = scene.write_component::<ComponentKnockout, _>(tank, |knockout| knockout.team = 1);
+    }
+    let bomb = Hit {
+        attack: Some(attack),
+        ..round_hit()
+    };
+    let _ = strike(&mut scene, mate, bomb);
+    assert_eq!(meter(&scene, mate), plain);
+    // A thrown tank that runs into another flew faster for it already.
+    let passed_on = Hit {
+        passed_on: true,
+        ..round_hit()
+    };
+    assert_eq!(deal(&mut scene, false, passed_on), plain);
+    // The cap on knockback stays.
+    let hard = Hit {
+        knockback: 1000.0,
+        launches: true,
+        ..round_hit()
+    };
+    let target = tank(&mut scene, "Target", vec3(0.0, 0.0, 5.0));
+    let cap = scene
+        .read_component::<ComponentKnockout, _, _>(target, |knockout| knockout.knockback_cap)
+        .unwrap();
+    let hard = Hit {
+        attack: Some(attack),
+        ..hard
+    };
+    assert_eq!(
+        strike(&mut scene, target, hard),
+        Some(Reaction::Launch(cap))
+    );
+
+    // It runs out.
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step_many(8 * 60 + 2);
+    assert_eq!(deal(runner.scene_mut(), false, round_hit()), plain);
+}
+
+#[test]
+fn rapid_fire_halves_every_wait_but_the_rail_guns_charge() {
+    use powerups::Powerup;
+    const DT: f32 = 1.0 / 60.0;
+    let mut scene = calyx_engine::test_support::test_scene();
+    let shooter = tank(&mut scene, "Shooter", Vec3::zeros());
+    scene.add_component(shooter, powerups::ComponentTankPowerups::default());
+    scene.add_component(shooter, ComponentTankGuns::default());
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step();
+    // Frames from the first shot until each of the next `count`, the trigger
+    // held all along.
+    let mut frames = |gun: Gun, count: usize, rapid: bool| {
+        let scene = runner.scene_mut();
+        powerups::clear(scene, shooter);
+        let _ = scene.write_component::<ComponentTankGuns, _>(shooter, |guns| {
+            guns.reset();
+            guns.grant(gun, 90);
+        });
+        let (mut shots, mut frame) = (Vec::new(), 0);
+        while shots.len() <= count {
+            if rapid {
+                // For longer than it lasts.
+                powerups::grant(runner.scene_mut(), shooter, Powerup::RapidFire);
+            }
+            // The tank's own controller charges the gun on.
+            runner.step();
+            let fired = runner
+                .scene_mut()
+                .write_component::<ComponentTankGuns, _>(shooter, |guns| {
+                    guns.pull(true, 0.0);
+                    guns.state.shots as usize
+                })
+                .unwrap();
+            if fired > shots.len() {
+                shots.push(frame);
+            }
+            frame += 1;
+            assert!(frame < 2000, "{gun:?} stopped firing");
+        }
+        (shots[count] - shots[0]) as f32
+    };
+    // The waits between shots alone, then with reloads.
+    for (gun, count) in [
+        (Gun::Rifle, 7),
+        (Gun::Rifle, 16),
+        (Gun::MachineGun, 40),
+        (Gun::MachineGun, 90 - 1),
+        (Gun::RocketLauncher, 4),
+    ] {
+        let (plain, rapid) = (frames(gun, count, false), frames(gun, count, true));
+        let share = rapid / plain;
+        assert!((share - 0.5).abs() < 0.03, "{gun:?} {count}: {share}");
+    }
+    let charge = ComponentTankGuns::default().rail_gun.charge / DT;
+    let wait = |frames: f32| frames / 4.0 - charge;
+    let plain = wait(frames(Gun::RailGun, 4, false));
+    let rapid = wait(frames(Gun::RailGun, 4, true));
+    assert!((rapid / plain - 0.5).abs() < 0.03, "{rapid} {plain}");
+}
+
+#[test]
+fn repair_lowers_the_meter_and_is_left_alone_at_zero() {
+    let mut scene = calyx_engine::test_support::test_scene();
+    let taker = tank(&mut scene, "Taker", vec3(1.0, 0.0, 0.0));
+    scene.add_component(taker, powerups::ComponentTankPowerups::default());
+    let stand = scene.create(None, None);
+    scene.add_component(
+        stand,
+        pickups::ComponentPickup {
+            gives: pickups::Gives::Powerup,
+            powerup: powerups::Powerup::Repair,
+            respawn_time: 0.1,
+            ..Default::default()
+        },
+    );
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    let mut after = |percent: f32| {
+        runner.step_many(20);
+        let _ = runner
+            .scene_mut()
+            .write_component::<ComponentKnockout, _>(taker, |knockout| {
+                knockout.state.percent = percent;
+            });
+        runner.step();
+        let wait = runner
+            .scene()
+            .read_component::<pickups::ComponentPickup, _, _>(stand, |pickup| pickup.wait);
+        (meter(runner.scene(), taker).0, wait > Some(0.0))
+    };
+    assert_eq!(after(0.0), (0.0, false), "left there");
+    assert_eq!(after(80.0), (30.0, true));
+    assert_eq!(after(20.0), (0.0, true), "never below 0%");
+}
+
+#[test]
+fn two_powerups_work_at_the_same_time() {
+    use powerups::Powerup;
+    let mut scene = calyx_engine::test_support::test_scene();
+    let taker = tank(&mut scene, "Taker", Vec3::zeros());
+    scene.add_component(taker, powerups::ComponentTankPowerups::default());
+    powerups::grant(&mut scene, taker, Powerup::HeavyHits);
+    powerups::grant(&mut scene, taker, Powerup::RapidFire);
+    let shares = |scene: &Scene| {
+        (
+            powerups::knockback_share(scene, taker),
+            powerups::fire_rate(scene, taker),
+            powerups::speed_share(scene, taker),
+        )
+    };
+    let mut runner = HeadlessSceneRunner::from_scene(scene);
+    runner.step();
+    assert_eq!(shares(runner.scene()), (1.5, 2.0, 1.0));
+    // Rapid fire ends first.
+    runner.step_many(7 * 60);
+    assert_eq!(shares(runner.scene()), (1.5, 1.0, 1.0));
+    // The reset ends the rest.
+    reset_round(runner.scene_mut());
+    assert_eq!(shares(runner.scene()), (1.0, 1.0, 1.0));
 }
 
 #[test]

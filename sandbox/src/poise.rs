@@ -914,6 +914,9 @@ pub(crate) struct Hit {
     pub shake: f32,
     /// Whose hit it is, when it is somebody's.
     pub attack: Option<tally::Attack>,
+    /// Whether it passes on the speed of an earlier hit, which the
+    /// attacker's powerups went into already.
+    pub passed_on: bool,
 }
 
 impl Default for Hit {
@@ -927,6 +930,7 @@ impl Default for Hit {
             hitstop: 0.0,
             shake: 0.0,
             attack: None,
+            passed_on: false,
         }
     }
 }
@@ -935,10 +939,18 @@ impl Default for Hit {
 /// into a tumble or pushed while tumbling, as hard as the meter says. Every
 /// hit in the prototype comes through here, so all share one curve.
 pub(crate) fn strike(scene: &mut Scene, target: GameObject, hit: Hit) -> Option<Reaction> {
+    // Heavy hits are for enemies: a tank's own blast throws it as always, and
+    // so does its sticky bomb a teammate who took it over.
+    let attacker = hit
+        .attack
+        .filter(|_| !hit.passed_on)
+        .and_then(|attack| attack.by.game_object(scene))
+        .filter(|&by| are_enemies(scene, by, target));
+    let boost = attacker.map_or(1.0, |by| powerups::knockback_share(scene, by));
     let (reaction, rise, spin, juggle, cap) =
         scene.write_component::<ComponentKnockout, _>(target, |knockout| {
             let speed = knockback_speed(
-                hit.knockback,
+                hit.knockback * boost,
                 knockout.state.percent + hit.damage.max(0.0),
                 knockout.knockback_growth,
                 knockout.knockback_cap,
@@ -1746,6 +1758,7 @@ fn impact_tanks(
                 shake: 0.25,
                 // The hit that threw it is behind this one too.
                 attack: tally::last_attack(scene, tank),
+                passed_on: true,
                 ..Default::default()
             },
         );

@@ -13,7 +13,7 @@ use super::guns::{muzzle, ComponentTankGuns, Gun};
 use super::loadout::Ability;
 use super::logic::Stance;
 use super::pickups::{ComponentPickup, Gives};
-use super::powerups::{ComponentTankPowerups, Powerup};
+use super::powerups::{self, ComponentTankPowerups, Powerup};
 use super::tally::{self, Cause, Mark, MarkKind};
 use super::well::ComponentGravityWell;
 use super::{hull_center, team_of, wall_distance, ComponentFlash, ComponentKnockout, FlashKind};
@@ -62,8 +62,11 @@ const SHIELD_RADIUS: f32 = 2.4;
 /// The colours of what acts on a tank: what holds it, what ties it.
 const HELD: UiColor = UiColor::rgba(138, 82, 0, 255);
 const TIED: UiColor = UiColor::rgba(106, 63, 181, 255);
-/// Turbo's colour.
+/// The powerups' colours.
 const TURBO: UiColor = UiColor::rgba(24, 122, 72, 255);
+const HEAVY_HITS: UiColor = UiColor::rgba(170, 28, 120, 255);
+const RAPID_FIRE: UiColor = UiColor::rgba(150, 98, 0, 255);
+const REPAIR: UiColor = UiColor::rgba(0, 112, 124, 255);
 /// The meter's colours, from calm to danger, and the percent each starts at.
 const METER_COLORS: [(f32, UiColor); 4] = [
     (0.0, INK),
@@ -393,6 +396,9 @@ fn ability_icon(ability: Ability) -> &'static str {
 fn powerup_look(powerup: Powerup) -> (&'static str, UiColor) {
     match powerup {
         Powerup::Turbo => ("turbo", TURBO),
+        Powerup::HeavyHits => ("heavy", HEAVY_HITS),
+        Powerup::RapidFire => ("rapid", RAPID_FIRE),
+        Powerup::Repair => ("repair", REPAIR),
     }
 }
 
@@ -483,6 +489,8 @@ fn controls(scene: &Scene, player: GameObject, u: f32) -> Element {
         .unwrap_or_default();
     let upright = stance == Stance::Upright;
     let tumbling = matches!(stance, Stance::KnockedDown { .. });
+    // Rapid fire counts a reload down faster than time runs.
+    let rate = powerups::fire_rate(scene, player);
     let guns = scene
         .read_component::<ComponentTankGuns, _, _>(player, |guns| *guns)
         .map(|guns| {
@@ -496,7 +504,7 @@ fn controls(scene: &Scene, player: GameObject, u: f32) -> Element {
                         key,
                         icon: gun_icon(gun),
                         count: load.total.filter(|total| *total > 0),
-                        wait: load.reload,
+                        wait: load.reload / rate,
                         filled: (load.reload > 0.0).then(|| 1.0 - load.reload / reload),
                         selected: guns.state.current == gun,
                         faded: !load.is_held(),

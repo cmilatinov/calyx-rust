@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "6d8c28a1-499a-4c89-af54-5e86e051b039",
+    "name": "game/hud/repair",
+    "display_name": "repair",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}
