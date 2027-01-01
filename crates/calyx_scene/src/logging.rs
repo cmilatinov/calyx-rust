@@ -44,6 +44,16 @@ pub struct LogEntry {
 }
 
 impl LogEntry {
+    /// An error of now, for a log file that the logger does not write.
+    pub fn error(target: &str, message: &str) -> Self {
+        Self {
+            timestamp: log_timestamp(),
+            level: log::Level::Error,
+            target: target.to_owned(),
+            message: message.to_owned(),
+        }
+    }
+
     fn from_record(record: &Record) -> Self {
         Self {
             timestamp: log_timestamp(),
@@ -107,6 +117,7 @@ fn push_log_entry(entry: LogEntry) {
 /// Initializes the global logger using a concrete logger implementation.
 pub struct Log<T: LoggerImplementation> {
     logger: T,
+    file: Option<PathBuf>,
 }
 
 impl<T: LoggerImplementation> Log<T> {
@@ -116,6 +127,7 @@ impl<T: LoggerImplementation> Log<T> {
         let filter = config.filter;
         let max_level = filter.filter();
         let log_file_path = logger.log_file_path();
+        let mut file_path = None;
         let installed = match logger.log_file(&log_file_path) {
             Ok(file) => {
                 let installed =
@@ -125,6 +137,7 @@ impl<T: LoggerImplementation> Log<T> {
                         "Logging initialized; max_level={max_level}, file={}",
                         log_file_path.display()
                     );
+                    file_path = Some(log_file_path);
                 }
                 installed
             }
@@ -145,7 +158,15 @@ impl<T: LoggerImplementation> Log<T> {
                 log::warn!("Ignoring {variable}={spec}: it is not a valid log filter");
             }
         }
-        Self { logger }
+        Self {
+            logger,
+            file: file_path,
+        }
+    }
+
+    /// The file it logs to, unless there is none.
+    pub fn file(&self) -> Option<&Path> {
+        self.file.as_deref()
     }
 
     /// Returns the logger configuration used for initialization.
@@ -282,12 +303,13 @@ impl log::Log for StdoutLogger {
     }
 }
 
-/// Logs every later panic as an error, on top of what the process already
+/// Logs every later panic as an error with its backtrace, on top of what the process already
 /// does with one, since the default hook only writes to stderr.
 pub fn log_panics() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        log::error!("{info}");
+        let backtrace = std::backtrace::Backtrace::force_capture();
+        log::error!("{info}\n{backtrace}");
         previous(info);
     }));
 }

@@ -5,6 +5,7 @@
 
 mod console;
 mod counters;
+mod crash_log;
 mod headless;
 mod icon;
 mod player;
