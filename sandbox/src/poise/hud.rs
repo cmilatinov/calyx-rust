@@ -1056,10 +1056,25 @@ fn ring(
     color: UiColor,
     width: f32,
 ) {
+    arc(p, projection, center, radius, 0.0..share, color, width);
+}
+
+/// The part of a [`ring`] between two shares of the way round.
+fn arc(
+    p: &mut Painter,
+    projection: &Projection,
+    center: Vec3,
+    radius: f32,
+    part: std::ops::Range<f32>,
+    color: UiColor,
+    width: f32,
+) {
+    let share = part.end - part.start;
     let steps = ((40.0 * share).ceil() as usize).max(1);
     let points: Vec<_> = (0..=steps)
         .map(|i| {
-            let angle = i as f32 / steps as f32 * share * std::f32::consts::TAU;
+            let way = part.start + i as f32 / steps as f32 * share;
+            let angle = way * std::f32::consts::TAU;
             projection.point(center + vec3(angle.sin(), 0.0, angle.cos()) * radius)
         })
         .collect();
@@ -1135,8 +1150,8 @@ fn paint_pickups(p: &mut Painter, scene: &Scene, projection: &Projection, u: f32
     }
 }
 
-/// A ring round `tank` for each powerup it has, in the powerup's colour. How
-/// long each lasts is for the tank's own player alone.
+/// A thin ring round `tank` while it has powerups, in equal parts of their
+/// colours. How long each lasts is for the tank's own player alone.
 fn paint_auras(p: &mut Painter, scene: &Scene, projection: &Projection, tank: GameObject, u: f32) {
     let active: Vec<_> = scene
         .read_component::<ComponentTankPowerups, _, _>(tank, |powerups| {
@@ -1144,12 +1159,12 @@ fn paint_auras(p: &mut Painter, scene: &Scene, projection: &Projection, tank: Ga
         })
         .unwrap_or_default();
     let center = scene.world_transform(tank).position + Vec3::y() * 0.1;
+    let share = 1.0 / active.len() as f32;
     for (i, powerup) in active.into_iter().enumerate() {
         let [red, green, blue, _] = powerup.glow().to_array();
-        let radius = 2.1 + 0.32 * i as f32;
-        ring(p, projection, center, radius, 1.0, INK, 10.0 * u);
-        let color = UiColor::rgba(red, green, blue, 255);
-        ring(p, projection, center, radius, 1.0, color, 6.0 * u);
+        let color = UiColor::rgba(red, green, blue, 255).with_alpha(0.85);
+        let part = i as f32 * share..(i + 1) as f32 * share;
+        arc(p, projection, center, 2.0, part, color, 3.5 * u);
     }
 }
 

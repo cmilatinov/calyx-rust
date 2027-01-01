@@ -22,9 +22,6 @@ const SMOKE_LIFETIME: f32 = 0.45;
 const SIGNAL_MATERIAL: &str = "38769fe0-eb3a-543a-bfc5-9ad1ce971c3d";
 /// How bright the particles of flashes and sparks glow.
 const SIGNAL_INTENSITY: f32 = 30.0;
-/// How bright the sparks of powerups glow: enough to stand out, and not so
-/// much that their colours turn white.
-const GLOW_INTENSITY: f32 = 1.5;
 
 /// The amber of flashes and sparks, which fades out.
 fn signal_color() -> ParticleColorOverLifetime {
@@ -131,66 +128,13 @@ pub(crate) fn spawn_round_visual(scene: &mut Scene, projectile: GameObject) {
     scene.add_component(projectile, signal_light(1.5, 3.0));
 }
 
-/// The sparks and the light round a tank with a powerup that glows in
-/// `color`.
-pub(crate) fn aura(color: Color) -> (ComponentParticleSystem, ComponentPointLight) {
-    let mut sparks = burst(0, 0.8);
-    sparks.emission = ParticleEmission {
-        looping: true,
-        rate: ScalarValue::Constant(70.0),
-        burst_count: 0,
-        max_particles: 64,
-        duration: 1.0,
-    };
-    sparks.shape = ParticleSpawnShape::Sphere { radius: 1.5 };
-    sparks.velocity = ParticleVelocity {
-        initial: vec3(0.0, 2.2, 0.0),
-        randomness: vec3(0.5, 0.8, 0.5),
-    };
-    sparks.size = ParticleSizeOverLifetime::linear(0.34, 0.06, 0.1);
-    sparks.color = fading(color);
-    sparks.rendering.texture = Default::default();
-    sparks.rendering.blend_mode = ParticleBlendMode::Alpha;
-    sparks.rendering.intensity = GLOW_INTENSITY;
-    let light = ComponentPointLight {
+/// The light on a tank with a powerup that glows in `color`.
+pub(crate) fn powerup_light(color: Color) -> ComponentPointLight {
+    ComponentPointLight {
         color,
         intensity: 6.0,
         radius: 4.5,
-    };
-    (sparks, light)
-}
-
-/// Sparks in `color` where a tank took a powerup at `position`, with its
-/// sound. Returns the emitter.
-pub(crate) fn spawn_powerup_burst(scene: &mut Scene, position: Vec3, color: Color) -> GameObject {
-    const LIFETIME: f32 = 0.6;
-    combat_sounds::note(scene, CombatSound::PowerupTaken, position);
-    let mut sparks = burst(28, LIFETIME);
-    sparks.velocity = ParticleVelocity {
-        initial: vec3(0.0, 2.5, 0.0),
-        randomness: vec3(4.5, 1.5, 4.5),
-    };
-    sparks.size = ParticleSizeOverLifetime::linear(0.5, 0.0, 0.1);
-    sparks.color = fading(color);
-    sparks.rendering.texture = Default::default();
-    sparks.rendering.blend_mode = ParticleBlendMode::Alpha;
-    sparks.rendering.intensity = GLOW_INTENSITY;
-    let sparks = emitter(
-        scene,
-        "Powerup Sparks",
-        position,
-        sparks,
-        LIFETIME + 0.05,
-        Default::default(),
-    );
-    crate::vision::refresh(scene, &[sparks]);
-    sparks
-}
-
-/// `color`, fading out over a particle's life.
-fn fading(color: Color) -> ParticleColorOverLifetime {
-    let [red, green, blue, _] = color.to_array();
-    ParticleColorOverLifetime::linear(color, Color::from_rgba_unmultiplied(red, green, blue, 0))
+    }
 }
 
 fn signal_light(intensity: f32, radius: f32) -> ComponentPointLight {

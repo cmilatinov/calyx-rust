@@ -487,10 +487,10 @@ the lobby.
 - The timed powerups run side by side. Taking one again restarts its time, and
   a knockout or the reset ends them all. Only the player's own HUD shows the
   time left.
-- A tank with a timed powerup has sparks, a light and a ring in the powerup's
-  colour (`Powerup::glow`). The sparks and the light are children of the tank,
-  and the HUD draws the ring only round a tank that shows, so fog and brush
-  hide them with it.
+- A tank with a timed powerup has a light and a thin ring in the powerup's
+  colour (`Powerup::glow`). Several powerups share the one ring in equal parts.
+  The light is a child of the tank, and the HUD draws the ring only round a
+  tank that shows, so fog and brush hide them with it.
 - A pickup with `random_powerup` draws its powerup when the match starts or
   resets, and draws the next one as soon as a tank takes it, so the HUD can show
   it during the wait. Children with a `ComponentPowerupModel` show only for

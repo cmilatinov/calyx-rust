@@ -1365,7 +1365,7 @@ fn a_bot_goes_for_a_powerup_it_has_a_use_for() {
 
 #[test]
 fn a_tank_glows_while_it_has_a_powerup() {
-    use calyx_engine::component::{ComponentParticleSystem, ComponentPointLight};
+    use calyx_engine::component::ComponentPointLight;
     use powerups::Powerup;
     let mut scene = calyx_engine::test_support::test_scene();
     let taker = tank(&mut scene, "Taker", Vec3::zeros());
@@ -1373,7 +1373,6 @@ fn a_tank_glows_while_it_has_a_powerup() {
     let glows = |scene: &Scene| {
         scene
             .descendants(taker)
-            .filter(|&part| scene.has::<ComponentParticleSystem>(part))
             .filter_map(|part| {
                 scene.read_component::<ComponentPointLight, _, _>(part, |light| light.color)
             })

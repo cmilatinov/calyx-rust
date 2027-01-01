@@ -5,6 +5,7 @@
 use super::guns::{scatter, ComponentTankGuns, Gun};
 use super::powerups::{self, Powerup};
 use super::ComponentKnockout;
+use crate::combat_sounds::{self, CombatSound};
 use calyx_engine::component::{
     component, ComponentEventContext, ComponentID, ComponentUpdate, HookTarget,
 };
@@ -201,11 +202,11 @@ impl ComponentUpdate for ComponentPickup {
         show(scene, game_object, false);
         let above = position + nalgebra_glm::Vec3::y();
         match pickup.gives {
-            Gives::Gun => crate::combat_vfx::spawn_impact(scene, above, true),
-            Gives::Powerup => {
-                crate::combat_vfx::spawn_powerup_burst(scene, above, pickup.powerup.glow())
+            Gives::Gun => {
+                crate::combat_vfx::spawn_impact(scene, above, true);
             }
-        };
+            Gives::Powerup => combat_sounds::note(scene, CombatSound::PowerupTaken, above),
+        }
     }
 }
 

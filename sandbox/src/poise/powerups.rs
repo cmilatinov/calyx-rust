@@ -152,7 +152,7 @@ impl ComponentUpdate for ComponentTankPowerups {
     }
 }
 
-/// Gives `tank` the glow of each powerup it has, and takes away the others'.
+/// Gives `tank` the light of each powerup it has, and takes away the others'.
 /// They are children of the tank, so what hides the tank hides them.
 fn show_auras(scene: &mut Scene, tank: GameObject) {
     for powerup in Powerup::ALL {
@@ -181,9 +181,7 @@ fn show_auras(scene: &mut Scene, tank: GameObject) {
                 Some(tank),
             );
             scene.set_transform(aura, &Transform::from_xyz(0.0, 1.2, 0.0).matrix());
-            let (glow, light) = combat_vfx::aura(powerup.glow());
-            scene.add_component(aura, glow);
-            scene.add_component(aura, light);
+            scene.add_component(aura, combat_vfx::powerup_light(powerup.glow()));
             crate::vision::refresh(scene, &[tank]);
             GameObjectRef::new(scene.uuid(aura))
         });
