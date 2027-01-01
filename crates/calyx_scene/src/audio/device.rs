@@ -114,6 +114,14 @@ impl Device {
         renderer.process(samples, 2);
     }
 
+    /// Whether the system took sound from the mixer since the last call.
+    pub fn was_heard(&mut self) -> bool {
+        let Self::System(backend) = self else {
+            return true;
+        };
+        std::iter::from_fn(|| backend.pop_cpu_usage()).count() > 0
+    }
+
     /// Whether the device went away since the last call. Kira then goes on through the
     /// system's default one.
     pub fn was_lost(&mut self) -> bool {

@@ -470,3 +470,45 @@ fn a_see_through_color_blends_halfway_to_what_is_under_it() {
         egui::Color32::TRANSPARENT
     );
 }
+
+#[test]
+fn a_polyline_is_one_scaled_path_with_smoothed_edges() {
+    let points = [
+        UiPoint::new(40.0, 40.0),
+        UiPoint::new(60.0, 40.0),
+        UiPoint::new(50.0, 60.0),
+    ];
+    let context = egui::Context::default();
+    let output = context.run(egui::RawInput::default(), |ctx| {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let mut backend = EguiUiBackend::new(&painter);
+        backend.push_transform(viewport(100.0, 100.0), scale(2.0));
+        backend.draw_polyline(&points[..1], false, UiColor::WHITE, 3.0);
+        backend.draw_polyline(&points, false, UiColor::WHITE, 3.0);
+        backend.draw_polyline(&points, true, UiColor::WHITE, 3.0);
+    });
+    let paths: Vec<_> = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Path(path) => Some(path),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(paths.len(), 2);
+    assert_eq!([paths[0].closed, paths[1].closed], [false, true]);
+    for path in paths {
+        assert_eq!(path.points[0], egui::pos2(30.0, 30.0));
+        assert_eq!(path.stroke.width, 6.0);
+    }
+    // Its edges fade to nothing.
+    let meshes = context.tessellate(output.shapes, 1.0);
+    let clear = meshes.iter().any(|shape| match &shape.primitive {
+        egui::epaint::Primitive::Mesh(mesh) => mesh
+            .vertices
+            .iter()
+            .any(|vertex| vertex.color == egui::Color32::TRANSPARENT),
+        _ => false,
+    });
+    assert!(clear);
+}

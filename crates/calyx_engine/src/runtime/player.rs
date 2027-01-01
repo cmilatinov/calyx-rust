@@ -26,7 +26,7 @@ use crate::profiler;
 use crate::reflect::type_registry::reflected_crates;
 use crate::render::{RenderContext, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
-    console, headless_requested, initial_render_size, physical_size, player_icon,
+    console, crash_log, headless_requested, initial_render_size, physical_size, player_icon,
     record_frame_counters, set_window_icons, wgpu_configuration, FrameCounter,
 };
 use crate::steam::Steam;
@@ -448,6 +448,9 @@ pub fn run_player(
     project_directory: impl Into<PathBuf>,
     plugin_main: PluginMain,
 ) -> eframe::Result<()> {
+    if crash_log::watch_if_asked() {
+        return Ok(());
+    }
     let package = running_package();
     let manifest = package.as_deref().map(PackageManifest::load).transpose();
     let build = match &manifest {
@@ -470,6 +473,9 @@ pub fn run_player(
             .build(),
     );
     log_panics();
+    if let Some(file) = log.file().filter(|_| package.is_some()) {
+        crash_log::start(file);
+    }
     let result = manifest.map_err(eframe::Error::AppCreation).and_then(|_| {
         let directory = package.unwrap_or_else(|| project_directory.into());
         if headless {
