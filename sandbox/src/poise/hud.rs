@@ -13,7 +13,7 @@ use super::guns::{muzzle, ComponentTankGuns, Gun};
 use super::loadout::Ability;
 use super::logic::Stance;
 use super::pickups::{ComponentPickup, Gives};
-use super::powerups::{ComponentTankPowerups, Powerup};
+use super::powerups::{self, ComponentTankPowerups, Powerup};
 use super::tally::{self, Cause, Mark, MarkKind};
 use super::well::ComponentGravityWell;
 use super::{hull_center, team_of, wall_distance, ComponentFlash, ComponentKnockout, FlashKind};
@@ -489,6 +489,8 @@ fn controls(scene: &Scene, player: GameObject, u: f32) -> Element {
         .unwrap_or_default();
     let upright = stance == Stance::Upright;
     let tumbling = matches!(stance, Stance::KnockedDown { .. });
+    // Rapid fire counts a reload down faster than time runs.
+    let rate = powerups::fire_rate(scene, player);
     let guns = scene
         .read_component::<ComponentTankGuns, _, _>(player, |guns| *guns)
         .map(|guns| {
@@ -502,7 +504,7 @@ fn controls(scene: &Scene, player: GameObject, u: f32) -> Element {
                         key,
                         icon: gun_icon(gun),
                         count: load.total.filter(|total| *total > 0),
-                        wait: load.reload,
+                        wait: load.reload / rate,
                         filled: (load.reload > 0.0).then(|| 1.0 - load.reload / reload),
                         selected: guns.state.current == gun,
                         faded: !load.is_held(),
