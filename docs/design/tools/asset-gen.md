@@ -396,7 +396,8 @@ they made was compared with the model that the picture was drawn after:
 | GPU memory | 1.9 GB | 8.4 GB |
 
 On [four other models](#other-models-that-were-tried) it was better with the solid ones, a
-farmhouse, a hat and a tank, and worse with a crane of thin bars. On average the two were
+farmhouse, a hat and a tank, and worse with a crane of thin bars. It also left out the thin
+antenna of the tank. On average the two were
 equal. So keep TRELLIS.2 for thin parts.
 
 - **Install it with `calyx_gen doctor --all`.** It is 11 GB, which most people do not need.
@@ -455,7 +456,7 @@ signpost that says SWAMP INN, once. Nobody but the author of this table judged t
 | Z-Image-Turbo, Q8 | 26 to 30 s | 7.0 GB | the same as BF16 |
 | Z-Image-Turbo, Q4, 8 GB | 16 to 22 s | 4.3 GB | the signpost is cut off |
 | SDXL, FP16, 8 GB | 17 to 30 s | 5.5 GB | extra things, shadows and "SSWAMNP" |
-| HiDream-O1-Image dev, FP8 | 29 to 31 s | 9.5 GB | noise, also with a newer stable-diffusion.cpp |
+| HiDream-O1-Image dev, FP8 | 29 to 31 s | 9.5 GB | garbled, or not what was asked, also with a newer stable-diffusion.cpp |
 
 Z-Image-Turbo takes no reference image here, so it cannot follow the vibe's swatches.
 
