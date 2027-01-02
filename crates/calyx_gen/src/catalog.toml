@@ -74,6 +74,31 @@ bytes = 336211292
 sha256 = "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
 url = "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors"
 
+# It draws with the FLUX.2 VAE.
+[[tool]]
+name = "FLUX.3 Image klein"
+version = "Q4_K, revision 57dfa91d"
+license = "FLUX Kommunity License (not open source)"
+only_for = '`painter = "flux3"`'
+
+[[tool.file]]
+path = "models/flux3-klein/flux3-image-klein-Q4_K.gguf"
+bytes = 3514023104
+sha256 = "19ddbfbed61da4bb16ebf169aaf48e9e5db43aba557be1ee537e9f00f586092e"
+url = "https://huggingface.co/leejet/flux-3-image-klein-GGUF/resolve/57dfa91df2284f4985a4107c399d05d12e0f9b63/flux3-image-klein-Q4_K.gguf"
+
+[[tool]]
+name = "Qwen3-VL 4B text encoder"
+version = "Q4_K_M, revision 00c00da0"
+license = "Apache-2.0"
+only_for = '`painter = "flux3"`'
+
+[[tool.file]]
+path = "models/flux3-klein/Qwen3-VL-4B-Instruct-Q4_K_M.gguf"
+bytes = 2497282336
+sha256 = "d4dcd426bfba75752a312b266b80fec8136fbaca13c62d93b7ac41fa67f0492b"
+url = "https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/00c00da0690c4b14b5539b02c4ea5d7c9102b35e/Qwen3-VL-4B-Instruct-Q4_K_M.gguf"
+
 [[tool]]
 name = "TRELLIS.2 for 512"
 version = "q8, revision b351a711"
@@ -136,6 +161,49 @@ path = "models/trellis2-q8/dinov3.gguf"
 bytes = 323657920
 sha256 = "0dd4ffd4b46a248f5b7d49c35275d68461fbf73f57ddb4c1fa8afb4f7bb45a0d"
 url = "https://huggingface.co/ilintar/trellis2-gguf/resolve/b351a711f70feb136c98297c501a69b28586e594/q8/dinov3.gguf"
+
+[[tool]]
+name = "Pixal3D"
+version = "revision 51de7d17"
+license = "MIT"
+only_for = '`generator = "pixal3d"`'
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_shape_flow_1024.gguf"
+bytes = 2775572064
+sha256 = "346ff60a28cc265cb38a6a9b8078ad214334ebe9848003028afe1c0b36468ede"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_shape_flow_1024.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_shape_flow_512.gguf"
+bytes = 2775572064
+sha256 = "a4a99ba71e6065fa67b72fa903fbe7a7c1049eb6aee3c85df435d8795b846185"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_shape_flow_512.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_ss_flow.gguf"
+bytes = 2681588992
+sha256 = "113e00d1548d512e625eb76437cafd7fa2d79101efb4438fdb8b174ec21e559c"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_ss_flow.gguf"
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_tex_flow_1024.gguf"
+bytes = 2775670368
+sha256 = "f5e844e7627f93b0b1408cb498605cfccbe64a64cfb47f05d5a6d3dbbbb4f168"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_tex_flow_1024.gguf"
+
+# A part of Pixal3D that sharpens what it sees in the picture.
+[[tool]]
+name = "NAF"
+version = "revision 51de7d17"
+license = "Apache-2.0"
+only_for = '`generator = "pixal3d"`'
+
+[[tool.file]]
+path = "models/trellis2-q8/pixal3d_naf.gguf"
+bytes = 1334656
+sha256 = "f316aad461679060726df016e31f12a386c69785fc7d7da22278485f63541aa2"
+url = "https://huggingface.co/vegax87/Pixal3D/resolve/51de7d1764f4b735c4e3aaea40e5ba60c18ca707/pixal3d_naf.gguf"
 
 [[tool]]
 name = "openmoss"

@@ -25,10 +25,10 @@ use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
 use calyx_gen::editor::CalyxCtl;
 use calyx_gen::gpu::{self, Gpu};
-use calyx_gen::image::Flux2Klein;
-use calyx_gen::image_to_3d::Trellis2;
+use calyx_gen::image::{Flux2Klein, Flux3Klein};
+use calyx_gen::image_to_3d::TrellisCli;
 use calyx_gen::import::import;
-use calyx_gen::measure::measure;
+use calyx_gen::measure::{measure, Subject};
 use calyx_gen::mesh::Blender;
 use calyx_gen::model::{self, model, Workshop};
 use calyx_gen::motion::{Kimodo, Recorder};
@@ -62,7 +62,11 @@ struct Cli {
 enum Action {
     /// Lists every tool and model, and installs the missing ones once you
     /// approve the downloads.
-    Doctor,
+    Doctor {
+        /// Installs also what only some assets need.
+        #[arg(long)]
+        all: bool,
+    },
     /// Makes concept images: one whole object on a plain background. For the
     /// project's `vibe.toml` it makes four style sheets to choose from.
     Concept {
@@ -350,15 +354,20 @@ fn run(cli: Cli) -> Result<(), String> {
     let catalog = Catalog::built_in();
     let mut out = std::io::stdout();
     let with_studio = |project: &Path, run: &mut dyn FnMut(&Studio) -> Result<(), String>| {
+        let flux3 = Flux3Klein::installed(&catalog, &cli.tools);
         run(&Studio {
             project: &Project::open(project)?,
             tool: &Flux2Klein::installed(&catalog, &cli.tools)?,
+            flux3: flux3.as_ref().map(|tool| tool as _).map_err(String::clone),
             gpu: &Gpu::of_this_pc(),
             stages: &Stages::new(&cli.tools),
         })
     };
     match cli.command {
-        Action::Doctor => doctor(&catalog, &cli.tools, &mut std::io::stdin().lock(), &mut out),
+        Action::Doctor { all } => {
+            let mut input = std::io::stdin().lock();
+            doctor(&catalog, &cli.tools, all, &mut input, &mut out)
+        }
         Action::Concept {
             project,
             reference,
@@ -397,9 +406,14 @@ fn run(cli: Cli) -> Result<(), String> {
             blender,
             assets,
         } => {
+            let pixal3d = TrellisCli::pixal3d(&catalog, &cli.tools);
             let shop = Workshop {
                 project: &Project::open(&project)?,
-                tool: &Trellis2::installed(&catalog, &cli.tools)?,
+                tool: &TrellisCli::trellis2(&catalog, &cli.tools)?,
+                pixal3d: pixal3d
+                    .as_ref()
+                    .map(|tool| tool as _)
+                    .map_err(String::clone),
                 mesh: &Blender::find(blender, &cli.tools)?,
                 gpu: &Gpu::of_this_pc(),
                 stages: &Stages::new(&cli.tools),
@@ -416,12 +430,17 @@ fn run(cli: Cli) -> Result<(), String> {
         } => {
             let project = Project::open(&project)?;
             let blender = Blender::find(blender, &cli.tools)?;
-            let object = match object {
-                Some(object) => object,
+            let subject = match object {
+                Some(object) => Subject { object, tilt: 0.0 },
                 None => {
+                    let pixal3d = TrellisCli::pixal3d(&catalog, &cli.tools);
                     let shop = Workshop {
                         project: &project,
-                        tool: &Trellis2::installed(&catalog, &cli.tools)?,
+                        tool: &TrellisCli::trellis2(&catalog, &cli.tools)?,
+                        pixal3d: pixal3d
+                            .as_ref()
+                            .map(|tool| tool as _)
+                            .map_err(String::clone),
                         mesh: &blender,
                         gpu: &Gpu::of_this_pc(),
                         stages: &Stages::new(&cli.tools),
@@ -430,7 +449,7 @@ fn run(cli: Cli) -> Result<(), String> {
                     model::rough(&shop, &asset, &mut out)?
                 }
             };
-            measure(&project, &blender, &asset, &object, turn, &mut out)
+            measure(&project, &blender, &asset, &subject, turn, &mut out)
         }
         Action::Build {
             project,

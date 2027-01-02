@@ -51,6 +51,10 @@ impl GpuProbe for FreeGpu {
         Ok(8000)
     }
 
+    fn total_mib(&self) -> Result<u64, String> {
+        Ok(8192)
+    }
+
     fn programs(&self) -> Result<Vec<String>, String> {
         Ok(Vec::new())
     }
@@ -121,6 +125,7 @@ impl Game {
         let studio = Studio {
             project: &self.project(),
             tool: &painter,
+            flux3: Err("FLUX.3 is not installed".into()),
             gpu: &self.gpu(),
             stages: &Stages::new(&self.root.join("tools")),
         };

@@ -31,6 +31,10 @@ then shows what is missing or damaged, and downloads it only when the answer is
 `yes`. A download with another hash is deleted and refused. The zips stay in
 `downloads/`, because `doctor` compares the unpacked files' sizes with them.
 
+A tool with `only_for` in the catalog is needed by few assets. `doctor` lists it, and
+installs it only with `--all`. Now those are [Pixal3D](#pixal3d), with 11 GB, and
+[FLUX.3](#flux3), with 6 GB.
+
 The other commands compare only sizes before they start, which takes no time.
 Run `doctor` after a catalog entry changes. Otherwise old weights of the same
 size would make something that is stored and recorded under the new hash.
@@ -86,6 +90,7 @@ another folder there.
 description = "old brass oil lantern with a glass chimney"
 seed = 11   # 1 when left out; each further image adds 1
 images = 2  # 1 when left out
+painter = "flux3"      # else FLUX.2 klein
 image = "lantern.jpg"  # your own concept image, only if you have one
 
 [model]             # only for a prop
@@ -96,6 +101,8 @@ lods = 3            # levels of detail, 1 when left out
 collider = "box"    # or "hull", the convex hull, when left out
 concept = 2         # which concept image to use, 1 when left out
 seed = 1            # of the 3D generator, 1 when left out
+generator = "pixal3d"  # else TRELLIS.2
+tilt = 8            # degrees to lean the object back, 0 when left out
 ```
 
 The output goes to `assets/calyx_gen/props/lantern/`. `calyx_gen` writes a
@@ -254,6 +261,23 @@ follows the words "A single", so it needs no article. `-r <image>` gives the
 model that image in place of the vibe's [swatches](#what-carries-the-style). Use
 a crop of a surface, since the model copies whole objects.
 
+### FLUX.3
+
+`painter = "flux3"` draws the concept images of one asset with FLUX.3 Image klein. Use it
+when FLUX.2 leaves out something that the description names. Asked for a market stall with
+three crates of apples, FLUX.2 filled one box with apples, and FLUX.3 drew three crates.
+It also drew fewer shadows on the ground, which the 3D generator may take for a part.
+
+- **Install it with `calyx_gen doctor --all`.** It is 6 GB.
+- **An image takes 14 to 23 s** on a Radeon RX 9070 XT, and 36 s with swatches. It needs 3.8 GB
+  of GPU memory, and 5 GB with swatches, so a GPU with 8 GB is enough.
+- **It follows the vibe's swatches** too. Style sheets, textures and skies stay with FLUX.2.
+- **Its license is not open source.** Only who earns less than 5 million US dollars a year
+  may use the images commercially, and has to check them for unlawful content before they
+  are published. `record.json` names the license.
+
+[Other models](#other-models-that-were-tried) has the comparison.
+
 ### Your own image
 
 A prop or a [person](#people-from-a-concept-image) can start from your own drawing, photo or
@@ -287,6 +311,8 @@ A good image of a prop:
   pixels
 - has no thin wires, glass or small letters, which [become thick, opaque or
   garbled](#how-the-mesh-is-made)
+- has no pure black on the object. The 3D generator puts it on black, and made holes of a
+  black face and lost hands beside a black sleeve. Dark grey, such as `#2c2c2c`, works
 
 Any size and shape works. The 3D generator removes the background, also a busy
 one, but it may keep something that touches the object. Then cut the object out
@@ -304,9 +330,9 @@ cargo run --release -p calyx_gen -- import --project sandbox sandbox/asset_sourc
 `model` needs a `[model]` table and the concept image, and refuses an image made
 from another description, seed or [vibe](#one-style) than there is now, so run
 `concept` again after a change to the vibe's words or palette. An image
-[of your own](#your-own-image) is refused only after its file changed. TRELLIS.2 in
-trellis.cpp makes a dense object from the image, and `prop.py` turns that into
-the prop in Blender, on the CPU. It writes three files to the asset's folder:
+[of your own](#your-own-image) is refused only after its file changed. TRELLIS.2, or
+[Pixal3D](#pixal3d), makes a dense object from the image in trellis.cpp, and `prop.py`
+turns that into the prop in Blender, on the CPU. It writes three files to the asset's folder:
 
 - `<name>_mesh.glb`, with color, normal, and roughness and metalness textures as
   PNG. The prop stands on its origin, and each level of detail has half the
@@ -355,6 +381,84 @@ It then tore the rest of a filing cabinet to reach the budget.
 
 TRELLIS.2 garbles thin or small letters. A word of two or four thick letters
 that fills the front has a better chance.
+
+### Pixal3D
+
+`generator = "pixal3d"` makes the object with Pixal3D, which was trained from TRELLIS.2 to
+follow the picture point by point. Use it when the outline matters, as for a character
+drawn from the front. Both were given the picture of a wizard with two seeds each, and what
+they made was compared with the model that the picture was drawn after:
+
+| | TRELLIS.2 | Pixal3D |
+| --- | --- | --- |
+| Surface within 1% of the height from the model | 62% and 58% | 74% and 69% |
+| Time on a Radeon RX 9070 XT | 1 minute | 3 to 5 minutes |
+| GPU memory | 1.9 GB | 8.4 GB |
+
+On [four other models](#other-models-that-were-tried) it was better with the solid ones, a
+farmhouse, a hat and a tank, and worse with a crane of thin bars. It also left out the thin
+antenna of the tank. On average the two were
+equal. So keep TRELLIS.2 for thin parts.
+
+- **Install it with `calyx_gen doctor --all`.** It is 11 GB, which most people do not need.
+- **It needs a GPU with more than 8 GB**, and fails at once on a smaller one.
+- **It builds what the camera sees.** An object that was drawn from 8 degrees above leans 8
+  degrees forward. `tilt = 8` leans it back. TRELLIS.2 stands it up by itself.
+- **It takes a picture for one with hardly any perspective**, as concept images are. Told
+  otherwise, it distorted them. A photo from close by has more, and was not tried.
+- **The queue** has only TRELLIS.2, so it refuses an asset that asks for Pixal3D. `model`
+  does not use an object from Colab for one either.
+- **Its files** lie with those of TRELLIS.2, whose decoders it uses.
+
+### Other models that were tried
+
+Tried on 2 January 2027 on a Radeon RX 9070 XT with 16 GB and a PC with 32 GB of RAM. "8 GB"
+marks the runs that had at most 7 GB of GPU memory and 14 GB of RAM, which stands in for a
+smaller PC. No real one was tried. The memory is the most that a run added to the GPU's.
+
+**3D generators.** Four models that were made by hand, a farmhouse, a wizard's hat, a tank
+and a crane, were drawn from the front and a little above, and each generator got the
+pictures, with one seed. The share is how much of both surfaces lies within 1% of the
+object's diagonal from the other, as an F-score.
+
+| Generator | Farmhouse | Hat | Tank | Crane | Mean | Time for one | GPU memory |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| TRELLIS.2, 512 (the default) | 82% | 76% | 90% | 95% | 86% | 1 to 3 min | 1.7 to 5.5 GB |
+| TRELLIS.2, 1024 | 81% | 76% | 91% | 94% | 86% | 2 to 17 min | 3.0 to 9.6 GB |
+| Pixal3D | 85% | 86% | 92% | 80% | 86% | 2.5 to 10 min | 8.0 to 8.4 GB |
+| Hunyuan3D-2mini, also 8 GB | 85% | 73% | 83% | 97% | 85% | 30 s, and 45 s to load | 5.8 GB |
+| Hunyuan3D-2.1 | 80% | 68% | 79% | 94% | 80% | 1 min, and 1.5 min to load | 9.4 GB |
+| Hunyuan3D-2.0 | 68% | 71% | 80% | 90% | 77% | 45 s, and 1 min to load | 7.0 GB |
+| InstantMesh | 67% | 67% | 46% | 73% | 63% | 14 s, and 15 s to load | 8.3 GB |
+| InstantMesh, 8 GB | 67% | 70% | 39% | 76% | 63% | 16 s, and 16 s to load | 6.3 GB |
+| TripoSR, 8 GB | 61% | 52% | 45% | 53% | 53% | 10 s, and 7 s to load | 3.2 GB |
+
+- TRELLIS.2 for 1024 is not more accurate than for 512, and takes up to 17 minutes.
+- The Hunyuan3D runs made only the shape. Its license also excludes the EU, the United
+  Kingdom and South Korea, for what it makes too.
+- InstantMesh asked for 15 GB at once and failed, until its code was changed to work out the
+  weights of the surface in parts.
+- All but the two in trellis.cpp need Python and PyTorch, which `calyx_gen` does without.
+- Stable Fast 3D was not tried, as its weights need an account that accepted its license.
+
+**Image models.** Each drew a lantern, a market stall with three crates of apples and a
+signpost that says SWAMP INN, once. Nobody but the author of this table judged them.
+
+| Model | Time for one | GPU memory | What it drew |
+| --- | --- | --- | --- |
+| FLUX.2 klein 4B, Q4 (the default) | 10 to 30 s | 3.4 GB | good, one box of apples for three crates |
+| FLUX.2 klein 4B, Q4, 8 GB | 5 to 13 s | 3.4 GB | the same as above |
+| FLUX.2 klein 4B, Q8, 8 GB | 14 to 19 s | 5.1 GB | good |
+| FLUX.3 Image klein, Q8 | 30 to 33 s | 6.3 GB | good, follows the words best |
+| FLUX.3 Image klein, Q4, 8 GB (`flux3`) | 23 s | 3.8 GB | as good as Q8 |
+| Qwen-Image-2.1 Turbo, INT8 | 37 to 41 s | 7.5 GB | good, but its license is not commercial |
+| Z-Image-Turbo, BF16 | 43 to 50 s | 12.5 GB | good, but the signpost is cut off |
+| Z-Image-Turbo, Q8 | 26 to 30 s | 7.0 GB | the same as BF16 |
+| Z-Image-Turbo, Q4, 8 GB | 16 to 22 s | 4.3 GB | the signpost is cut off |
+| SDXL, FP16, 8 GB | 17 to 30 s | 5.5 GB | extra things, shadows and "SSWAMNP" |
+| HiDream-O1-Image dev, FP8 | 29 to 31 s | 9.5 GB | garbled, or not what was asked, also with a newer stable-diffusion.cpp |
+
+Z-Image-Turbo takes no reference image here, so it cannot follow the vibe's swatches.
 
 ### Rejected props
 
@@ -1103,10 +1207,11 @@ finishing of sounds, in a few seconds.
   started generator holds it too, so killing `calyx_gen` does not let a second
   job start beside it.
 - A job then waits until enough GPU memory is free, and names the programs
-  using the GPU. The limits are the `NEEDS_MIB` constants beside each tool,
-  measured on an RTX 2070. A 3D object waits for 3300 MiB and takes 2 to 5
-  minutes. How much it uses depends on the object: 1851 MiB for a lantern and
-  2951 MiB for a barrel.
+  using the GPU. It fails at once when the GPU never has so much. The limits are beside
+  each tool in the code, measured on an RTX 2070.
+  A 3D object waits for 3300 MiB and takes 2 to 5 minutes. How much it uses depends on
+  the object: 1851 MiB for a lantern and 2951 MiB for a barrel. One from
+  [Pixal3D](#pixal3d) waits for 8800 MiB, measured on an RX 9070 XT.
 - Kimodo runs on the processor. Its lock, `calyx_gen-motion.lock`, is another one, so
   people can be made while a GPU job runs or waits.
 - Blender does not use the GPU, and the lock is free while it works. Only the pictures of

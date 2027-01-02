@@ -27,6 +27,8 @@ pub struct MeasureJob {
     pub folder: PathBuf,
     /// The longest side, in meters.
     pub size: f64,
+    /// Degrees to lean it back, before the turn.
+    pub tilt: f64,
     /// Degrees to the left as seen from above, so that its front looks at -Y.
     pub turn: f64,
 }
@@ -74,19 +76,28 @@ pub(crate) fn rough(output: &Path) -> Option<PathBuf> {
     Some(output.join(FOLDER).join(ROUGH)).filter(|path| path.is_file())
 }
 
-/// Photographs `object` for the asset file at `asset`, in the size that its
+/// What to take pictures of.
+pub struct Subject {
+    /// A GLB.
+    pub object: PathBuf,
+    /// Degrees to lean it back.
+    pub tilt: f64,
+}
+
+/// Photographs `subject` for the asset file at `asset`, in the size that its
 /// `[model]` table gives.
 pub fn measure(
     project: &Project,
     surveyor: &dyn Surveyor,
     asset: &Path,
-    object: &Path,
+    subject: &Subject,
     turn: f64,
     out: &mut dyn Write,
 ) -> Result<(), String> {
     let (name, file) = project.asset::<AssetFile>(asset)?;
     let settings = file.model_settings(asset)?;
     let output = project.output(&name)?;
+    let object = &subject.object;
     let job = MeasureJob {
         object: std::path::absolute(object)
             .ok()
@@ -94,6 +105,7 @@ pub fn measure(
             .ok_or_else(|| format!("{} does not exist", object.display()))?,
         folder: output.join(FOLDER),
         size: settings.size,
+        tilt: subject.tilt,
         turn,
     };
     let Some(measured) = surveyor.measure(&job)? else {

@@ -168,40 +168,19 @@ impl Flux2Klein {
 
     const MODEL: &str = "FLUX.2 klein 4B";
 
-    /// The weights stay in RAM and the image is decoded in tiles, so that a
-    /// GPU with 8 GB can be shared with other programs.
-    const ARGUMENTS: [&str; 8] = [
-        "--cfg-scale",
-        "1.0",
-        "--sampling-method",
-        "euler",
-        "--steps",
-        "4",
-        "--offload-to-cpu",
-        "--vae-tiling",
-    ];
+    const STEPS: &str = "4";
 
     /// The tool as `catalog` pins it, once it is installed in `root`.
     pub fn installed(catalog: &Catalog, root: &Path) -> Result<Self, String> {
-        let info = Self::pinned(catalog)?;
-        for part in &info.parts {
-            catalog.installed(root, &part.name)?;
-        }
         Ok(Self {
             root: root.to_path_buf(),
-            info,
+            info: installed(catalog, root, Self::pinned(catalog)?)?,
         })
     }
 
     /// What its images are stored under, whether it is installed or not.
     pub fn pinned(catalog: &Catalog) -> Result<ToolInfo, String> {
-        let mut parts = vec!["stable-diffusion.cpp"];
-        if cfg!(windows) {
-            parts.push(CUDA_RUNTIME);
-        }
-        parts.extend(["Qwen3 4B text encoder", "FLUX.2 VAE"]);
-        let arguments = Self::ARGUMENTS.map(str::to_string);
-        ToolInfo::of(|name| catalog.tool(name), Self::MODEL, &parts, &arguments)
+        pinned(catalog, Self::MODEL, "Qwen3 4B text encoder", Self::STEPS)
     }
 }
 
@@ -224,34 +203,139 @@ impl ImageTool for Flux2Klein {
         output: &Path,
         lock: &GpuLock,
     ) -> Result<(), String> {
-        let models = self.root.join("models/flux2-klein");
-        let mut command = Command::new(self.root.join("tools/sd/sd-cli"));
-        command
-            .arg("--diffusion-model")
-            .arg(models.join("flux-2-klein-4b-Q4_0.gguf"))
-            .arg("--llm")
-            .arg(models.join("Qwen3-4B-Q4_K_M.gguf"))
-            .arg("--vae")
-            .arg(models.join("flux2-vae.safetensors"))
-            .args(&self.info.arguments)
-            .args(["-p", &request.prompt])
-            .args(["-s", &request.seed.to_string()])
-            .args(["-W", &request.width.to_string()])
-            .args(["-H", &request.height.to_string()])
-            .arg("-o")
-            .arg(output);
-        if let Some(reference) = &request.reference {
-            command.arg("-r").arg(&reference.path);
-        }
-        match request.wrap {
-            Wrap::None => {}
-            Wrap::LeftRight => {
-                command.arg("--circularx");
-            }
-            Wrap::All => {
-                command.arg("--circular");
-            }
-        }
-        lock.run(command, "sd-cli")
+        let weights = Weights {
+            diffusion: "flux2-klein/flux-2-klein-4b-Q4_0.gguf",
+            encoder: "flux2-klein/Qwen3-4B-Q4_K_M.gguf",
+        };
+        sd_cli(&self.root, &weights, &self.info, request, output, lock)
     }
+}
+
+/// FLUX.3 Image klein in the same program. It keeps to the words more closely and
+/// takes two to three times as long.
+pub struct Flux3Klein {
+    root: PathBuf,
+    info: ToolInfo,
+}
+
+impl Flux3Klein {
+    /// The free GPU memory a 1024 x 1024 image needs. Linux counted at most 3807 MiB
+    /// on an RX 9070 XT.
+    const NEEDS_MIB: u64 = 4000;
+
+    /// The same with a reference image, which added at most 5033 MiB there.
+    const NEEDS_MIB_WITH_REFERENCE: u64 = 5200;
+
+    /// The tool as `catalog` pins it, once it is installed in `root`.
+    pub fn installed(catalog: &Catalog, root: &Path) -> Result<Self, String> {
+        let encoder = "Qwen3-VL 4B text encoder";
+        let info = pinned(catalog, "FLUX.3 Image klein", encoder, "16")?;
+        Ok(Self {
+            root: root.to_path_buf(),
+            info: installed(catalog, root, info)?,
+        })
+    }
+}
+
+impl ImageTool for Flux3Klein {
+    fn info(&self) -> &ToolInfo {
+        &self.info
+    }
+
+    fn needs_mib(&self, request: &ImageRequest) -> u64 {
+        match request.reference {
+            Some(_) => Self::NEEDS_MIB_WITH_REFERENCE,
+            None => Self::NEEDS_MIB,
+        }
+    }
+
+    fn generate(
+        &self,
+        request: &ImageRequest,
+        output: &Path,
+        lock: &GpuLock,
+    ) -> Result<(), String> {
+        let weights = Weights {
+            diffusion: "flux3-klein/flux3-image-klein-Q4_K.gguf",
+            encoder: "flux3-klein/Qwen3-VL-4B-Instruct-Q4_K_M.gguf",
+        };
+        sd_cli(&self.root, &weights, &self.info, request, output, lock)
+    }
+}
+
+/// `info`, once all of it is installed in `root`.
+fn installed(catalog: &Catalog, root: &Path, info: ToolInfo) -> Result<ToolInfo, String> {
+    for part in &info.parts {
+        catalog.installed(root, &part.name)?;
+    }
+    Ok(info)
+}
+
+/// What the images of `model` in `sd-cli` are stored under.
+fn pinned(catalog: &Catalog, model: &str, encoder: &str, steps: &str) -> Result<ToolInfo, String> {
+    let mut parts = vec!["stable-diffusion.cpp"];
+    if cfg!(windows) {
+        parts.push(CUDA_RUNTIME);
+    }
+    parts.extend([encoder, "FLUX.2 VAE"]);
+    // The weights stay in RAM and the image is decoded in tiles, so that a
+    // GPU with 8 GB can be shared with other programs.
+    let arguments = [
+        "--cfg-scale",
+        "1.0",
+        "--sampling-method",
+        "euler",
+        "--steps",
+        steps,
+        "--offload-to-cpu",
+        "--vae-tiling",
+    ];
+    let arguments = arguments.map(str::to_string);
+    ToolInfo::of(|name| catalog.tool(name), model, &parts, &arguments)
+}
+
+/// The files of a model in `models` of the tools folder. Both FLUX models have the same VAE.
+struct Weights {
+    diffusion: &'static str,
+    encoder: &'static str,
+}
+
+/// Runs `sd-cli` of the tools folder `root` for `request`.
+fn sd_cli(
+    root: &Path,
+    weights: &Weights,
+    info: &ToolInfo,
+    request: &ImageRequest,
+    output: &Path,
+    lock: &GpuLock,
+) -> Result<(), String> {
+    let models = root.join("models");
+    let mut command = Command::new(root.join("tools/sd/sd-cli"));
+    command
+        .arg("--diffusion-model")
+        .arg(models.join(weights.diffusion))
+        .arg("--llm")
+        .arg(models.join(weights.encoder))
+        .arg("--vae")
+        .arg(models.join("flux2-klein/flux2-vae.safetensors"))
+        .args(&info.arguments)
+        .args(["-p", &request.prompt])
+        .args(["-s", &request.seed.to_string()])
+        .args(["-W", &request.width.to_string()])
+        .args(["-H", &request.height.to_string()])
+        .arg("-o")
+        .arg(output);
+    if let Some(reference) = &request.reference {
+        command.arg("-r").arg(&reference.path);
+    }
+    match request.wrap {
+        Wrap::None => {}
+        Wrap::LeftRight => {
+            command.arg("--circularx");
+        }
+        Wrap::All => {
+            command.arg("--circular");
+        }
+    }
+    lock.run(command, "sd-cli")
 }

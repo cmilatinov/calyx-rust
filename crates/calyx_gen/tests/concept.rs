@@ -78,6 +78,10 @@ impl GpuProbe for FakeProbe {
         Ok(self.free.get())
     }
 
+    fn total_mib(&self) -> Result<u64, String> {
+        Ok(8192)
+    }
+
     fn programs(&self) -> Result<Vec<String>, String> {
         self.free.set(self.more);
         Ok(vec!["brave.exe".into(), "Discord.exe".into()])
@@ -130,10 +134,23 @@ impl Setup {
         assets: &[PathBuf],
         reference: Option<&Path>,
     ) -> Result<String, String> {
+        let flux3 = Err("FLUX.3 is not installed".to_string());
+        self.run_with(gpu, tool, flux3, assets, reference)
+    }
+
+    fn run_with(
+        &self,
+        gpu: &Gpu,
+        tool: &FakePainter,
+        flux3: Result<&dyn ImageTool, String>,
+        assets: &[PathBuf],
+        reference: Option<&Path>,
+    ) -> Result<String, String> {
         let mut out = Vec::new();
         let studio = Studio {
             project: &Project::open(&self.game())?,
             tool,
+            flux3,
             gpu,
             stages: &Stages::new(&self.root.join("tools")),
         };
@@ -181,6 +198,34 @@ fn each_asset_gets_its_images_and_a_record() {
     ] {
         assert!(prompt.contains(words), "{prompt}");
     }
+}
+
+#[test]
+fn an_asset_file_can_ask_for_another_painter() {
+    let setup = Setup::new("painter");
+    let (flux2, flux3) = (FakePainter::new("v2"), FakePainter::new("v3"));
+    let text = "description = \"oil lamp\"";
+    let lamp = setup.asset("lamp.toml", text);
+    let sign = setup.asset("sign.toml", &format!("{text}\npainter = \"flux3\""));
+    let assets = [lamp, sign];
+
+    // Nothing is made before all of it can be.
+    let err = setup.run(&flux2, &assets).unwrap_err();
+    assert!(err.contains("FLUX.3 is not installed"), "{err}");
+    assert!(flux2.made().is_empty());
+
+    let gpu = setup.gpu(8000);
+    setup
+        .run_with(&gpu, &flux2, Ok(&flux3), &assets, None)
+        .unwrap();
+    assert_eq!((flux2.made(), flux3.made()), (vec![1], vec![1]));
+    let record = |name| -> serde_json::Value {
+        let record = std::fs::read(setup.output(name).join("record.json")).unwrap();
+        serde_json::from_slice(&record).unwrap()
+    };
+    assert_eq!(record("lamp")["painter"], "flux2");
+    assert_eq!(record("sign")["painter"], "flux3");
+    assert_eq!(record("sign")["parts"][0]["version"], "v3");
 }
 
 #[test]
@@ -235,6 +280,9 @@ fn a_reference_that_changes_during_the_run_is_refused() {
         fn free_mib(&self) -> Result<u64, String> {
             std::fs::write(&self.0, "after").unwrap();
             Ok(8000)
+        }
+        fn total_mib(&self) -> Result<u64, String> {
+            Ok(8192)
         }
         fn programs(&self) -> Result<Vec<String>, String> {
             Ok(Vec::new())
