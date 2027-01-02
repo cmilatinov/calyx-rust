@@ -82,7 +82,12 @@ impl Machine for Colab {
         // Without this, a missing sign-in would look like a busy Colab.
         self.units()?;
         for gpu in self.gpus {
-            let refused = colab(&["new", "-s", SESSION, "--gpu", gpu]).err();
+            let mut new = vec!["new", "-s", SESSION, "--gpu", gpu];
+            // The parts of a model that do not fit on this GPU wait in the machine's memory.
+            if *gpu == "T4" {
+                new.push("--high-mem");
+            }
+            let refused = colab(&new).err();
             // It may exist although the answer was lost on the way.
             if self.is_running()? {
                 return Ok(Some(gpu.to_string()));

@@ -52,4 +52,12 @@ source this file does not credit.
 - License and credit: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
 - Notes: cut and mixed. Noise as loud as the tail of 668561 replaces the voices in it.
 
+## Generated sound of taking a powerup
+
+- Source: made with MOSS-SoundEffect v2.0
+  (https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0) from
+  `asset_sources/sounds/powerup_taken.toml`.
+- File: `assets/game/sounds/powerup_taken.wav`
+- License and credit: the model is under the Apache License 2.0.
+
 Every other file in `assets/game/sounds/` is synthesized and has no third-party source.

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "e6ddad67-ddbf-5dc3-a47c-38d4ef2e81c1",
+    "name": "game/prefabs/props/powerup_turbo",
+    "display_name": "powerup_turbo",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Catalog, Tool, CUDA_RUNTIME};
 use crate::gpu::GpuLock;
@@ -22,7 +22,7 @@ pub trait ImageTool {
 }
 
 /// What an asset's record says about the tool that made it.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ToolInfo {
     pub model: String,
     /// The license of the model.
@@ -62,7 +62,7 @@ impl ToolInfo {
         Self::of(|name| catalog.on_colab(name), model, parts, arguments)
     }
 
-    fn of<'a>(
+    pub(crate) fn of<'a>(
         find: impl Fn(&str) -> Result<&'a Tool, String>,
         model: &str,
         parts: &[&str],
@@ -98,7 +98,7 @@ impl ToolInfo {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Part {
     pub name: String,
     pub version: String,
@@ -183,15 +183,25 @@ impl Flux2Klein {
 
     /// The tool as `catalog` pins it, once it is installed in `root`.
     pub fn installed(catalog: &Catalog, root: &Path) -> Result<Self, String> {
+        let info = Self::pinned(catalog)?;
+        for part in &info.parts {
+            catalog.installed(root, &part.name)?;
+        }
+        Ok(Self {
+            root: root.to_path_buf(),
+            info,
+        })
+    }
+
+    /// What its images are stored under, whether it is installed or not.
+    pub fn pinned(catalog: &Catalog) -> Result<ToolInfo, String> {
         let mut parts = vec!["stable-diffusion.cpp"];
         if cfg!(windows) {
             parts.push(CUDA_RUNTIME);
         }
         parts.extend(["Qwen3 4B text encoder", "FLUX.2 VAE"]);
-        Ok(Self {
-            root: root.to_path_buf(),
-            info: ToolInfo::installed(catalog, root, Self::MODEL, &parts, &Self::ARGUMENTS)?,
-        })
+        let arguments = Self::ARGUMENTS.map(str::to_string);
+        ToolInfo::of(|name| catalog.tool(name), Self::MODEL, &parts, &arguments)
     }
 }
 

@@ -817,6 +817,7 @@ pub(crate) fn advance_bomb(scene: &mut Scene, object: GameObject, dt: f32) {
                 hitstop: 0.05,
                 shake: 0.6,
                 attack: Some(attack),
+                ..Default::default()
             },
         );
     }
@@ -1057,6 +1058,7 @@ pub(crate) fn update_slam(
                 hitstop: 0.06,
                 shake: 0.6,
                 attack: Some(attack),
+                ..Default::default()
             },
         );
     }

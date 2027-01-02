@@ -6,9 +6,8 @@ use serde_json::{json, Value};
 
 use crate::catalog::Catalog;
 use crate::colab::Job;
-use crate::colab_skeleton;
 use crate::image::ToolInfo;
-use crate::queue::{script, setup_job, Kind};
+use crate::queue::{script, setup_job};
 
 /// The program that runs the model, and the other models it needs.
 const PARTS: [&str; 3] = ["ComfyUI", "BiRefNet for ComfyUI", "DINOv3 for ComfyUI"];
@@ -16,7 +15,7 @@ const PARTS: [&str; 3] = ["ComfyUI", "BiRefNet for ComfyUI", "DINOv3 for ComfyUI
 const TEXTURE: u32 = 2048;
 
 /// How objects of one kind are made.
-struct Recipe {
+pub struct Recipe {
     model: &'static str,
     /// Its files for the shape and colors, for their shape and for their colors.
     models: [&'static str; 3],
@@ -32,7 +31,7 @@ struct Recipe {
     view: Option<f64>,
 }
 
-const PROP: Recipe = Recipe {
+pub const PROP: Recipe = Recipe {
     model: "TRELLIS.2",
     models: [
         "trellis_2_bf16.safetensors",
@@ -46,7 +45,7 @@ const PROP: Recipe = Recipe {
     view: None,
 };
 
-const PERSON: Recipe = Recipe {
+pub const PERSON: Recipe = Recipe {
     model: "SDForcer",
     models: [
         "sdforcer_bf16.safetensors",
@@ -60,15 +59,6 @@ const PERSON: Recipe = Recipe {
     view: Some(35.0),
 };
 
-impl Kind {
-    fn recipe(self) -> &'static Recipe {
-        match self {
-            Kind::Prop => &PROP,
-            Kind::Person => &PERSON,
-        }
-    }
-}
-
 /// Where the job reads and writes on the machine.
 const IMAGE: &str = "/content/calyx_image.png";
 const OBJECT: &str = "/content/calyx_object.glb";
@@ -78,12 +68,12 @@ const OUTLINE_ON_MACHINE: &str = "/content/calyx_outline.png";
 /// Where the object is in the concept image, white on black, beside the object.
 pub(crate) const OUTLINE: &str = "outline.png";
 
+pub(crate) const MACHINE: &str = include_str!("colab/machine.py");
 pub(crate) const COMFY: &str = include_str!("colab/comfy.py");
 const OBJECT_SCRIPT: &str = include_str!("colab/object.py");
 
 /// What a record says about it, and what decides which stored object is used.
-pub fn info(catalog: &Catalog, kind: Kind) -> Result<ToolInfo, String> {
-    let recipe = kind.recipe();
+pub fn info(catalog: &Catalog, recipe: &Recipe) -> Result<ToolInfo, String> {
     let mut arguments = vec![
         format!("resolution {}", recipe.resolution),
         format!("triangles {}", recipe.triangles),
@@ -99,26 +89,21 @@ pub fn info(catalog: &Catalog, kind: Kind) -> Result<ToolInfo, String> {
 }
 
 /// Installs the program and the models on the machine.
-pub fn setup(catalog: &Catalog, kind: Kind) -> Result<Job, String> {
-    let settings = json!({ "files": files(catalog, kind)? });
-    let mut script = script(&settings, &[COMFY, "set_up()"]);
-    if kind == Kind::Person {
-        script = format!("{script}\n{}", colab_skeleton::setup(catalog)?);
-    }
-    Ok(setup_job(script))
+pub fn setup(catalog: &Catalog, recipe: &Recipe) -> Result<Job, String> {
+    let settings = json!({ "files": files(catalog, recipe)? });
+    Ok(setup_job(script(&settings, &[COMFY, "set_up()"])))
 }
 
 /// Makes the object in `image` and writes it to `object`, with [`OUTLINE`] beside it.
 pub fn job(
     catalog: &Catalog,
-    kind: Kind,
+    recipe: &Recipe,
     image: &Path,
     seed: u32,
     object: &Path,
 ) -> Result<Job, String> {
-    let recipe = kind.recipe();
     let settings = json!({
-        "files": files(catalog, kind)?,
+        "files": files(catalog, recipe)?,
         "image": IMAGE,
         "object": OBJECT,
         "outline": OUTLINE_ON_MACHINE,
@@ -145,8 +130,8 @@ pub fn job(
 }
 
 /// The files of the program and the models, as the catalog pins them.
-fn files(catalog: &Catalog, kind: Kind) -> Result<Vec<Value>, String> {
-    let names = [&[kind.recipe().model], &PARTS[..]].concat();
+fn files(catalog: &Catalog, recipe: &Recipe) -> Result<Vec<Value>, String> {
+    let names = [&[recipe.model], &PARTS[..]].concat();
     files_of(catalog, &names)
 }
 

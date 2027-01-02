@@ -2,30 +2,40 @@
 //! material needs beside its color.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use image::{imageops, ImageBuffer, ImageError, Luma, Rgb, RgbImage};
+use image::{imageops, DynamicImage, ImageBuffer, ImageError, Luma, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use calyx_authoring::TYPE_MATERIAL;
 
+use crate::colab_texture::FILES;
 use crate::concept::{self, Studio};
 use crate::correct::{correct, Correction};
-use crate::image::{ImageRequest, ToolInfo, Wrap};
+use crate::hash;
+use crate::image::{ImageRequest, Reference, ToolInfo, Wrap};
 use crate::import::{asset_id, write_meta, write_repeating_meta};
 use crate::material::pbr_material;
 use crate::plane::{from_srgb, luminance, to_srgb, Plane};
-use crate::project::{description, ASSET_PREFIX};
+use crate::project::{description, Project, ASSET_PREFIX};
+use crate::stage::Stages;
 use crate::vibe::{Style, Vibe};
 
-/// Width and height of a texture.
+/// Width and height of a texture made on this PC. The [queue](crate::queue) doubles it.
 pub const SIZE: u32 = 1024;
 
 /// Width and height of one tile in the image for review, which has 3 x 3.
 const REVIEW_TILE: u32 = 512;
 
+/// The image for review.
+const TILED: &str = "tiled.png";
+
+/// The stage that keeps the pictures.
+const STAGE: &str = "texture";
+
 /// One asset file for a texture.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextureFile {
     /// The surface in plain words, such as "weathered grey wooden planks".
@@ -35,7 +45,8 @@ pub struct TextureFile {
     #[serde(default = "one")]
     pub seed: u32,
     /// Multiplies how deep the surface is. Dark parts are the deep ones, and
-    /// a negative number makes them the raised ones.
+    /// a negative number makes them the raised ones. The queue's generator sees
+    /// which ones are, so only the size of the number counts there.
     #[serde(default = "normal_relief")]
     pub relief: f32,
 }
@@ -115,15 +126,30 @@ pub struct Maps {
     pub correction: Option<Correction>,
 }
 
+/// What made a texture or a sky, for its record.
+pub(crate) struct Origin<'a> {
+    pub tool: &'a ToolInfo,
+    /// What made the picture, when `tool` made only the maps.
+    pub picture_tool: Option<&'a ToolInfo>,
+    /// The Colab units it used.
+    pub units: Option<f64>,
+    /// What the picture was made from.
+    pub request: &'a Value,
+}
+
 #[derive(Serialize)]
 struct Record<'a> {
     asset: &'a str,
     #[serde(flatten)]
     tool: &'a ToolInfo,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    picture_tool: Option<&'a ToolInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    units: Option<f64>,
     material: Material,
     relief: f32,
     correction: &'a Option<Correction>,
-    /// The width of one repeat that gives the vibe's texture density.
+    /// The width of one repeat that gives the vibe's texture density at [`SIZE`].
     #[serde(skip_serializing_if = "Option::is_none")]
     meters: Option<f32>,
     images: [ImageRecord<'a>; 1],
@@ -133,7 +159,7 @@ struct Record<'a> {
 struct ImageRecord<'a> {
     file: &'a str,
     #[serde(flatten)]
-    request: &'a ImageRequest,
+    request: &'a Value,
 }
 
 /// Makes the texture set of every asset file in `assets`, with a 3 x 3 tiled
@@ -146,30 +172,146 @@ pub fn texture(studio: &Studio, assets: &[PathBuf], out: &mut dyn Write) -> Resu
     let style = Style::of(studio.project)?;
     let vibe = style.as_ref().map(|style| &style.vibe);
     for (name, asset) in &assets {
-        let request = ImageRequest {
-            prompt: prompt(&asset.description, style.as_ref()),
-            seed: asset.seed.into(),
-            width: SIZE,
-            height: SIZE,
-            wrap: Wrap::All,
-            reference: None,
-        };
+        let request = request(asset, style.as_ref());
         let _ = write!(out, "{name}: ");
-        let path = concept::image(studio, "texture", &request, out)?;
-        let source = image::open(&path)
-            .map_err(|err| format!("cannot read {}: {err}", path.display()))?
-            .to_rgb8();
-        write_output(
-            studio,
-            name,
-            asset,
-            vibe,
-            &request,
-            &maps(&source, asset, vibe),
-        )
-        .map_err(|err| format!("cannot write the maps of {name}: {err}"))?;
+        let path = concept::image(studio, STAGE, &request, out)?;
+        let maps = maps(&open(&path)?.to_rgb8(), asset, vibe);
+        let origin = Origin {
+            tool: studio.tool.info(),
+            picture_tool: None,
+            units: None,
+            request: &serde_json::to_value(&request).expect("requests serialize"),
+        };
+        write_output(studio.project, name, asset, vibe, &origin, &maps)
+            .map_err(|err| format!("cannot write the maps of {name}: {err}"))?;
     }
     Ok(())
+}
+
+fn request(asset: &TextureFile, style: Option<&Style>) -> ImageRequest {
+    ImageRequest {
+        prompt: prompt(&asset.description, style),
+        seed: asset.seed.into(),
+        width: SIZE,
+        height: SIZE,
+        wrap: Wrap::All,
+        reference: None,
+    }
+}
+
+fn open(path: &Path) -> Result<DynamicImage, String> {
+    image::open(path).map_err(|err| format!("cannot read {}: {err}", path.display()))
+}
+
+/// A texture that the developer approved, for the queue.
+pub(crate) struct Approved {
+    pub name: String,
+    pub asset: TextureFile,
+    /// The picture before its baked light was evened out.
+    pub picture: Reference,
+    /// What it was made from, as a record has it.
+    pub request: Value,
+}
+
+/// The texture of the asset file at `path` as `texture` made it with `tool`, unless the
+/// asset file or the look of the vibe changed since.
+pub(crate) fn approved(
+    project: &Project,
+    stages: &Stages,
+    tool: &ToolInfo,
+    path: &Path,
+) -> Result<Approved, String> {
+    let (name, asset) = project.asset::<TextureFile>(path)?;
+    let request = request(&asset, Style::of(project)?.as_ref());
+    let again = |what: &str| format!("{name}: its texture {what}; run `calyx_gen texture`");
+    let record: Value = std::fs::read(project.made(&name).join("record.json"))
+        .ok()
+        .and_then(|text| serde_json::from_slice(&text).ok())
+        .ok_or_else(|| again("does not exist"))?;
+    let made = &record["images"][0];
+    if made["prompt"] != request.prompt.as_str() || made["seed"] != request.seed {
+        return Err(again("is not what the asset file and the vibe describe"));
+    }
+    let folder = concept::image_stage(stages, tool, STAGE, &request)
+        .finished()
+        .ok_or_else(|| again("was not made on this PC"))?;
+    let picture = folder.join(concept::IMAGE);
+    Ok(Approved {
+        picture: Reference {
+            sha256: hash::of_file(&picture)?,
+            path: picture,
+        },
+        request: serde_json::to_value(&request).expect("requests serialize"),
+        name,
+        asset,
+    })
+}
+
+/// Finishes the maps that [`colab_texture`](crate::colab_texture) wrote to `folder`, and
+/// writes them in place of the ones from this PC. Returns the image to look at.
+pub(crate) fn finish(
+    project: &Project,
+    name: &str,
+    asset: &TextureFile,
+    origin: &Origin,
+    folder: &Path,
+) -> Result<PathBuf, String> {
+    let style = Style::of(project)?;
+    let vibe = style.as_ref().map(|style| &style.vibe);
+    let maps = made_maps(folder, asset, vibe)?;
+    write_output(project, name, asset, vibe, origin, &maps)
+        .map_err(|err| format!("cannot write the maps of {name}: {err}"))?;
+    Ok(project.output(name)?.join(TILED))
+}
+
+/// The maps in `folder` with the metalness and relief that `asset` sets, moved toward
+/// `vibe`.
+fn made_maps(folder: &Path, asset: &TextureFile, vibe: Option<&Vibe>) -> Result<Maps, String> {
+    let [color, height, normal, roughness, occlusion] =
+        FILES.map(|name| open(&folder.join(format!("{name}.png"))));
+    let properties = asset.material.properties();
+    let mut color = without_baked_light(&color?.to_rgb8(), properties.baked);
+    let (width, rows) = color.dimensions();
+    let (roughness, occlusion) = (roughness?.to_rgb8(), occlusion?.to_rgb8());
+    let normal = normal?.to_rgb8();
+    let height = height?.to_luma16();
+    let sizes = [
+        roughness.dimensions(),
+        occlusion.dimensions(),
+        normal.dimensions(),
+    ];
+    if sizes.iter().any(|size| *size != (width, rows)) || height.dimensions() != (width, rows) {
+        return Err("the maps from Colab differ in size".to_string());
+    }
+    // The generator gives grey values as three channels that differ slightly.
+    let grey =
+        |pixel: &Rgb<u8>| (pixel.0.iter().map(|&value| u32::from(value)).sum::<u32>() / 3) as u8;
+    let mut orm = RgbImage::from_fn(width, rows, |x, y| {
+        let metalness = (properties.metalness * 255.0) as u8;
+        Rgb([
+            grey(occlusion.get_pixel(x, y)),
+            grey(roughness.get_pixel(x, y)),
+            metalness,
+        ])
+    });
+    let correction = vibe.map(|vibe| correct(vibe, &mut color, &mut orm, false, |_, _| true));
+    let relief = asset.relief.abs();
+    let normal = RgbImage::from_fn(width, rows, |x, y| {
+        let [right, up, out] = normal
+            .get_pixel(x, y)
+            .0
+            .map(|axis| f32::from(axis) / 127.5 - 1.0);
+        let (right, up, out) = (right * relief, up * relief, out.max(0.01));
+        let length = (right * right + up * up + out * out).sqrt();
+        Rgb([right, up, out].map(|axis| ((axis / length * 0.5 + 0.5) * 255.0).round() as u8))
+    });
+    Ok(Maps {
+        color,
+        height,
+        normal,
+        orm,
+        correction,
+    })
 }
 
 fn prompt(description: &str, style: Option<&Style>) -> String {
@@ -282,14 +424,14 @@ fn tiled(image: &RgbImage) -> RgbImage {
 }
 
 fn write_output(
-    studio: &Studio,
+    project: &Project,
     name: &str,
     asset: &TextureFile,
     vibe: Option<&Vibe>,
-    request: &ImageRequest,
+    origin: &Origin,
     maps: &Maps,
 ) -> Result<(), String> {
-    let folder = studio.project.output(name)?;
+    let folder = project.output(name)?;
     let leaf = name.rsplit('/').next().unwrap_or(name);
     let map = |map: &str| format!("{ASSET_PREFIX}/{name}/{map}");
     let file = |err: std::io::Error| err.to_string();
@@ -305,19 +447,19 @@ fn write_output(
     maps.height.save(folder.join("height.png")).map_err(text)?;
     maps.normal.save(folder.join("normal.png")).map_err(text)?;
     maps.orm.save(folder.join("orm.png")).map_err(text)?;
-    tiled(&maps.color)
-        .save(folder.join("tiled.png"))
-        .map_err(text)?;
+    tiled(&maps.color).save(folder.join(TILED)).map_err(text)?;
     let record = Record {
         asset: name,
-        tool: studio.tool.info(),
+        tool: origin.tool,
+        picture_tool: origin.picture_tool,
+        units: origin.units,
         material: asset.material,
         relief: asset.relief,
         correction: &maps.correction,
         meters: vibe.map(Vibe::tile_meters),
         images: [ImageRecord {
             file: "color.png",
-            request,
+            request: origin.request,
         }],
     };
     concept::write_record(&folder, &record)

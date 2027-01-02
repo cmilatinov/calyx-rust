@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! <tools>/queue/<number>/item.json    what to make and how far it is
-//! <tools>/queue/<number>/image.png    the approved concept image
+//! <tools>/queue/<number>/image.png    the approved image, unless it is a sound or music
 //! ```
 
 use std::io::Write;
@@ -18,16 +18,20 @@ use serde_json::Value;
 
 use crate::catalog::Catalog;
 use crate::colab::{Job, Machine};
-use crate::colab_object;
-use crate::colab_skeleton;
+use crate::colab_object::{self, Recipe, MACHINE, PERSON, PROP};
 use crate::concept::copy_unchanged;
 use crate::glb::Glb;
 use crate::gpu::take_turn;
 use crate::hash;
-use crate::image::Reference;
-use crate::model::{approved, object_stage};
+use crate::image::{Flux2Klein, Reference, ToolInfo};
+use crate::model::{self, object_stage};
+use crate::music::{self, MusicFile};
 use crate::project::Project;
+use crate::sfx::{self, SoundFile};
+use crate::sky::{self, SkyFile};
 use crate::stage::{Stage, Stages};
+use crate::texture::{self, Origin, TextureFile};
+use crate::{colab_music, colab_skeleton, colab_sky, colab_sound, colab_texture};
 
 const ITEM: &str = "item.json";
 const IMAGE: &str = "image.png";
@@ -58,14 +62,37 @@ pub struct Worker<'a> {
 pub enum Kind {
     Prop,
     Person,
+    Texture,
+    Sky,
+    Sfx,
+    Music,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Item {
-    kind: Kind,
     /// The game's folder.
     project: PathBuf,
     asset: String,
+    #[serde(flatten)]
+    order: Order,
+    state: State,
+}
+
+/// What to make, with a copy of all that was approved.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Order {
+    Prop(Figure),
+    Person(Figure),
+    Texture(Surface),
+    Sky(Panorama),
+    Sfx { sound: SoundFile },
+    Music { track: MusicFile },
+}
+
+/// A prop or a person.
+#[derive(Debug, Deserialize, Serialize)]
+struct Figure {
     /// The approved image, without its place.
     image_sha256: String,
     seed: u32,
@@ -74,7 +101,46 @@ struct Item {
     height: Option<f64>,
     /// Where the image came from, for the record.
     concept: Value,
-    state: State,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Surface {
+    /// The approved picture, without its place.
+    image_sha256: String,
+    texture: TextureFile,
+    /// What the picture was made from and with, for the record.
+    request: Value,
+    picture_tool: ToolInfo,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Panorama {
+    /// The approved picture, without its place.
+    image_sha256: String,
+    sky: SkyFile,
+    /// What the picture was made from and with, for the record.
+    request: Value,
+    picture_tool: ToolInfo,
+}
+
+impl Order {
+    fn kind(&self) -> Kind {
+        match self {
+            Self::Prop(_) => Kind::Prop,
+            Self::Person(_) => Kind::Person,
+            Self::Texture(_) => Kind::Texture,
+            Self::Sky(_) => Kind::Sky,
+            Self::Sfx { .. } => Kind::Sfx,
+            Self::Music { .. } => Kind::Music,
+        }
+    }
+}
+
+/// An item to add, with its image.
+struct New {
+    asset: String,
+    image: Option<Reference>,
+    order: Order,
 }
 
 #[derive(Debug, Deserialize, PartialEq, Serialize)]
@@ -103,6 +169,15 @@ struct Record<'a> {
     concept: &'a Value,
 }
 
+/// What one item's jobs share.
+struct Bench<'a> {
+    worker: &'a Worker<'a>,
+    rented: &'a mut Option<Rented>,
+    kind: Kind,
+    /// What the item used, also when it fails.
+    units: Option<f64>,
+}
+
 /// The rented machine while it runs, with the kinds it is set up for.
 struct Rented {
     since: Instant,
@@ -122,8 +197,8 @@ impl Queue<'_> {
         }
     }
 
-    /// Adds the approved concept images of `assets` to the end. An asset that
-    /// waits already, or that failed, is replaced.
+    /// Adds what the developer approved of `assets` to the end: the image, or the
+    /// description of a sound or track. An asset that waits already, or that failed, is replaced.
     pub fn add(
         &self,
         kind: Kind,
@@ -132,40 +207,110 @@ impl Queue<'_> {
         out: &mut dyn Write,
     ) -> Result<(), String> {
         // A mistake in any file shows before the first one is added.
-        let approved = approved(project, kind, assets)?;
+        let approved = assets
+            .iter()
+            .map(|path| self.approved(kind, project, path))
+            .collect::<Result<Vec<_>, _>>()?;
         let old = self.items()?;
         // A new batch starts with an empty list.
         let new_batch = !old
             .iter()
             .any(|(_, item)| matches!(item.state, State::Waiting | State::Running));
         for (place, item) in &old {
-            let again = item.kind == kind
+            let again = item.order.kind() == kind
                 && item.project == project.folder()
-                && approved.iter().any(|prop| prop.name == item.asset);
+                && approved.iter().any(|new| new.asset == item.asset);
             let done = matches!(item.state, State::Finished(_));
             if item.state != State::Running && (again || new_batch && done) {
                 remove(place)?;
             }
         }
-        for prop in approved {
+        for new in approved {
             let place = self.new_place()?;
-            copy_unchanged(&prop.image, &place).and_then(|copy| {
-                std::fs::rename(copy, place.join(IMAGE)).map_err(|err| err.to_string())
-            })?;
+            if let Some(image) = &new.image {
+                copy_unchanged(image, &place).and_then(|copy| {
+                    std::fs::rename(copy, place.join(IMAGE)).map_err(|err| err.to_string())
+                })?;
+            }
             let item = Item {
-                kind,
                 project: project.folder().to_path_buf(),
-                asset: prop.name,
-                image_sha256: prop.image.sha256,
-                seed: prop.seed,
-                height: prop.height,
-                concept: prop.concept,
+                asset: new.asset,
+                order: new.order,
                 state: State::Waiting,
             };
             item.write(&place)?;
             let _ = writeln!(out, "Added {} as {}", item.asset, number(&place));
         }
         Ok(())
+    }
+
+    /// What the asset file at `path` asks for.
+    fn approved(&self, kind: Kind, project: &Project, path: &Path) -> Result<New, String> {
+        if let Kind::Prop | Kind::Person = kind {
+            let is_person = kind == Kind::Person;
+            let approved = model::approved(project, path, is_person)?;
+            let figure = Figure {
+                image_sha256: approved.image.sha256.clone(),
+                seed: approved.seed,
+                height: approved.height,
+                concept: approved.concept,
+            };
+            return Ok(New {
+                asset: approved.name,
+                image: Some(approved.image),
+                order: match is_person {
+                    true => Order::Person(figure),
+                    false => Order::Prop(figure),
+                },
+            });
+        }
+        if kind == Kind::Sfx {
+            let (asset, sound) = project.asset::<SoundFile>(path)?;
+            sound
+                .request(1, colab_sound::LONGEST_SECONDS)
+                .map_err(|err| format!("{}: {err}", path.display()))?;
+            return Ok(New {
+                asset,
+                image: None,
+                order: Order::Sfx { sound },
+            });
+        }
+        if kind == Kind::Music {
+            let (asset, track) = project.asset::<MusicFile>(path)?;
+            track
+                .full_request(1)
+                .map_err(|err| format!("{}: {err}", path.display()))?;
+            return Ok(New {
+                asset,
+                image: None,
+                order: Order::Music { track },
+            });
+        }
+        let picture_tool = Flux2Klein::pinned(self.catalog)?;
+        if kind == Kind::Sky {
+            let approved = sky::approved(project, self.stages, &picture_tool, path)?;
+            return Ok(New {
+                asset: approved.name,
+                order: Order::Sky(Panorama {
+                    image_sha256: approved.picture.sha256.clone(),
+                    sky: approved.asset,
+                    request: approved.request,
+                    picture_tool,
+                }),
+                image: Some(approved.picture),
+            });
+        }
+        let approved = texture::approved(project, self.stages, &picture_tool, path)?;
+        Ok(New {
+            asset: approved.name,
+            order: Order::Texture(Surface {
+                image_sha256: approved.picture.sha256.clone(),
+                texture: approved.asset,
+                request: approved.request,
+                picture_tool,
+            }),
+            image: Some(approved.picture),
+        })
     }
 
     /// Lists every item and how far it is.
@@ -266,9 +411,15 @@ impl Queue<'_> {
     ) -> Result<(), String> {
         let _ = writeln!(out, "{}:", item.asset);
         item.set(State::Running, place)?;
-        let mut units = Some(0.0);
-        let made = self.object(worker, rented, place, &item, &mut units, out);
-        match made.and_then(|object| self.deliver(&item, &object, units)) {
+        let mut bench = Bench {
+            worker,
+            rented,
+            kind: item.order.kind(),
+            units: Some(0.0),
+        };
+        let made = self.result(&mut bench, place, &item, out);
+        let units = bench.units;
+        match made {
             Ok(file) => {
                 let _ = writeln!(out, "  finished, {}: {}", used(units), file.display());
                 item.set(State::Finished(units), place)
@@ -280,80 +431,168 @@ impl Queue<'_> {
         }
     }
 
-    /// The object of `item`, made now unless an earlier run made it. Adds what it
-    /// used to `units`, also when it fails.
-    fn object(
+    /// Makes `item` and writes it to the project. Returns the file to look at.
+    fn result(
         &self,
-        worker: &Worker,
-        rented: &mut Option<Rented>,
+        bench: &mut Bench,
         place: &Path,
         item: &Item,
-        units: &mut Option<f64>,
         out: &mut dyn Write,
     ) -> Result<PathBuf, String> {
-        let image = Reference {
+        let image = |sha256: &str| Reference {
             path: place.join(IMAGE),
-            sha256: item.image_sha256.clone(),
+            sha256: sha256.to_string(),
         };
-        let info = colab_object::info(self.catalog, item.kind)?;
-        let stage = object_stage(self.stages, &info, &image, item.seed);
-        let object = self.on_machine(worker, rented, item.kind, &stage, units, out, |object| {
-            colab_object::job(self.catalog, item.kind, &image.path, item.seed, object)
-        })?;
-        if item.kind == Kind::Prop {
-            return Ok(object);
+        match &item.order {
+            Order::Prop(prop) => {
+                let image = image(&prop.image_sha256);
+                let object = self.object(bench, &PROP, &image, prop.seed, out)?;
+                let tool = colab_object::info(self.catalog, &PROP)?;
+                self.deliver_figure(item, prop, &tool, &object, bench.units)
+            }
+            Order::Person(person) => {
+                let image = image(&person.image_sha256);
+                let object = self.object(bench, &PERSON, &image, person.seed, out)?;
+                let skeleton = colab_skeleton::info(self.catalog)?;
+                let decides = (hash::of_file(&object)?, person.seed, skeleton.versions());
+                let stage = self.stages.stage("skeleton", &decides);
+                let made = self.on_machine(bench, &stage, out, |folder| {
+                    let skinned = folder.join(model::GENERATED);
+                    Ok(colab_skeleton::job(&object, person.seed, &skinned))
+                })?;
+                let mut tool = colab_object::info(self.catalog, &PERSON)?;
+                tool.parts.extend(skeleton.parts);
+                let skinned = made.join(model::GENERATED);
+                self.deliver_figure(item, person, &tool, &skinned, bench.units)
+            }
+            Order::Texture(surface) => {
+                let picture = image(&surface.image_sha256);
+                let tool = colab_texture::info(self.catalog)?;
+                let decides = (&picture, &tool.arguments, tool.versions());
+                let stage = self.stages.stage("texture-maps", &decides);
+                let maps = self.on_machine(bench, &stage, out, |folder| {
+                    Ok(colab_texture::job(&picture.path, folder))
+                })?;
+                let origin = Origin {
+                    tool: &tool,
+                    picture_tool: Some(&surface.picture_tool),
+                    units: bench.units,
+                    request: &surface.request,
+                };
+                let project = Project::open(&item.project)?;
+                texture::finish(&project, &item.asset, &surface.texture, &origin, &maps)
+            }
+            Order::Sky(panorama) => {
+                let picture = image(&panorama.image_sha256);
+                let tool = colab_sky::info(self.catalog)?;
+                let sky = &panorama.sky;
+                let decides = (&picture, sky, tool.versions());
+                let stage = self.stages.stage("sky-light", &decides);
+                let made = self.on_machine(bench, &stage, out, |folder| {
+                    let level = folder.join("panorama.png");
+                    sky::write_level(&picture.path, sky, &level)?;
+                    let light = folder.join(sky::LIGHT);
+                    Ok(colab_sky::job(&level, &sky.description, sky.seed, &light))
+                })?;
+                let origin = Origin {
+                    tool: &tool,
+                    picture_tool: Some(&panorama.picture_tool),
+                    units: bench.units,
+                    request: &panorama.request,
+                };
+                let project = Project::open(&item.project)?;
+                sky::finish(
+                    &project,
+                    &item.asset,
+                    &picture.path,
+                    sky,
+                    &origin,
+                    &made,
+                    out,
+                )
+            }
+            Order::Sfx { sound } => {
+                let tool = colab_sound::info(self.catalog)?;
+                for number in 1..=sound.takes.get() {
+                    let request = sound.request(number, colab_sound::LONGEST_SECONDS)?;
+                    let stage = sfx::sound_stage(self.stages, &tool, &request);
+                    self.on_machine(bench, &stage, out, |folder| {
+                        Ok(colab_sound::job(&request, &folder.join(sfx::SOUND)))
+                    })?;
+                }
+                let takes = sfx::stored_takes(self.stages, &tool, sound)?;
+                let project = Project::open(&item.project)?;
+                let (asset, units) = (&item.asset, bench.units);
+                sfx::write_takes(&project, asset, sound, &tool, units, takes, out)
+            }
+            Order::Music { track } => {
+                let tool = colab_music::info(self.catalog)?;
+                for number in 1..=track.takes.get() {
+                    let request = track.full_request(number)?;
+                    let stage = music::music_stage(self.stages, &tool, &request);
+                    self.on_machine(bench, &stage, out, |folder| {
+                        Ok(colab_music::job(&request, &folder.join(music::MUSIC)))
+                    })?;
+                }
+                let takes = music::stored_takes(self.stages, &tool, track)?;
+                let project = Project::open(&item.project)?;
+                let (asset, units) = (&item.asset, bench.units);
+                music::write_takes(&project, asset, track, &tool, units, takes, out)
+            }
         }
-        let info = colab_skeleton::info(self.catalog)?;
-        let decides = (hash::of_file(&object)?, item.seed, info.versions());
-        let stage = self.stages.stage("skeleton", &decides);
-        self.on_machine(worker, rented, item.kind, &stage, units, out, |skinned| {
-            Ok(colab_skeleton::job(&object, item.seed, skinned))
-        })
     }
 
-    /// The file that `job` writes on the machine for `stage`, made now unless an earlier
-    /// run made it.
-    #[allow(clippy::too_many_arguments)]
+    /// The object in `image`, made now unless an earlier run made it.
+    fn object(
+        &self,
+        bench: &mut Bench,
+        recipe: &Recipe,
+        image: &Reference,
+        seed: u32,
+        out: &mut dyn Write,
+    ) -> Result<PathBuf, String> {
+        let info = colab_object::info(self.catalog, recipe)?;
+        let stage = object_stage(self.stages, &info, image, seed);
+        let folder = self.on_machine(bench, &stage, out, |folder| {
+            let object = folder.join(model::GENERATED);
+            colab_object::job(self.catalog, recipe, &image.path, seed, &object)
+        })?;
+        Ok(folder.join(model::GENERATED))
+    }
+
+    /// The folder of `stage`, which `job` fills on the machine unless an earlier run did.
     fn on_machine(
         &self,
-        worker: &Worker,
-        rented: &mut Option<Rented>,
-        kind: Kind,
+        bench: &mut Bench,
         stage: &Stage,
-        units: &mut Option<f64>,
         out: &mut dyn Write,
         job: impl Fn(&Path) -> Result<Job, String>,
     ) -> Result<PathBuf, String> {
         if let Some(folder) = stage.finished() {
-            return Ok(folder.join(crate::model::GENERATED));
+            return Ok(folder);
         }
+        let worker = bench.worker;
         let mut attempt = 1;
         loop {
-            let ready = self.set_up(worker, rented, kind, out);
+            let ready = self.set_up(worker, bench.rented, bench.kind, out);
             let started = ready.is_ok().then(Instant::now);
-            let made = ready.and_then(|()| {
-                stage.run(|folder| {
-                    worker
-                        .machine
-                        .run(&job(&folder.join(crate::model::GENERATED))?)
-                })
-            });
-            if let (Some(rented), Some(started)) = (rented.as_mut(), started) {
+            let made = ready.and_then(|()| stage.run(|folder| worker.machine.run(&job(folder)?)));
+            if let (Some(rented), Some(started)) = (bench.rented.as_mut(), started) {
                 let used = rented.spent(worker, started, out);
-                *units = units.zip(used).map(|(sum, used)| sum + used);
+                bench.units = bench.units.zip(used).map(|(sum, used)| sum + used);
             }
             // Without an answer the machine may run and use units, so it counts as
             // gone only once Colab says so.
             let is_running =
                 made.is_ok() || until_it_answers(worker, out, || worker.machine.is_running());
             let reason = match made {
-                Ok(folder) => return Ok(folder.join(crate::model::GENERATED)),
+                Ok(folder) => return Ok(folder),
                 Err(reason) => reason,
             };
             if is_running {
                 return Err(reason);
             }
-            *rented = None;
+            *bench.rented = None;
             if attempt == TRIES {
                 return Err(reason);
             }
@@ -410,9 +649,8 @@ impl Queue<'_> {
             // Afterwards the machine may be gone, and Colab says 0 then.
             rented.ask_speed(worker, out);
             let started = Instant::now();
-            let done = worker
-                .machine
-                .run(&colab_object::setup(self.catalog, kind)?);
+            let mut jobs = self.setup_jobs(kind)?.into_iter();
+            let done = jobs.try_for_each(|job| worker.machine.run(&job));
             let units = used(rented.spent(worker, started, out));
             let what = if done.is_ok() { "set" } else { "could not set" };
             let _ = writeln!(out, "  {what} the machine up, {units}");
@@ -422,26 +660,45 @@ impl Queue<'_> {
         Ok(())
     }
 
-    /// Writes the result and its record to the asset's output folder.
-    fn deliver(&self, item: &Item, object: &Path, units: Option<f64>) -> Result<PathBuf, String> {
+    /// What the machine needs for items of `kind`.
+    fn setup_jobs(&self, kind: Kind) -> Result<Vec<Job>, String> {
+        Ok(match kind {
+            Kind::Prop => vec![colab_object::setup(self.catalog, &PROP)?],
+            Kind::Person => vec![
+                colab_object::setup(self.catalog, &PERSON)?,
+                colab_skeleton::setup(self.catalog)?,
+            ],
+            Kind::Texture => vec![colab_texture::setup(self.catalog)?],
+            Kind::Sky => vec![colab_sky::setup(self.catalog)?],
+            Kind::Sfx => vec![colab_sound::setup(self.catalog)?],
+            Kind::Music => vec![colab_music::setup(self.catalog)?],
+        })
+    }
+
+    /// Writes the `object` of a prop or person and its record to the asset's output
+    /// folder.
+    fn deliver_figure(
+        &self,
+        item: &Item,
+        figure: &Figure,
+        tool: &ToolInfo,
+        object: &Path,
+        units: Option<f64>,
+    ) -> Result<PathBuf, String> {
         let folder = Project::open(&item.project)?.output(&item.asset)?;
         let leaf = item.asset.rsplit('/').next().unwrap_or(&item.asset);
         let file = folder.join(format!("{leaf}_colab.glb"));
-        let mut tool = colab_object::info(self.catalog, item.kind)?;
-        if item.kind == Kind::Person {
-            tool.parts.extend(colab_skeleton::info(self.catalog)?.parts);
-        }
         let record = Record {
             asset: &item.asset,
-            tool: &tool,
-            seed: item.seed,
+            tool,
+            seed: figure.seed,
             units,
-            concept: &item.concept,
+            concept: &figure.concept,
         };
         let record = serde_json::to_string_pretty(&record).expect("records serialize");
         let mut made = std::fs::read(object)
             .map_err(|err| format!("cannot read {}: {err}", object.display()))?;
-        if let Some(height) = item.height {
+        if let Some(height) = figure.height {
             let mut person = Glb::read(&made)?;
             person.stand(height)?;
             made = person.write();
@@ -583,12 +840,12 @@ fn used(units: Option<f64>) -> String {
 }
 
 /// Makes one job for the machine from the parts of a script and its settings,
-/// which the script reads as `JOB`.
+/// which the script reads as `JOB`. What every script uses comes first.
 pub(crate) fn script(settings: &Value, parts: &[&str]) -> String {
     // The text of a JSON string is a Python string too.
     let settings = Value::String(settings.to_string()).to_string();
     format!(
-        "import json\nJOB = json.loads({settings})\n{}",
+        "import json\nJOB = json.loads({settings})\n{MACHINE}\n{}",
         parts.join("\n")
     )
 }

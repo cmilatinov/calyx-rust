@@ -5,6 +5,7 @@
 
 use super::breakable::{self, Blow};
 use super::logic::Evade;
+use super::powerups;
 use super::tally::{Attack, Cause};
 use super::{
     are_enemies, enemies_of, evade, flash, perfect_dodge, strike, ComponentKnockout, FlashKind, Hit,
@@ -307,9 +308,12 @@ impl ComponentTankGuns {
         self.state.cooldown = 0.0;
     }
 
-    /// Counts the clocks on and puts an empty picked-up gun away.
+    /// Counts the clocks on by `dt`, which runs faster than time does with
+    /// Rapid fire, and puts an empty picked-up gun away.
     pub(crate) fn tick(&mut self, dt: f32) {
-        self.state.cooldown = (self.state.cooldown - dt).max(0.0);
+        // What a frame overshoots comes off the next wait. Otherwise waits of
+        // a few frames would round up, and Rapid fire would not halve them.
+        self.state.cooldown = (self.state.cooldown - dt).max(-dt);
         for gun in Gun::ALL {
             let mut load = self.load(gun);
             load.tick(dt, self.tuning(gun).magazine);
@@ -340,7 +344,7 @@ impl ComponentTankGuns {
             return false;
         }
         self.state.charging = None;
-        self.state.cooldown = tuning.interval;
+        self.state.cooldown = self.state.cooldown.min(0.0) + tuning.interval;
         self.state.shots = self.state.shots.wrapping_add(1);
         load.spend(tuning.reload);
         self.set_load(gun, load);
@@ -372,8 +376,9 @@ impl ComponentUpdate for ComponentTankGuns {
                 knockout.state().is_upright()
             })
             .unwrap_or(true);
+        let rate = powerups::fire_rate(scene, game_object);
         let _ = this.write(scene, |guns| {
-            guns.tick(dt);
+            guns.tick(dt * rate);
             if let Some(gun) = chosen {
                 guns.choose(gun);
             }

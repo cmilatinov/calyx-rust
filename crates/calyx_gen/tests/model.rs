@@ -257,7 +257,7 @@ impl Setup {
             mesh,
             gpu: &self.gpu(),
             stages: &Stages::new(&self.root.join("tools")),
-            colab: &colab_object::info(&Catalog::built_in(), Kind::Prop)?,
+            colab: &colab_object::info(&Catalog::built_in(), &colab_object::PROP)?,
         };
         model(&shop, &[asset.to_path_buf()], &mut out)?;
         Ok(String::from_utf8(out).unwrap())
@@ -465,7 +465,7 @@ fn a_supplied_image_counts_until_its_file_changes() {
             mesh: &mesher,
             gpu: &game.gpu(),
             stages: &Stages::new(&game.sources().join("tools")),
-            colab: &colab_object::info(&Catalog::built_in(), Kind::Prop).unwrap(),
+            colab: &colab_object::info(&Catalog::built_in(), &colab_object::PROP).unwrap(),
         };
         model(&shop, &[lamp], &mut Vec::new())
     };
@@ -737,7 +737,7 @@ fn a_prop_from_blender_follows_the_vibe() {
         mesh: &Blender::find(None, &tools::default_folder()).unwrap(),
         gpu: &game.gpu(),
         stages: &Stages::new(&tools),
-        colab: &colab_object::info(&Catalog::built_in(), Kind::Prop).unwrap(),
+        colab: &colab_object::info(&Catalog::built_in(), &colab_object::PROP).unwrap(),
     };
     model(&shop, &[table], &mut Vec::new()).unwrap();
 

@@ -90,8 +90,8 @@ pub enum Transition {
     Respawn,
 }
 
-/// A tank's knockout meter: a percentage that only goes up until it is
-/// knocked out, and the clocks of its knockdowns, shields and respawns.
+/// A tank's knockout meter: a percentage that goes up until it is knocked
+/// out or repaired, and the clocks of its knockdowns, shields and respawns.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeterState {
     /// Damage taken, in percent; it never caps.

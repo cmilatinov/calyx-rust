@@ -50,7 +50,7 @@ Use `EguiUiBackend` initially. A future `CalyxUiBackend` can translate the same 
 
 `calyx_engine::ui` exports both UI crates, and `calyx_engine::input` the gamepad types. Games and the editor use those names and depend on neither crate.
 
-The backend that paints a text also measures it, so the two cannot differ. `ui_context_painted_by` makes the `UiContext` of an egui pass. `standalone_ui_context` makes one with the same fonts for a UI that nothing paints, such as in a test. `UiContext` has no default, since the library has no fonts.
+The backend that paints a text also measures it, so the two cannot differ. `ui_context_painted_by` makes the `UiContext` of an egui pass with the bundled fonts, and `ui_context_with_fonts` one with a project's own, which only the scene's HUD uses. `standalone_ui_context` makes one with the bundled fonts for a UI that nothing paints, such as in a test. `UiContext` has no default, since the library has no fonts.
 
 `UiHost` holds the runtime of one UI. Its owner builds the elements, calls `frame` with them and the input, and then `paint` with a function that gives the texture of each image key, or says that it is still loading. `show_cursor` shows the frame's [mouse cursor](runtime.md#mouse-cursor). `SceneHud` is the owner for a scene's HUD.
 

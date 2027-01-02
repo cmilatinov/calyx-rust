@@ -5,7 +5,8 @@ A project runs outside the editor through
 owns the standalone window, GPU setup, frame loop, input, HUD and scene
 rendering.
 
-Code: `crates/calyx_engine/src/runtime/player.rs` and `console.rs` beside it;
+Code: `crates/calyx_engine/src/runtime/player.rs` with `console.rs` and
+`crash_log.rs` beside it;
 `crates/calyx_scene/src/steam.rs` holds the Steam connection;
 the project file is read through `calyx_project::Project` and the package
 manifest through `calyx_project::package`.
@@ -36,10 +37,29 @@ manifest through `calyx_project::package`.
   `RUST_LOG` and `CALYX_LOG` [layer over it](../../process/agent-loop.md#pitfalls).
 - An error that stops it, a failed GPU device included, and every panic are
   written to the log as well as to stderr. A packaged game that opens a window
-  also shows the error in a message box, but not a panic.
+  also shows the error in a message box, but not a panic. A panic is logged with its
+  backtrace, which has names only on a PC with the `.pdb` file of that build.
 - Game code reaches the player through `runtime::HostCommand`; the player
   closes its window on `Quit`, and on `Fullscreen` the window fills the screen
   or is a window again.
+- It renders at the window's size once that has stayed the same for 150
+  milliseconds. While the user drags the window's edge, the game renders at the
+  last such size and shows stretched over the window, with the proportions of
+  the window. This saves making new render targets on every frame
+  of the drag. A vignette and particles that face a direction are stretched
+  until the size settles.
+- The last line of its log is `The player closed` when it closed normally. A log
+  that ends with neither that nor an error is from a player that was killed or
+  crashed outside Rust code.
+- On Windows the log of a packaged game also says how it ended when that was not
+  normal: the exit code, and for a crash outside Rust code the module and the
+  offset in it. The stack of a crash or a panic is listed in the same way, to look up in
+  the `.pdb` file of that build, which a package does not contain. An abort or a damaged
+  heap leaves only the exit code, and Windows' event log names the module, under
+  `Application Error`. A copy goes to `%LOCALAPPDATA%\<executable>\crashes`, since a
+  new package removes the `logs/` of the last one. The game starts its executable a
+  second time for this, and that process waits for the game to end. It misses the
+  end when both processes are killed together.
 - Its window opens before the game loads, and a scene's assets load before
   its first frame; see [Loading a scene](#loading-a-scene).
 - F3 shows where its frames go; see [Profiler view](#profiler-view).

@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "ee2d51e4-f1e7-49e7-82f4-9ef23323e218",
+    "name": "game/hud/turbo",
+    "display_name": "turbo",
+    "type_uuid": "8ba4ccec-85ab-45f5-b4ee-2e803ef548a2"
+  },
+  "inner": []
+}

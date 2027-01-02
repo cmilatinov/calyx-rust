@@ -6,7 +6,7 @@ use self::textures::HudTextures;
 use crate::component::ComponentReadContext;
 use crate::scene::Scene;
 use crate::ui::{
-    container, stack, standalone_ui_context, ui_context_painted_by, Element, HudEvents,
+    container, stack, standalone_ui_context, ui_context_with_fonts, Element, FontSet, HudEvents,
     PointerEvents, RendererTextures, Theme, UiContext, UiCursor, UiFrame, UiHost, UiInput,
     UiLength, UiPoint, UiRect, UiSize,
 };
@@ -84,7 +84,6 @@ impl Scene {
 /// image paints nothing until it is ready, and is then registered with the
 /// egui renderer once. A key that names no texture paints the built-in
 /// missing texture and logs one warning.
-#[derive(Default)]
 pub struct SceneHud {
     host: UiHost,
     /// The theme around the components' HUDs, which each have their own.
@@ -93,9 +92,21 @@ pub struct SceneHud {
     cursor: Option<UiCursor>,
 }
 
+impl Default for SceneHud {
+    fn default() -> Self {
+        Self {
+            host: UiHost::with_fonts(FontSet::Project),
+            theme: Default::default(),
+            textures: Default::default(),
+            cursor: None,
+        }
+    }
+}
+
 impl SceneHud {
     /// Lays out the scene's HUD for `viewport`, or returns `None` when the
-    /// scene has none and nothing of the last one is still leaving.
+    /// scene has none and nothing of the last one is still leaving. It is not
+    /// painted, so its text is measured with the bundled fonts.
     pub fn frame(&mut self, scene: &Scene, viewport: UiRect, input: UiInput) -> Option<UiFrame> {
         self.frame_in(&standalone_ui_context(), scene, viewport, input)
     }
@@ -152,7 +163,7 @@ impl SceneHud {
             UiPoint::new(rect.min.x, rect.min.y),
             UiSize::new(rect.width(), rect.height()),
         );
-        let ui = ui_context_painted_by(painter.ctx());
+        let ui = ui_context_with_fonts(painter.ctx(), FontSet::Project);
         let Some(frame) = self.frame_in(&ui, scene, viewport, input) else {
             return HudEvents::default();
         };

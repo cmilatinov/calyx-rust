@@ -1,0 +1,9 @@
+{
+  "main": {
+    "id": "27128a8c-62a7-5782-89c8-5da2ddf4c0c3",
+    "name": "game/prefabs/props/powerup_repair",
+    "display_name": "powerup_repair",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": []
+}

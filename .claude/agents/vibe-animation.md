@@ -29,6 +29,10 @@ MakeHuman's skins, hair and clothes are.
    twice. New clothes do not make the motions again.
 5. Run `calyx_gen import`.
 
+The [Colab queue](../../docs/design/tools/asset-gen.md#people-from-a-concept-image) also makes
+people, from an approved concept image. Use it only when the developer asks for it, since
+their hands need work in Blender.
+
 A person who stays broken is left out. Then name one prop that could tell the same
 story, such as a coat on a hook.
 

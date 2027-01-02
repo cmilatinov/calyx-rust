@@ -2,8 +2,8 @@
 
 `calyx_gen` makes concept images, props, people, animation clips, textures and skies from
 words, with models that run on the developer's own PC. A
-[queue](#making-props-and-people-on-google-colab) makes props and people with larger models
-on Google Colab. It works for any Calyx project.
+[queue](#making-approved-assets-on-google-colab) makes props, people, textures, skies, sound
+effects and music with larger models on Google Colab. It works for any Calyx project.
 Its `--help` lists the options, and it runs as
 `cargo run --release -p calyx_gen -- ...`.
 
@@ -201,7 +201,8 @@ objects, always with the same seed:
   it was outside.
 - **Texture density.** A prop's textures get the power of two pixels that comes
   nearest, from 128 to 2048. A texture set has 1024 pixels, so its record says
-  how many `meters` one repeat should be. A cell of `pieces` holds the nearest
+  how many `meters` one repeat should be. [One from the queue](#larger-textures-from-the-queue)
+  has 2048 and keeps those `meters`, so it has twice the density. A cell of `pieces` holds the nearest
   whole number of repeats.
 
 `model-record.json` and a texture's `record.json` hold what was changed.
@@ -393,10 +394,13 @@ prop is not in the generated object, or 1% of the prop has no color. It also rej
 empty object, a flat one, and an open edge or too many triangles at any level.
 `model` then uses the next seed and gives up after three. The prop of an earlier run stays.
 
-## Making props and people on Google Colab
+## Making approved assets on Google Colab
 
 A queue makes approved props with the full TRELLIS.2, and [people](#people-from-a-concept-image)
-with a model made from it. Both need more GPU memory than an 8 GB card has. The PC's own GPU stays free.
+with a model made from it. It also gives [textures](#larger-textures-from-the-queue) better
+maps and [skies](#brighter-suns-from-the-queue) a real sun, and makes
+[several takes of a sound or track](#takes-from-the-queue). Most of that needs more GPU
+memory than an 8 GB card has, and the PC's own GPU stays free.
 
 ```sh
 cargo run --release -p calyx_gen -- queue add prop --project sandbox sandbox/asset_sources/props/lantern.toml
@@ -404,11 +408,14 @@ cargo run --release -p calyx_gen -- queue run
 cargo run --release -p calyx_gen -- queue status
 ```
 
+- **PC or Colab.** Every kind of asset can also be made on the PC alone. Prefer Colab for
+  props, textures, skies, sound effects and music, which the developer compared and found
+  better there. For people, both ways are fine.
 - **Once per PC**, run `uv tool install google-colab-cli==0.8.1` and then
   `colab usage`, which asks you to sign in to Google. The queue needs a paid Colab
   plan or units.
-- **Approval.** Add an asset only once the developer approved its concept image.
-  `queue add prop` copies the concept image that `model` would use and the `seed`, so
+- **Approval.** Add an asset only once the developer approved its concept image, or the
+  description of a sound or track. `queue add prop` copies the concept image that `model` would use and the `seed`, so
   later changes to the files do not matter. Adding an asset again replaces its
   waiting or failed item.
 - **Running.** `queue run` makes the items in the order they were added, also those
@@ -426,7 +433,9 @@ cargo run --release -p calyx_gen -- queue status
 What goes wrong:
 
 - **No GPU.** Colab gives one account one machine with a GPU at a time. While another
-  session has it, or none is free, `queue run` asks again every 20 seconds.
+  session has it, or none is free, `queue run` asks again every 20 seconds. It asks for an
+  A100, a G4, an L4, an H100 and then a T4. The T4 is usually free but slow: a take of a
+  sound needs 8 minutes there and half a minute on an L4.
 - **A failed item** is listed with its reason, and the next one starts.
 - **A lost machine.** Its item runs once more on a new one. The units that the run prints at
   its end are those of the last machine.
@@ -441,7 +450,7 @@ same time, its units are in the reported ones too, and `queue run` says so.
 
 The scripts for the machine are in `src/colab/`. The models are in `catalog.toml` as
 `[[colab]]`, and `doctor` lists them without downloading them. The machine installs them
-in about three minutes and checks their hashes.
+in about three minutes for a prop and five for a texture, and checks their hashes.
 
 ### People from a concept image
 
@@ -690,7 +699,9 @@ A weapon with a bone of its own needs `right_holds` or `left_holds`. The bone th
 the hand, whatever it hangs on, and `right_hand_aim` points the longest way through the
 weapon's mesh. Without it, the aim is that of a stick held square in the fist, which a
 weapon that lies aslant misses. The hand holds the weapon as at rest. For a weapon in both
-hands, name it at the hand that leads and key the other one beside it.
+hands, name it at the hand that leads and give the other one a `*_hand_on`. A long weapon
+may slide and lean in the fist with `*_held`, which keeps the wrist straight as the arm
+reaches out.
 
 ### What comes out
 
@@ -722,6 +733,8 @@ meters, from the spot on the floor below the hips at the start of the clip.
 | `hips` | How far they move away from where the take has them |
 | `hips_turn`, `chest_turn`, `head_turn`, `left_foot_turn`, `right_foot_turn` | How far they lean ahead, turn to the right and tilt to the right, in degrees, on top of the take |
 | `left_elbow`, `right_elbow`, `left_knee`, `right_knee` | The direction the joint points, for a hand or foot with a key |
+| `left_held`, `right_held` | What the hand holds, moved in it: how far it slides through the fist to the side of the thumb in meters, then how many degrees it leans to the fingers and out of the palm |
+| `left_hand_on`, `right_hand_on` | Puts the hand on what the other one holds: how far from that fist, to the side of its thumb, in meters, then how far ahead of the wrist and how far out of the palm the object lies |
 | `left_grip`, `right_grip` | One number: how closed the hand is from here on, instead of the clip's grip. `free` does not take it, and a loop has to end as closed as it starts |
 | `left_hand_aim`, `right_hand_aim` | The direction of what the hand holds, or of a stick in an empty fist, on the side of the thumb |
 
@@ -803,6 +816,33 @@ It also writes the material `<name>.cxmat` with the first three, and their
 `.meta` files with `"repeat": true`, so the material tiles on any mesh whose
 texture coordinates go past 1.
 
+### Larger textures from the queue
+
+```sh
+cargo run --release -p calyx_gen -- queue add texture --project sandbox sandbox/asset_sources/ground/cobblestone.toml
+```
+
+`texture` makes the picture, and the developer approves `tiled.png`. The
+[queue](#making-approved-assets-on-google-colab) then enlarges that picture to 2048 x 2048
+with SeedVR2 and makes its maps with Comfy Tatami, which has learned them from scanned
+surfaces and does not guess them from the brightness. The new files take the place of the
+old ones, so materials and scenes keep working.
+
+- **Approved picture.** It has to be in the stored stages of this PC. When the
+  description, the `seed` or the vibe changed since, `queue add texture` refuses it.
+- **Seams.** The enlarger sees 128 pixels of the opposite edges around the picture, and the
+  other model runs with its edges joined. The steps across the edges of a cobblestone path
+  were 0.3 to 1.3 times those between neighbouring pixels, in all maps. Those between the
+  left and right edge of planks were up to 2.5 times as large, a quarter of the largest
+  step inside the picture, and no line shows.
+- **What the asset file still sets.** `material` sets the metalness and how much baked light
+  is evened out. `relief` multiplies the slopes of the normals. Its sign does not matter,
+  because the model sees which parts are raised. The vibe corrects the color and roughness.
+- **Changing `material` or `relief`** later needs no machine: add it again and run the
+  queue, which finds the stored maps. Running `texture` again brings the smaller maps back.
+- **Size in a scene.** `meters` in `record.json` stays the same, so the texture has twice
+  the pixels per meter. Its four images take four times the memory.
+
 ## Skies
 
 ```toml
@@ -841,6 +881,32 @@ horizon = 0.58  # found when left out
   over any sun, which put the light 34 degrees off in one painted test. A sun
   within 20 degrees of the zenith blurs with the pole. So compare the direction
   with the panorama.
+
+### Brighter suns from the queue
+
+```sh
+cargo run --release -p calyx_gen -- queue add sky --project sandbox sandbox/asset_sources/skies/arctic.toml
+```
+
+`sky` makes the panorama, and the developer approves `panorama.png`. The
+[queue](#making-approved-assets-on-google-colab) then restores the light that the picture
+lost where it is white, with UniHDR on top of Qwen-Image-Edit 2511. The new `sky.exr` and
+`record.json` take the place of the old ones. The version from the PC stays usable without
+Colab, and running `sky` again brings it back.
+
+- **Sun.** It becomes a small disc that is far brighter than its glow. The PC gives the whole
+  white patch one brightness of 6.
+- **Colors.** Calyx shows the sky as `panorama.png`, as with the version from the PC. Only
+  the white parts of the picture get the restored light, made as bright as the picture where
+  the two meet. Nothing exceeds 50, the most that Calyx counts when it lights a scene with
+  a sky.
+- **Directional light.** It is found in the new light in the same way.
+- **Approved picture.** It has to be in the stored stages of this PC. When the description,
+  the `seed` or the `horizon` changed since, `queue add sky` refuses it.
+- **Time.** A sky takes about 21 minutes on a T4 and 9 on an L4, and the first one on a
+  machine 6 more for the setup. That is about 1 unit on a T4.
+- **Memory.** The model needs about 40 GB of the machine's memory, so ComfyUI is stopped
+  during a sky and started again after it.
 
 ## Modular pieces
 
@@ -976,6 +1042,40 @@ model always works on 30 s, so a short sound takes as long as a long one, about
   do not count. Asked for a single step, the model made two and a half.
 - **`loop = true`** makes a loop of about `seconds`, from 3 to 22.
 
+### Takes from the queue
+
+```toml
+# asset_sources/sounds/rocket_explosion.toml, for `queue add sfx`
+description = "Compact cartoon-like explosion, a hard punchy boom with a very short tail and no long rumble, clean video game sound effect, close-up, dry."
+seconds = 3
+seed = 1   # of the first take, and each other one has the next
+takes = 4  # how many to make; 4 when left out
+take = 2   # the chosen one; the first that can be used when left out
+```
+
+```sh
+cargo run --release -p calyx_gen -- queue add sfx --project sandbox sandbox/asset_sources/sounds/rocket_explosion.toml
+cargo run --release -p calyx_gen -- queue run
+```
+
+The [queue](#making-approved-assets-on-google-colab) makes the takes with the full weights of
+the same model, in about half a minute each. The listening page plays them with their
+numbers.
+
+- **Files.** `take-<take>-<n>.wav` has every take, and `sound-<n>.wav` the chosen one, which
+  the game plays. All are finished [as other sounds are](#how-sounds-are-finished).
+- **Choosing.** Write the number into `take` and run `sfx`. It uses the takes from Colab for
+  the same description, seed and length, and makes none on the PC, whose own model does not
+  have to be installed.
+- **More takes.** Raise `takes` and add the asset again. Only the new ones are made.
+- **A take that cannot be used**, such as a silent one, is on the page with the reason. When
+  it is the chosen one, the item fails and the game keeps the sound it had.
+
+`queue add music` does the same with ACE-Step 1.5 XL SFT for an asset file of
+[`music`](#music). The chosen take is `music.wav`, and `music` uses the takes from Colab. This
+model does not choose the tempo or the key, so the asset file needs `bpm` and `key`. It has no
+separate plan.
+
 ## Music
 
 ```toml
@@ -1067,4 +1167,5 @@ person. The one in Blender needs the installed MakeHuman too.
 `motion`.
 `tests/vibe.rs` tests the style sheets and corrections, and `tests/photo.rs` tests
 `photo` with a fake `calyx_ctl`, which checks whose editor gets closed.
-`tests/queue.rs` runs the queue with a fake machine, so no test contacts Colab.
+`tests/queue.rs` runs the queue with a fake machine, so no test contacts Colab. Its fake
+maps and sounds go through the real finishing steps.

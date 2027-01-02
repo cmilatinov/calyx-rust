@@ -1,0 +1,137 @@
+{
+  "data": {
+    "components": {
+      "370d2094-38fe-52be-baec-aa3d1fa27663": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "370d2094-38fe-52be-baec-aa3d1fa27663",
+          "name": "powerup_pad",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "7baaedc2-23ab-5146-8e65-8f61389d6ef8": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "7baaedc2-23ab-5146-8e65-8f61389d6ef8",
+          "name": "Model",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        }
+      },
+      "70b35348-1af4-541c-bdae-d0aa47e40680": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "70b35348-1af4-541c-bdae-d0aa47e40680",
+          "name": "powerup_pad_pad",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "c158a391-0213-a730-5ab1-8e2a45cfb6da",
+          "material": "d0ef0699-21d9-5435-b41a-c97404086b0f",
+          "cast_shadows": true
+        }
+      },
+      "e9a8684b-ecba-59bf-984d-da8245f9a5f6": {
+        "02289c92-3412-406e-a7e5-3bbb15d7041e": {
+          "id": "e9a8684b-ecba-59bf-984d-da8245f9a5f6",
+          "name": "powerup_pad_rim",
+          "visible": true
+        },
+        "c5b3b71f-1f14-4b5b-9881-436118684d29": {
+          "transform": {
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "93fd32b1-7127-4c88-8e89-893512af58de": {
+          "mesh": "772bf354-d009-4d5c-d195-bac20c1b85af",
+          "material": "f223e104-b8b6-5278-a02c-8a1bedfe997c",
+          "cast_shadows": true
+        }
+      }
+    },
+    "hierarchy": {
+      "370d2094-38fe-52be-baec-aa3d1fa27663": [
+        "7baaedc2-23ab-5146-8e65-8f61389d6ef8"
+      ],
+      "7baaedc2-23ab-5146-8e65-8f61389d6ef8": [
+        "70b35348-1af4-541c-bdae-d0aa47e40680",
+        "e9a8684b-ecba-59bf-984d-da8245f9a5f6"
+      ]
+    },
+    "roots": [
+      "370d2094-38fe-52be-baec-aa3d1fa27663"
+    ]
+  },
+  "root": "370d2094-38fe-52be-baec-aa3d1fa27663"
+}

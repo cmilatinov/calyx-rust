@@ -18,6 +18,8 @@
 //!   0%, invulnerable for a moment.
 //! - [`ComponentTankGuns`](guns::ComponentTankGuns) replaces its cannon with
 //!   four guns, two of them from [`pickups`].
+//! - [`ComponentTankPowerups`](powerups::ComponentTankPowerups) holds the
+//!   powerups it took from [`pickups`].
 //! - [`ComponentTankAbilities`](abilities::ComponentTankAbilities) gives it
 //!   the spring boot, the hook, a dodge that is a recovery boost in the air,
 //!   an anchor, bumper mines and the gravity [`well`].
@@ -48,6 +50,7 @@ pub mod loadout;
 pub mod logic;
 pub(crate) mod nav;
 pub mod pickups;
+pub mod powerups;
 pub mod tally;
 pub mod well;
 
@@ -405,7 +408,7 @@ pub struct ComponentDummyDriver {
     pub steer: f32,
     /// The gun a bot likes best of those it always has.
     pub gun: Gun,
-    /// How far a bot goes for a gun to pick up, in metres.
+    /// How far a bot goes for a gun or a powerup, in metres.
     #[reflect_attr(min = 0.0, speed = 0.1)]
     pub pickup_reach: f32,
     /// How far a bot sees and shoots, in metres.
@@ -911,6 +914,9 @@ pub(crate) struct Hit {
     pub shake: f32,
     /// Whose hit it is, when it is somebody's.
     pub attack: Option<tally::Attack>,
+    /// Whether it passes on the speed of an earlier hit, which the
+    /// attacker's powerups went into already.
+    pub passed_on: bool,
 }
 
 impl Default for Hit {
@@ -924,6 +930,7 @@ impl Default for Hit {
             hitstop: 0.0,
             shake: 0.0,
             attack: None,
+            passed_on: false,
         }
     }
 }
@@ -932,10 +939,18 @@ impl Default for Hit {
 /// into a tumble or pushed while tumbling, as hard as the meter says. Every
 /// hit in the prototype comes through here, so all share one curve.
 pub(crate) fn strike(scene: &mut Scene, target: GameObject, hit: Hit) -> Option<Reaction> {
+    // Heavy hits are for enemies: a tank's own blast throws it as always, and
+    // so does its sticky bomb a teammate who took it over.
+    let attacker = hit
+        .attack
+        .filter(|_| !hit.passed_on)
+        .and_then(|attack| attack.by.game_object(scene))
+        .filter(|&by| are_enemies(scene, by, target));
+    let boost = attacker.map_or(1.0, |by| powerups::knockback_share(scene, by));
     let (reaction, rise, spin, juggle, cap) =
         scene.write_component::<ComponentKnockout, _>(target, |knockout| {
             let speed = knockback_speed(
-                hit.knockback,
+                hit.knockback * boost,
                 knockout.state.percent + hit.damage.max(0.0),
                 knockout.knockback_growth,
                 knockout.knockback_cap,
@@ -1381,8 +1396,9 @@ fn knock_out(scene: &mut Scene, tank: GameObject, knockout: &mut ComponentKnocko
     set_body_type(scene, tank, RigidBodyType::KinematicPositionBased, knockout);
     show_model(scene, tank, false);
     tally::record_knockout(scene, tank);
-    // A picked-up gun goes with it.
+    // Picked-up guns and powerups go with it.
     let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
+    powerups::clear(scene, tank);
     let splash = vec3(position.x, position.y.max(knockout.kill_height), position.z);
     for offset in [Vec3::zeros(), vec3(0.6, 0.4, 0.0), vec3(-0.5, 0.2, 0.5)] {
         crate::combat_vfx::spawn_impact(scene, splash + offset, true);
@@ -1603,6 +1619,7 @@ pub(crate) fn respawn_now(scene: &mut Scene, tank: GameObject) {
 /// Puts `tank` back at its start as new.
 fn reset_tank(scene: &mut Scene, tank: GameObject) {
     let _ = scene.write_component::<ComponentTankGuns, _>(tank, ComponentTankGuns::reset);
+    powerups::clear(scene, tank);
     let Some(knockout) = scene.write_component::<ComponentKnockout, _>(tank, |knockout| {
         // Keep the tuning and the spawn; drop every runtime state.
         *knockout = reset_runtime(knockout.clone());
@@ -1741,6 +1758,7 @@ fn impact_tanks(
                 shake: 0.25,
                 // The hit that threw it is behind this one too.
                 attack: tally::last_attack(scene, tank),
+                passed_on: true,
                 ..Default::default()
             },
         );

@@ -10,6 +10,7 @@ use nalgebra_glm::Vec3;
 use super::device::Device;
 use super::device::{audio_devices, AudioDevice, DeviceKind};
 use super::hearing::{Heard, Hearing, Place};
+use super::live::PlayingLive;
 use super::manager::{AudioManager, Request, Sound, SoundGroup, SoundId, Volumes};
 use super::mixer::Mixer;
 use super::playback::{Playback, Start};
@@ -22,6 +23,9 @@ use crate::scene::{Scene, SceneId};
 
 /// How often it looks whether the chosen device went away or is back, in seconds.
 const LOOK_TIME: f32 = 3.0;
+
+/// How long nothing may sound before it opens the default device anew, in seconds.
+const STALL_TIME: f32 = 1.0;
 
 /// What waits in a frame instead of sounding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +51,7 @@ pub struct AudioOutput {
     hearing: Hearing,
     sources: Sources,
     sounds: Vec<PlayingSound>,
+    live: Vec<PlayingLive>,
     music: Option<(AssetId, Playback)>,
     /// The music to change to once its clip has loaded, and over how long.
     next_music: Option<(AssetId, Duration)>,
@@ -66,6 +71,8 @@ struct DeviceChoice {
     playing: Option<String>,
     /// The seconds until it looks again.
     wait: f32,
+    /// The seconds since the system last took sound from the mixer.
+    stalled: f32,
     opening: Option<JoinHandle<Opened>>,
     listing: Option<JoinHandle<Option<Vec<AudioDevice>>>>,
     open: fn(Option<String>) -> Result<Mixer, Error>,
@@ -81,6 +88,7 @@ impl DeviceChoice {
             device: None,
             playing: None,
             wait: 0.0,
+            stalled: 0.0,
             opening: None,
             listing: None,
             open: |device| Mixer::open(DeviceKind::System(device)),
@@ -140,9 +148,31 @@ impl DeviceChoice {
         mixer
     }
 
+    /// Opens the default device anew once the system takes no more sound. Kira follows
+    /// the default device by itself, but gives up for good when there is none for a
+    /// moment, as while a headset connects. `was_heard` is whether sound went out since
+    /// the last frame.
+    fn revive(&mut self, was_heard: bool, seconds: f32) {
+        if self.opening.is_some() {
+            return;
+        }
+        // A long frame is no silence.
+        self.stalled += seconds.min(0.1);
+        if was_heard {
+            self.stalled = 0.0;
+        }
+        if self.stalled > STALL_TIME {
+            log::info!("The audio device went silent, so the default one opens again");
+            self.playing = None;
+            self.start_opening(None);
+        }
+    }
+
     fn start_opening(&mut self, device: Option<String>) {
         let open = self.open;
         self.wait = LOOK_TIME;
+        // What it opens gets that long to start playing.
+        self.stalled = STALL_TIME - LOOK_TIME;
         self.opening = Some(std::thread::spawn(move || (device.clone(), open(device))));
     }
 
@@ -265,6 +295,7 @@ impl AudioOutput {
             hearing: Hearing::default(),
             sources: Sources::default(),
             sounds: Vec::new(),
+            live: Vec::new(),
             music: None,
             next_music: None,
             started: Vec::new(),
@@ -273,7 +304,7 @@ impl AudioOutput {
     }
 
     /// Goes on through `mixer`. What plays cannot move there, so looped sounds and the
-    /// music start over, and the others end.
+    /// music start over, live sounds go on with what comes next, and the others end.
     pub(super) fn change_mixer(&mut self, mixer: Mixer, audio: &mut AudioManager) {
         self.mixer = mixer;
         self.sounds.retain_mut(|sound| {
@@ -284,6 +315,7 @@ impl AudioOutput {
             }
             !ends
         });
+        self.live.iter_mut().for_each(PlayingLive::lose_mixer);
         if let Some((clip, _)) = self.music.take() {
             self.next_music.get_or_insert((clip, Duration::ZERO));
         }
@@ -307,9 +339,15 @@ impl AudioOutput {
         self.started.clear();
         if let Some(choice) = &mut self.choice {
             let was_lost = self.mixer.device().was_lost();
+            choice.revive(self.mixer.device().was_heard(), seconds);
             if let Some(mixer) = choice.follow(audio, was_lost, seconds) {
                 self.change_mixer(mixer, audio);
             }
+        }
+        if audio.wants_mix {
+            // Without room for it, it tries again in the next frame.
+            audio.mix = self.mixer.tap.listen();
+            audio.wants_mix = audio.mix.is_none();
         }
         let scene_id = scene.map(Scene::id);
         if scene_id != self.scene {
@@ -365,6 +403,9 @@ impl AudioOutput {
         if let Some(scene) = scene {
             self.place_sounds(scene);
         }
+        for live in &mut self.live {
+            live.play(&mut self.mixer);
+        }
         self.start_loaded(audio, registries);
         self.start_next_music(audio, registries);
         self.start_preview(registries);
@@ -400,6 +441,15 @@ impl AudioOutput {
         &self.started
     }
 
+    /// What the last update played, in stereo.
+    #[cfg(test)]
+    pub(crate) fn samples(&mut self) -> &[f32] {
+        let Device::Silent { samples, .. } = self.mixer.device() else {
+            panic!("only a silent device keeps its samples");
+        };
+        samples
+    }
+
     /// The peak of the second half of the last update.
     #[cfg(test)]
     pub(crate) fn loudness(&mut self) -> f32 {
@@ -414,6 +464,11 @@ impl AudioOutput {
     /// Works out how loud and from which side each sound is heard.
     fn place_sounds(&mut self, scene: &Scene) {
         self.hearing.update(scene);
+        for live in &mut self.live {
+            if let Some(place) = live.sound.place {
+                live.set_heard(self.hearing.hear(place));
+            }
+        }
         for sound in &mut self.sounds {
             let Some(place) = sound.place else {
                 continue;
@@ -445,6 +500,9 @@ impl AudioOutput {
         for sound in self.sounds.drain(..) {
             audio.playing.remove(&sound.start.id);
         }
+        for live in self.live.drain(..) {
+            audio.playing.remove(&live.id);
+        }
         for group in self.mixer.groups() {
             group.end_sounds();
         }
@@ -455,9 +513,26 @@ impl AudioOutput {
     fn carry_out(&mut self, request: Request, audio: &mut AudioManager) {
         match request {
             Request::Play(id, sound) => self.play(id, sound, audio),
+            Request::PlayLive(id, sound) => self.live.push(PlayingLive::new(id, sound)),
+            Request::Feed(id, samples) => {
+                if let Some(live) = self.live_mut(id) {
+                    live.feed(samples);
+                }
+            }
             Request::SetVolume(id, volume) => {
                 if let Some(sound) = self.sound_mut(id) {
                     sound.set_volume(volume);
+                } else if let Some(live) = self.live_mut(id) {
+                    live.set_volume(volume);
+                }
+            }
+            Request::SetPosition(id, position) => {
+                let place = match self.sound_mut(id) {
+                    Some(sound) => sound.place.as_mut(),
+                    None => self.live_mut(id).and_then(|live| live.sound.place.as_mut()),
+                };
+                if let Some(place) = place {
+                    place.position = position;
                 }
             }
             Request::SetPitch(id, pitch) => {
@@ -485,8 +560,13 @@ impl AudioOutput {
         self.sounds.iter_mut().find(|sound| sound.start.id == id)
     }
 
+    fn live_mut(&mut self, id: SoundId) -> Option<&mut PlayingLive> {
+        self.live.iter_mut().find(|live| live.id == id)
+    }
+
     fn stop(&mut self, id: SoundId, audio: &mut AudioManager) {
         audio.playing.remove(&id);
+        self.live.retain(|live| live.id != id);
         if let Some(index) = self.sounds.iter().position(|sound| sound.start.id == id) {
             if let Some(mut playback) = self.sounds.remove(index).playback {
                 playback.stop(Duration::ZERO);
@@ -544,11 +624,7 @@ impl AudioOutput {
                 return true;
             }
             let start = sound.start;
-            let group = match sound.group {
-                SoundGroup::Effects => &mut self.mixer.effects,
-                SoundGroup::Music => &mut self.mixer.music_group,
-                SoundGroup::Ui => &mut self.mixer.ui,
-            };
+            let group = self.mixer.group(sound.group);
             let playback = match load_clip(registries, start.clip, self.wait_for_clips) {
                 BackgroundLoad::Loading => return true,
                 BackgroundLoad::Loaded(clip) => start_clip(

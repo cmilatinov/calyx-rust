@@ -717,6 +717,15 @@
             "spread": 0.0
           }
         },
+        "e94d1f6a-3c28-4b75-8a0d-51f2c67be903": {
+          "heavy_knockback": 1.5,
+          "heavy_time": 8.0,
+          "rapid_rate": 2.0,
+          "rapid_time": 6.0,
+          "repair": 50.0,
+          "turbo_speed": 1.3636363744735718,
+          "turbo_time": 8.0
+        },
         "f2c31eb5-c999-4125-9cb0-a72a238eca2e": {
           "hit_count": 0,
           "hit_height": 1.399999976158142,

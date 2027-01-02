@@ -1,0 +1,34 @@
+{
+  "main": {
+    "id": "9d250927-42c3-06da-bcb6-a4caa9c9464c",
+    "name": "game/models/props/powerup_pad",
+    "display_name": "powerup_pad",
+    "type_uuid": "960f1d60-3ad4-4f1d-92d3-cceb0e0623d7"
+  },
+  "inner": [
+    {
+      "id": "c158a391-0213-a730-5ab1-8e2a45cfb6da",
+      "name": "powerup_pad_pad",
+      "display_name": "powerup_pad_pad",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "772bf354-d009-4d5c-d195-bac20c1b85af",
+      "name": "powerup_pad_rim",
+      "display_name": "powerup_pad_rim",
+      "type_uuid": "792d264b-de6f-4431-b59f-76f18fdb3bfe"
+    },
+    {
+      "id": "e8d1c121-1ecd-c616-9b3b-b48421470ebd",
+      "name": "pad",
+      "display_name": "pad",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    },
+    {
+      "id": "b325bb12-611c-002e-7998-22529a82c2f2",
+      "name": "rim",
+      "display_name": "rim",
+      "type_uuid": "f98a7f41-84d4-482d-b7af-a670b07035ae"
+    }
+  ]
+}

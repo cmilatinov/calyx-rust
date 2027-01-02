@@ -9,7 +9,8 @@ use super::abilities::ComponentTankAbilities;
 use super::domination::{nav_grid, zones, ComponentCaptureZone};
 use super::drive;
 use super::guns::{muzzle, ComponentGunRound, ComponentTankGuns, Gun};
-use super::pickups::ComponentGunPickup;
+use super::pickups::{ComponentPickup, Gives};
+use super::powerups;
 use super::{
     are_enemies, body_velocity, ground_height, has_ground, hull_center, in_knockout_zone,
     line_clear, seen_enemies_of, team_of, wall_distance, ComponentDummyDriver, ComponentKnockout,
@@ -105,9 +106,14 @@ pub(crate) fn clear_heading(wanted: Vec3, clear: impl Fn(Vec3) -> bool) -> Vec3 
         .unwrap_or(-wanted)
 }
 
-/// The nearest gun to pick up for a bot without one, when it is close enough
-/// to be worth the way.
-fn pickup_near(scene: &Scene, tank: GameObject, position: Vec3, reach: f32) -> Option<Vec3> {
+/// The nearest powerup the bot has a use for, or gun to pick up if it has
+/// none, when it is close enough to be worth the way.
+pub(super) fn pickup_near(
+    scene: &Scene,
+    tank: GameObject,
+    position: Vec3,
+    reach: f32,
+) -> Option<Vec3> {
     let armed = scene
         .read_component::<ComponentTankGuns, _, _>(tank, |guns| {
             Gun::ALL
@@ -115,13 +121,18 @@ fn pickup_near(scene: &Scene, tank: GameObject, position: Vec3, reach: f32) -> O
                 .any(|gun| gun.is_pickup() && guns.load(*gun).is_held())
         })
         .unwrap_or(true);
-    if armed {
-        return None;
-    }
     scene
-        .objects_with::<ComponentGunPickup>()
+        .objects_with::<ComponentPickup>()
         .filter_map(|pickup| {
-            let wait = scene.read_component::<ComponentGunPickup, _, _>(pickup, |p| p.wait)?;
+            let wait = scene
+                .read_component::<ComponentPickup, _, _>(pickup, |p| {
+                    let useful = match p.gives {
+                        Gives::Gun => !armed,
+                        Gives::Powerup => powerups::suits(scene, tank, p.powerup),
+                    };
+                    useful.then_some(p.wait)
+                })
+                .flatten()?;
             let at = scene.world_transform(pickup).position;
             let distance = (at - position).xz().magnitude();
             (wait <= 0.0 && distance <= reach).then_some((at, distance))
@@ -130,7 +141,7 @@ fn pickup_near(scene: &Scene, tank: GameObject, position: Vec3, reach: f32) -> O
         .map(|(at, _)| at)
 }
 
-/// Where the bot driving `tank` wants to be: a gun lying near it, the zone
+/// Where the bot driving `tank` wants to be: a gun or powerup near it, the zone
 /// nearest it that its team has to take or defend, the enemy it fights, or else
 /// the nearest zone, to guard it.
 fn goal(scene: &Scene, tank: GameObject, driver: &ComponentDummyDriver) -> Vec3 {

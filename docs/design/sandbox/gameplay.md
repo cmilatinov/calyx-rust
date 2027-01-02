@@ -148,7 +148,8 @@ middle of the tank. Practice targets and sentries stand higher and need none.
 
 `combat_sounds.rs`. The arena's Game State object has a `ComponentCombatSounds`
 with the clips and how loud each is. A scene without one is silent, and so is a clip that is
-not set. The knockout match's Domination object has one with only the rail gun's sounds.
+not set. The knockout match's Domination object has one with only the sounds of the rail gun and
+of taking a powerup.
 
 - `spawn_shot` and `spawn_impact` note the shot or hit they show, and
   `record_kill` notes the end of its victim. The component plays what was noted
@@ -471,8 +472,32 @@ the lobby.
   stops at the dodger and is sent back once.
 - A tumbling or hooked tank that runs into cover goes through `slam`: percent by
   impact speed, counted once per contact, and a bounce.
-- The rail gun and the rocket launcher come from `ComponentGunPickup`s, with
+- The rail gun and the rocket launcher come from `ComponentPickup`s, with
   limited shots that a knockout or the reset takes away.
+- A `ComponentPickup` gives a gun or a powerup (`poise/powerups.rs`, #197).
+  Their values are on the tank's Tank Powerups component:
+  - Turbo raises a tank's top speed by a share, the bots' too.
+  - Heavy hits multiplies the knockback on enemies, up to the cap. It leaves
+    the damage alone, and the tank's own blast on itself. `strike` applies it
+    to every hit but those with `passed_on`: a thrown tank that runs into
+    another flew faster for it already.
+  - Rapid fire runs the clocks of the reloads and the waits between shots
+    faster, but not the rail gun's charge.
+  - Repair lowers the meter at once. Nothing else but a knockout does. A tank
+    at 0% leaves it there.
+- The timed powerups run side by side. Taking one again restarts its time, and
+  a knockout or the reset ends them all. Only the player's own HUD shows the
+  time left.
+- The icons of a tank's timed powerups show where those of being thrown or
+  hooked do: over every other tank that the player sees, and for the player's
+  own tank in the row over the controls.
+- A pickup with `random_powerup` draws its powerup when the match starts or
+  resets, and draws the next one as soon as a tank takes it, so the HUD can show
+  it during the wait. Children with a `ComponentPowerupModel` show only for
+  their powerup. The seed is the game's time, so a game without a window always
+  draws the same.
+- Bots go for a powerup as they do for a gun, within `pickup_reach`, and leave
+  Repair at 0%.
 - A tank has three ability slots, on its Tank Abilities component. The player
   starts with the hook, the boot and the block, and changes them while testing
   (`poise/loadout.rs`).

@@ -7,7 +7,8 @@ Code: `crates/calyx_scene/src/audio/` (`manager.rs` for `AudioManager` and
 `Sound`, `output.rs` for `AudioOutput`, `sources.rs` for the sounds of audio
 sources, `hearing.rs` for distance and direction, `group.rs` for the volume
 groups, `playback.rs` for one clip that plays, `mixer.rs` for the tracks,
-`device.rs` for the audio device)
+`live.rs` for sounds that the game makes while they play, `mix.rs` for hearing
+all of it, `device.rs` for the audio device)
 and
 `crates/calyx_scene/src/assets/audio_clip.rs`.
 
@@ -58,6 +59,42 @@ resources.audio.play(Sound::new(&self.explosion).at(position, 10.0, 80.0));
 The engine computes distance and direction itself and does not use Kira's spatial
 tracks. Those play a sound that is exactly where the listener is at about a
 quarter of its volume, and that is where a player's own sounds are.
+
+## Live sounds
+
+A live sound plays samples that the game makes or receives meanwhile, such as the voice of
+another player:
+
+```rust
+let voice = LiveSound::new(16_000).at(position, 8.0, 35.0);
+let id = resources.audio.play_live(voice);
+resources.audio.feed(id, samples); // whenever there are some
+resources.audio.set_position(id, position);
+```
+
+- It has one channel, and is as fast as its sample rate says, so its pitch cannot be changed.
+- Without samples it is silent and goes on with the next. It ends when the game stops it, and
+  with its scene.
+- The first sample after a silence waits for `LiveSound::delay`, 0.08 seconds by default. So
+  samples that come irregularly, as from a network, still play without gaps.
+- When more than twice the delay and 0.1 seconds wait, for example after a frame that took long,
+  the oldest are left out until only the delay is left. So it does not stay late.
+- Where samples are missing or left out, the jump fades within a few milliseconds and does not
+  click.
+- `set_position` also moves other sounds that play from a position.
+- The game's samples reach the audio thread through a queue without locks. The code on both ends
+  of it is the host's, as [for all sounds](#the-host-owns-the-backend).
+
+## Hearing what the game plays
+
+`AudioManager::listen_to_mix` asks for a `MixListener`, and `take_mix` gives it a frame later. It
+has all that the device plays, mixed down to one channel, as soon as it is mixed. A game that
+listens to a microphone needs that to take the echo of its own sounds out. The listener is meant
+for the thread that does so, and reads without waiting for a frame.
+
+- There is one listener at a time. When the device changes, `MixListener::is_over` says so, and the
+  game asks again.
+- It keeps about a third of a second. What does not fit is lost, and `MixPart::has_gap` tells.
 
 ## Music
 
@@ -125,12 +162,16 @@ the audio thread would go on with objects whose code is in the old assembly.
 ## Devices
 
 - The player and the editor open the system's default audio device. Kira moves
-  to another when that one goes away.
+  to another when that one goes away or another becomes the default.
+- Kira gives up for good when there is no default device for a moment, as while a headset
+  connects. When the device takes no sound for a second, the engine opens the default one
+  anew, and tries again every few seconds until sound goes out.
 - `AudioManager::device` chooses another by its id. `AudioManager::devices` lists what
   there is, once the game asked with `look_for_devices`. A game saves the id and not the
   name, which two devices can share.
 - A device needs a mixer of its own in Kira. So when it changes, looped sounds and the
-  music start over there, and other sounds end.
+  music start over there, live sounds go on with what the game feeds them next, and
+  other sounds end.
 - While the chosen device is not there, the default one plays, and the engine looks for
   it every three seconds. On Linux it also looks every three seconds whether the chosen
   one is still there, since PulseAudio moves what plays without telling.

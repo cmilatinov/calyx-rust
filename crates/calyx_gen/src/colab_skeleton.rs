@@ -6,9 +6,9 @@ use serde_json::json;
 
 use crate::catalog::Catalog;
 use crate::colab::Job;
-use crate::colab_object::{files_of, COMFY};
+use crate::colab_object::files_of;
 use crate::image::ToolInfo;
-use crate::queue::script;
+use crate::queue::{script, setup_job};
 
 const MODEL: &str = "SkinTokens";
 
@@ -29,20 +29,21 @@ pub fn info(catalog: &Catalog) -> Result<ToolInfo, String> {
     ToolInfo::on_colab(catalog, MODEL, &PARTS, &[])
 }
 
-/// The script that installs it, after the one of the body.
-pub(crate) fn setup(catalog: &Catalog) -> Result<String, String> {
+/// Installs it on the machine.
+pub(crate) fn setup(catalog: &Catalog) -> Result<Job, String> {
     let settings = json!({
         "skeleton_files": files_of(catalog, &[MODEL, PARTS[0]])?,
         "packages": PACKAGES,
     });
-    Ok(script(&settings, &[SKELETON, "set_up_skeleton()"]))
+    let script = script(&settings, &[SKELETON, "set_up_skeleton()"]);
+    Ok(setup_job(script))
 }
 
 /// Gives the person in `object` a skeleton and writes them to `skinned`.
 pub fn job(object: &Path, seed: u32, skinned: &Path) -> Job {
     let settings = json!({ "object": OBJECT, "skinned": SKINNED, "seed": seed });
     Job {
-        script: script(&settings, &[COMFY, SKELETON, "skeleton()"]),
+        script: script(&settings, &[SKELETON, "skeleton()"]),
         inputs: vec![(object.to_path_buf(), OBJECT.to_string())],
         outputs: vec![(SKINNED.to_string(), skinned.to_path_buf())],
     }

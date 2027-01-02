@@ -109,7 +109,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
 - **`calyx_model_gen`** (binary): generates the sandbox's low-poly clay models
   in headless Blender; see [Model Generator](../design/tools/model-gen.md).
 - **`calyx_gen`** (binary): generates assets from words with models that run
-  on the developer's PC, and approved props and people on Google Colab, for any project; see
+  on the developer's PC, and approved props, people, textures, skies, sound effects and music on
+  Google Colab, for any project; see
   [Asset Generator](../design/tools/asset-gen.md).
 - **`calyx_authoring`** (library): what `calyx_unity_import`,
   `calyx_model_gen` and `calyx_gen` share: version 5 ids, the headless Blender runner, which
@@ -343,7 +344,8 @@ game projects, `sandbox` and `demos`, sit at the repository root.
   window share: `CALYX_HEADLESS`, the GPU, the view size and the time step.
   Under `player/`, `startup.rs` loads the game off the window's thread,
   `scene_assets.rs` loads a scene's assets before its first frame, `game.rs`
-  runs one frame of the game and its HUD, `player/headless.rs` runs those
+  runs one frame of the game and its HUD, `settled_size.rs` picks the
+  window size that the game renders at, `player/headless.rs` runs those
   frames without a window, `overlay.rs` draws the profile over the game and takes
   the pointer there, `switches.rs` holds the render scale, shadow and effect switches
   in that view, `profile_log.rs` writes the profiles that `CALYX_PROFILE` asks for,
@@ -731,8 +733,9 @@ The interfaces that hold between modules. Extend through them.
   it through `plugin::register_plugin` inside `Registries::reload_types`, so
   the type and component registries change together. `plugin_main` also
   registers the project's post-process passes
-  (`register_post_process_pass`), which reload with its types. The registry
-  keeps them in `project_registrations` without knowing their type.
+  (`register_post_process_pass`) and the fonts of its HUD
+  (`register_hud_fonts`), which reload with its types. The registry keeps them
+  in `project_registrations` without knowing their type.
 - **`SceneEdit`** (`calyx_editor/src/scene_edit.rs`): the editor's write
   transaction on the authoring scene. It captures the scene at its first
   write, commits everything written as one undo step, and records nothing

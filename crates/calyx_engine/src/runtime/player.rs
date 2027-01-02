@@ -4,6 +4,7 @@ mod overlay;
 mod profile_log;
 mod remote;
 mod scene_assets;
+mod settled_size;
 mod startup;
 mod switches;
 
@@ -11,6 +12,7 @@ use self::game::PlayerGame;
 use self::overlay::{ProfilerOverlay, RenderFacts};
 use self::profile_log::ProfileLog;
 use self::remote::PlayerRemote;
+use self::settled_size::SettledSize;
 use self::startup::{GameSource, Startup};
 use self::switches::{RenderSwitches, ViewEffect};
 use crate::assets::{engine_assets_directory, AssetFiles};
@@ -24,7 +26,7 @@ use crate::profiler;
 use crate::reflect::type_registry::reflected_crates;
 use crate::render::{RenderContext, SceneRenderer, SceneRendererOptions, SceneView};
 use crate::runtime::{
-    console, headless_requested, initial_render_size, physical_size, player_icon,
+    console, crash_log, headless_requested, initial_render_size, physical_size, player_icon,
     record_frame_counters, set_window_icons, wgpu_configuration, FrameCounter,
 };
 use crate::steam::Steam;
@@ -36,6 +38,7 @@ use egui::Context;
 use egui_wgpu::wgpu;
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc};
+use std::time::Instant;
 #[cfg(windows)]
 use winit::platform::windows::EventLoopBuilderExtWindows;
 // winit's default features enable X11 on Linux. Dependency features are not
@@ -120,6 +123,7 @@ impl GameApp {
                     game: PlayerGame::new(game, remote),
                     renderer,
                     frame_counter: FrameCounter::default(),
+                    window_size: SettledSize::default(),
                     render_size: (0, 0),
                 });
             }
@@ -153,6 +157,8 @@ struct RunningGame {
     game: PlayerGame,
     renderer: SceneRenderer,
     frame_counter: FrameCounter,
+    /// The window size that the render size follows.
+    window_size: SettledSize,
     /// The render size last logged.
     render_size: (u32, u32),
 }
@@ -163,8 +169,8 @@ impl RunningGame {
     /// game.
     fn frame(&mut self, ctx: &Context, is_covered: bool, switches: &RenderSwitches) {
         let window = physical_size(ctx.screen_rect().size(), ctx.pixels_per_point());
-        let size = switches.render_size(window);
-        let visible = size.0 != 0 && size.1 != 0;
+        let size = switches.render_size(self.window_size.update(window, Instant::now()));
+        let visible = window.0 != 0 && window.1 != 0;
         if visible {
             // Resizing replaces the texture, so it comes before the frame
             // shows it.
@@ -185,6 +191,8 @@ impl RunningGame {
                 &mut self.renderer,
                 self.game.context(),
                 size,
+                // The view covers the window, also while its size differs.
+                window.0 as f32 / window.1 as f32,
                 true,
                 switches,
             );
@@ -277,7 +285,8 @@ impl eframe::App for GameApp {
 }
 
 /// Renders the game from its main camera into `renderer` at `width` x
-/// `height` pixels. `continuous` is [`SceneView::continuous`]: true for the
+/// `height` pixels, for a view whose width is `aspect` times its height.
+/// `continuous` is [`SceneView::continuous`]: true for the
 /// view the player shows, false for a single capture. Of `switches` it applies those for
 /// shadows and effects, since the size already has the scale in it. Returns `false`,
 /// rendering nothing, when the scene has no main camera.
@@ -285,6 +294,7 @@ fn render_game(
     renderer: &mut SceneRenderer,
     game: &GameContext,
     (width, height): (u32, u32),
+    aspect: f32,
     continuous: bool,
     switches: &RenderSwitches,
 ) -> bool {
@@ -294,7 +304,7 @@ fn render_game(
         return false;
     };
     let transform = scene.world_transform(game_object);
-    let camera = camera.camera(width as f32 / height as f32);
+    let camera = camera.camera(aspect);
     renderer.render_scene_base(
         &SceneView {
             continuous,
@@ -438,6 +448,9 @@ pub fn run_player(
     project_directory: impl Into<PathBuf>,
     plugin_main: PluginMain,
 ) -> eframe::Result<()> {
+    if crash_log::watch_if_asked() {
+        return Ok(());
+    }
     let package = running_package();
     let manifest = package.as_deref().map(PackageManifest::load).transpose();
     let build = match &manifest {
@@ -460,6 +473,9 @@ pub fn run_player(
             .build(),
     );
     log_panics();
+    if let Some(file) = log.file().filter(|_| package.is_some()) {
+        crash_log::start(file);
+    }
     let result = manifest.map_err(eframe::Error::AppCreation).and_then(|_| {
         let directory = package.unwrap_or_else(|| project_directory.into());
         if headless {
@@ -468,11 +484,14 @@ pub fn run_player(
             open_player(directory, plugin_main, build, log)
         }
     });
-    if let Err(error) = &result {
-        log::error!("The player stopped with an error: {error}");
-        // A packaged game has no console, or one that closes with it.
-        if build.is_some() && !headless {
-            console::show_error(&error.to_string());
+    match &result {
+        Ok(()) => log::info!("The player closed"),
+        Err(error) => {
+            log::error!("The player stopped with an error: {error}");
+            // A packaged game has no console, or one that closes with it.
+            if build.is_some() && !headless {
+                console::show_error(&error.to_string());
+            }
         }
     }
     result
