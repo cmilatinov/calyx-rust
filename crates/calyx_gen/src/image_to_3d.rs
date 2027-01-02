@@ -53,8 +53,9 @@ impl TrellisCli {
                 &[&["--res", "512"], &OUTPUT[..]].concat(),
             )?,
             // Windows counted at most 1851 MiB for a lantern and 2951 MiB for a
-            // barrel, on an RTX 2070.
-            needs_mib: 3300,
+            // barrel, on an RTX 2070. Linux counted 5477 MiB for a farmhouse, on an
+            // RX 9070 XT.
+            needs_mib: if cfg!(windows) { 3300 } else { 5600 },
             lies: false,
         })
     }

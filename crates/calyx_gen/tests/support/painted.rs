@@ -125,6 +125,7 @@ impl Game {
         let studio = Studio {
             project: &self.project(),
             tool: &painter,
+            flux3: Err("FLUX.3 is not installed".into()),
             gpu: &self.gpu(),
             stages: &Stages::new(&self.root.join("tools")),
         };

@@ -25,7 +25,7 @@ use calyx_gen::concept::{concept, Studio};
 use calyx_gen::doctor::doctor;
 use calyx_gen::editor::CalyxCtl;
 use calyx_gen::gpu::{self, Gpu};
-use calyx_gen::image::Flux2Klein;
+use calyx_gen::image::{Flux2Klein, Flux3Klein};
 use calyx_gen::image_to_3d::TrellisCli;
 use calyx_gen::import::import;
 use calyx_gen::measure::{measure, Subject};
@@ -354,9 +354,11 @@ fn run(cli: Cli) -> Result<(), String> {
     let catalog = Catalog::built_in();
     let mut out = std::io::stdout();
     let with_studio = |project: &Path, run: &mut dyn FnMut(&Studio) -> Result<(), String>| {
+        let flux3 = Flux3Klein::installed(&catalog, &cli.tools);
         run(&Studio {
             project: &Project::open(project)?,
             tool: &Flux2Klein::installed(&catalog, &cli.tools)?,
+            flux3: flux3.as_ref().map(|tool| tool as _).map_err(String::clone),
             gpu: &Gpu::of_this_pc(),
             stages: &Stages::new(&cli.tools),
         })

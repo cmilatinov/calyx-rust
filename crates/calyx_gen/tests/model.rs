@@ -517,6 +517,9 @@ fn mistakes_stop_before_anything_is_generated() {
     // The image is still that of the oil lamp.
     let other = setup.asset("description = \"desk lamp\"\nseed = 4\n[model]\nsize = 1");
     refused(other, "calyx_gen concept");
+    // And it was not painted by FLUX.3.
+    let text = "description = \"oil lamp\"\nseed = 4\npainter = \"flux3\"\n[model]\nsize = 1";
+    refused(setup.asset(text), "calyx_gen concept");
     assert!(tool.made().is_empty());
     assert!(setup.import(&setup.lamp("size = 1")).is_err());
 }

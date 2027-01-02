@@ -12,7 +12,7 @@ use crate::body;
 use crate::gpu::Gpu;
 use crate::hash;
 use crate::image::{ImageRequest, ImageTool, Reference, ToolInfo, Wrap};
-use crate::project::{AssetFile, Project};
+use crate::project::{AssetFile, Painter, Project};
 use crate::stage::{Stage, Stages};
 use crate::vibe::{self, Style, Vibe};
 
@@ -28,14 +28,26 @@ const FROM_REFERENCE: &str = ", in the same art style as the reference image";
 pub struct Studio<'a> {
     pub project: &'a Project,
     pub tool: &'a dyn ImageTool,
+    /// What makes the images of the files that ask for FLUX.3, or why it cannot.
+    pub flux3: Result<&'a dyn ImageTool, String>,
     pub gpu: &'a Gpu,
     pub stages: &'a Stages,
+}
+
+impl Studio<'_> {
+    fn tool_for(&self, painter: Painter) -> Result<&dyn ImageTool, String> {
+        match painter {
+            Painter::Flux2 => Ok(self.tool),
+            Painter::Flux3 => self.flux3.clone(),
+        }
+    }
 }
 
 /// An asset's `record.json`: where it came from.
 #[derive(Serialize)]
 struct Record<'a> {
     asset: &'a str,
+    painter: Painter,
     #[serde(flatten)]
     tool: &'a ToolInfo,
     images: Vec<ImageRecord<'a>>,
@@ -110,6 +122,9 @@ pub fn concept(
                 asset.body_settings(path)?;
             }
             let supplied = asset.supplied(path).map(Supplied::read).transpose()?;
+            if supplied.is_none() {
+                studio.tool_for(asset.painter)?;
+            }
             Ok((name, asset, supplied))
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -139,6 +154,7 @@ pub fn concept(
         let reference = reference
             .clone()
             .or_else(|| swatches.map(|style| style.swatches.clone()));
+        let tool = studio.tool_for(asset.painter)?;
         let mut images = Vec::new();
         for index in 0..asset.images.get() {
             let request = ImageRequest {
@@ -150,9 +166,9 @@ pub fn concept(
                 reference: reference.clone(),
             };
             let _ = write!(out, "{name}, image {} of {}: ", index + 1, asset.images);
-            images.push((image(studio, "concept", &request, out)?, request));
+            images.push((image_by(tool, studio, "concept", &request, out)?, request));
         }
-        write_output(studio, name, &images)
+        write_output(studio, name, asset.painter, tool.info(), &images)
             .map_err(|err| format!("cannot write the images of {name}: {err}"))?;
     }
     Ok(())
@@ -198,14 +214,25 @@ pub fn image(
     request: &ImageRequest,
     out: &mut dyn Write,
 ) -> Result<PathBuf, String> {
-    let info = studio.tool.info();
+    image_by(studio.tool, studio, stage, request, out)
+}
+
+/// The same, made by `tool`.
+fn image_by(
+    tool: &dyn ImageTool,
+    studio: &Studio,
+    stage: &str,
+    request: &ImageRequest,
+    out: &mut dyn Write,
+) -> Result<PathBuf, String> {
+    let info = tool.info();
     let stage = image_stage(studio.stages, info, stage, request);
     if let Some(folder) = stage.finished() {
         let _ = writeln!(out, "made before");
         return Ok(folder.join(IMAGE));
     }
     let _ = writeln!(out, "making it with {}", info.model);
-    let lock = studio.gpu.reserve(studio.tool.needs_mib(request), out)?;
+    let lock = studio.gpu.reserve(tool.needs_mib(request), out)?;
     // Another process may have made it while this one waited.
     let folder = match stage.finished() {
         Some(folder) => folder,
@@ -215,7 +242,7 @@ pub fn image(
             if let Some(reference) = &mut request.reference {
                 reference.path = copy_unchanged(reference, folder)?;
             }
-            studio.tool.generate(&request, &image, &lock)?;
+            tool.generate(&request, &image, &lock)?;
             if !image.is_file() {
                 return Err(format!("{} wrote no image", info.model));
             }
@@ -290,12 +317,15 @@ fn remove_after(folder: &Path, last: usize) {
 fn write_output(
     studio: &Studio,
     name: &str,
+    painter: Painter,
+    tool: &ToolInfo,
     images: &[(PathBuf, ImageRequest)],
 ) -> Result<(), String> {
     let folder = studio.project.output(name)?;
     let mut record = Record {
         asset: name,
-        tool: studio.tool.info(),
+        painter,
+        tool,
         images: Vec::new(),
     };
     for (index, (image, request)) in images.iter().enumerate() {

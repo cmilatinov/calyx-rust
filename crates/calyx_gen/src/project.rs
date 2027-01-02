@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use serde::de::{DeserializeOwned, Error};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::body::BodySettings;
 use crate::character::CharacterSettings;
@@ -41,6 +41,9 @@ pub struct AssetFile {
     /// How many concept images to make.
     #[serde(default = "one_image")]
     pub images: NonZeroU32,
+    /// What draws the concept images.
+    #[serde(default)]
+    pub painter: Painter,
     /// The developer's own concept image, a PNG or JPEG file whose path starts
     /// at the asset file. No image is generated then.
     pub image: Option<PathBuf>,
@@ -87,6 +90,15 @@ pub struct ModelSettings {
     /// Degrees to lean the generated object back.
     #[serde(default)]
     pub tilt: f64,
+}
+
+/// What draws the concept images.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Painter {
+    #[default]
+    Flux2,
+    Flux3,
 }
 
 /// What makes the 3D object.

@@ -74,6 +74,31 @@ bytes = 336211292
 sha256 = "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
 url = "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors"
 
+# It draws with the FLUX.2 VAE.
+[[tool]]
+name = "FLUX.3 Image klein"
+version = "Q4_K, revision 57dfa91d"
+license = "FLUX Kommunity License (not open source)"
+only_for = '`painter = "flux3"`'
+
+[[tool.file]]
+path = "models/flux3-klein/flux3-image-klein-Q4_K.gguf"
+bytes = 3514023104
+sha256 = "19ddbfbed61da4bb16ebf169aaf48e9e5db43aba557be1ee537e9f00f586092e"
+url = "https://huggingface.co/leejet/flux-3-image-klein-GGUF/resolve/57dfa91df2284f4985a4107c399d05d12e0f9b63/flux3-image-klein-Q4_K.gguf"
+
+[[tool]]
+name = "Qwen3-VL 4B text encoder"
+version = "Q4_K_M, revision 00c00da0"
+license = "Apache-2.0"
+only_for = '`painter = "flux3"`'
+
+[[tool.file]]
+path = "models/flux3-klein/Qwen3-VL-4B-Instruct-Q4_K_M.gguf"
+bytes = 2497282336
+sha256 = "d4dcd426bfba75752a312b266b80fec8136fbaca13c62d93b7ac41fa67f0492b"
+url = "https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/00c00da0690c4b14b5539b02c4ea5d7c9102b35e/Qwen3-VL-4B-Instruct-Q4_K_M.gguf"
+
 [[tool]]
 name = "TRELLIS.2 for 512"
 version = "q8, revision b351a711"

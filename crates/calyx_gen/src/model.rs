@@ -18,7 +18,7 @@ use crate::image::{Reference, ToolInfo};
 use crate::image_to_3d::ImageTo3d;
 use crate::measure::Subject;
 use crate::mesh::{MeshTool, Picture, PropJob, Report, PROP, REVIEW, TEXTURES};
-use crate::project::{AssetFile, Generator, ModelSettings, Project};
+use crate::project::{AssetFile, Generator, ModelSettings, Painter, Project};
 use crate::stage::{Stage, Stages};
 use crate::vibe::{Style, Vibe};
 
@@ -237,7 +237,9 @@ fn concept_of(project: &Project, path: &Path, asset: &AssetFile) -> Result<Conce
         let style = Style::of(project)?;
         let seed = u64::from(asset.seed) + u64::from(index);
         let prompt = prompt(asset, style.as_ref(), !made["reference"].is_null());
-        if made["prompt"] != prompt || made["seed"] != seed {
+        // Older records do not say it.
+        let painter = Painter::deserialize(&record["painter"]).unwrap_or_default();
+        if made["prompt"] != prompt || made["seed"] != seed || painter != asset.painter {
             return Err(again("is not what the asset file and the vibe describe"));
         }
     }
